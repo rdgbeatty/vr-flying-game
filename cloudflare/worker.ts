@@ -74,13 +74,15 @@ export class FlightRooms extends DurableObject<Env> {
     }
   }
 
-  webSocketClose(socket: WebSocket) {
-    this.connections.get(socket)?.leave();
-    this.connections.delete(socket);
+  webSocketClose(socket: WebSocket, code: number, reason: string) {
+    this.detachSocket(socket);
+    if (socket.readyState === WebSocket.CLOSED) return;
+    if (code === 1005 || code === 1006) socket.close();
+    else socket.close(code, reason);
   }
 
   webSocketError(socket: WebSocket) {
-    this.webSocketClose(socket);
+    this.detachSocket(socket);
     if (socket.readyState === WebSocket.OPEN) socket.close(1011, 'Connection error');
   }
 
@@ -88,5 +90,10 @@ export class FlightRooms extends DurableObject<Env> {
     this.connections.set(socket, this.rooms.connect((message) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(message);
     }));
+  }
+
+  private detachSocket(socket: WebSocket) {
+    this.connections.get(socket)?.leave();
+    this.connections.delete(socket);
   }
 }

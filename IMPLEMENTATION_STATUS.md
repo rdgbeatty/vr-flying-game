@@ -4,7 +4,7 @@
 
 GitHub Actions publishes the built client to Pages at `flight.ryanbeatty.net`. The public client connects to the Cloudflare room service at `wss://flight-api.ryanbeatty.net/flight`. The Worker uses the same room and simulation code as the local Node server and emits headset timing reports to Workers Logs. [Deployment guide](README.md#publish-to-flightryanbeattynet) · [Architecture decision](docs/10-cloudflare-room-server.md)
 
-The clean production builds, 43 tests including Wrangler's local Worker, and the full two-browser LAN regression passed. Two independent Chromium clients also joined the emulated Worker and took separate pilot seats with the static client and room server on different HTTPS origins. Verify WebSocket play and headset logging again after the Worker custom domain goes live.
+The clean production builds, 43 tests including Wrangler's local Worker, and the full two-browser LAN regression passed. The public API domain resolves and its health endpoint responds over trusted HTTPS. Two independent Chromium clients joined the same public room and took separate pilot seats. A production WebSocket test verified shared flight state and rejoining. Physical headset play and reporting remain manual checks.
 
 ## Phase 6 · Helicopter strike
 

@@ -65,8 +65,10 @@ if (workerSocket) {
       refreshHz: 72, renderScale: 0.82, rttMs: 10,
     };
     pilot.send('headset-timing', { report });
-    observer.socket.close();
+    const observerClosed = once(observer.socket, 'close', { signal: AbortSignal.timeout(6000) });
+    observer.socket.close(1000);
     await pilot.wait('snapshot', (snapshot) => snapshot.players === 1);
+    assert.equal((await observerClosed)[0], 1000);
     const rejoin = await connect(workerSocket, origin);
     t.after(() => rejoin.socket.terminate());
     rejoin.send('join', { code: welcome.code });
