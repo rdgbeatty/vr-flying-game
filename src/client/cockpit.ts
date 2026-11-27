@@ -1,0 +1,259 @@
+import {
+  BoxGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, LinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
+} from '@iwsdk/core';
+import type { AircraftSnapshot } from '../shared/protocol.ts';
+import { InstrumentPanel } from './instruments.ts';
+import {
+  CockpitInput, cockpitSwitches, controlLocations, type CockpitAction,
+} from './input.ts';
+import { GunnerScope } from './gunner-scope.ts';
+import type { FrameTiming } from './frame-timing.ts';
+import { StrikePanel } from './strike-panel.ts';
+
+const paint = (color: number) => new MeshLambertMaterial({ color });
+const knob = paint(0x4eaaa9);
+const lever = paint(0xd29355);
+const highlight = new MeshLambertMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
+const active = new MeshLambertMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
+const rubber = paint(0x283235);
+const steel = paint(0x8b9997);
+const buttonColors = {
+  recenter: paint(0x60aca9), assist: paint(0x7ba883), reset: paint(0xc36349),
+  drop: paint(0xeaaa57), restart: paint(0x648aa4),
+  mark: paint(0x65ba9e), cycle: paint(0xeaaa57), hold: paint(0x65ba9e),
+  zoom: paint(0x648aa4),
+};
+const capGeometry = new CylinderGeometry(0.029, 0.030, 0.019, 18);
+const bezelGeometry = new CylinderGeometry(0.040, 0.042, 0.014, 20);
+const handGeometry = new SphereGeometry(0.037, 12, 8);
+
+type PanelSwitch = typeof cockpitSwitches[number];
+const legends: Record<PanelSwitch, string> = {
+  recenter: 'CENTER', assist: 'ASSIST', reset: 'RESET', drop: 'BOMB', restart: 'RETRY',
+  mark: 'MARK', cycle: 'WEAPON', hold: 'HOLD', zoom: 'ZOOM',
+};
+
+function controlButton(parent: Group, action: PanelSwitch) {
+  const position = controlLocations[action];
+  const body = new Group();
+  body.name = `${legends[action]} button`;
+  body.position.copy(position);
+  const bezel = new Mesh(bezelGeometry, rubber);
+  bezel.rotation.x = Math.PI / 2;
+  bezel.position.z = -0.016;
+  const cap = new Mesh(capGeometry, buttonColors[action]);
+  cap.name = 'Switch cap';
+  cap.rotation.x = Math.PI / 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 216;
+  canvas.height = 64;
+  const context = canvas.getContext('2d', { alpha: false })!;
+  context.fillStyle = '#202d30';
+  context.fillRect(0, 0, 216, 64);
+  context.fillStyle = '#eef3e8';
+  context.font = '700 42px system-ui, sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText(legends[action], 108, 33, 188);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  const legend = new Mesh(new PlaneGeometry(0.125, 0.037), new MeshBasicMaterial({ map: texture, toneMapped: false }));
+  legend.name = `${legends[action]} placard`;
+  legend.position.set(0, -0.060, 0.014);
+  body.add(bezel, cap, legend);
+  parent.add(body);
+  return { body, cap };
+}
+
+class LobbyTablet {
+  private readonly canvas = document.createElement('canvas');
+  private readonly ink = this.canvas.getContext('2d', { alpha: false })!;
+  private readonly texture = new CanvasTexture(this.canvas);
+  readonly root = new Group();
+  private readonly face = new Mesh(new PlaneGeometry(0.265, 0.152),
+    new MeshBasicMaterial({ map: this.texture, toneMapped: false }));
+  private lastFps = -1;
+  private lastPeak = 0;
+  private lastSlow = 0;
+  private lastHz = 0;
+  private lastHover = false;
+  private lastExiting = false;
+  private lastSeatLabel = '';
+  private lastSeatHover = false;
+  private lastSeatAvailable = false;
+  private lastAutopilot?: AircraftSnapshot['autopilot'];
+
+  constructor(parent: Group) {
+    this.canvas.width = 424;
+    this.canvas.height = 244;
+    this.texture.colorSpace = SRGBColorSpace;
+    this.texture.generateMipmaps = false;
+    this.texture.minFilter = LinearFilter;
+    this.root.name = 'Lap tablet';
+    this.root.position.copy(controlLocations.lobby);
+    this.root.rotation.x = -0.88;
+    this.root.visible = false;
+    const bezel = new Mesh(new BoxGeometry(0.286, 0.174, 0.018), rubber);
+    bezel.position.z = -0.011;
+    this.face.name = 'Back to lobby';
+    this.root.add(bezel, this.face);
+    parent.add(this.root);
+  }
+
+  draw(timing: FrameTiming, hover: boolean, exiting: boolean, seatLabel: string, seatHover: boolean,
+    seatAvailable: boolean, autopilot: AircraftSnapshot['autopilot']) {
+    if (this.lastFps === timing.fps && this.lastPeak === timing.longestMs && this.lastSlow === timing.slowFrames &&
+      this.lastHz === timing.targetHz && this.lastHover === hover && this.lastExiting === exiting &&
+      this.lastSeatLabel === seatLabel && this.lastSeatHover === seatHover &&
+      this.lastSeatAvailable === seatAvailable && this.lastAutopilot === autopilot) return;
+    this.lastFps = timing.fps;
+    this.lastPeak = timing.longestMs;
+    this.lastSlow = timing.slowFrames;
+    this.lastHz = timing.targetHz;
+    this.lastHover = hover;
+    this.lastExiting = exiting;
+    this.lastSeatLabel = seatLabel;
+    this.lastSeatHover = seatHover;
+    this.lastSeatAvailable = seatAvailable;
+    this.lastAutopilot = autopilot;
+    const status = timing.fps ? `${Math.round(timing.fps)} FPS   ${timing.longestMs.toFixed(1)} ms peak` : 'Measuring frame time';
+    const { ink } = this;
+    ink.fillStyle = '#14272c';
+    ink.fillRect(0, 0, 424, 244);
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    const button = (label: string, x: number, width: number, bright: boolean, enabled: boolean) => {
+      ink.fillStyle = bright ? '#b0ead6' : enabled ? '#31665f' : '#344148';
+      ink.fillRect(x, 40, width, 103);
+      ink.fillStyle = bright ? '#14272c' : enabled ? '#f4fff8' : '#adbdc0';
+      ink.font = `bold ${seatLabel ? 26 : 41}px system-ui`;
+      ink.fillText(label, x + width / 2, 92, width - 12);
+    };
+    button(exiting ? 'RETURNING…' : 'BACK TO LOBBY', 18, seatLabel ? 188 : 388, hover, !exiting);
+    if (seatLabel) button(seatLabel, 218, 188, seatHover, seatAvailable);
+    ink.fillStyle = '#e0eee2';
+    ink.font = '26px system-ui';
+    ink.fillText(status, 212, 178);
+    ink.font = '21px system-ui';
+    if (autopilot === 'take-controls') ink.fillStyle = '#ffcf79';
+    ink.fillText(autopilot === 'take-controls' ? 'TAKE CONTROLS' : autopilot === 'active' ? 'STRAIGHT & LEVEL' :
+      timing.fps ? `${Math.round(timing.targetHz)} Hz target   ·   ${timing.slowFrames} slow frames` : 'Reach here and press trigger', 212, 220);
+    this.texture.needsUpdate = true;
+  }
+}
+
+function leverControl(parent: Group, name: string, location: Vector3, color: MeshLambertMaterial, crossbar = false) {
+  const assembly = new Group();
+  assembly.name = name;
+  assembly.position.copy(location);
+  assembly.position.y -= 0.16;
+
+  const socket = new Mesh(new CylinderGeometry(0.064, 0.078, 0.07, 20), rubber);
+  socket.name = 'Control boot';
+  socket.position.y = -0.028;
+  const collar = new Mesh(new CylinderGeometry(0.069, 0.069, 0.012, 20), steel);
+  collar.position.y = -0.006;
+  const stem = new Mesh(new CylinderGeometry(0.016, 0.023, 0.16, 12), steel);
+  stem.name = 'Control shaft';
+  stem.position.y = 0.08;
+
+  const pivot = new Group();
+  pivot.name = 'Control pivot';
+  const handle = new Mesh(new CapsuleGeometry(crossbar ? 0.020 : 0.026, crossbar ? 0.078 : 0.050, 4, 12), color);
+  handle.name = 'Grip';
+  handle.position.y = 0.16;
+  handle.rotation.z = crossbar ? Math.PI / 2 : -0.13;
+  pivot.add(stem, handle);
+  assembly.add(socket, collar, pivot);
+  parent.add(assembly);
+  return { assembly, pivot, handle };
+}
+
+export class CockpitView {
+  readonly root = new Group();
+  private readonly stick = leverControl(this.root, 'Flight stick / cyclic', controlLocations.stick, knob);
+  private readonly throttle = leverControl(this.root, 'Throttle / collective', controlLocations.throttle, lever, true);
+  private readonly aiming = leverControl(this.root, 'Observer aiming grip', controlLocations.aim, lever);
+  private readonly buttons = {
+    recenter: controlButton(this.root, 'recenter'), assist: controlButton(this.root, 'assist'),
+    reset: controlButton(this.root, 'reset'), drop: controlButton(this.root, 'drop'),
+    restart: controlButton(this.root, 'restart'), mark: controlButton(this.root, 'mark'),
+    cycle: controlButton(this.root, 'cycle'), hold: controlButton(this.root, 'hold'), zoom: controlButton(this.root, 'zoom'),
+  };
+  private readonly left = new Mesh(handGeometry, knob);
+  private readonly right = new Mesh(handGeometry, lever);
+  private readonly instruments: InstrumentPanel;
+  readonly strike = new StrikePanel(this.root);
+  readonly scope = new GunnerScope(this.root);
+  private readonly tablet = new LobbyTablet(this.root);
+  private readonly cowling;
+  private pressed?: { action: CockpitAction; until: number };
+
+  constructor(world: World, private shell: Group, private helicopterCabin: Group, private gunnerStations: Group) {
+    this.root.name = 'Local cockpit';
+    this.root.visible = false;
+    this.helicopterCabin.visible = false;
+    this.root.add(shell, helicopterCabin, gunnerStations, this.left, this.right);
+    this.cowling = shell.getObjectByName('Fixed-wing cowling')!;
+    this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
+    this.left.name = 'Left grip proxy';
+    this.right.name = 'Right grip proxy';
+    this.left.visible = this.right.visible = false;
+    world.createTransformEntity(this.root);
+  }
+
+  flash(action: CockpitAction) {
+    this.pressed = { action, until: performance.now() + 280 };
+  }
+
+  render(input: CockpitInput, flight: AircraftSnapshot, attitude: Quaternion, altitude: number,
+    pilot: boolean, immersive: boolean, largeHud: boolean, now: number, timing: FrameTiming, exiting: boolean) {
+    if (!this.root.visible) return;
+    const side = input.mirror ? -1 : 1;
+    const left = input.hands.left;
+    const right = input.hands.right;
+    this.shell.visible = pilot;
+    this.helicopterCabin.visible = pilot && flight.archetype === 'helicopter';
+    this.cowling.visible = Boolean(flight.aero);
+    this.gunnerStations.visible = !pilot;
+    const station = flight.archetype === 'bomber' ? 0 : flight.archetype === 'fortress' ? 1 : flight.archetype === 'helicopter' ? 3 : 2;
+    for (let i = 0; i < this.gunnerStations.children.length; i++) this.gunnerStations.children[i].visible = i === station;
+    this.scope.screen.visible = input.scopeAvailable;
+    this.tablet.root.visible = immersive;
+    if (immersive) this.tablet.draw(timing, left.hover === 'lobby' || right.hover === 'lobby', exiting,
+      input.seatSwitchLabel, left.hover === 'switch-seat' || right.hover === 'switch-seat',
+      input.seatSwitchAvailable, flight.autopilot);
+    this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
+    this.aiming.assembly.visible = !pilot;
+    this.stick.assembly.position.x = controlLocations.stick.x * side;
+    this.throttle.assembly.position.x = controlLocations.throttle.x * side;
+    this.aiming.assembly.position.x = controlLocations.aim.x * side;
+    this.stick.pivot.rotation.set(input.flight.pitch * 0.53, 0, -input.flight.roll * 0.53);
+    this.throttle.pivot.rotation.x = -(input.flight.throttle - 0.5) * 1.35;
+    this.aiming.pivot.rotation.set(input.aim.pitch * 0.45, 0, -input.aim.yaw * 0.63);
+    this.stick.handle.material = left.held === 'Stick' || right.held === 'Stick' ? active :
+      left.hover === 'Stick' || right.hover === 'Stick' ? highlight : knob;
+    this.throttle.handle.material = left.held === 'Throttle' || right.held === 'Throttle' ? active :
+      left.hover === 'Throttle' || right.hover === 'Throttle' ? highlight : lever;
+    this.aiming.handle.material = left.held === 'Aim Grip' || right.held === 'Aim Grip' ? active :
+      left.hover === 'Aim Grip' || right.hover === 'Aim Grip' ? highlight : lever;
+    for (const action of cockpitSwitches) {
+      const { body, cap } = this.buttons[action];
+      body.visible = input.switchVisible(action);
+      if (!body.visible) continue;
+      body.position.copy(input.switchLocation(action));
+      const clicked = this.pressed?.action === action && now < this.pressed.until;
+      cap.material = clicked || (action === 'hold' && (flight.headingHold || flight.rotaryHold)) ? active : left.hover === action || right.hover === action ? highlight : buttonColors[action];
+      cap.position.z = clicked ? -0.009 : 0;
+    }
+    this.left.visible = immersive && left.tracked;
+    this.right.visible = immersive && right.tracked;
+    this.left.position.copy(left.pose);
+    this.right.position.copy(right.pose);
+    this.left.material = left.held ? active : knob;
+    this.right.material = right.held ? active : lever;
+    if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, largeHud, now);
+  }
+}

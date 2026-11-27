@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Room } from '../src/server/room.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/defense.ts';
+import { STEP } from '../src/shared/flight.ts';
+import { orientationFromEuler, rotateVector } from '../src/shared/flight-math.ts';
+import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
+
+function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense') {
+  const room = new Room('ABCD123456', 'bomber', activity, intensity);
+  const strike = () => room.snapshot().strike!;
+  const ship = () => room.snapshot().aircraft[0];
+  let seq = 0;
+  const time = () => room.tick * STEP * 1000;
+  const send = (id: string, message: Parameters<Room['handle']>[1]) => room.handle(id, message, time());
+  const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'lantern/pilot' });
+  for (const id of ['pilot', 'gunner']) room.join(id);
+  send('gunner', { v, type: 'claim', seat: 'lantern/observer' });
+  const step = (count = 1) => {
+    for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
+  };
+  const drop = (id: string) => send(id, { v, type: 'drop', seq: ++seq, generation: ship().generation });
+  const command = (action: 'cycle' | 'launch') =>
+    send('gunner', { v, type: 'crew', seq: ++seq, generation: ship().generation, action });
+  const aim = (target: number, fire = false) => {
+    const { orientation, position, generation } = ship();
+    const mount = aircraftDefinitions.bomber.aimMount;
+    const drone = strike().targets[target].position!;
+    const offset = rotateVector(orientation, ...mount.position);
+    const [x, y, z, w] = orientation;
+    const body = rotateVector([-x, -y, -z, w],
+      drone[0] - position[0] - offset[0], drone[1] + 2 - position[1] - offset[1], drone[2] - position[2] - offset[2]);
+    const [u, h, d] = rotateVector(orientationFromEuler(0, -mount.heading, 0), ...body);
+    send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
+      yaw: Math.atan2(u, -d) / mount.yawLimit, pitch: Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+    } });
+  };
+  return { room, strike, ship, send, claimPilot, step, drop, command, aim, seq: () => ++seq };
+}
+
+test('rear gunner and pilot complete a two-wave bombing sortie with shared damage and a single payload', () => {
+  const { room, strike, ship, claimPilot, step, drop, command, aim } = sortie();
+  claimPilot();
+  drop('pilot');
+  assert.equal(ship().weapons!.bomb, 1);
+  assert.equal(strike().defense!.stage, 'checkpoint');
+  step(100);
+  assert.equal(strike().defense!.wave, 1);
+  assert.ok(strike().defense!.hull < 100);
+  assert.ok(strike().events.some(({ kind }) => kind === 'hull'));
+  assert.notDeepEqual(strike().targets[0].position, defenseDrones[0].position);
+
+  aim(0);
+  for (let i = 0; i < 28 && strike().targets[0].health > 0; i++) {
+    aim(0, true);
+    step();
+  }
+  assert.equal(strike().targets[0].health, 0);
+  assert.ok(strike().events.some(({ kind, station }) => kind === 'gun' && station === 'observer'));
+  command('cycle');
+  aim(1);
+  command('launch');
+  assert.equal(strike().targets[1].health, 0);
+
+  for (let i = 0; i < 350 && !strike().complete; i++) {
+    const snapshot = strike();
+    assert.notEqual(snapshot.defense!.stage, 'lost');
+    if (snapshot.defense!.stage === 'payload' && payloadReady(ship().position)) {
+      drop('gunner');
+      assert.equal(ship().weapons!.bomb, 1);
+      drop('pilot');
+      drop('pilot');
+      assert.equal(ship().weapons!.bomb, 0);
+      assert.equal(strike().drops.filter((shot) => shot.style === 'payload').length, 1);
+    }
+    const target = snapshot.targets.findIndex((drone) => drone.active && drone.health > 0);
+    if (target !== -1 && ship().crew!.readyAt.burst <= room.tick) {
+      aim(target);
+      command('launch');
+    }
+    step();
+  }
+  // The exit lies beyond the waves. Continue at cruise until the exit gate.
+  step(250);
+  assert.equal(strike().defense!.stage, 'secured');
+  assert.equal(strike().defense!.wave, 2);
+  assert.equal(strike().complete, true);
+  assert.equal(strike().score, 850);
+  step(150);
+  assert.equal(strike().score, 850);
+});
+
+test('an undefended sortie fails, pauses on pilot departure, and retries with the chosen intensity', () => {
+  const { room, strike, ship, send, claimPilot, step, seq } = sortie('hard');
+  step(100);
+  assert.equal(strike().defense!.wave, 0);
+  assert.equal(strike().defense!.stage, 'checkpoint');
+  claimPilot();
+  step(75);
+  assert.ok(strike().drops.some((shot) => shot.style === 'enemy'));
+  send('pilot', { v, type: 'release' });
+  const before = strike();
+  const beforeTick = room.tick;
+  step(120);
+  assert.deepEqual(strike().defense, before.defense);
+  assert.deepEqual(strike().targets, before.targets);
+  assert.equal(strike().drops[0].impact - room.tick, before.drops[0].impact - beforeTick);
+  claimPilot();
+  step(450);
+  assert.equal(strike().defense!.stage, 'lost');
+  assert.equal(strike().defense!.hull, 0);
+  assert.equal(strike().complete, false);
+  assert.equal(strike().drops.length, 0);
+  send('gunner', { v, type: 'reset' });
+  assert.equal(strike().run, 0);
+  send('pilot', { v, type: 'restart', seq: seq(), run: 0 });
+  assert.equal(strike().run, 1);
+  assert.equal(strike().defense!.intensity, 'hard');
+  assert.equal(strike().defense!.stage, 'checkpoint');
+  assert.equal(strike().defense!.hull, 100);
+  assert.equal(ship().weapons!.bomb, 1);
+  assert.equal(room.snapshot().aircraft.length, 1);
+});
+
+test('sortie intensity is validated and affects unopposed damage', () => {
+  const create = (layout: string, intensity: string) =>
+    readClientMessage(JSON.stringify({ v, type: 'create', layout, intensity }));
+  assert.ok(create('bomber', 'relaxed'));
+  assert.equal(create('bomber', 'unknown'), null);
+  assert.equal(create('fortress', 'hard'), null);
+  const relaxed = sortie('relaxed');
+  const hard = sortie('hard');
+  for (const scenario of [relaxed, hard]) { scenario.claimPilot(); scenario.step(180); }
+  assert.ok(relaxed.strike().defense!.hull > hard.strike().defense!.hull);
+});
+
+test('endless defense repeats waves and replenishes gunner ammo while keeping the score', () => {
+  const { room, strike, ship, claimPilot, step, command, drop, aim } = sortie('relaxed', 'endless');
+  claimPilot();
+  command('cycle');
+  drop('pilot');
+  assert.equal(ship().weapons!.bomb, 0);
+  for (let elapsed = 0; elapsed < 620; elapsed++) {
+    const target = strike().targets.findIndex((drone) => drone.active && drone.health > 0);
+    if (target !== -1 && ship().crew!.readyAt.burst <= room.tick) {
+      aim(target);
+      command('launch');
+    }
+    step();
+  }
+  assert.equal(strike().defense!.stage, 'survive');
+  assert.equal(strike().defense!.wave, 3);
+  assert.equal(strike().score, 700);
+  assert.equal(strike().complete, false);
+  assert.equal(ship().crew!.ammo.burst, 5);
+});

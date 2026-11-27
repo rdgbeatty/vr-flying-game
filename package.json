@@ -1,0 +1,47 @@
+{
+  "name": "flight-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "iwsdk dev up --foreground",
+    "dev:runtime": "vite",
+    "dev:down": "iwsdk dev down",
+    "dev:status": "iwsdk dev status",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "start": "node --experimental-strip-types src/server/start.ts",
+    "preview": "node --experimental-strip-types src/server/start.ts --host 127.0.0.1",
+    "dev:lan": "node --experimental-strip-types src/server/start.ts",
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/flight.test.ts tests/room.test.ts tests/socket.test.ts tests/strike.test.ts tests/crew.test.ts tests/escort.test.ts tests/defense.test.ts tests/rotary.test.ts",
+    "test:browser": "node --experimental-strip-types tests/browser.ts"
+  },
+  "dependencies": {
+    "@iwsdk/core": "1.1.0",
+    "@pmndrs/uikit": "^1.0.74",
+    "@pmndrs/uikit-horizon": "^1.0.74",
+    "@pmndrs/uikit-lucide": "^1.0.74",
+    "sirv": "^3.0.2",
+    "three": "npm:super-three@0.185.0",
+    "ws": "^8.21.0"
+  },
+  "devDependencies": {
+    "@iwsdk/cli": "1.1.0",
+    "@iwsdk/reference": "1.1.0",
+    "@iwsdk/vite-plugin-dev": "1.1.0",
+    "@types/node": "^22.0.0",
+    "@types/three": "^0.185.0",
+    "@types/ws": "^8.18.1",
+    "playwright": "^1.58.2",
+    "typescript": "^5.5.0",
+    "vite": "^7.1.4"
+  },
+  "overrides": {
+    "sharp": "0.35.4",
+    "three": "npm:super-three@0.185.0"
+  },
+  "engines": {
+    "node": ">=22.12.0 <23.0.0-0 || >=24.0.0"
+  },
+  "packageManager": "npm@11.21.3"
+}

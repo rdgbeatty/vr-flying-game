@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Room } from '../src/server/room.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { crewMounts, type CrewAction } from '../src/shared/crew.ts';
+import { neutralFlight, STEP } from '../src/shared/flight.ts';
+import { rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
+import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
+import { strikeTargets, targetMarkerHeight } from '../src/shared/strike.ts';
+
+function training() {
+  const room = new Room('ABCDE12345', 'shared', 'crew');
+  const state = () => room.snapshot().aircraft[0];
+  const strike = () => room.snapshot().strike!;
+  const time = () => room.tick * STEP * 1000;
+  const send = (id: string, message: Parameters<Room['handle']>[1]) => room.handle(id, message, time());
+  for (const [id, role] of [['pilot', 'pilot'], ['gunner', 'observer']]) {
+    room.join(id);
+    send(id, { v, type: 'claim', seat: 'tandem/' + role });
+  }
+  let seq = 0;
+  const gunner = (action: CrewAction, generation = state().generation) =>
+    send('gunner', { v, type: 'crew', seq: ++seq, generation, action });
+  const pilot = (fire = false, roll = 0) => send('pilot', { v, type: 'flight', seq: ++seq, generation: state().generation,
+    command: { ...neutralFlight(0.456), roll }, weapons: { gun: fire, assist: true } });
+  const step = (count = 1) => {
+    for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
+  };
+  const aim = (index: number, fire = false) => {
+    const { orientation, position, generation } = state();
+    const mount = aircraftDefinitions.tandem.aimMount;
+    const offset = rotateVector(orientation, ...mount.position);
+    const point = strikeTargets[index].position;
+    const delta: Vec3 = [point[0] - position[0] - offset[0], targetMarkerHeight - position[1] - offset[1],
+      point[2] - position[2] - offset[2]];
+    const [x, y, z, w] = orientation;
+    const [u, h, d] = rotateVector([-x, -y, -z, w], ...delta);
+    send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
+      yaw: Math.atan2(u, -d) / mount.yawLimit, pitch: Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+    } });
+  };
+  return { room, state, strike, send, gunner, pilot, aim, step, next: () => ++seq };
+}
+
+test('one tandem pilot and gunner fire independently with seat-authorized commands', () => {
+  const { state, strike, send, gunner, pilot, aim, step, next } = training();
+  send('pilot', { v, type: 'crew', seq: next(), generation: 0, action: 'cycle' });
+  send('pilot', { v, type: 'crew', seq: next(), generation: 0, action: 'mark' });
+  gunner('hold');
+  send('gunner', { v, type: 'reset' });
+  send('gunner', { v, type: 'flight', seq: next(), generation: 0, command: neutralFlight(1) });
+  assert.equal(state().crew?.weapon, 'turret');
+  assert.equal(state().crew?.designation, null);
+  assert.equal(state().headingHold, false);
+  assert.equal(state().generation, 0);
+  assert.ok(state().throttle < 0.5);
+
+  aim(1, true);
+  step();
+  assert.equal(state().crew?.ammo.turret, crewMounts.turret.ammo);
+  aim(1);
+  for (let i = 0; i < 45; i++) {
+    aim(1, true);
+    pilot(true, 0.12);
+    step();
+  }
+  assert.ok(Math.abs(state().aim.yaw) > 0.01);
+  assert.ok(state().orientation[2] !== 0);
+  assert.ok(strike().events.some((event) => event.kind === 'gun' && event.station === 'observer'));
+  assert.ok(strike().events.some((event) => event.kind === 'gun' && !event.station));
+  assert.ok(state().crew!.ammo.turret < crewMounts.turret.ammo);
+  assert.ok(state().weapons!.gun! < 80);
+});
+
+test('mark is shared state and guided styles resolve by arrival time without double scoring', () => {
+  const { state, strike, gunner, aim, step } = training();
+  gunner('cycle');
+  gunner('launch');
+  assert.equal(state().crew!.ammo.pulse, 3);
+  gunner('cycle');
+  aim(0);
+  gunner('mark');
+  assert.equal(state().crew?.designation, 'west-1');
+  gunner('launch');
+  gunner('launch');
+  assert.equal(state().crew!.ammo.glide, 2);
+  assert.equal(strike().drops[0].style, 'glide');
+  assert.equal(strike().targets[0].health, 48);
+
+  step(2);
+  gunner('cycle');
+  gunner('cycle');
+  aim(1);
+  gunner('mark');
+  assert.equal(state().crew?.designation, 'east-1');
+  gunner('launch');
+  assert.equal(strike().drops.length, 2);
+  step(30);
+  assert.equal(strike().targets[0].health, 48);
+  assert.equal(strike().targets[1].health, 0);
+  assert.equal(state().crew!.designation, null);
+  step(48);
+  assert.equal(strike().score, 200);
+  assert.equal(strike().drops.length, 0);
+});
+
+test('heading hold yields to the pilot and release, disconnect, and shared reset clear armed state', () => {
+  const { room, state, strike, send, gunner, pilot, aim, step, next } = training();
+  send('pilot', { v, type: 'crew', seq: next(), generation: 0, action: 'hold' });
+  pilot();
+  step();
+  assert.equal(state().headingHold, true);
+  pilot(false, 0.45);
+  step();
+  assert.equal(state().headingHold, false);
+
+  aim(1);
+  aim(1, true);
+  step();
+  const ammo = state().crew!.ammo.turret;
+  send('gunner', { v, type: 'idle', seq: next() });
+  step(12);
+  assert.equal(state().crew!.ammo.turret, ammo);
+  gunner('cycle');
+  aim(1);
+  gunner('mark');
+  gunner('launch');
+  assert.equal(strike().drops.length, 1);
+  room.leave('pilot', 0);
+  const parked = state().position;
+  assert.equal(strike().drops.length, 0);
+  assert.equal(state().crew!.designation, null);
+  step(34);
+  assert.deepEqual(state().position, parked);
+  assert.equal(strike().score, 0);
+
+  send('gunner', { v, type: 'release' });
+  send('gunner', { v, type: 'claim', seat: 'tandem/pilot' });
+  send('gunner', { v, type: 'reset' });
+  assert.equal(room.snapshot().aircraft.length, 1);
+  assert.equal(state().generation, 1);
+  assert.equal(state().crew!.weapon, 'turret');
+  assert.equal(state().crew!.ammo.turret, crewMounts.turret.ammo);
+  assert.equal(room.snapshot().seats[0].occupant, 'gunner');
+});
+
+test('crew actions reject unsupported layouts, malformed requests and stale generations', () => {
+  const read = (message: object): ClientMessage | null => readClientMessage(JSON.stringify({ v, ...message }));
+  assert.ok(read({ type: 'create', layout: 'shared', activity: 'crew' }));
+  assert.equal(read({ type: 'create', layout: 'rotary', activity: 'crew' }), null);
+  assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'pilot-reset' }), null);
+  assert.equal(read({ type: 'aim', seq: 1, generation: 0, fire: 'yes', command: { pitch: 0, yaw: 0 } }), null);
+  const { send, state, gunner, aim } = training();
+  aim(0);
+  send('pilot', { v, type: 'reset' });
+  gunner('mark', 0);
+  assert.equal(state().crew?.designation, null);
+});

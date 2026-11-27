@@ -1,0 +1,73 @@
+import {
+  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Shape, SphereGeometry,
+} from '@iwsdk/core';
+
+const paint = new MeshLambertMaterial({ color: 0x626951 });
+const trim = new MeshLambertMaterial({ color: 0xbdb18c });
+const glass = new MeshLambertMaterial({ color: 0x779da4 });
+const dark = new MeshLambertMaterial({ color: 0x3a4242 });
+const amber = new MeshLambertMaterial({ color: 0xc6794a });
+const silver = new MeshLambertMaterial({ color: 0xafada2 });
+const sphere = new SphereGeometry(1, 16, 10);
+
+function ellipsoid(parent: Group, name: string, surface: MeshLambertMaterial,
+  scale: [number, number, number], position: [number, number, number]) {
+  const mesh = new Mesh(sphere, surface);
+  mesh.name = name;
+  mesh.scale.set(...scale);
+  mesh.position.set(...position);
+  parent.add(mesh);
+  return mesh;
+}
+
+export const bomber = new Group();
+bomber.name = 'Lantern Bomber';
+ellipsoid(bomber, 'Tapered fuselage', paint, [1.68, 1.38, 7.75], [0, 0, 0]);
+ellipsoid(bomber, 'Raised cockpit glazing', glass, [1.15, 0.52, 1.60], [0, 0.97, -3.77]);
+ellipsoid(bomber, 'Glazed nose', glass, [0.79, 0.72, 1.32], [0, 0, -6.53]);
+ellipsoid(bomber, 'Rear turret fairing', dark, [0.62, 0.50, 0.91], [0, 0.28, 6.58]);
+
+const wing = new Shape();
+wing.moveTo(-12, -0.75); wing.lineTo(-11.8, 0.58); wing.lineTo(-4.2, 1.9);
+wing.lineTo(4.2, 1.9); wing.lineTo(11.8, 0.58); wing.lineTo(12, -0.75);
+wing.lineTo(3.30, -1.6); wing.lineTo(-3.30, -1.6); wing.closePath();
+const main = new Mesh(new ExtrudeGeometry(wing, {
+  depth: 0.26, bevelSize: 0.19, bevelThickness: 0.12, bevelSegments: 1,
+}).rotateX(-Math.PI / 2), paint);
+main.position.y = -0.36;
+main.name = 'Main wings';
+bomber.add(main);
+ellipsoid(bomber, 'Tailplane', paint, [4.12, 0.19, 1.00], [0, 0.44, 5.50]);
+
+const engineFace = new CylinderGeometry(0.51, 0.54, 0.16, 12).rotateX(Math.PI / 2);
+const blade = new BoxGeometry(0.135, 1.63, 0.065);
+for (const side of [-1, 1]) {
+  const fin = ellipsoid(bomber, 'Twin tail fin', paint, [0.22, 1.42, 1.08], [side * 2.82, 1.08, 5.54]);
+  fin.rotation.x = 0.18;
+  for (const span of [3.58, 6.59]) {
+    const x = side * span;
+    ellipsoid(bomber, 'Engine nacelle', paint, [0.64, 0.63, 1.58], [x, -0.36, -0.54]);
+    const intake = new Mesh(engineFace, dark);
+    intake.position.set(x, -0.36, -1.83);
+    bomber.add(intake);
+    const propeller = new Group();
+    propeller.name = 'Propeller';
+    propeller.position.set(x, -0.36, -2.01);
+    for (const angle of [0.4, 1.97]) {
+      const part = new Mesh(blade, trim);
+      part.rotation.z = angle;
+      propeller.add(part);
+    }
+    bomber.add(propeller);
+  }
+}
+
+export const defenseDrone = new Group();
+defenseDrone.name = 'Kite drone';
+ellipsoid(defenseDrone, 'Drone body', dark, [2.06, 0.97, 3.50], [0, 0, 0]);
+ellipsoid(defenseDrone, 'Sensor dome', amber, [1.41, 0.58, 1.82], [0, 0.58, -0.84]);
+for (const side of [-1, 1]) {
+  const brace = ellipsoid(defenseDrone, 'Swept wing', silver, [4.1, 0.22, 0.91], [side * 2.95, 0, 0.52]);
+  brace.rotation.y = side * 0.36;
+  ellipsoid(defenseDrone, 'Wingtip pod', amber, [0.53, 0.48, 0.93], [side * 6.12, 0, 1.84]);
+}

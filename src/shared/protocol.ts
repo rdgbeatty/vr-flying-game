@@ -1,0 +1,186 @@
+import type { Archetype, Layout, SeatRole } from './aircraft.ts';
+import { layouts } from './aircraft.ts';
+import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-state.ts';
+import { clamp } from './flight-math.ts';
+
+import { crewActions, type CrewAction, type CrewReadout } from './crew.ts';
+import { defenseIntensities, type DefenseIntensity } from './defense.ts';
+import { activities, supportsActivity } from './strike.ts';
+import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
+
+export const PROTOCOL_VERSION = 7;
+export const SOCKET_PATH = '/flight';
+export const ROOM_CODE = /^[0-9A-F]{10}$/;
+export interface AimCommand { yaw: number; pitch: number }
+
+export interface HeadsetFrameReport {
+  windowMs: number;
+  frames: number;
+  p95Ms: number;
+  peakMs: number;
+  slowFrames: number;
+}
+
+export interface HeadsetReport extends HeadsetFrameReport {
+  runtime: 'quest' | 'emulated' | 'webxr';
+  refreshHz: number | null;
+  renderScale: number;
+  rttMs: number | null;
+}
+
+export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
+  { type: 'create'; layout: Layout; activity?: Activity; intensity?: DefenseIntensity; assistedCrew?: true } |
+  { type: 'join'; code: string } |
+  { type: 'claim'; seat: string } |
+  { type: 'switch-seat'; from: string; seat: string; seq: number } |
+  { type: 'release' } |
+  { type: 'leave' } |
+  { type: 'ping'; sent: number } |
+  { type: 'headset-timing'; report: HeadsetReport } |
+  { type: 'idle'; seq: number } |
+  { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand } |
+  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean } |
+  { type: 'crew'; seq: number; generation: number; action: CrewAction } |
+  { type: 'drop'; seq: number; generation: number } |
+  { type: 'restart'; seq: number; run: number } |
+  { type: 'reset' } |
+  { type: 'assist' }
+);
+
+export interface AircraftSnapshot extends FlightPose {
+  id: string;
+  archetype: Archetype;
+  generation: number;
+  aim: AimCommand;
+  aero?: FixedWingTelemetry;
+  weapons?: WeaponReadout;
+  crew?: CrewReadout;
+  headingHold?: boolean;
+  autopilot?: 'active' | 'take-controls';
+  rotaryHold?: 'hover' | 'altitude';
+  route?: { leg: number; total: number };
+}
+
+export interface SeatSnapshot {
+  id: string;
+  aircraftId: string;
+  role: SeatRole;
+  occupant: string | null;
+}
+
+export interface Snapshot {
+  type: 'snapshot';
+  tick: number;
+  code: string;
+  layout: Layout;
+  assistedCrew?: true;
+  players: number;
+  seats: SeatSnapshot[];
+  aircraft: AircraftSnapshot[];
+  strike?: StrikeSnapshot;
+}
+
+export type ServerMessage =
+  { type: 'welcome'; v: typeof PROTOCOL_VERSION; playerId: string; code: string; headsetLogging?: true } |
+  { type: 'left' } |
+  { type: 'error'; message: string } |
+  { type: 'pong'; sent: number } |
+  Snapshot;
+
+const validSequence = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const bounded = (value: unknown, min: number, max: number): value is number =>
+  finite(value) && value >= min && value <= max;
+
+function record(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ?
+    value as Record<string, unknown> : null;
+}
+
+function readHeadsetReport(value: unknown): HeadsetReport | null {
+  const data = record(value);
+  if (!data) return null;
+  const { windowMs, frames, p95Ms, peakMs, slowFrames, runtime, refreshHz, renderScale, rttMs } = data;
+  if (!bounded(windowMs, 10_000, 30_000) || !validSequence(frames) || frames < 1 || frames > 9000 ||
+    !bounded(peakMs, 0.01, windowMs) || !bounded(p95Ms, 0.01, peakMs) ||
+    !validSequence(slowFrames) || slowFrames > frames ||
+    (runtime !== 'quest' && runtime !== 'emulated' && runtime !== 'webxr') ||
+    (refreshHz !== null && !bounded(refreshHz, 20, 300)) || !bounded(renderScale, 0.25, 2) ||
+    (rttMs !== null && !bounded(rttMs, 0, 5000))) return null;
+  return { windowMs, frames, p95Ms, peakMs, slowFrames, runtime, refreshHz, renderScale, rttMs };
+}
+
+export function readClientMessage(json: string): ClientMessage | null {
+  let payload: unknown;
+  try { payload = JSON.parse(json); } catch { return null; }
+  const data = record(payload);
+  if (!data || data.v !== PROTOCOL_VERSION) return null;
+  const v = PROTOCOL_VERSION;
+  switch (data.type) {
+    case 'create': {
+      if (typeof data.layout !== 'string' || !Object.hasOwn(layouts, data.layout)) return null;
+      const activity = data.activity ?? (data.layout === 'fortress' ? 'escort' : data.layout === 'bomber' ? 'defense' : 'flight');
+      if (!activities.some((entry) => entry === activity) || !supportsActivity(data.layout, activity as Activity)) return null;
+      if (data.assistedCrew !== undefined &&
+        (data.assistedCrew !== true || data.layout === 'separate')) return null;
+      if (data.intensity !== undefined && ((activity !== 'defense' && activity !== 'endless') ||
+        !defenseIntensities.some((entry) => entry === data.intensity))) return null;
+      return { v, type: data.type, layout: data.layout as Layout, activity: activity as Activity,
+        ...(data.assistedCrew === true ? { assistedCrew: true } : {}),
+        ...(data.intensity !== undefined ? { intensity: data.intensity as DefenseIntensity } : {}) };
+    }
+    case 'join':
+      return typeof data.code === 'string' && ROOM_CODE.test(data.code) ?
+        { v, type: data.type, code: data.code } : null;
+    case 'claim':
+      return typeof data.seat === 'string' && data.seat.length <= 32 ?
+        { v, type: data.type, seat: data.seat } : null;
+    case 'switch-seat':
+      return typeof data.from === 'string' && data.from.length <= 32 && typeof data.seat === 'string' &&
+        data.seat.length <= 32 && validSequence(data.seq) ?
+        { v, type: data.type, from: data.from, seat: data.seat, seq: data.seq } : null;
+    case 'ping':
+      return finite(data.sent) ? { v, type: data.type, sent: data.sent } : null;
+    case 'headset-timing': {
+      const report = readHeadsetReport(data.report);
+      return report ? { v, type: data.type, report } : null;
+    }
+    case 'crew':
+      return validSequence(data.seq) && validSequence(data.generation) && crewActions.some((action) => action === data.action) ?
+        { v, type: data.type, seq: data.seq, generation: data.generation, action: data.action as CrewAction } : null;
+    case 'drop':
+      return validSequence(data.seq) && validSequence(data.generation) ?
+        { v, type: data.type, seq: data.seq, generation: data.generation } : null;
+    case 'restart':
+      return validSequence(data.seq) && validSequence(data.run) ?
+        { v, type: data.type, seq: data.seq, run: data.run } : null;
+    case 'idle':
+      return validSequence(data.seq) ? { v, type: data.type, seq: data.seq } : null;
+    case 'release':
+    case 'leave':
+    case 'reset':
+    case 'assist':
+      return { v, type: data.type };
+    case 'flight':
+    case 'aim': {
+      const command = record(data.command);
+      if (!command || !validSequence(data.seq) || !validSequence(data.generation) ||
+        !finite(command.pitch) || !finite(command.yaw)) return null;
+      const motion = { pitch: clamp(command.pitch), yaw: clamp(command.yaw) };
+      const header = { v, seq: data.seq, generation: data.generation } as const;
+      if (data.type === 'aim') {
+        if (data.fire !== undefined && typeof data.fire !== 'boolean') return null;
+        return { ...header, type: data.type, command: motion, ...(data.fire === true ? { fire: true } : {}) };
+      }
+      if (!finite(command.roll) || !finite(command.throttle)) return null;
+      const weapons = record(data.weapons);
+      if (data.weapons !== undefined &&
+        (!weapons || typeof weapons.gun !== 'boolean' || typeof weapons.assist !== 'boolean')) return null;
+      return { ...header, type: data.type, command: {
+        ...motion, roll: clamp(command.roll), throttle: clamp(command.throttle, 0, 1),
+      }, ...(weapons ? { weapons: { gun: weapons.gun === true, assist: weapons.assist === true } } : {}) };
+    }
+    default: return null;
+  }
+}

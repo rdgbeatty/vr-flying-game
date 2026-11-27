@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Room } from '../src/server/room.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import type { CrewAction } from '../src/shared/crew.ts';
+import { convoyEnd, convoyStart, escortDuration } from '../src/shared/escort.ts';
+import { neutralFlight, STEP } from '../src/shared/flight.ts';
+import { orientationFromEuler, rotateVector } from '../src/shared/flight-math.ts';
+import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
+import { escortMarkerHeight } from '../src/shared/strike.ts';
+
+function escort() {
+  const room = new Room('0011223344', 'fortress');
+  const snapshot = () => room.snapshot();
+  const craft = () => snapshot().aircraft[0];
+  const strike = () => snapshot().strike!;
+  const send = (id: string, request: Parameters<Room['handle']>[1]) => room.handle(id, request, room.tick * STEP * 1000);
+  room.join('pilot');
+  room.join('gunner');
+  send('gunner', { v, type: 'claim', seat: 'fortress/observer' });
+  let seq = 0;
+  const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'fortress/pilot' });
+  const step = (count = 1) => {
+    for (let i = 0; i < count; i++) room.step((room.tick + 1) * STEP * 1000);
+  };
+  const action = (id: string, action: CrewAction) =>
+    send(id, { v, type: 'crew', generation: craft().generation, seq: ++seq, action });
+  const aim = (target: number, fire = false, forward = false) => {
+    const mount = aircraftDefinitions.fortress.aimMount;
+    const { orientation, position, generation } = craft();
+    const point = strike().targets[target].position!;
+    const offset = rotateVector(orientation, ...mount.position);
+    const [x, y, z, w] = orientation;
+    const body = rotateVector([-x, -y, -z, w],
+      point[0] - position[0] - offset[0], escortMarkerHeight - position[1] - offset[1], point[2] - position[2] - offset[2]);
+    const [u, h, d] = rotateVector(orientationFromEuler(0, -mount.heading, 0), ...body);
+    send('gunner', { v, type: 'aim', generation, seq: ++seq, fire, command: {
+      yaw: forward ? 1 : Math.atan2(u, -d) / mount.yawLimit,
+      pitch: forward ? 0 : Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+    } });
+  };
+  return { room, snapshot, craft, strike, send, claimPilot, step, action, aim, seq: () => ++seq };
+}
+
+test('escort movement pauses for an empty pilot seat, can fail, and restarts cleanly', () => {
+  const { craft, strike, send, claimPilot, step, seq } = escort();
+  const initial = strike();
+  step(60);
+  assert.deepEqual(strike().convoy?.position, convoyStart);
+  assert.deepEqual(strike().targets, initial.targets);
+  claimPilot();
+  step(75);
+  assert.ok(strike().convoy!.progress > 0);
+  assert.notDeepEqual(strike().targets[0].position, initial.targets[0].position);
+  assert.ok(strike().convoy!.health < 100);
+  send('pilot', { v, type: 'release' });
+  const parked = strike();
+  step(65);
+  assert.deepEqual(strike(), parked);
+  claimPilot();
+  step(escortDuration);
+  assert.equal(strike().complete, false);
+  assert.equal(strike().convoy!.failed, true);
+  assert.equal(strike().convoy!.health, 0);
+  send('pilot', { v, type: 'restart', seq: seq(), run: 0 });
+  assert.equal(strike().run, 1);
+  assert.deepEqual(strike().convoy, initial.convoy);
+  assert.deepEqual(strike().targets, initial.targets);
+  assert.equal(craft().generation, 1);
+});
+
+test('port turret and burst cannon protect the convoy while the pilot follows and overrides the route', () => {
+  const { craft, strike, send, claimPilot, step, action, aim, seq } = escort();
+  claimPilot();
+  action('gunner', 'hold');
+  assert.equal(craft().headingHold, false);
+  action('pilot', 'hold');
+  step();
+  assert.equal(craft().headingHold, true);
+  aim(0, false);
+  aim(0, true, true);
+  step();
+  assert.equal(strike().targets[0].health, 54);
+  for (let tick = 0; tick < 30 && strike().targets[0].health > 0; tick++) {
+    aim(0, true);
+    step();
+  }
+  assert.equal(strike().targets[0].health, 0);
+  assert.ok(strike().events.some((event) => event.station === 'observer' && event.kind === 'gun'));
+  action('pilot', 'cycle');
+  assert.equal(craft().crew?.weapon, 'turret');
+  action('gunner', 'cycle');
+  assert.equal(craft().crew?.weapon, 'burst');
+  aim(1);
+  action('gunner', 'launch');
+  assert.equal(strike().targets[1].health, 0);
+  assert.ok(strike().events.some((event) => event.station === 'observer' && event.kind === 'burst'));
+  aim(2);
+  action('gunner', 'launch');
+  assert.equal(strike().targets[2].health, 84);
+  step(28);
+  aim(2);
+  action('gunner', 'launch');
+  assert.equal(strike().targets[2].health, 0);
+  assert.equal(strike().score, 450);
+  assert.equal(strike().complete, false);
+
+  step(escortDuration);
+  assert.equal(strike().score, 600);
+  assert.equal(strike().complete, true);
+  assert.equal(strike().convoy!.failed, false);
+  assert.deepEqual(strike().convoy!.position, convoyEnd);
+  assert.ok(craft().position[1] > 40);
+  assert.ok(craft().route!.leg > 1);
+  send('pilot', { v, type: 'flight', seq: seq(), generation: craft().generation,
+    command: { ...neutralFlight(craft().throttle), roll: 0.4 } });
+  step();
+  assert.equal(craft().headingHold, false);
+  action('pilot', 'hold');
+  step();
+  assert.equal(craft().headingHold, true);
+  send('pilot', { v, type: 'flight', seq: seq(), generation: craft().generation,
+    command: { ...neutralFlight(craft().throttle), roll: 0.4 } });
+  step();
+  assert.equal(craft().headingHold, false);
+});
+
+test('Fortress room activity validates layout combinations', () => {
+  const read = (layout: string, activity?: string) => readClientMessage(JSON.stringify({ v, type: 'create', layout, activity }));
+  assert.deepEqual(read('fortress'), { v, type: 'create', layout: 'fortress', activity: 'escort' });
+  assert.ok(read('fortress', 'escort'));
+  assert.equal(read('fortress', 'crew'), null);
+  assert.equal(read('shared', 'escort'), null);
+});

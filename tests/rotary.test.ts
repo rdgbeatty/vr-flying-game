@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Room } from '../src/server/room.ts';
+import { aircraftDefinitions, layouts } from '../src/shared/aircraft.ts';
+import type { CrewAction } from '../src/shared/crew.ts';
+import { neutralFlight, rotaryWing, spawnFlight, STEP } from '../src/shared/flight.ts';
+import { rotateVector } from '../src/shared/flight-math.ts';
+import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
+import { rotorApproach, rotorMarkerHeight, rotorTargets } from '../src/shared/rotor-strike.ts';
+import { cycleRotaryHold } from '../src/shared/rotary-wing.ts';
+
+test('rotary hold brakes a moving helicopter and supports turning or translating at constant altitude', () => {
+  const config = aircraftDefinitions.helicopter;
+  const state = spawnFlight(layouts.rotary.aircraft[0], config);
+  if (state.model !== 'rotary-wing') return assert.fail('expected a rotary-wing airframe');
+  const fly = (seconds: number, pitch = 0, roll = 0, yaw = 0, throttle = 0.5) => {
+    for (let i = 0; i < seconds * 30; i++) {
+      rotaryWing(state, { pitch, roll, yaw, throttle }, config, STEP);
+      assert.ok(Math.hypot(state.velocity[0], state.velocity[2]) <= config.speed.max + 1e-6);
+    }
+  };
+  fly(3, -1, 1);
+  assert.ok(Math.hypot(...state.velocity) > 22);
+  cycleRotaryHold(state);
+  const anchor = [...state.position];
+  fly(8, 0, 0, 0.65);
+  assert.ok(Math.hypot(...state.velocity) < 0.10);
+  assert.ok(Math.hypot(state.position[0] - anchor[0], state.position[2] - anchor[2]) < 0.25);
+  assert.ok(Math.abs(state.heading) > 0.8);
+  fly(2, -0.45, 0.3);
+  assert.equal(state.hold?.anchor, undefined);
+  assert.ok(state.hold);
+  assert.ok(Math.hypot(state.position[0] - anchor[0], state.position[2] - anchor[2]) > 4);
+  assert.ok(Math.abs(state.position[1] - anchor[1]) < 0.01);
+  fly(2, 0, 0, 0, 0.73);
+  assert.equal(state.hold, undefined);
+  assert.ok(state.position[1] > anchor[1] + 6);
+});
+
+function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
+  const room = new Room('ABCDEF0123', 'rotary', activity);
+  const snapshot = () => room.snapshot();
+  const craft = () => snapshot().aircraft[0];
+  const strike = () => snapshot().strike!;
+  const clock = () => room.tick * STEP * 1000;
+  let seq = 0;
+  const send = (id: string, request: Parameters<Room['handle']>[1]) => room.handle(id, request, clock());
+  room.join('pilot');
+  room.join('gunner');
+  send('pilot', { v, type: 'claim', seat: 'hover/pilot' });
+  send('gunner', { v, type: 'claim', seat: 'hover/observer' });
+  const step = (count = 1) => {
+    for (let i = 0; i < count; i++) room.step(clock() + STEP * 1000);
+  };
+  const action = (id: string, action: CrewAction) =>
+    send(id, { v, type: 'crew', seq: ++seq, generation: craft().generation, action });
+  const pilot = (gun = false, roll = 0, throttle = 0.5) => send('pilot', {
+    v, type: 'flight', seq: ++seq, generation: craft().generation, command: { ...neutralFlight(throttle), roll },
+    weapons: { gun, assist: true },
+  });
+  const aim = (index: number) => {
+    const { position, orientation, generation } = craft();
+    const mount = aircraftDefinitions.helicopter.aimMount;
+    const offset = rotateVector(orientation, ...mount.position);
+    const [x, , z] = rotorTargets[index].position;
+    const [qx, qy, qz, qw] = orientation;
+    const [u, h, d] = rotateVector([-qx, -qy, -qz, qw],
+      x - position[0] - offset[0], rotorMarkerHeight - position[1] - offset[1], z - position[2] - offset[2]);
+    send('gunner', { v, type: 'aim', seq: ++seq, generation, command: {
+      yaw: Math.atan2(u, -d) / mount.yawLimit, pitch: Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+    } });
+  };
+  return { room, craft, strike, step, action, aim, send, pilot, clock };
+}
+
+test('pilot movement and fixed guns coexist with target marking and both guided weapons on one helicopter', () => {
+  const { craft, strike, step, action, aim, pilot, send } = helicopterRoom();
+  assert.deepEqual(craft().position, rotorApproach);
+  action('gunner', 'hold');
+  assert.equal(craft().rotaryHold, undefined);
+  action('pilot', 'cycle');
+  assert.equal(craft().crew?.weapon, 'turret');
+  action('pilot', 'hold');
+  assert.equal(craft().rotaryHold, 'hover');
+  action('gunner', 'cycle');
+  aim(1);
+  action('gunner', 'mark');
+  assert.equal(craft().crew?.designation, 'ridge-2');
+  action('gunner', 'launch');
+  for (let i = 0; i < 30; i++) {
+    pilot(strike().targets[0].health > 0, 0.20);
+    step();
+  }
+  assert.equal(craft().rotaryHold, 'altitude');
+  assert.ok(craft().position[0] > rotorApproach[0]);
+  assert.equal(strike().targets[0].health, 0);
+  assert.equal(strike().targets[1].health, 0);
+  assert.ok(craft().weapons!.gun! < 80);
+  assert.equal(craft().crew?.ammo.pulse, 2);
+
+  action('gunner', 'cycle');
+  for (const index of [2, 3]) {
+    aim(index);
+    action('gunner', 'mark');
+    assert.equal(craft().crew?.designation, rotorTargets[index].id);
+    action('gunner', 'launch');
+    step(75);
+    assert.equal(strike().targets[index].health, 0);
+  }
+  assert.equal(strike().complete, true);
+  assert.equal(strike().score, 500);
+  send('pilot', { v, type: 'reset' });
+  assert.deepEqual(craft().position, rotorApproach);
+  assert.equal(craft().rotaryHold, undefined);
+  assert.equal(craft().crew?.ammo.glide, 3);
+  assert.equal(strike().score, 500);
+});
+
+test('rotary flight practice brakes on stale input, parks on disconnect and resets safely on rejoin', () => {
+  const { room, craft, step, pilot, action, send, clock } = helicopterRoom('flight');
+  pilot(false, 0.8, 0.8);
+  step(8);
+  const altitude = craft().position[1];
+  step(90);
+  assert.ok(Math.hypot(...craft().velocity) < 0.05);
+  assert.ok(craft().position[1] - altitude < 2.3);
+  assert.equal(craft().throttle, 0.8);
+  action('pilot', 'hold');
+  step(10);
+  assert.equal(craft().rotaryHold, 'hover');
+  const parked = craft().position;
+  room.leave('pilot', clock());
+  step(90);
+  assert.deepEqual(craft().position, parked);
+  assert.equal(craft().rotaryHold, undefined);
+  assert.equal(craft().throttle, 0.5);
+  room.join('replacement');
+  send('replacement', { v, type: 'claim', seat: 'hover/pilot' });
+  step(30);
+  assert.deepEqual(craft().position, parked);
+  send('replacement', { v, type: 'reset' });
+  assert.deepEqual(craft().position, layouts.rotary.aircraft[0].position);
+  assert.equal(craft().generation, 1);
+});
+
+test('helicopter strike is only available in rotary rooms', () => {
+  const create = (layout: string) => readClientMessage(JSON.stringify({ v, type: 'create', layout, activity: 'rotor-strike' }));
+  assert.ok(create('rotary'));
+  assert.equal(create('shared'), null);
+});

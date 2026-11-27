@@ -1,0 +1,387 @@
+import { aircraftDefinitions, layouts, seatId } from '../shared/aircraft.ts';
+import type { AircraftDefinition, Layout, Spawn } from '../shared/aircraft.ts';
+import { INPUT_TIMEOUT_MS, neutralFlight, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
+import type { FlightCommand, FlightState } from '../shared/flight-state.ts';
+import type { AimCommand, AircraftSnapshot, ClientMessage, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
+
+import { supportsActivity, type Activity, type WeaponCommand, type WeaponReadout } from '../shared/strike.ts';
+import { rotorApproach } from '../shared/rotor-strike.ts';
+import { cycleRotaryHold } from '../shared/rotary-wing.ts';
+import type { DefenseIntensity } from '../shared/defense.ts';
+import { crewApproach, type CrewReadout } from '../shared/crew.ts';
+import { clamp, orientationFromEuler } from '../shared/flight-math.ts';
+import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
+import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
+
+interface Player {
+  seat: SeatSnapshot | null;
+  lastSequence: number;
+  turretUntil: number;
+  turretArmed: boolean;
+  flight: { command: FlightCommand; expires: number; weapons?: WeaponCommand } | null;
+}
+
+interface Aircraft {
+  spawn: Spawn;
+  config: AircraftDefinition;
+  state: FlightState;
+  aim: AimCommand;
+  generation: number;
+  pilot: SeatSnapshot;
+  weapons?: WeaponReadout;
+  crew?: CrewReadout;
+  gunner?: SeatSnapshot;
+  hold: number | null;
+  routeLeg: number;
+  autopilot?: StraightLevel;
+}
+
+type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' }>;
+function aircraftSnapshot({ spawn, state, generation, aim, weapons, crew, hold, config, routeLeg, autopilot }: Aircraft): AircraftSnapshot {
+  const [x, , z] = state.position;
+  const [vx, , vz] = state.velocity;
+  const needsTakeover = (state.model === 'fixed-wing' && state.aero.onRunway) ||
+    Math.hypot(x + vx * 9, z + vz * 9) >= config.bounds.radius;
+  return {
+    id: spawn.id, archetype: spawn.archetype, generation, aim: { ...aim },
+    position: [...state.position], velocity: [...state.velocity], orientation: [...state.orientation],
+    throttle: state.throttle, assist: state.assist,
+    ...(config.route ? { route: { leg: routeLeg + 1, total: config.route.length } } : {}),
+    ...(autopilot ? { autopilot: needsTakeover ? 'take-controls' as const : 'active' as const } : {}),
+    ...(weapons ? { weapons: { ...weapons } } : {}),
+    ...(state.model === 'rotary-wing' && state.hold ? { rotaryHold: state.hold.anchor ? 'hover' as const : 'altitude' as const } : {}),
+    ...(crew ? { crew: { ...crew, ammo: { ...crew.ammo }, readyAt: { ...crew.readyAt } }, headingHold: hold !== null } : {}),
+    ...(state.model === 'fixed-wing' ? { aero: { ...state.aero } } : {}),
+  };
+}
+
+export class Room {
+  readonly players = new Map<string, Player>();
+  readonly seats = new Map<string, SeatSnapshot>();
+  private readonly aircraft = new Map<string, Aircraft>();
+  readonly code: string;
+  readonly layout: Layout;
+  private readonly strike?: StrikeRange;
+  private readonly assistedCrew: boolean;
+  tick = 0;
+  emptySince: number | null = null;
+
+  constructor(code: string, layout: Layout,
+    activity: Activity = layout === 'fortress' ? 'escort' : layout === 'bomber' ? 'defense' : 'flight',
+    intensity: DefenseIntensity = 'standard', assistedCrew = false) {
+    this.code = code;
+    this.layout = layout;
+    this.assistedCrew = assistedCrew;
+    if (activity !== 'flight' && supportsActivity(layout, activity)) this.strike = new StrikeRange(activity, intensity);
+    for (const entry of layouts[layout].aircraft) {
+      const spawn: Spawn = this.strike && activity !== 'escort' && activity !== 'defense' && activity !== 'endless' ?
+        { ...entry, position: activity === 'crew' ? crewApproach : activity === 'rotor-strike' ? rotorApproach : [entry.id === 'blue' ? -81 : -45, 43, 55] } : entry;
+      const config: AircraftDefinition = aircraftDefinitions[spawn.archetype];
+      for (const station of config.stations) {
+        const id = seatId(spawn.id, station.role);
+        this.seats.set(id, { id, aircraftId: spawn.id, role: station.role, occupant: null });
+      }
+      const pilot = this.seats.get(seatId(spawn.id, 'pilot'))!;
+      const weapons = this.strike && config.weaponMounts ? loadWeapons(config.weaponMounts, this.strike.activity) : undefined;
+      const crew = this.strike && config.crewMounts ? loadCrew(config.crewMounts) : undefined;
+      const gunner = this.seats.get(seatId(spawn.id, 'observer'));
+      this.aircraft.set(spawn.id, {
+        spawn, config, pilot, state: spawnFlight(spawn, config), generation: 0, aim: { yaw: 0, pitch: 0 }, weapons, crew, gunner, hold: null, routeLeg: 0,
+      });
+    }
+  }
+
+  join(id: string): boolean {
+    if (this.players.size >= 2 || this.players.has(id)) return false;
+    this.players.set(id, { seat: null, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false });
+    this.emptySince = null;
+    return true;
+  }
+
+  leave(id: string, now: number) {
+    const player = this.players.get(id);
+    if (!player) return;
+    this.release(player);
+    this.players.delete(id);
+    if (!this.players.size) this.emptySince = now;
+  }
+
+  private release(player: Player, switching = false) {
+    if (!player.seat) return;
+    const aircraft = this.aircraft.get(player.seat.aircraftId)!;
+    if (player.seat.role === 'pilot') {
+      const { state } = aircraft;
+      aircraft.hold = null;
+      if (switching || (this.assistedCrew && aircraft.gunner?.occupant)) {
+        this.stopGunnerFire(aircraft);
+        if (state.model === 'rotary-wing') state.hold = undefined;
+      } else {
+        this.clearGunner(aircraft);
+        if (aircraft.crew) this.strike?.cancelCrewShots(aircraft.spawn.id);
+        if (state.model === 'fixed-wing') state.angularVelocity = [0, 0, 0];
+        else {
+          state.velocity = [0, 0, 0];
+          state.pitch = state.bank = state.yawRate = 0;
+          state.throttle = 0.5;
+          state.hold = undefined;
+          state.orientation = orientationFromEuler(0, state.heading, 0);
+        }
+      }
+    }
+    if (!switching && player.seat.role === 'observer') this.clearGunner(aircraft);
+    player.seat.occupant = null;
+    player.seat = null;
+    player.flight = null;
+    player.turretUntil = 0;
+    player.turretArmed = false;
+    if (!switching) this.updateAutopilot(aircraft);
+  }
+
+  private stopGunnerFire(aircraft: Aircraft) {
+    const gunner = aircraft.gunner?.occupant && this.players.get(aircraft.gunner.occupant);
+    if (gunner) {
+      gunner.turretUntil = 0;
+      gunner.turretArmed = false;
+    }
+  }
+
+  private clearGunner(aircraft: Aircraft) {
+    if (aircraft.crew) aircraft.crew.designation = null;
+    this.stopGunnerFire(aircraft);
+  }
+
+  private updateAutopilot(aircraft: Aircraft) {
+    if (this.assistedCrew && !aircraft.pilot.occupant && aircraft.gunner?.occupant) {
+      aircraft.autopilot ??= captureStraightLevel(aircraft.state);
+    } else if (aircraft.autopilot) {
+      this.stopGunnerFire(aircraft);
+      aircraft.autopilot = undefined;
+    }
+  }
+
+  private occupy(id: string, player: Player, seat: SeatSnapshot) {
+    player.seat = seat;
+    seat.occupant = id;
+    this.updateAutopilot(this.aircraft.get(seat.aircraftId)!);
+  }
+
+  private hasPilot(aircraft: Aircraft) {
+    const { state } = aircraft;
+    return Boolean(aircraft.pilot.occupant ||
+      aircraft.autopilot && (state.model !== 'fixed-wing' || !state.aero.onRunway));
+  }
+
+  handle(id: string, message: RoomMessage, now: number): string | undefined {
+    const player = this.players.get(id);
+    if (!player) return 'Join a room first.';
+    if (message.type === 'claim') {
+      const seat = this.seats.get(message.seat);
+      if (!seat) return 'That seat does not exist.';
+      if (seat.occupant === id) return;
+      if (seat.occupant) return 'That seat is occupied.';
+      if (player.seat) return 'Return to the lobby before choosing another seat.';
+      this.occupy(id, player, seat);
+      return;
+    }
+    if (message.type === 'release') {
+      this.release(player);
+      return;
+    }
+    if ('seq' in message) {
+      if (message.seq <= player.lastSequence) return;
+      player.lastSequence = message.seq;
+    }
+    if (message.type === 'switch-seat') {
+      const from = player.seat;
+      const to = this.seats.get(message.seat);
+      if (!this.assistedCrew || !from || from.id !== message.from || !to ||
+        to.aircraftId !== from.aircraftId || to === from) return 'That seat change is unavailable.';
+      if (to.occupant) return 'That seat is occupied.';
+      this.release(player, true);
+      this.occupy(id, player, to);
+      return;
+    }
+    if (message.type === 'restart') {
+      if (!this.strike || message.run !== this.strike.run) return;
+      if (id !== this.owner()) return 'Only the room host can restart the range.';
+      this.strike.restart();
+      for (const aircraft of this.aircraft.values()) this.reset(aircraft);
+      return;
+    }
+    if (message.type === 'idle') {
+      player.flight = null;
+      player.turretUntil = 0;
+      player.turretArmed = false;
+      return;
+    }
+    if (!player.seat) return;
+    const aircraft = this.aircraft.get(player.seat.aircraftId)!;
+    const station = aircraft.config.stations.find((station) => station.role === player.seat!.role)!;
+    if (message.type === 'crew') {
+      if (message.generation !== aircraft.generation) return;
+      if (message.action === 'hold') {
+        if (station.role !== 'pilot') return;
+        const { state } = aircraft;
+        if (state.model === 'rotary-wing') cycleRotaryHold(state);
+        else if (aircraft.crew) aircraft.hold = aircraft.hold === null ? headingOf(state.orientation) : null;
+        if (player.flight && (aircraft.hold !== null || state.model === 'rotary-wing' && state.hold)) {
+          player.flight.command = neutralFlight(state.throttle);
+        }
+        return;
+      }
+      if (!aircraft.crew || !this.strike) return;
+      const { aimMount, crewMounts } = aircraft.config;
+      if (station.role !== 'observer' || !aimMount || !crewMounts) return;
+      if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts);
+      if (!this.hasPilot(aircraft)) return;
+      if (message.action === 'mark') this.strike.mark(aircraft.state, aimMount, aircraft.aim, aircraft.crew);
+      if (message.action === 'launch') {
+        this.strike.fireCrew(aircraft.spawn.id, aircraft.state, aimMount, aircraft.aim, crewMounts, aircraft.crew, this.tick, false);
+      }
+      return;
+    }
+    if (message.type === 'aim') {
+      const mount = aircraft.config.aimMount;
+      if (station.input === 'aim' && mount && message.generation === aircraft.generation) {
+        aircraft.aim = {
+          yaw: message.command.yaw * mount.yawLimit,
+          pitch: message.command.pitch * mount.pitchLimit,
+        };
+        if (aircraft.crew && this.hasPilot(aircraft)) {
+          if (!message.fire) player.turretArmed = true;
+          player.turretUntil = message.fire && player.turretArmed ? now + INPUT_TIMEOUT_MS : 0;
+        }
+      }
+      return;
+    }
+    if (station.input !== 'flight') return;
+    switch (message.type) {
+      case 'drop':
+        if (message.generation === aircraft.generation && aircraft.weapons && aircraft.config.weaponMounts) {
+          this.strike?.fire('bomb', aircraft.spawn.id, aircraft.state, aircraft.config.weaponMounts,
+            aircraft.weapons, this.tick, false);
+        }
+        break;
+      case 'flight':
+        if (message.generation === aircraft.generation) {
+          // Throttle is persistent even if transient axes expire before the next tick.
+          aircraft.state.throttle = message.command.throttle;
+          player.flight = {
+            command: message.command, expires: now + INPUT_TIMEOUT_MS, weapons: message.weapons,
+          };
+        }
+        break;
+      case 'reset':
+        if (aircraft.spawn.archetype === 'bomber') this.strike?.restart();
+        this.reset(aircraft);
+        break;
+      case 'assist':
+        aircraft.hold = null;
+        if (aircraft.state.model === 'rotary-wing') aircraft.state.hold = undefined;
+        aircraft.state.assist = !aircraft.state.assist;
+        break;
+    }
+  }
+
+  private reset(aircraft: Aircraft) {
+    if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
+    aircraft.state = spawnFlight(aircraft.spawn, aircraft.config);
+    aircraft.aim = { yaw: 0, pitch: 0 };
+    aircraft.generation++;
+    aircraft.routeLeg = 0;
+    aircraft.hold = null;
+    aircraft.autopilot = undefined;
+    this.updateAutopilot(aircraft);
+    this.clearGunner(aircraft);
+    if (aircraft.crew && aircraft.config.crewMounts) {
+      this.strike?.cancelCrewShots(aircraft.spawn.id);
+      aircraft.crew = loadCrew(aircraft.config.crewMounts);
+    }
+    if (this.strike && aircraft.config.weaponMounts) {
+      aircraft.weapons = loadWeapons(aircraft.config.weaponMounts, this.strike.activity);
+    }
+  }
+
+  step(now: number) {
+    this.tick++;
+    const lead = this.aircraft.values().next().value;
+    const bomber = lead?.spawn.archetype === 'bomber' ? lead : undefined;
+    const movingMission = this.strike?.activity === 'escort' || Boolean(bomber);
+    const pilotPresent = !movingMission || Boolean(lead && this.hasPilot(lead));
+    const wave = this.strike?.defenseWave;
+    this.strike?.step(this.tick, pilotPresent, bomber?.state, lead?.spawn.id);
+    if (this.strike?.activity === 'endless' && this.strike.defenseWave !== wave && bomber?.crew && bomber.config.crewMounts) {
+      bomber.crew.ammo = loadCrew(bomber.config.crewMounts).ammo;
+    }
+    for (const aircraft of this.aircraft.values()) {
+      if (!this.hasPilot(aircraft) || this.strike?.defenseFailed) continue;
+      const pilot = aircraft.pilot.occupant ? this.players.get(aircraft.pilot.occupant) : undefined;
+      if (pilot?.flight && now >= pilot.flight.expires) pilot.flight = null;
+      const { state, config, autopilot } = aircraft;
+      const leverSetting = state.throttle;
+      const safeCollective = !autopilot && !pilot?.flight && state.model === 'rotary-wing' && config.model === 'rotary-wing';
+      let command = autopilot ? straightLevelCommand(autopilot, state, config) :
+        pilot?.flight?.command ?? neutralFlight(safeCollective ? state.hold?.collective ?? config.defaultThrottle : leverSetting);
+      if (aircraft.hold !== null) {
+        if (Math.max(Math.abs(command.pitch), Math.abs(command.roll), Math.abs(command.yaw)) > 0.08) {
+          aircraft.hold = null;
+        } else {
+          let desired = aircraft.hold;
+          let pitch = 0;
+          if (config.route) {
+            let waypoint = config.route[aircraft.routeLeg];
+            if (Math.hypot(state.position[0] - waypoint[0], state.position[2] - waypoint[2]) < 125) {
+              aircraft.routeLeg = (aircraft.routeLeg + 1) % config.route.length;
+              waypoint = config.route[aircraft.routeLeg];
+            }
+            desired = Math.atan2(state.position[0] - waypoint[0], state.position[2] - waypoint[2]);
+            pitch = clamp((waypoint[1] - state.position[1]) * 0.008 - state.velocity[1] * 0.045, -0.16, 0.16);
+          }
+          const error = desired - headingOf(state.orientation);
+          const maxRoll = config.route ? 0.95 : 0.5;
+          const roll = clamp(-Math.atan2(Math.sin(error), Math.cos(error)) * (config.route ? 2 : 1.8), -maxRoll, maxRoll);
+          command = { ...neutralFlight(state.throttle), roll, pitch };
+        }
+      }
+      // Lost input and Heading Hold use the existing stabilized flight mode.
+      const preferredAssist = state.assist;
+      if (!pilot?.flight || aircraft.hold !== null) state.assist = true;
+      const crashed = stepFlight(state, command, config, STEP);
+      state.assist = preferredAssist;
+      if (safeCollective) state.throttle = leverSetting;
+      const [x, y, z] = state.position;
+      const { floor, ceiling, radius } = config.bounds;
+      if (crashed || y < floor || y > ceiling || Math.hypot(x, z) > radius) {
+        this.strike?.failDefense();
+        this.reset(aircraft);
+        continue;
+      }
+      if (pilot?.flight?.weapons?.gun && aircraft.weapons && config.weaponMounts) {
+        this.strike?.fire('gun', aircraft.spawn.id, state, config.weaponMounts, aircraft.weapons,
+          this.tick, pilot.flight.weapons.assist);
+      }
+      if (aircraft.crew && this.strike && config.aimMount && config.crewMounts) {
+        const gunner = aircraft.gunner?.occupant && this.players.get(aircraft.gunner.occupant);
+        if (gunner && gunner.turretUntil > now) {
+          this.strike.fireCrew(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts,
+            aircraft.crew, this.tick, true);
+        }
+        this.strike.clearDestroyedMark(aircraft.crew);
+      }
+    }
+  }
+
+  private owner() { return this.players.keys().next().value ?? null; }
+
+  get activity(): Activity { return this.strike?.activity ?? 'flight'; }
+
+  snapshot(): Snapshot {
+    return {
+      type: 'snapshot', code: this.code, tick: this.tick, layout: this.layout, players: this.players.size,
+      ...(this.assistedCrew ? { assistedCrew: true as const } : {}),
+      seats: [...this.seats.values()].map((seat) => ({ ...seat })),
+      aircraft: [...this.aircraft.values()].map(aircraftSnapshot),
+      ...(this.strike ? { strike: this.strike.snapshot(this.owner()) } : {}),
+    };
+  }
+}

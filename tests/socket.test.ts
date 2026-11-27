@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { test } from 'node:test';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { WebSocket } from 'ws';
+import { FrameTiming } from '../src/client/frame-timing.ts';
+import { HeadsetDiagnostics } from '../src/server/headset-diagnostics.ts';
+import { attachFlightServer } from '../src/server/socket.ts';
+import { bankAngle } from '../src/shared/flight-math.ts';
+import { neutralFlight } from '../src/shared/flight.ts';
+import { PROTOCOL_VERSION as v, SOCKET_PATH } from '../src/shared/protocol.ts';
+import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/protocol.ts';
+
+type ServerMessageType = ServerMessage["type"];
+async function connect(url: string, origin?: string) {
+  const socket = new WebSocket(url, { origin });
+  const messages: ServerMessage[] = [];
+  socket.on('message', (raw) => messages.push(JSON.parse(raw.toString()) as ServerMessage));
+  await once(socket, 'open');
+  return {
+    socket,
+    send: (type: string, data: object = {}) => socket.send(JSON.stringify({ v, type, ...data })),
+    async wait<T extends ServerMessageType>(type: T, check = (_entry: Extract<ServerMessage, { type: T }>) => true) {
+      const until = Date.now() + 3000;
+      do {
+        const message = messages.find((entry) => entry.type === type &&
+          check(entry as Extract<ServerMessage, { type: T }>));
+        if (message) return message as Extract<ServerMessage, { type: T }>;
+        await delay(15);
+      } while (Date.now() < until);
+      assert.fail(`Missing ${type} message`);
+    },
+  };
+}
+
+test('Pages and same-host clients can share a room through the configured socket server', async (t) => {
+  const origin = 'https://flight.ryanbeatty.net';
+  const server = createServer();
+  const flight = attachFlightServer(server, undefined, origin);
+  server.listen(0, '127.0.0.1');
+  t.after(() => { flight.close(); server.close(); });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const host = `127.0.0.1:${address.port}`;
+  const url = `ws://${host}${SOCKET_PATH}`;
+  await assert.rejects(connect(url, 'https://example.com'), /403/);
+  await assert.rejects(connect(url, 'http://flight.ryanbeatty.net'), /403/);
+
+  const hostPlayer = await connect(url, origin);
+  const guest = await connect(url, `http://${host}`);
+  hostPlayer.send('create', { layout: 'shared' });
+  const welcome = await hostPlayer.wait('welcome');
+  guest.send('join', { code: welcome.code });
+  const joined = await guest.wait('welcome');
+  assert.equal(joined.code, welcome.code);
+  assert.notEqual(joined.playerId, welcome.playerId);
+  await hostPlayer.wait('snapshot', (snapshot) => snapshot.players === 2);
+});
+
+test('headset timing reports a ten-second window and discards a pause', () => {
+  const timing = new FrameTiming();
+  timing.reset(72);
+  timing.sample(1000, true);
+  for (let frame = 1; frame <= 180; frame++) assert.equal(timing.sample(1000 + frame * 14, true), undefined);
+  timing.pause();
+  timing.sample(100_000, true);
+  let report;
+  for (let frame = 1; frame <= 723; frame++) {
+    report = timing.sample(100_000 + frame * 14, true);
+    if (report) break;
+  }
+  assert.ok(report);
+  assert.equal(report.windowMs, 10_010);
+  assert.equal(report.frames, 715);
+  assert.equal(report.p95Ms, 14);
+  assert.equal(report.peakMs, 14);
+  assert.equal(report.slowFrames, 0);
+});
+
+test('headset reports are local, rate limited, and attributed to independent seated clients', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'flight-headset-test-'));
+  const path = join(directory, 'headsets.jsonl');
+  const server = createServer();
+  const flight = attachFlightServer(server, new HeadsetDiagnostics(path));
+  server.listen(0, '127.0.0.1');
+  t.after(async () => {
+    flight.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await rm(directory, { recursive: true, force: true });
+  });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = `ws://127.0.0.1:${address.port}${SOCKET_PATH}`;
+  const pilot = await connect(url);
+  const gunner = await connect(url);
+  pilot.send('create', { layout: 'fortress', activity: 'escort' });
+  const welcome = await pilot.wait('welcome');
+  assert.equal(welcome.headsetLogging, true);
+  gunner.send('join', { code: welcome.code });
+  const guest = await gunner.wait('welcome');
+  const report: HeadsetReport = {
+    runtime: 'quest', windowMs: 10_000, frames: 720, p95Ms: 14, peakMs: 32, slowFrames: 2,
+    refreshHz: 72, renderScale: 0.82, rttMs: 10,
+  };
+  pilot.send('headset-timing', { report });
+  pilot.send('claim', { seat: 'fortress/pilot' });
+  gunner.send('claim', { seat: 'fortress/observer' });
+  await gunner.wait('snapshot', (entry) => entry.seats[0].occupant === welcome.playerId && entry.seats[1].occupant === guest.playerId);
+  gunner.send('headset-timing', { report: { ...report, slowFrames: 800 } });
+  await gunner.wait('error');
+  pilot.send('headset-timing', { report: { ...report, playerId: welcome.playerId } });
+  pilot.send('headset-timing', { report: { ...report, frames: 500 } });
+  gunner.send('headset-timing', { report: { ...report, refreshHz: null, renderScale: 0.72 } });
+  gunner.send('ping', { sent: 123 });
+  await gunner.wait('pong');
+  let lines: string[] = [];
+  for (let attempt = 0; attempt < 100; attempt++) {
+    lines = (await readFile(path, 'utf8')).trim().split('\n').filter(Boolean);
+    if (lines.length >= 2) break;
+    await delay(10);
+  }
+  assert.equal(lines.length, 2);
+  const records = lines.map((line) => JSON.parse(line));
+  const first = records.find((sample) => sample.seat === 'pilot');
+  const second = records.find((sample) => sample.seat === 'observer');
+  assert.equal(first.fps, 72);
+  assert.equal(first.mission, 'escort');
+  assert.equal(second.renderScale, 0.72);
+  assert.equal(second.refreshHz, null);
+  assert.notEqual(first.headset, second.headset);
+  assert.ok(records.every((sample) => !sample.playerId && !sample.code && Number.isFinite(sample.server.peakTimerGapMs)));
+});
+
+test('two WebSocket clients share authoritative aircraft state through reset and rejoin', { timeout: 12_000 }, async (t) => {
+  const server = createServer();
+  const flight = attachFlightServer(server);
+  server.listen(0, '127.0.0.1');
+  t.after(() => { flight.close(); server.close(); });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = `ws://127.0.0.1:${address.port}${SOCKET_PATH}`;
+  const pilot = await connect(url);
+  const observer = await connect(url);
+  const third = await connect(url);
+  pilot.send('create', { layout: 'shared' });
+  const welcome = await pilot.wait('welcome');
+  observer.send('join', { code: welcome.code });
+  const second = await observer.wait('welcome');
+  third.send('join', { code: welcome.code });
+  assert.match((await third.wait('error')).message, /two players/);
+  pilot.send('claim', { seat: 'tandem/pilot' });
+  await pilot.wait('snapshot', (entry) => entry.seats[0].occupant === welcome.playerId);
+  observer.send('claim', { seat: 'tandem/pilot' });
+  assert.match((await observer.wait('error')).message, /occupied/);
+  observer.send('claim', { seat: 'tandem/observer' });
+  await observer.wait('snapshot', (entry) => entry.seats[1].occupant === second.playerId);
+
+  pilot.send('flight', { seq: 0, generation: 0, command: { ...neutralFlight(0.7), roll: -1 } });
+  observer.send('aim', { seq: 0, generation: 0, command: { yaw: 0.6, pitch: -0.5 } });
+  const moved = (entry: Snapshot) => bankAngle(entry.aircraft[0].orientation) > 0.08 && entry.aircraft[0].aim.yaw > 0.5;
+  const pilotView = await pilot.wait('snapshot', moved);
+  assert.deepEqual(await observer.wait('snapshot', (entry) => entry.tick === pilotView.tick), pilotView);
+
+  pilot.send('reset');
+  await observer.wait('snapshot', (entry) => entry.aircraft[0].generation === 1);
+  pilot.socket.close();
+  await observer.wait('snapshot', (entry) => entry.players === 1 && entry.seats[0].occupant === null);
+  third.send('join', { code: welcome.code });
+  const rejoined = await third.wait('welcome');
+  third.send('claim', { seat: 'tandem/pilot' });
+  const final = await observer.wait('snapshot', (entry) => entry.seats[0].occupant === rejoined.playerId);
+  assert.deepEqual(final.aircraft.map((aircraft) => aircraft.id), ['tandem']);
+  assert.equal(final.aircraft[0].generation, 1);
+  assert.ok(Math.abs(bankAngle(final.aircraft[0].orientation)) < 1e-9);
+});
+
+test('crew WebSocket routes weapon actions to the owning seat only', { timeout: 10_000 }, async (t) => {
+  const server = createServer();
+  const flight = attachFlightServer(server);
+  server.listen(0, '127.0.0.1');
+  t.after(() => { flight.close(); server.close(); });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = `ws://127.0.0.1:${address.port}${SOCKET_PATH}`;
+  const pilot = await connect(url);
+  const gunner = await connect(url);
+  pilot.send('create', { layout: 'shared', activity: 'crew' });
+  const leader = await pilot.wait('welcome');
+  gunner.send('join', { code: leader.code });
+  const follower = await gunner.wait('welcome');
+  pilot.send('claim', { seat: 'tandem/pilot' });
+  gunner.send('claim', { seat: 'tandem/observer' });
+  await gunner.wait('snapshot', (state) =>
+    state.seats[0].occupant === leader.playerId && state.seats[1].occupant === follower.playerId);
+  pilot.send('crew', { seq: 1, generation: 0, action: 'cycle' });
+  pilot.send('aim', { seq: 2, generation: 0, fire: true, command: { yaw: 0.9, pitch: 0 } });
+  pilot.send('crew', { seq: 3, generation: 0, action: 'hold' });
+  const held = await gunner.wait('snapshot', (state) => Boolean(state.aircraft[0].headingHold));
+  assert.equal(held.aircraft[0].crew?.weapon, 'turret');
+  assert.equal(held.aircraft[0].aim.yaw, 0);
+  gunner.send('reset');
+  gunner.send('flight', { seq: 1, generation: 0, command: neutralFlight(1), weapons: { gun: true, assist: true } });
+  gunner.send('crew', { seq: 2, generation: 0, action: 'cycle' });
+  const selected = await pilot.wait('snapshot', (state) => state.aircraft[0].crew?.weapon === 'pulse');
+  assert.equal(selected.aircraft[0].generation, 0);
+  assert.equal(selected.aircraft[0].weapons?.gun, 80);
+  assert.ok(selected.aircraft[0].throttle < 0.5);
+  assert.deepEqual(await gunner.wait('snapshot', (state) => state.tick === selected.tick), selected);
+});

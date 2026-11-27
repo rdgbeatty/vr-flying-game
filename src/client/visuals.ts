@@ -1,0 +1,134 @@
+import {
+  Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type World,
+} from '@iwsdk/core';
+import { aircraftDefinitions, layouts, type AircraftDefinition, type Spawn } from '../shared/aircraft.ts';
+import { clamp, SIM_HZ } from '../shared/flight.ts';
+import type { AircraftSnapshot } from '../shared/protocol.ts';
+import { box } from '../scene-assets/geometry.ts';
+
+const accent = new MeshBasicMaterial({ color: 0xffd775 });
+const ticksPerMs = SIM_HZ / 1000;
+const bufferTicks = SIM_HZ * 0.10;
+const maxBacklog = SIM_HZ * 0.40;
+
+interface PoseSample {
+  state: AircraftSnapshot;
+  tick: number;
+}
+
+class AircraftView {
+  readonly root = new Group();
+  readonly from = new Vector3();
+  readonly to = new Vector3();
+  readonly q0 = new Quaternion();
+  readonly q1 = new Quaternion();
+  readonly mount = new Group();
+  private readonly samples: PoseSample[] = [];
+  private playhead = 0;
+  private renderedAt = 0;
+  private buffering = true;
+  private marker?: Group;
+  private swivel?: Group;
+  private rotor?: Group;
+
+  constructor(world: World, spawn: Spawn, readonly exterior: Group, private turret?: Group) {
+    const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
+    this.root.name = `Aircraft ${spawn.id}`;
+    this.root.add(exterior);
+    if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
+    this.root.visible = false;
+    world.createTransformEntity(this.root);
+    if (definition.aimMount) {
+      this.mount.name = 'Dummy aim mount';
+      this.mount.position.set(...definition.aimMount.position);
+      this.mount.rotation.y = definition.aimMount.heading ?? 0;
+      this.marker = new Group();
+      this.marker.name = 'Dummy aim direction';
+      box(this.marker, [0.022, 0.022, 4], accent, [0, 0, -2]);
+      const ring = new Mesh(new RingGeometry(0.45, 0.54, 24), accent);
+      ring.position.z = -34;
+      this.marker.add(ring);
+      this.mount.add(this.marker);
+      if (turret) {
+        this.swivel = turret.getObjectByName('Turret swivel') as Group;
+        this.mount.add(turret);
+        turret.visible = false;
+      }
+      this.root.add(this.mount);
+    }
+  }
+
+  receive(state: AircraftSnapshot, tick: number, now: number) {
+    const latest = this.samples.at(-1);
+    if (!latest || latest.state.generation !== state.generation || tick - this.playhead > maxBacklog) {
+      this.samples.length = 0;
+      this.playhead = tick;
+      this.renderedAt = now;
+      this.buffering = true;
+    } else if (tick <= latest.tick) return;
+    this.samples.push({ state, tick });
+  }
+
+  render(now: number) {
+    const latest = this.samples.at(-1);
+    if (!latest) return;
+    if (this.rotor && this.exterior.visible) this.rotor.rotation.y = (now * 0.008) % (Math.PI * 2);
+    const elapsed = Math.min(now - this.renderedAt, 100);
+    this.renderedAt = now;
+    const backlog = latest.tick - this.playhead;
+    if (this.buffering) this.buffering = backlog < bufferTicks;
+    if (!this.buffering) {
+      // Advance against server ticks on our own clock. A new packet can change
+      // the playback rate slightly but never rewinds the in-progress pose.
+      const rate = clamp(1 + (backlog - bufferTicks) * 0.025, 0.90, 1.10);
+      this.playhead = Math.min(latest.tick, this.playhead + elapsed * ticksPerMs * rate);
+    }
+    while (this.samples.length > 2 && this.samples[1].tick <= this.playhead) this.samples.shift();
+    const a = this.samples[0];
+    const b = this.samples[1] ?? a;
+    const alpha = a === b ? 0 : clamp((this.playhead - a.tick) / (b.tick - a.tick), 0, 1);
+    this.from.set(...a.state.position);
+    this.to.set(...b.state.position);
+    this.q0.set(...a.state.orientation);
+    this.q1.set(...b.state.orientation);
+    this.root.position.lerpVectors(this.from, this.to, alpha);
+    this.root.quaternion.slerpQuaternions(this.q0, this.q1, alpha);
+    if (this.marker) {
+      const from = a.state.aim;
+      const to = b.state.aim;
+      this.aim(from.yaw + (to.yaw - from.yaw) * alpha, from.pitch + (to.pitch - from.pitch) * alpha);
+    }
+  }
+
+  showSight(visible: boolean) {
+    if (this.marker) this.marker.visible = visible;
+  }
+
+  showExterior(visible: boolean) {
+    this.exterior.visible = visible;
+    if (this.turret) this.turret.visible = visible && Boolean(this.samples.at(-1)?.state.crew);
+  }
+
+  aim(yaw: number, pitch: number) {
+    this.swivel?.rotation.set(pitch, -yaw, 0, 'YXZ');
+    this.marker?.rotation.set(pitch, -yaw, 0, 'YXZ');
+  }
+
+  clear() {
+    this.samples.length = 0;
+    this.root.visible = false;
+  }
+}
+
+export async function createAircraftViews(world: World) {
+  const entries = Object.values(layouts).flatMap<Spawn>((layout) => layout.aircraft);
+  const views = await Promise.all(entries.map(async (spawn) => {
+    const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
+    const id = definition.visual === 'bomber' ? 'bomber' : definition.visual === 'fortress' ? 'fortress' : definition.visual === 'rotary-wing' ? 'helicopter' :
+      spawn.id === 'orange' ? 'orangePlane' : 'bluePlane';
+    const exterior = await world.assets.instantiate<Group>(id);
+    const turret = definition.crewMounts ? await world.assets.instantiate<Group>('crewTurret') : undefined;
+    return [spawn.id, new AircraftView(world, spawn, exterior, turret)] as const;
+  }));
+  return new Map(views);
+}

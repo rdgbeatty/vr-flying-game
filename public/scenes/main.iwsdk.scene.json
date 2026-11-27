@@ -1,0 +1,36 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "resources": {},
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [0.36, 0.60, 0.78, 1],
+      "equator": [0.71, 0.86, 0.91, 1],
+      "ground": [0.39, 0.60, 0.68, 1],
+      "elevationDeg": 0,
+      "dither": true
+    }
+  },
+  "nodes": [
+    {
+      "id": "cockpit-fill",
+      "name": "Cabin fill",
+      "components": {
+        "com.iwsdk.components.AmbientLight": { "color": [0.84, 0.91, 1, 1], "intensity": 0.77 }
+      }
+    },
+    {
+      "id": "sunlight",
+      "name": "Sunlight",
+      "transform": { "position": [-10, 13, 8], "rotationDeg": [-42, -33, 0] },
+      "components": {
+        "com.iwsdk.components.DirectionalLight": { "color": [1, 0.95, 0.84, 1], "intensity": 1.7, "castShadow": false }
+      }
+    },
+    {
+      "id": "island",
+      "name": "Island airfield",
+      "content": { "type": "asset", "asset": "island" }
+    }
+  ]
+}

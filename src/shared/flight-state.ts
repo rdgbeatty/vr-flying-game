@@ -1,0 +1,43 @@
+import type { Orientation, Vec3 } from './flight-math.ts';
+
+export interface FlightCommand {
+  pitch: number;
+  roll: number;
+  yaw: number;
+  throttle: number;
+}
+
+export interface FlightPose {
+  position: Vec3;
+  velocity: Vec3;
+  orientation: Orientation;
+  throttle: number;
+  assist: boolean;
+}
+
+export interface FixedWingTelemetry {
+  angleOfAttack: number;
+  sideslip: number;
+  loadFactor: number;
+  stall: 'normal' | 'approaching' | 'stalled';
+  onRunway: boolean;
+}
+
+export interface FixedWingState extends FlightPose {
+  model: 'fixed-wing';
+  /** Pitch, yaw and roll about the body X, Y and Z axes. */
+  angularVelocity: Vec3;
+  power: number;
+  aero: FixedWingTelemetry;
+}
+
+export interface RotaryWingState extends FlightPose {
+  model: 'rotary-wing';
+  pitch: number;
+  bank: number;
+  heading: number;
+  yawRate: number;
+  hold?: { altitude: number; collective: number; anchor?: Vec3 };
+}
+
+export type FlightState = FixedWingState | RotaryWingState;
