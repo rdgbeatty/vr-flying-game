@@ -85,7 +85,9 @@ const create = async (layout: string, activity = 'flight', intensity = 'standard
   await a.getByText('Choose a seat').waitFor();
   const invite = a.url();
   if (viaDirectory) {
-    const name = (await a.locator('#room-title').textContent())?.match(/Game [A-F0-9]{4}/)?.[0];
+    const gameName = /Game [A-F0-9]{4}/;
+    const title = a.locator('#room-title').filter({ hasText: gameName });
+    const name = (await title.textContent())?.match(gameName)?.[0];
     assert.ok(name, 'The host should see the name shown in the game list');
     await b.locator('#games').getByRole('button', { name: `Separate planes · ${name} · 1/2`, exact: true }).click();
   } else {
