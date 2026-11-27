@@ -2,7 +2,7 @@
 
 A two-player flight game for desktop and immersive WebXR sessions. Fly separate trainers, share a tandem trainer, escort a convoy, defend a bomber, or crew a helicopter on a low-speed strike. Flight practice and the free-play range use the same private room system.
 
-## Start on desktop
+## Run locally on desktop
 
 Use Node.js 22.12+ from the Node 22 line and npm 11. Run install, build, and launch from the project directory. On Linux or WSL, setting the ONNX variable skips the SDK reference tool's optional CUDA download. Use the same operating system for install, build, and launch.
 
@@ -18,7 +18,14 @@ Choose a layout and **Create room**. Share **Copy invite link** or the 10-charac
 
 ## Publish to flight.ryanbeatty.net
 
-GitHub Actions builds the client and publishes `dist/` to Pages. The Node room server runs separately at `wss://flight-api.ryanbeatty.net/flight`. The public build uses that endpoint by default. Set the repository Actions variable `FLIGHT_SOCKET_URL` to use a different secure WebSocket endpoint, then rerun the workflow. A local build without `VITE_FLIGHT_SOCKET_URL` connects to its own host for LAN play.
+GitHub Actions builds the game client and publishes `dist/` to Pages. The hosted game uses two connections from the browser. [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+
+| Browser connects to | What it provides |
+| --- | --- |
+| `https://flight.ryanbeatty.net/` | GitHub Pages serves the game page, JavaScript, and assets. |
+| `wss://flight-api.ryanbeatty.net/flight` | The Node room server runs the shared flight simulation, handles room creation and joins, and receives headset timing reports. |
+
+The game opens the secure WebSocket automatically. Set the repository Actions variable `FLIGHT_SOCKET_URL` to use a different endpoint, then rerun the workflow. For a local build with no `VITE_FLIGHT_SOCKET_URL` configured, Node serves both the files and multiplayer under the local game URL.
 
 1. In a checkout on the machine that runs the HTTPS proxy or tunnel, start one copy of the room server. Each running copy has its own in-memory rooms. Use a separate checkout if you also develop on that machine, since the production install omits development tools.
 
@@ -27,26 +34,16 @@ GitHub Actions builds the client and publishes `dist/` to Pages. The Node room s
    npm start -- --socket-only --host 127.0.0.1 --port 8080 --allowed-origin https://flight.ryanbeatty.net
    ```
 
-   For a Cloudflare Tunnel, add a published application route from `flight-api.ryanbeatty.net` to the HTTP service `http://127.0.0.1:8080`. Run `cloudflared` on the same machine and keep it and Node running. Check `https://flight-api.ryanbeatty.net/healthz` for `{"status":"ok"}`. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/) · [Cloudflare WebSockets](https://developers.cloudflare.com/network/websockets/)
+   Run `cloudflared` on the same machine as Node. It opens an outbound connection to Cloudflare, which relays requests from the public hostname to the Node service over loopback. Add a **Published application** route from `flight-api.ryanbeatty.net` to `http://127.0.0.1:8080`. The dashboard creates the proxied `flight-api` CNAME to `<tunnel-UUID>.cfargotunnel.com`. Keep both Node and `cloudflared` running on the backend host. Check `https://flight-api.ryanbeatty.net/healthz` for `{"status":"ok"}`. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/#publish-an-application) · [Cloudflare tunnel routing and DNS](https://developers.cloudflare.com/tunnel/concepts/routing/)
 2. On the GitHub repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** and set **Custom domain** to `flight.ryanbeatty.net`. [GitHub Pages custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 3. In Cloudflare DNS, replace the existing `flight` LAN A record with a **DNS only** CNAME to the Pages account hostname. Use `rdgbeatty.github.io` if the repo is under the same account as the sibling projects. Enter the hostname alone, with no repository path. Once GitHub issues the certificate, enable **Enforce HTTPS** in Pages. [GitHub custom subdomain setup](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain)
 4. Push to the default `main` branch or run **Publish Flight Sandbox to Pages** manually from that branch. Confirm the deployment succeeds, then open the custom HTTPS URL. Create a room and join from an independent browser using the invite. Repeat with a Quest and a second device, ideally on separate networks.
 
 ## Play on Quest 2 or Quest 3 over Wi-Fi
 
-1. Use a hostname you control, such as `flight.example.com`, and a certificate chain trusted by Quest Browser for that hostname. One way to obtain it is Certbot with a DNS-01 challenge. On a machine with Certbot, run `certbot certonly --manual --preferred-challenges dns -d flight.example.com` and follow the prompt to create the DNS TXT record. The challenge uses public DNS and needs no inbound Internet connection to your game server. [Let's Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) · [Certbot manual certificates](https://eff-certbot.readthedocs.io/en/stable/using.html#manual)
-2. Set a LAN DNS record for `flight.example.com` to the host computer's Wi-Fi/Ethernet IPv4 address, for example `192.168.1.50`. Use the DNS resolver configured for the headsets' Wi-Fi. The name you open must match the certificate. Use the full certificate chain and a private key readable by the account that runs the server.
-3. Build the client once, then start the HTTPS and WebSocket server together. Substitute your certificate paths and keep the private key outside the project directory.
+Open `https://flight.ryanbeatty.net/` in Quest Browser. The page automatically connects to `wss://flight-api.ryanbeatty.net/flight` to create or join rooms. Select a seat, stay seated facing forward, and choose **Enter VR**. A second headset or desktop can join using the invite link.
 
-   ```bash
-   npm run build
-   npm run dev:lan -- --port 8443 --cert /path/to/fullchain.pem --key /path/to/privkey.pem
-   ```
-
-4. On the same Wi-Fi, open `https://flight.example.com:8443/` in Quest Browser. The page should load without a certificate warning. Create or join the room, select a seat, stay seated facing forward, and choose **Enter VR**. The multiplayer connection uses `wss://flight.example.com:8443/flight` on the same origin. A desktop guest can open that same invite.
-5. For a quick two-headset check, take both pilot seats in **Separate planes** and bank in opposite directions. Watch for each other's plane and confirm one pilot's reset leaves the other flying. Then create a **Shared plane** room, have one player pilot and the other move the aim marker, and swap seats from the lobby. Try **Helicopter** at 50% collective, then climb, descend, yaw, and move laterally. Use the Quest system menu to leave immersive mode.
-
-**Windows and WSL2.** Running on Windows directly lets you use the LAN IPv4 address from `ipconfig`. Allow inbound TCP 8443 in Windows Firewall on the private network. For WSL2, either enable `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig` on supported Windows 11, restart WSL, and allow TCP 8443 through its Hyper-V firewall, or forward TCP 8443 from the Windows LAN address to the WSL address using Windows `netsh interface portproxy`. For example, run `netsh interface portproxy add v4tov4 listenaddress=192.168.1.50 listenport=8443 connectaddress=172.22.48.10 connectport=8443` in elevated PowerShell, replacing both addresses. With NAT, get the current WSL address with `wsl hostname -I` and update the proxy if it changes. From another LAN device, verify the HTTPS URL before putting on the headset. Use a Wi-Fi network that allows devices to reach each other. A local CA is another option only if Quest Browser on each headset already trusts that CA. [Microsoft WSL networking](https://learn.microsoft.com/en-us/windows/wsl/networking)
+For a quick two-headset check, take both pilot seats in **Separate planes** and bank in opposite directions. Watch for each other's plane and confirm one pilot's reset leaves the other flying. Then create a **Shared plane** room, have one player pilot and the other move the aim marker, and swap seats from the lobby. Try **Helicopter** at 50% collective, then climb, descend, yaw, and move laterally. Use the Quest system menu to leave immersive mode.
 
 ### Headset cockpit and performance checks
 
@@ -56,13 +53,13 @@ GitHub Actions builds the client and publishes `dist/` to Pages. The Node room s
 
 #### Headset timing logs
 
-During a visible, seated VR session, the game automatically sends a timing report about every 10 seconds. Each server appends reports to `.iwsdk/diagnostics/headsets-<port>.jsonl` in the project directory. The IWSDK development server uses `headsets-dev.jsonl`. A terminal running the server shows the first report and a one-line update about every 30 seconds per headset. Each connection gets a temporary ID to distinguish simultaneous players.
+During a visible, seated VR session, the game automatically sends a timing report about every 10 seconds. The Node room server appends reports to `.iwsdk/diagnostics/headsets-<port>.jsonl` in its project directory. For hosted play, read the file on the machine running the room server. The IWSDK development server uses `headsets-dev.jsonl`. A terminal running the server shows the first report and a one-line update about every 30 seconds per headset. Each connection gets a temporary ID to distinguish simultaneous players.
 
 ```powershell
-Get-Content .iwsdk/diagnostics/headsets-8444.jsonl -Tail 5 -Wait
+Get-Content .iwsdk/diagnostics/headsets-8080.jsonl -Tail 5 -Wait
 ```
 
-In WSL, use `tail -n 5 -f .iwsdk/diagnostics/headsets-8444.jsonl`. Look for `"runtime":"quest"` when analyzing Quest hardware. Reports include browser callback FPS, the estimated 95th-percentile frame interval in 1 ms buckets, peak interval, slow frames, headset refresh rate when reported, render scale, round-trip time, mission, and seat. A slow frame interval exceeds one and a half refresh intervals. The server fields summarize recent scheduling gaps of at least 50 ms and simulation time skipped during catch-up. Compare runs with the same mission and seat.
+For the deployment example on Linux or WSL, use `tail -n 5 -f .iwsdk/diagnostics/headsets-8080.jsonl`. Look for `"runtime":"quest"` when analyzing Quest hardware. Reports include browser callback FPS, the estimated 95th-percentile frame interval in 1 ms buckets, peak interval, slow frames, headset refresh rate when reported, render scale, round-trip time, mission, and seat. A slow frame interval exceeds one and a half refresh intervals. The server fields summarize recent scheduling gaps of at least 50 ms and simulation time skipped during catch-up. Compare runs with the same mission and seat.
 
 ### Assisted Crew
 
@@ -189,5 +186,22 @@ Keep `npm run preview` running in one terminal and run `npm run test:browser` in
 Run `npm run dev` for the IWSDK managed development browser, or `npx @iwsdk/cli dev up --ai-mode agent --foreground` for headless emulation. In a second terminal, use `npm run dev:status` to get the local URL and confirm browser command readiness. If the SDK's developer tools cannot register on a Windows-mounted WSL directory, run them from a project copy under the WSL Linux filesystem. The standalone LAN server can still run from Windows or WSL. IWER is the SDK's browser-based emulator for immersive WebXR sessions. [IWSDK setup](https://developers.meta.com/vr/documentation/iwsdk/guides/01-project-setup/) · [IWSDK emulator controls](https://iwsdk.dev/guides/02-testing-experience.html)
 
 To check a physical control in emulation, claim a pilot seat, open **Diagnostics**, enter VR, and confirm `npx @iwsdk/cli xr status` reports an active emulated session. With the default headset pose at `(0, 1.6, 0)`, move the right controller to about `(0.25, 1.17, -0.53)` with `xr set-transform`. Use `xr set-gamepad-state` to set squeeze (button 1) to 1, move it about 0.1 m right or forward, then set squeeze to 0. Pitch and roll should return to zero. Repeat with the left controller near `(-0.31, 1.17, -0.48)` and move it about 0.1 m forward. Power should stay at the selected level after release. The controller's grip pose controls the levers. Its forward pointing ray controls observer aim when the trigger is held. [IWSDK XR input](https://iwsdk.dev/concepts/xr-input/)
+
+### Local headset testing over Wi-Fi
+
+Use these steps when serving a development build directly from your LAN. In this setup, the Node server serves the game files and multiplayer on the same hostname and port.
+
+1. Use a hostname you control, such as `flight.example.com`, and a certificate chain trusted by Quest Browser for that hostname. One way to obtain it is Certbot with a DNS-01 challenge. On a machine with Certbot, run `certbot certonly --manual --preferred-challenges dns -d flight.example.com` and follow the prompt to create the DNS TXT record. The challenge uses public DNS and needs no inbound Internet connection to your game server. [Let's Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) · [Certbot manual certificates](https://eff-certbot.readthedocs.io/en/stable/using.html#manual)
+2. Set a LAN DNS record for `flight.example.com` to the host computer's Wi-Fi/Ethernet IPv4 address, for example `192.168.1.50`. Use the DNS resolver configured for the headsets' Wi-Fi. The name you open must match the certificate. Use the full certificate chain and a private key readable by the account that runs the server.
+3. Build the client once with `VITE_FLIGHT_SOCKET_URL` unset, then start the HTTPS and WebSocket server together. Substitute your certificate paths and keep the private key outside the project directory.
+
+   ```bash
+   npm run build
+   npm run dev:lan -- --port 8443 --cert /path/to/fullchain.pem --key /path/to/privkey.pem
+   ```
+
+4. On the same Wi-Fi, open `https://flight.example.com:8443/` in Quest Browser. The page should load without a certificate warning. Create or join the room, select a seat, stay seated facing forward, and choose **Enter VR**. The multiplayer connection uses `wss://flight.example.com:8443/flight`. A desktop guest can open that same invite.
+
+**Windows and WSL2.** Running on Windows directly lets you use the LAN IPv4 address from `ipconfig`. Allow inbound TCP 8443 in Windows Firewall on the private network. For WSL2, either enable `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig` on supported Windows 11, restart WSL, and allow TCP 8443 through its Hyper-V firewall, or forward TCP 8443 from the Windows LAN address to the WSL address using Windows `netsh interface portproxy`. For example, run `netsh interface portproxy add v4tov4 listenaddress=192.168.1.50 listenport=8443 connectaddress=172.22.48.10 connectport=8443` in elevated PowerShell, replacing both addresses. With NAT, get the current WSL address with `wsl hostname -I` and update the proxy if it changes. From another LAN device, verify the HTTPS URL before putting on the headset. Use a Wi-Fi network that allows devices to reach each other. A local CA is another option only if Quest Browser on each headset already trusts that CA. [Microsoft WSL networking](https://learn.microsoft.com/en-us/windows/wsl/networking)
 
 See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the checks run and the remaining real-headset test list.
