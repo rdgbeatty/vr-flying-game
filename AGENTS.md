@@ -112,12 +112,14 @@ active XR session (`npx @iwsdk/cli xr status`). A flat runtime screenshot taken
 outside XR can prove that the app renders, but it cannot prove immersive pose or
 interaction correctness.
 
-For a physical headset smoke test, run `npx @iwsdk/cli dev status`, open a URL from
-`data.runtimeUrls.network` on a headset connected to the same Wi-Fi network,
-and accept the expected local certificate warning. To run or automate the app
-on a Quest connected over USB, invoke `iwsdk-native-xr-test` instead. See
-[Testing Your Experience](https://iwsdk.dev/guides/02-testing-experience.html)
-for the complete workflow.
+Run automated tests locally. Start a local server for browser or emulation tests
+that need one, then stop it when testing is complete. Commit and push game
+changes to `main` and verify that the GitHub Pages deployment succeeds before
+handing off for owner playtesting. The owner tests on physical headsets at
+`https://flight.ryanbeatty.net`.
+
+For direct testing or debugging on a Quest connected over USB, invoke
+`iwsdk-native-xr-test`. See [Testing Your Experience](https://iwsdk.dev/guides/02-testing-experience.html).
 
 **Meta VR Glasses are not a Quest.** Their view is much narrower (37° left and
 right, 25° up, 43° down) and their main input is gaze plus a pinch. Before
