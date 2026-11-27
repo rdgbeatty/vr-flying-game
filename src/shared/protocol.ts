@@ -7,6 +7,7 @@ import { crewActions, type CrewAction, type CrewReadout } from './crew.ts';
 import { defenseIntensities, type DefenseIntensity } from './defense.ts';
 import { activities, supportsActivity } from './strike.ts';
 import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
+import { sorties, unlocks, type Profile, type Sortie, type SortieEarnings, type Unlock } from './progression.ts';
 
 export const PROTOCOL_VERSION = 7;
 export const SOCKET_PATH = '/flight';
@@ -30,6 +31,10 @@ export interface HeadsetReport extends HeadsetFrameReport {
 
 export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'create'; layout: Layout; activity?: Activity; intensity?: DefenseIntensity; assistedCrew?: true } |
+  { type: 'profile-open'; code?: string } |
+  { type: 'purchase'; unlock: Unlock } |
+  { type: 'create-sortie'; sortie: Sortie } |
+  { type: 'end-sortie'; run: number } |
   { type: 'join'; code: string } |
   { type: 'claim'; seat: string } |
   { type: 'switch-seat'; from: string; seat: string; seq: number } |
@@ -75,6 +80,7 @@ export interface Snapshot {
   layout: Layout;
   assistedCrew?: true;
   players: number;
+  sortie?: { id: Sortie; ended: boolean };
   seats: SeatSnapshot[];
   aircraft: AircraftSnapshot[];
   strike?: StrikeSnapshot;
@@ -85,6 +91,9 @@ export type ServerMessage =
   { type: 'left' } |
   { type: 'error'; message: string } |
   { type: 'pong'; sent: number } |
+  { type: 'profile'; profile: Profile; code?: string } |
+  { type: 'progress-error'; message: string } |
+  { type: 'earnings'; room: string; run: number; earnings: SortieEarnings } |
   Snapshot;
 
 const validSequence = (value: unknown): value is number =>
@@ -118,6 +127,17 @@ export function readClientMessage(json: string): ClientMessage | null {
   if (!data || data.v !== PROTOCOL_VERSION) return null;
   const v = PROTOCOL_VERSION;
   switch (data.type) {
+    case 'profile-open':
+      return data.code === undefined || typeof data.code === 'string' && /^[0-9a-f]{64}$/.test(data.code) ?
+        { v, type: data.type, code: data.code as string | undefined } : null;
+    case 'purchase':
+      return typeof data.unlock === 'string' && Object.hasOwn(unlocks, data.unlock) ?
+        { v, type: data.type, unlock: data.unlock as Unlock } : null;
+    case 'create-sortie':
+      return sorties.some((sortie) => sortie === data.sortie) ?
+        { v, type: data.type, sortie: data.sortie as Sortie } : null;
+    case 'end-sortie':
+      return validSequence(data.run) ? { v, type: data.type, run: data.run } : null;
     case 'create': {
       if (typeof data.layout !== 'string' || !Object.hasOwn(layouts, data.layout)) return null;
       const activity = data.activity ?? (data.layout === 'fortress' ? 'escort' : data.layout === 'bomber' ? 'defense' : 'flight');

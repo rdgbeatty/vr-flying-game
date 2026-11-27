@@ -14,7 +14,16 @@ npm run preview
 
 On Windows PowerShell, run `npm ci` for the install step. Open `http://localhost:8443/` in a browser with WebGL 2. To let another desktop on the LAN connect, start with `npm run dev:lan` in place of `npm run preview`, and have both players use `http://<host-LAN-IP>:8443/`.
 
-Choose a layout and **Create room**. Share **Copy invite link** or the 10-character code. A guest can open the invite or enter the code and select **Join room**. Choose an available seat. **Lobby** releases your seat so you can swap roles. The room URL survives a refresh. Rejoining gives you a fresh connection and lets you claim an available seat. An otherwise empty room can be rejoined for five minutes while the server stays running.
+Open **Sandbox practice**, choose a layout and select **Create room**. Share **Copy invite link** or the 10-character code. A guest can open the invite or enter the code and select **Join room**. Choose an available seat. **Lobby** releases your seat so you can swap roles. The room URL survives a refresh. Rejoining gives you a fresh connection and lets you claim an available seat. An otherwise empty room can be rejoined for five minutes while the server stays running.
+
+## Arcade progression playtest
+
+1. Open the game and select **Create flight profile → Training strike**. Share the room invite. Your partner opens the invite and creates their own flight profile. Each of you claims a trainer.
+2. Fly toward the two marked robots. On desktop hold **Space** to fire. On Quest, choose **Enter VR**, grip the stick and squeeze its trigger to fire. Each seated player earns 10 credits per destroyed target. Clearing both adds 20 for the objective and 20 for completing the mission, for 60 per player. **End sortie for crew** keeps the credits already saved.
+3. Return to **Lobby** to see the breakdown and spend credits. Each player can spend 40 credits on **Arcade payload** for their trainer, **Tandem trainer** for a shared crew sortie, or **Second Shift** for a four-target strike. **Leave room** to launch the next activity. A tandem room owner can invite a guest to either seat, and solo **Assisted Crew** is available there.
+4. Use **Flight profile and recovery** to find your private code. The browser remembers the profile. To use the same profile on another browser, enter the code under **Restore a profile from another browser**. Keep it private because it grants access to the wallet. Local profiles and hosted profiles are saved separately.
+
+The headset opens the browser’s lobby for purchases and sortie selection. The cockpit lap tablet’s **Back to lobby** button takes you there. **Sandbox practice** offers the previous aircraft and activities for unscored practice. Local servers default to `.iwsdk/profiles/flight.sqlite`. Use `npm run preview -- --profiles-db /path/to/flight.sqlite` for an isolated local playtest.
 
 ## Publish to flight.ryanbeatty.net
 

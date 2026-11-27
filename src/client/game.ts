@@ -2,6 +2,7 @@ import { BackSide, createSystem, Euler, Group, Mesh, MeshBasicMaterial, Quaterni
 import { aircraftDefinitions, layouts, type AircraftDefinition, type Layout, type Station } from '../shared/aircraft.ts';
 import { clamp, KNOTS_PER_MPS, rotateVector } from '../shared/flight-math.ts';
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
+import { emptyEarnings, unlocks, type Profile, type Sortie, type Unlock } from '../shared/progression.ts';
 import type { AircraftSnapshot, HeadsetReport, SeatSnapshot, ServerMessage, Snapshot } from '../shared/protocol.ts';
 import { FlightConnection } from './connection.ts';
 import { CockpitInput, cockpitSwitches, type CockpitAction } from './input.ts';
@@ -52,6 +53,8 @@ class FlightGame {
     color: 0x000000, side: BackSide, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
   }));
   private snapshot?: Snapshot;
+  private profile?: Profile;
+  private earnings?: Extract<ServerMessage, { type: 'earnings' }>;
   private seat?: SeatSnapshot;
   private alternateSeat?: SeatSnapshot;
   private pendingSeat?: { from: string; to: string; at: number; sent: boolean };
@@ -166,10 +169,13 @@ class FlightGame {
 
   private networkChanged(online: boolean) {
     if (online) {
+      const saved = localStorage.getItem('flight-profile');
+      if (saved) this.connection.send({ type: 'profile-open', code: saved });
       const code = get<HTMLInputElement>('room-code').value.toUpperCase();
       this.notice('');
       if (ROOM_CODE.test(code)) this.join(code);
     } else {
+      this.profile = undefined;
       const formerCode = this.code;
       this.clearRoom();
       if (formerCode) get<HTMLInputElement>('room-code').value = formerCode;
@@ -185,6 +191,25 @@ class FlightGame {
   }
 
   private bindUI() {
+    get('create-profile').onclick = () => this.connection.send({ type: 'profile-open' });
+    get<HTMLFormElement>('restore-profile').onsubmit = (event) => {
+      event.preventDefault();
+      const field = get<HTMLInputElement>('restore-code');
+      this.connection.send({ type: 'profile-open', code: field.value.toLowerCase() });
+      field.value = '';
+    };
+    for (const button of get('arcade-sorties').querySelectorAll('button')) {
+      button.onclick = () => {
+        if (!this.profile || this.code || this.requestPending) return;
+        this.requestPending = true;
+        this.connection.send({ type: 'create-sortie', sortie: button.dataset.sortie as Sortie });
+        this.renderLobby();
+      };
+    }
+    get('end-sortie').onclick = () => {
+      const strike = this.snapshot?.strike;
+      if (strike) this.connection.send({ type: 'end-sortie', run: strike.run });
+    };
     const layout = get<HTMLSelectElement>('layout');
     const activity = get<HTMLSelectElement>('activity');
     const intensity = get<HTMLSelectElement>('intensity');
@@ -287,7 +312,7 @@ class FlightGame {
       }
       this.connection.send({ type: 'crew', seq: ++this.sequence, generation, action });
     } else if (action === 'drop') {
-      if (this.enabled() && this.input.armedAircraft && (!this.input.crewPilot || this.input.payloadPilot) && this.flight?.weapons) {
+      if (this.enabled() && this.input.switchVisible('drop') && this.flight?.weapons) {
         this.connection.send({ type: 'drop', seq: ++this.sequence, generation: this.flight.generation });
       }
     } else if (action === 'restart') {
@@ -364,6 +389,7 @@ class FlightGame {
     this.frameTiming.pause();
     this.code = this.playerId = undefined;
     this.snapshot = this.seat = this.flight = this.station = this.definition = undefined;
+    this.earnings = undefined;
     this.input.armedAircraft = this.input.crewPilot = this.input.payloadPilot = this.input.rotaryPilot = this.input.gunner = this.input.host = false;
     this.input.scopeAvailable = false;
     this.pendingSeat = this.alternateSeat = undefined;
@@ -379,7 +405,24 @@ class FlightGame {
   }
 
   private receive(message: ServerMessage) {
-    if (message.type === 'welcome') {
+    if (message.type === 'profile') {
+      this.profile = message.profile;
+      if (message.code) {
+        localStorage.setItem('flight-profile', message.code);
+        get<HTMLInputElement>('recovery-code').value = message.code;
+      }
+      get('progress-message').hidden = true;
+      this.renderLobby();
+    } else if (message.type === 'progress-error') {
+      this.requestPending = false;
+      get('progress-message').textContent = message.message;
+      get('progress-message').hidden = false;
+      if (this.seat) this.notice(message.message);
+      this.renderLobby();
+    } else if (message.type === 'earnings') {
+      this.earnings = message;
+      this.renderProgression();
+    } else if (message.type === 'welcome') {
       if (message.v !== PROTOCOL_VERSION) {
         this.notice('Protocol version mismatch. Reload or restart the server.');
         return;
@@ -423,6 +466,7 @@ class FlightGame {
       : undefined;
     this.flight = this.seat ? snapshot.aircraft.find((craft) => craft.id === this.seat!.aircraftId) : undefined;
     this.input.armedAircraft = Boolean(this.flight?.weapons && this.seat?.role === 'pilot' && snapshot.strike?.activity !== 'endless');
+    this.input.payloadLocked = Boolean(snapshot.sortie && !this.profile?.owned.includes('payload'));
     this.input.rotaryPilot = this.flight?.archetype === 'helicopter' && this.seat?.role === 'pilot';
     this.input.payloadPilot = Boolean(this.input.armedAircraft && snapshot.strike?.defense);
     this.input.crewPilot = Boolean(this.flight?.crew && this.seat?.role === 'pilot');
@@ -466,11 +510,55 @@ class FlightGame {
       this.input.aim.yaw = mount ? this.flight.aim.yaw / mount.yawLimit : 0;
       this.input.aim.pitch = mount ? this.flight.aim.pitch / mount.pitchLimit : 0;
     }
-    if (!previous || previous.players !== snapshot.players ||
+    if (!previous || previous.players !== snapshot.players || previous.strike?.run !== snapshot.strike?.run ||
+      previous.sortie?.ended !== snapshot.sortie?.ended ||
       snapshot.seats.some((seat, index) => previous.seats[index].occupant !== seat.occupant)) this.renderLobby();
   }
 
+  private renderProgression() {
+    const { snapshot, profile } = this;
+    const online = this.connection.online;
+    get('arcade').hidden = Boolean(this.code && snapshot && !snapshot.sortie);
+    get('create-profile').hidden = Boolean(profile);
+    get<HTMLButtonElement>('create-profile').disabled = !online;
+    get('profile-details').hidden = Boolean(this.code && profile);
+    get('recovery-label').hidden = !profile;
+    get('arcade-wallet').textContent = profile ? `Balance · ${profile.balance} credits` :
+      'Start with a trainer and a fixed gun. Earn credits to choose your next unlock.';
+    get('arcade-sorties').hidden = !profile || Boolean(this.code);
+    for (const button of get('arcade-sorties').querySelectorAll('button')) {
+      const sortie = button.dataset.sortie as Sortie;
+      button.hidden = sortie !== 'starter' && !profile?.owned.includes(sortie);
+      button.disabled = !online || this.requestPending;
+    }
+    get('hangar').hidden = !profile || Boolean(this.seat);
+    const store = get('unlocks');
+    if (!store.childElementCount) for (const [id, unlock] of Object.entries(unlocks)) {
+      const button = document.createElement('button');
+      button.dataset.unlock = id;
+      button.onclick = () => this.connection.send({ type: 'purchase', unlock: id as Unlock });
+      button.textContent = `${unlock.branch} · ${unlock.name} · ${unlock.cost}`;
+      store.append(button);
+    }
+    for (const button of store.querySelectorAll('button')) {
+      const id = button.dataset.unlock as Unlock;
+      const owned = profile?.owned.includes(id);
+      button.disabled = !online || !profile || Boolean(owned) || profile.balance < unlocks[id].cost;
+      button.textContent = `${unlocks[id].branch} · ${unlocks[id].name} · ${owned ? 'Owned' : unlocks[id].cost}`;
+    }
+    get('arcade-flight').hidden = !snapshot?.sortie;
+    get('lobby-earnings').hidden = !snapshot?.sortie;
+    if (!snapshot?.sortie || !snapshot.strike) return;
+    const saved = this.earnings;
+    const earned = saved?.room === snapshot.code && saved.run === snapshot.strike.run ? saved.earnings : emptyEarnings();
+    const outcome = snapshot.strike.complete ? 'Mission complete' : snapshot.sortie.ended ? 'Sortie ended' : 'Saved rewards';
+    const summary = `${outcome} · Targets +${earned.targets} · Objectives +${earned.objectives} · Completion +${earned.completion}`;
+    get('flight-earnings').textContent = get('lobby-earnings').textContent = summary;
+    get('end-sortie').hidden = snapshot.strike.owner !== this.playerId || snapshot.sortie.ended;
+  }
+
   private renderLobby() {
+    this.renderProgression();
     this.renderSeatSwitch();
     const joined = Boolean(this.code);
     get('lobby').hidden = Boolean(this.seat);
@@ -482,7 +570,9 @@ class FlightGame {
     }
     if (!this.snapshot) return;
     const { layout, players, seats, aircraft, strike } = this.snapshot;
-    get('room-title').textContent = `${strike?.activity === 'rotor-strike' ? 'Helicopter strike' : strike?.activity === 'endless' ? 'Endless defense' : strike?.activity === 'defense' ? 'Bombing sortie' : strike?.activity === 'escort' ? 'Convoy escort' : strike?.activity === 'crew' ? 'Crew training' : strike?.activity === 'strike' ? 'Strike mission' : strike ? 'Free play range' : layouts[layout].label} · ${this.code} · ${players}/2 players`;
+    const sortieTitle = this.snapshot.sortie?.id === 'starter' ? 'Training strike' : this.snapshot.sortie?.id === 'second-shift' ?
+      'Second Shift' : this.snapshot.sortie ? 'Tandem crew sortie' : undefined;
+    get('room-title').textContent = `${sortieTitle ?? (strike?.activity === 'rotor-strike' ? 'Helicopter strike' : strike?.activity === 'endless' ? 'Endless defense' : strike?.activity === 'defense' ? 'Bombing sortie' : strike?.activity === 'escort' ? 'Convoy escort' : strike?.activity === 'crew' ? 'Crew training' : strike?.activity === 'strike' ? 'Strike mission' : strike ? 'Free play range' : layouts[layout].label)} · ${this.code} · ${players}/2 players`;
     for (const seat of seats) {
       let button = this.buttons.get(seat.id);
       if (!button) {
@@ -495,7 +585,7 @@ class FlightGame {
       const station = aircraftDefinitions[state.archetype].stations.find((entry) => entry.role === seat.role)!;
       const color = layout === 'separate' ? (state.id === 'blue' ? 'Blue · ' : 'Orange · ') : '';
       button.textContent = color + (state.crew && station.role === 'observer' ? 'Gunner' : station.label) + (seat.occupant ? ' · Occupied' : '');
-      button.disabled = Boolean(seat.occupant);
+      button.disabled = Boolean(seat.occupant || this.snapshot.sortie && !this.profile);
     }
     if (this.station && this.definition) {
       get('station').textContent = `${this.definition.name} · ${this.input.gunner ? 'Gunner' : this.station.label}`;
@@ -514,7 +604,8 @@ class FlightGame {
           (strike?.activity === 'endless' ? ' Keep the aircraft inside the island flight area. Use R to retry.' : this.input.payloadPilot ? ' Follow the gates. B drops the payload when the display is ready. R retries the sortie.' :
             this.flight?.route ? ' H toggles Route Assist. Give the gunner a clear view to port and steer to take over. M restarts (host).' :
             this.input.crewPilot ? ' Space fires · H toggles Heading Hold · M restarts (host). In VR, hold the stick and squeeze trigger.' :
-            strike ? ' Space fires guns · B drops a bomb · M restarts (host). In VR, hold the stick and squeeze trigger or press BOMB.' : ''))
+            strike ? ' Space fires guns · M restarts (host). In VR, hold the stick and squeeze trigger.' +
+              (this.input.payloadLocked ? '' : ' B or BOMB drops a bomb.') : ''))
         : this.input.gunner ? 'Mouse aims · T marks · G cycles weapons · Space fires. In VR, grab the amber grip to aim and fire. Use MARK and WEAPON on the panel.' +
           (this.input.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '')
           : 'Move mouse to aim · right-drag to look · C chase · V recenter. In VR, squeeze the amber grip or hold trigger to point.';

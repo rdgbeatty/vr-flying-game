@@ -61,6 +61,7 @@ const bank = (aircraft: AircraftSnapshot | undefined) => aircraft ? bankAngle(ai
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const create = async (layout: string, activity = 'flight', intensity = 'standard') => {
   await a.goto(origin);
+  await a.getByText('Sandbox practice', { exact: true }).click();
   await a.getByLabel('Aircraft layout').selectOption(layout);
   await a.getByLabel('Activity').selectOption(activity);
   if (layout === 'bomber') await a.getByLabel('Drone intensity').selectOption(intensity);
@@ -76,7 +77,7 @@ const create = async (layout: string, activity = 'flight', intensity = 'standard
 const leave = async (page: Page) => {
   await button(page, 'Lobby').click();
   await button(page, 'Leave room').click();
-  await button(page, 'Create room').waitFor();
+  await page.getByText('Sandbox practice', { exact: true }).waitFor();
 };
 
 try {
@@ -248,7 +249,7 @@ try {
   console.log('Free play: unlimited ammo, focus loss stops firing, respawning targets');
   await leave(a);
   await b.getByRole('button', { name: 'Leave room', exact: true }).click();
-  await b.getByRole('button', { name: 'Create room', exact: true }).waitFor();
+  await b.getByText('Sandbox practice', { exact: true }).waitFor();
   await create('shared', 'crew');
   await button(a, 'Pilot').click();
   await button(b, 'Gunner').click();
@@ -520,6 +521,42 @@ try {
       snap.aircraft[0].weapons?.gun === 80 && snap.aircraft[0].crew?.ammo.glide === 3;
   });
   console.log('Helicopter strike: hover and altitude hold, concurrent pilot fire and designation, both guided hits, shared victory and retry');
+  {
+    await Promise.all([leave(a), leave(b)]);
+    await Promise.all([button(a, 'Create flight profile').click(), button(b, 'Create flight profile').click()]);
+    await Promise.all([a.getByText('Balance · 0 credits').waitFor(), b.getByText('Balance · 0 credits').waitFor()]);
+    assert.equal(await button(a, 'Second Shift').isVisible(), false);
+    await button(a, 'Training strike').click();
+    await a.getByText('Choose a seat').waitFor();
+    await b.goto(a.url());
+    await b.getByText('2/2 players', { exact: false }).waitFor();
+    await Promise.all([button(a, 'Blue · Pilot').click(), button(b, 'Orange · Pilot').click()]);
+    await Promise.all(pages.map((page) => page.locator('#telemetry').waitFor()));
+    assert.equal(await button(a, 'Drop bomb').isVisible(), false);
+    await Promise.all([a.keyboard.down('Space'), b.keyboard.down('Space')]);
+    for (const page of pages) {
+      await page.getByText('Mission complete · Targets +20 · Objectives +20 · Completion +20', { exact: true }).filter({ visible: true }).waitFor();
+      await page.keyboard.up('Space');
+    }
+    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await a.getByText('Balance · 60 credits').waitFor();
+    await b.getByText('Balance · 60 credits').waitFor();
+    await button(a, 'Missions · Second Shift · 40').click();
+    await a.getByText('Balance · 20 credits').waitFor();
+    await button(b, 'Aircraft · Tandem trainer · 40').click();
+    await b.getByText('Balance · 20 credits').waitFor();
+    await Promise.all(pages.map((page) => button(page, 'Leave room').click()));
+    await Promise.all(pages.map((page) => page.getByText('Sandbox practice', { exact: true }).waitFor()));
+    await a.reload();
+    await button(a, 'Second Shift').waitFor();
+    assert.equal(await button(a, 'Tandem crew sortie').isVisible(), false);
+    await button(b, 'Tandem crew sortie').click();
+    await b.getByText('Choose a seat').waitFor();
+    await a.goto(b.url());
+    await button(a, 'Gunner').click();
+    await a.getByText('Tandem trainer · Gunner', { exact: true }).waitFor();
+    console.log('Arcade: independent wallets, exact shared rewards, branch purchases, reload, and guest use of an unlocked aircraft');
+  }
   assert.deepEqual(errors, []);
 } finally {
   await Promise.all(browsers.map((browser) => browser.close()));

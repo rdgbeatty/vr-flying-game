@@ -6,12 +6,14 @@ import { resolve } from 'node:path';
 import sirv from 'sirv';
 import { attachFlightServer } from './socket.ts';
 import { HeadsetDiagnostics } from './headset-diagnostics.ts';
+import { openLocalProfiles } from './local-profiles.ts';
 
 const { values } = parseArgs({ options: {
   host: { type: 'string', default: '0.0.0.0' }, port: { type: 'string', default: '8443' },
   cert: { type: 'string' }, key: { type: 'string' },
   'socket-only': { type: 'boolean' },
   'allowed-origin': { type: 'string' },
+  'profiles-db': { type: 'string' },
 } });
 if (Boolean(values.cert) !== Boolean(values.key)) throw new Error('Pass both --cert and --key for HTTPS.');
 const port = Number(values.port);
@@ -39,7 +41,9 @@ const request: RequestListener = (req, res) => {
 const server = values.cert && values.key
   ? httpsServer({ cert: readFileSync(values.cert), key: readFileSync(values.key) }, request)
   : httpServer(request);
-attachFlightServer(server, new HeadsetDiagnostics(resolve('.iwsdk', 'diagnostics', `headsets-${port}.jsonl`)), allowedOrigin);
+const profileStore = openLocalProfiles(resolve(values['profiles-db'] ?? '.iwsdk/profiles/flight.sqlite'));
+attachFlightServer(server, new HeadsetDiagnostics(resolve('.iwsdk', 'diagnostics', `headsets-${port}.jsonl`)), allowedOrigin, profileStore.profiles);
+server.once('close', profileStore.close);
 server.listen(port, values.host, () => {
   const scheme = values.cert ? 'https' : 'http';
   const host = values.host === '0.0.0.0' ? '<host-LAN-address>' : values.host;

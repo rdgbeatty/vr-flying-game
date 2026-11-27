@@ -1,5 +1,11 @@
 # Implementation status
 
+## Phase 7 · First arcade playtest
+
+Scored play starts with a two-target training sortie. Each participating player has a saved wallet and can spend credits on Arcade payload, the Tandem trainer and its crew sortie, or the longer Second Shift. The personal debrief shows target, objective and completion rewards. Tandem guests can take either seat with their own profile. The next sortie uses a new room invite in this slice. Same-room mission changes, the immersive hangar, larger maps and later aircraft remain in the [Phase 7 plan](docs/phase-7-plan.md). [Playtest instructions](README.md#arcade-progression-playtest) · [Architecture decision](docs/11-personal-sortie-progression.md)
+
+TypeScript, the production build, 44 automated tests and the local Worker’s two-client wallet and recovery check passed. Two separate Chromium browsers completed the starter sortie, bought on different branches, reloaded a save and joined a shared aircraft. Verify Quest 2 and Quest 3 controller ergonomics, the lobby transition and credit pacing during physical play.
+
 ## Public deployment
 
 GitHub Actions publishes the built client to Pages at `flight.ryanbeatty.net`. The public client connects to the Cloudflare room service at `wss://flight-api.ryanbeatty.net/flight`. The Worker uses the same room and simulation code as the local Node server and emits headset timing reports to Workers Logs. [Deployment guide](README.md#publish-to-flightryanbeattynet) · [Architecture decision](docs/10-cloudflare-room-server.md)

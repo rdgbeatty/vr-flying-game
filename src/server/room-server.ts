@@ -2,6 +2,7 @@ import { STEP } from '../shared/flight.ts';
 import { PROTOCOL_VERSION, readClientMessage, type ServerMessage } from '../shared/protocol.ts';
 import { Room } from './room.ts';
 import { HEADSET_REPORT_MIN_INTERVAL_MS, type FlightDiagnostics } from './headset-timing.ts';
+import { profileId, type Award, type Profiles } from './profiles.ts';
 
 const ROOM_GRACE_MS = 5 * 60_000;
 const STEP_MS = STEP * 1000;
@@ -19,6 +20,8 @@ interface Connection {
   send: (message: string) => void;
   membership?: { room: Room; playerId: string };
   headset?: { id: string; nextReportAt: number; nextHeadlineAt: number };
+  profile?: string;
+  openingProfile?: boolean;
 }
 
 export class RoomServer {
@@ -26,13 +29,17 @@ export class RoomServer {
   private readonly connections = new Set<Connection>();
   private readonly diagnostics?: FlightDiagnostics;
   private readonly maxRooms: number;
+  private readonly profiles?: Profiles;
   private last = performance.now();
   private carry = 0;
   private published = this.last;
+  private pendingAwards: { room: Room; run: number; award: Award }[] = [];
+  private retryAwardsAt = 0;
 
-  constructor(diagnostics?: FlightDiagnostics, maxRooms = 100) {
+  constructor(diagnostics?: FlightDiagnostics, maxRooms = 100, profiles?: Profiles) {
     this.diagnostics = diagnostics;
     this.maxRooms = maxRooms;
+    this.profiles = profiles;
   }
 
   get hasRooms() { return this.rooms.size > 0; }
@@ -62,6 +69,70 @@ export class RoomServer {
     connection.membership = undefined;
   }
 
+  private sendEarnings(connection: Connection, room: Room) {
+    if (!room.sortie || !connection.profile) return;
+    connection.send(JSON.stringify({
+      type: 'earnings', room: room.code, ...room.debrief(connection.profile),
+    } satisfies ServerMessage));
+  }
+
+  private async openProfile(connection: Connection, savedCode: string | undefined) {
+    const send = (message: ServerMessage) => connection.send(JSON.stringify(message));
+    if (connection.openingProfile) return;
+    if (connection.profile && connection.membership) {
+      return send({ type: 'progress-error', message: 'Leave the room before switching flight profiles.' });
+    }
+    connection.openingProfile = true;
+    try {
+      const code = savedCode ?? randomHex(32);
+      const id = await profileId(code);
+      if (!this.connections.has(connection)) return;
+      const profile = savedCode ? this.profiles!.get(id) : this.profiles!.create(id);
+      if (!profile) return send({ type: 'progress-error', message: 'Flight profile code was not found.' });
+      const membership = connection.membership;
+      if (membership && !membership.room.setProfile(membership.playerId, id, profile)) {
+        return send({ type: 'progress-error', message: 'This flight profile is already in the room.' });
+      }
+      connection.profile = id;
+      send({ type: 'profile', profile, code });
+      if (membership) this.sendEarnings(connection, membership.room);
+    } catch {
+      send({ type: 'progress-error', message: 'Flight profiles are unavailable. Try again shortly.' });
+    } finally {
+      connection.openingProfile = false;
+    }
+  }
+
+  private saveAwards(now: number) {
+    if (!this.pendingAwards.length || now < this.retryAwardsAt) return;
+    const batch = this.pendingAwards;
+    let changed: ReturnType<Profiles['award']>;
+    try {
+      changed = this.profiles!.award(batch.map(({ award }) => award));
+    } catch {
+      if (!this.retryAwardsAt) {
+        for (const connection of this.connections) {
+          if (connection.membership?.room.sortie) {
+            connection.send(JSON.stringify({
+              type: 'progress-error', message: 'Earnings are waiting to save. Keep this room open and try again shortly.',
+            } satisfies ServerMessage));
+          }
+        }
+      }
+      this.retryAwardsAt = now + 2000;
+      return;
+    }
+    this.retryAwardsAt = 0;
+    this.pendingAwards = [];
+    for (const { room, run, award } of batch) room.recordAward(run, award);
+    for (const connection of this.connections) {
+      if (connection.profile && changed.has(connection.profile)) {
+        connection.send(JSON.stringify({ type: 'profile', profile: changed.get(connection.profile)! } satisfies ServerMessage));
+        if (connection.membership) this.sendEarnings(connection, connection.membership.room);
+      }
+    }
+  }
+
   private receive(connection: Connection, text: string | null) {
     const send = (message: ServerMessage) => connection.send(JSON.stringify(message));
     const error = (message: string) => send({ type: 'error', message });
@@ -69,18 +140,51 @@ export class RoomServer {
     if (!message) return error('Invalid message or protocol version.');
     const now = performance.now();
     if (message.type === 'ping') return send({ type: 'pong', sent: message.sent });
+    if (message.type === 'profile-open' || message.type === 'purchase' || message.type === 'create-sortie') {
+      const unavailable = () => send({ type: 'progress-error', message: 'Flight progression is unavailable. Try again shortly.' });
+      if (!this.profiles) return unavailable();
+      if (message.type === 'profile-open') return this.openProfile(connection, message.code);
+      if (!connection.profile) return error('Open a flight profile first.');
+      if (this.retryAwardsAt) return unavailable();
+      if (message.type === 'purchase') {
+        const membership = connection.membership;
+        if (membership?.room.players.get(membership.playerId)?.seat) return error('Return to the lobby before buying an unlock.');
+        try {
+          const profile = this.profiles.purchase(connection.profile, message.unlock);
+          if (!profile) return send({ type: 'progress-error', message: 'You need more credits for that unlock.' });
+          if (membership) membership.room.setProfile(membership.playerId, connection.profile, profile);
+          return send({ type: 'profile', profile });
+        } catch {
+          return unavailable();
+        }
+      }
+    }
     if (message.type === 'leave') {
       this.leave(connection);
       return send({ type: 'left' });
     }
-    if (message.type === 'create' || message.type === 'join') {
+    if (message.type === 'create' || message.type === 'create-sortie' || message.type === 'join') {
       if (connection.membership) return error('Leave the current room first.');
       let room: Room | undefined;
-      if (message.type === 'create') {
+      let profile: ReturnType<Profiles['get']>;
+      try {
+        profile = connection.profile ? this.profiles?.get(connection.profile) : undefined;
+      } catch {
+        return error('Flight profiles are unavailable. Try again shortly.');
+      }
+      if (message.type !== 'join') {
         if (this.rooms.size >= this.maxRooms) return error('The server is at its room limit.');
         let code: string;
         do { code = randomHex(5).toUpperCase(); } while (this.rooms.has(code));
-        room = new Room(code, message.layout, message.activity, message.intensity, message.assistedCrew);
+        if (message.type === 'create-sortie') {
+          const sortie = message.sortie;
+          if (sortie !== 'starter' && !profile?.owned.includes(sortie)) return error('Unlock this sortie in your hangar first.');
+          const tandem = sortie === 'tandem';
+          room = new Room(code, tandem ? 'shared' : 'separate', tandem ? 'crew' : 'strike', 'standard', tandem, sortie,
+            (run, award) => this.pendingAwards.push({ room: room!, run, award }));
+        } else {
+          room = new Room(code, message.layout, message.activity, message.intensity, message.assistedCrew);
+        }
         this.rooms.set(code, room);
       } else {
         room = this.rooms.get(message.code);
@@ -88,10 +192,15 @@ export class RoomServer {
       if (!room) return error('Room not found. Check the code or create a new room.');
       const playerId = crypto.randomUUID();
       if (!room.join(playerId)) return error('The room already has two players.');
+      if (room.sortie && connection.profile && profile && !room.setProfile(playerId, connection.profile, profile)) {
+        room.leave(playerId, now);
+        return error('This flight profile is already in the room.');
+      }
       connection.membership = { room, playerId };
       send({ type: 'welcome', v: PROTOCOL_VERSION, playerId, code: room.code,
         ...(this.diagnostics ? { headsetLogging: true } : {}),
       });
+      this.sendEarnings(connection, room);
       return send(room.snapshot());
     }
     if (message.type === 'headset-timing') {
@@ -110,9 +219,13 @@ export class RoomServer {
       return;
     }
     if (!connection.membership) return error('Join a room first.');
+    if (message.type === 'restart' && connection.membership.room.sortie && this.retryAwardsAt) {
+      return error('Wait for your earnings to save before retrying.');
+    }
     const { room, playerId } = connection.membership;
     const problem = room.handle(playerId, message, now);
     if (problem) error(problem);
+    else if (message.type === 'restart') this.sendEarnings(connection, room);
   }
 
   advance() {
@@ -128,6 +241,7 @@ export class RoomServer {
     for (; this.carry >= STEP_MS; this.carry -= STEP_MS) {
       for (const room of this.rooms.values()) room.step(now);
     }
+    this.saveAwards(now);
     if (now - this.published < SNAPSHOT_MS) return;
     this.published += SNAPSHOT_MS * Math.floor((now - this.published) / SNAPSHOT_MS);
     const snapshots = new Map<Room, string>();

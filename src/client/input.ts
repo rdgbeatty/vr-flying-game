@@ -70,6 +70,7 @@ export class CockpitInput {
   sensitivity = 1;
   chase = false;
   armedAircraft = false;
+  payloadLocked = false;
   crewPilot = false;
   payloadPilot = false;
   rotaryPilot = false;
@@ -166,7 +167,7 @@ export class CockpitInput {
     if (action === 'recenter' || action === 'lobby') return true;
     if (action === 'switch-seat') return this.seatSwitchAvailable;
     if (action === 'zoom') return this.scopeAvailable;
-    if (action === 'drop') return this.armedAircraft && (!this.crewPilot || this.payloadPilot);
+    if (action === 'drop') return this.armedAircraft && !this.payloadLocked && (!this.crewPilot || this.payloadPilot);
     if (action === 'restart') return (this.armedAircraft || this.crewPilot || this.gunner) && this.host;
     if (action === 'hold') return this.crewPilot || this.rotaryPilot;
     if (action === 'mark' || action === 'cycle') return this.gunner;

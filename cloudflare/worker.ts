@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { SOCKET_PATH } from '../src/shared/protocol.ts';
 import { HeadsetTiming } from '../src/server/headset-timing.ts';
 import { MAX_MESSAGE_BYTES, RoomServer, TIMER_MS } from '../src/server/room-server.ts';
+import { Profiles } from '../src/server/profiles.ts';
 
 interface Env {
   ROOM_SERVER: DurableObjectNamespace<FlightRooms>;
@@ -33,7 +34,10 @@ export default {
 export class FlightRooms extends DurableObject<Env> {
   private readonly rooms = new RoomServer(new HeadsetTiming((report) => {
     console.info({ event: 'headset-timing', ...report });
-  }), MAX_ROOMS);
+  }), MAX_ROOMS, new Profiles({
+    exec: (sql, ...args) => this.ctx.storage.sql.exec(sql, ...args).toArray(),
+    transaction: (write) => this.ctx.storage.transactionSync(write),
+  }));
   private readonly connections = new Map<WebSocket, Connection>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -56,11 +60,12 @@ export class FlightRooms extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     const connection = this.connections.get(socket);
     if (!connection) return;
     const wasJoined = connection.joined;
-    connection.receive(typeof message === 'string' && message.length <= MAX_MESSAGE_BYTES ? message : null);
+    const pending = connection.receive(typeof message === 'string' && message.length <= MAX_MESSAGE_BYTES ? message : null);
+    if (pending) await pending;
     if (connection.joined !== wasJoined) socket.serializeAttachment(connection.joined);
     if (this.rooms.hasRooms && this.timer === null) {
       this.rooms.resetClock();

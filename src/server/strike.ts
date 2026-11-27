@@ -49,20 +49,25 @@ export class StrikeRange {
   private nextId = 0;
   private score = 0;
   private complete = false;
+  aborted = false;
+  private readonly creditTarget?: (id: string, completed: boolean) => void;
   private convoy?: ConvoySnapshot;
   private escortTicks = 0;
   private defense?: DefenseSortie;
   readonly activity: StrikeActivity;
   run = 0;
 
-  constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard') {
+  constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard',
+    creditTarget?: (id: string, completed: boolean) => void, introductory = false) {
     this.activity = activity;
+    this.creditTarget = creditTarget;
     const airDefense = activity === 'defense' || activity === 'endless';
     const makeTarget = (definition: Target['definition'], destination?: Vec3): Target =>
       ({ definition, position: [...definition.position], destination, health: targetHealth(activity, definition),
         renewAt: 0, nextShot: 0, ...(airDefense ? { active: false } : {}) });
     this.targets = activity === 'escort' ? escortEnemies.map((definition) => makeTarget(definition, definition.destination)) :
-      (airDefense ? defenseDrones : activity === 'rotor-strike' ? rotorTargets : strikeTargets).map((definition) => makeTarget(definition));
+      (airDefense ? defenseDrones : activity === 'rotor-strike' ? rotorTargets : introductory ? strikeTargets.slice(0, 2) : strikeTargets)
+        .map((definition) => makeTarget(definition));
     if (activity === 'escort') this.convoy = freshConvoy();
     if (airDefense) this.defense = new DefenseSortie(intensity, activity === 'endless');
   }
@@ -71,6 +76,7 @@ export class StrikeRange {
     this.run++;
     this.score = 0;
     this.complete = false;
+    this.aborted = false;
     if (this.convoy) {
       this.convoy = freshConvoy();
       this.escortTicks = 0;
@@ -88,7 +94,15 @@ export class StrikeRange {
     }
   }
 
-  private get finished() { return this.complete || this.convoy?.failed || this.defense?.failed; }
+  private get finished() { return this.aborted || this.complete || this.convoy?.failed || this.defense?.failed; }
+
+  get ended() { return this.aborted || this.complete; }
+
+  abort() {
+    if (this.ended) return;
+    this.aborted = true;
+    this.drops.length = 0;
+  }
 
   get defenseWave() { return this.defense?.state.wave ?? 0; }
   get defenseFailed() { return this.defense?.failed === true; }
@@ -223,6 +237,7 @@ export class StrikeRange {
     this.event(tick, 'destroyed', aircraftId, this.aimPoint(target), undefined, station);
     if (this.activity === 'range') target.renewAt = tick + 90;
     else if (!this.convoy && !this.defense) this.complete = this.targets.every((entry) => !entry.health);
+    this.creditTarget?.(target.definition.id, this.complete);
   }
 
   private stepConvoy(convoy: ConvoySnapshot) {

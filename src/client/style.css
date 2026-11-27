@@ -24,6 +24,9 @@ button:disabled { opacity: .6; cursor: default; }
 #room-code { text-transform: uppercase; }
 #vr-status, #status:empty { display: none; }
 #vr-status:not(:empty) { display: block; font-size: .85rem; }
+#arcade-sorties, #arcade-flight, #sandbox { margin-top: 8px; }
+#hangar button { text-align: left; }
+#recovery-code { width: 100%; }
 details { padding: 5px 0; }
 summary { cursor: pointer; }
 details label { display: block; margin: 8px 0 1px; }

@@ -75,6 +75,56 @@ if (workerSocket) {
     assert.equal((await rejoin.wait('welcome')).code, welcome.code);
     await rejoin.wait('snapshot', (snapshot) => snapshot.seats[1].occupant === null && snapshot.players === 2);
   });
+
+  test('the Worker persists separate arcade wallets and accepts a guest in an unlocked tandem', { timeout: 20_000 }, async (t) => {
+    const joinWorker = async () => {
+      const client = await connect(workerSocket, 'https://flight.ryanbeatty.net');
+      t.after(() => client.socket.terminate());
+      return client;
+    };
+    const pilot = await joinWorker();
+    const wingman = await joinWorker();
+    pilot.send('profile-open');
+    wingman.send('profile-open');
+    const identity = await pilot.wait('profile', (message) => !!message.code);
+    assert.notEqual((await wingman.wait('profile')).code, identity.code);
+    pilot.send('create-sortie', { sortie: 'tandem' });
+    await pilot.wait('error', (message) => /unlock/i.test(message.message));
+    pilot.send('create-sortie', { sortie: 'starter' });
+    const { code } = await pilot.wait('welcome');
+    wingman.send('join', { code });
+    await wingman.wait('welcome');
+    pilot.send('claim', { seat: 'blue/pilot' });
+    wingman.send('claim', { seat: 'orange/pilot' });
+    await pilot.wait('snapshot', (message) => message.seats.every((seat) => seat.occupant));
+    for (let seq = 0; seq < 135; seq++) {
+      for (const client of [pilot, wingman]) {
+        client.send('flight', { seq, generation: 0, command: neutralFlight(0.55), weapons: { gun: true, assist: true } });
+      }
+      await delay(60);
+    }
+    for (const client of [pilot, wingman]) {
+      await client.wait('profile', (message) => message.profile.balance === 60);
+      await client.wait('earnings', ({ earnings }) =>
+        earnings.targets === 20 && earnings.objectives === 20 && earnings.completion === 20);
+      client.send('leave');
+      await client.wait('left');
+    }
+    pilot.send('purchase', { unlock: 'tandem' });
+    pilot.send('purchase', { unlock: 'tandem' });
+    await pilot.wait('profile', ({ profile }) => profile.owned.includes('tandem'));
+    const restored = await joinWorker();
+    restored.send('profile-open', { code: identity.code });
+    const saved = await restored.wait('profile');
+    assert.deepEqual(saved.profile, { balance: 20, owned: ['tandem'] });
+    restored.send('create-sortie', { sortie: 'tandem' });
+    wingman.send('profile-open');
+    await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
+    wingman.send('join', { code: (await restored.wait('welcome')).code });
+    await wingman.wait('welcome', (message) => message.code !== code);
+    wingman.send('claim', { seat: 'tandem/observer' });
+    await restored.wait('snapshot', (message) => message.seats.some(({ role, occupant }) => role === 'observer' && !!occupant));
+  });
 }
 
 test('Pages and same-host clients can share a room through the configured socket server', async (t) => {

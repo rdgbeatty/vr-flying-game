@@ -5,9 +5,10 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { SOCKET_PATH } from '../shared/protocol.ts';
 import type { HeadsetDiagnostics } from './headset-diagnostics.ts';
 import { MAX_MESSAGE_BYTES, RoomServer, TIMER_MS } from './room-server.ts';
+import type { Profiles } from './profiles.ts';
 
-export function attachFlightServer(server: EventEmitter, diagnostics?: HeadsetDiagnostics, allowedOrigin?: string) {
-  const rooms = new RoomServer(diagnostics);
+export function attachFlightServer(server: EventEmitter, diagnostics?: HeadsetDiagnostics, allowedOrigin?: string, profiles?: Profiles) {
+  const rooms = new RoomServer(diagnostics, undefined, profiles);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   const alive = new WeakSet<WebSocket>();
 

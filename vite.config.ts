@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { attachFlightServer } from './src/server/socket.ts';
 import { HeadsetDiagnostics } from './src/server/headset-diagnostics.ts';
 import { publicSocketUrl } from './src/shared/socket-url.ts';
+import { openLocalProfiles } from './src/server/local-profiles.ts';
 
 export default defineConfig(({ mode }) => {
   const { VITE_FLIGHT_SOCKET_URL } = loadEnv(mode, process.cwd(), 'VITE_');
@@ -16,7 +17,10 @@ export default defineConfig(({ mode }) => {
         name: 'flight-server',
         configureServer(server) {
           if (server.httpServer) {
-            attachFlightServer(server.httpServer, new HeadsetDiagnostics(resolve('.iwsdk', 'diagnostics', 'headsets-dev.jsonl')));
+            const store = openLocalProfiles(resolve('.iwsdk', 'profiles', 'flight.sqlite'));
+            attachFlightServer(server.httpServer, new HeadsetDiagnostics(resolve('.iwsdk', 'diagnostics', 'headsets-dev.jsonl')),
+              undefined, store.profiles);
+            server.httpServer.once('close', store.close);
           }
         },
       },

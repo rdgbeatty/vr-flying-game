@@ -223,7 +223,7 @@ export class StrikeView {
       const offset = rotateVector(flight.orientation, ...strikeMounts.bomb.position);
       const point = bombPoint([flight.position[0] + offset[0], flight.position[1] + offset[1], flight.position[2] + offset[2]],
         rotateVector(flight.orientation, 0, 0, -1));
-      this.dropReady = strikeTargets.some(({ position }, index) => snapshot.targets[index].health > 0 &&
+      this.dropReady = strikeTargets.some(({ position }, index) => (snapshot.targets[index]?.health ?? 0) > 0 &&
         Math.hypot(position[0] - point[0], position[2] - point[2]) <= bombRadius);
       this.dropCue.visible = true;
       this.dropCue.position.set(point[0], 0.28, point[2]);

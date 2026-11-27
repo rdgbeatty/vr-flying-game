@@ -11,7 +11,36 @@
     <main>
       <section id="lobby" aria-labelledby="title">
         <h1 id="title">Flight Sandbox</h1>
+        <div id="arcade">
+          <h2>Arcade</h2>
+          <p id="arcade-wallet">Start with a trainer and a fixed gun. Earn credits to choose your next unlock.</p>
+          <button id="create-profile" type="button">Create flight profile</button>
+          <details id="profile-details">
+            <summary>Flight profile and recovery</summary>
+            <label id="recovery-label" hidden>Your private recovery code
+              <input id="recovery-code" type="text" readonly>
+            </label>
+            <form id="restore-profile">
+              <label for="restore-code">Restore a profile from another browser</label>
+              <input id="restore-code" type="password" required autocomplete="off" spellcheck="false" pattern="[a-fA-F0-9]{64}">
+              <button>Restore profile</button>
+            </form>
+          </details>
+          <div id="arcade-sorties" class="row" hidden>
+            <button data-sortie="starter" type="button">Training strike</button>
+            <button data-sortie="second-shift" type="button" hidden>Second Shift</button>
+            <button data-sortie="tandem" type="button" hidden>Tandem crew sortie</button>
+          </div>
+          <div id="hangar" hidden>
+            <h2>Spend credits</h2>
+            <div id="unlocks" class="row"></div>
+          </div>
+          <p id="lobby-earnings" hidden></p>
+          <p id="progress-message" role="status" hidden></p>
+        </div>
         <div id="room-entry">
+          <details id="sandbox">
+          <summary>Sandbox practice</summary>
           <form id="create">
             <label for="layout">Aircraft layout</label>
             <select id="layout" name="layout">
@@ -41,6 +70,7 @@
             <label id="assisted-crew-row" hidden><input id="assisted-crew" type="checkbox"> Assisted Crew</label>
             <button>Create room</button>
           </form>
+          </details>
           <form id="join">
             <label for="room-code">Private room code</label>
             <input id="room-code" name="code" maxlength="10" autocomplete="off" spellcheck="false" required pattern="[a-fA-F0-9]{10}">
@@ -62,6 +92,10 @@
           <button id="lobby-button" type="button">Lobby</button>
         </div>
         <p id="telemetry"></p>
+        <div id="arcade-flight" hidden>
+          <p id="flight-earnings" aria-live="polite"></p>
+          <button id="end-sortie" type="button">End sortie for crew</button>
+        </div>
         <button id="hold" type="button" hidden>Heading Hold</button>
         <div id="strike-panel" hidden>
           <p id="strike-status"></p>
