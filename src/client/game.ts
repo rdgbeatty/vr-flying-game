@@ -3,7 +3,7 @@ import { aircraftDefinitions, layouts, type AircraftDefinition, type Layout, typ
 import { clamp, KNOTS_PER_MPS, rotateVector } from '../shared/flight-math.ts';
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
 import { emptyEarnings, unlocks, type Profile, type Sortie, type Unlock } from '../shared/progression.ts';
-import type { AircraftSnapshot, HeadsetReport, SeatSnapshot, ServerMessage, Snapshot } from '../shared/protocol.ts';
+import type { AircraftSnapshot, GameListing, HeadsetReport, SeatSnapshot, ServerMessage, Snapshot } from '../shared/protocol.ts';
 import { FlightConnection } from './connection.ts';
 import { CockpitInput, cockpitSwitches, type CockpitAction } from './input.ts';
 import { CockpitView } from './cockpit.ts';
@@ -24,6 +24,17 @@ const SEAT_FADE_OUT_MS = 180;
 const vertical = new Vector3(0, 1, 0);
 const orbit = new Vector3(305, 225, 570);
 
+const activityNames: Record<Exclude<Activity, 'flight'>, string> = {
+  strike: 'Strike mission', range: 'Free play range', crew: 'Crew training', escort: 'Convoy escort',
+  defense: 'Bombing sortie', endless: 'Endless defense', 'rotor-strike': 'Helicopter strike',
+};
+const sortieNames: Record<Sortie, string> = { starter: 'Training strike', 'second-shift': 'Second Shift', tandem: 'Tandem crew sortie' };
+const activityTitle = (layout: Layout, activity: Activity, sortie?: Sortie) =>
+  sortie ? sortieNames[sortie] : activity === 'flight' ? layouts[layout].label : activityNames[activity];
+const gameName = (code: string) => `Game ${code.slice(-4)}`;
+const gameLabel = (game: GameListing) =>
+  `${activityTitle(game.layout, game.activity, game.sortie)} · ${gameName(game.code)} · ${game.players}/2`;
+
 export async function startGame(world: World, surface: HTMLElement) {
   const [views, shell, range, helicopterCabin, gunnerStations, nose, yoke] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
@@ -43,6 +54,9 @@ class FlightGame {
   private readonly menu: ImmersiveMenu;
   private menuPage = 'home';
   private menuDirty = true;
+  private desktopJoining = false;
+  private watchingGames = false;
+  private games?: GameListing[];
   private typedCode = '';
   private readonly connection: FlightConnection;
   private readonly rigYaw = new Quaternion();
@@ -108,6 +122,8 @@ class FlightGame {
     }
     world.renderer.xr.addEventListener('sessionstart', () => {
       this.immersive = true;
+      if (!this.code && this.desktopJoining) this.menuPage = 'games';
+      this.syncGameWatch();
       this.menuDirty = true;
       this.menu.disarm();
       this.recenterPending = true;
@@ -133,6 +149,8 @@ class FlightGame {
     });
     world.renderer.xr.addEventListener('sessionend', () => {
       this.immersive = false;
+      this.syncGameWatch();
+      this.renderGameDirectory();
       this.menu.root.visible = false;
       this.frameTiming.reset(60);
       get('enter-vr').textContent = 'Enter VR';
@@ -191,21 +209,48 @@ class FlightGame {
       if (ROOM_CODE.test(code)) this.join(code);
     } else {
       this.profile = undefined;
+      this.watchingGames = false;
+      this.games = undefined;
       const formerCode = this.code;
+      const browsing = this.menuPage === 'games';
       this.clearRoom();
+      if (!formerCode && browsing) this.menuPage = 'games';
       if (formerCode) get<HTMLInputElement>('room-code').value = formerCode;
       this.notice('Disconnected. Reconnecting to the server…');
     }
     this.renderLobby();
   }
 
-  private join(code: string) {
+  private join(code: string, listed = false) {
+    if (!this.connection.online || this.code || this.requestPending) return;
     this.requestPending = true;
-    this.connection.send({ type: 'join', code });
+    this.notice('');
+    this.connection.send({ type: listed ? 'join-game' : 'join', code });
+    this.renderLobby();
+  }
+
+  private syncGameWatch() {
+    const watching = !this.code && this.connection.online &&
+      (this.immersive ? this.menuPage === 'games' : this.desktopJoining);
+    if (this.watchingGames === watching) return;
+    this.watchingGames = watching;
+    this.games = undefined;
+    this.connection.send({ type: 'watch-games', watching });
+  }
+
+  private get listingOption() {
+    return get<HTMLInputElement>('list-game').checked ? { listed: true as const } : {};
+  }
+
+  private setDesktopJoining(joining: boolean) {
+    this.desktopJoining = joining;
+    this.notice('');
     this.renderLobby();
   }
 
   private bindUI() {
+    get('show-create').onclick = () => this.setDesktopJoining(false);
+    get('show-join').onclick = () => this.setDesktopJoining(true);
     get('create-profile').onclick = () => this.connection.send({ type: 'profile-open' });
     get<HTMLFormElement>('restore-profile').onsubmit = (event) => {
       event.preventDefault();
@@ -217,7 +262,7 @@ class FlightGame {
       button.onclick = () => {
         if (!this.profile || this.code || this.requestPending) return;
         this.requestPending = true;
-        this.connection.send({ type: 'create-sortie', sortie: button.dataset.sortie as Sortie });
+        this.connection.send({ type: 'create-sortie', sortie: button.dataset.sortie as Sortie, ...this.listingOption });
         this.renderLobby();
       };
     }
@@ -243,6 +288,7 @@ class FlightGame {
       if (!this.connection.online || this.requestPending) return;
       this.requestPending = true;
       this.connection.send({ type: 'create', layout: layout.value as Layout, activity: activity.value as Activity,
+        ...this.listingOption,
         ...(layout.value !== 'separate' && assistedCrew.checked ? { assistedCrew: true } : {}),
         ...((activity.value === 'defense' || activity.value === 'endless') ? { intensity: intensity.value as DefenseIntensity } : {}) });
       this.renderLobby();
@@ -427,7 +473,12 @@ class FlightGame {
   }
 
   private receive(message: ServerMessage) {
-    if (message.type === 'profile') {
+    if (message.type === 'games') {
+      if (!this.watchingGames) return;
+      this.games = message.games;
+      this.menuDirty = true;
+      this.renderGameDirectory();
+    } else if (message.type === 'profile') {
       this.profile = message.profile;
       if (message.code) {
         localStorage.setItem('flight-profile', message.code);
@@ -547,7 +598,7 @@ class FlightGame {
     this.menuDirty = true;
     const { snapshot, profile } = this;
     const online = this.connection.online;
-    get('arcade').hidden = Boolean(this.code && snapshot && !snapshot.sortie);
+    get('arcade').hidden = this.code ? Boolean(snapshot && !snapshot.sortie) : this.desktopJoining;
     get('create-profile').hidden = Boolean(profile);
     get<HTMLButtonElement>('create-profile').disabled = !online;
     get<HTMLFormElement>('restore-profile').querySelector('button')!.disabled = !online;
@@ -587,22 +638,56 @@ class FlightGame {
     get('end-sortie').hidden = snapshot.strike.owner !== this.playerId || snapshot.sortie.ended;
   }
 
+  private gameDirectoryStatus() {
+    if (!this.connection.online) return 'Connecting to server…';
+    if (this.requestPending) return 'Joining game…';
+    if (!this.games) return 'Looking for games…';
+    if (!this.games.length) return 'No listed games yet. Ask the host to create one.';
+    if (this.games.every((game) => game.players >= 2)) return 'All listed games are full.';
+    return 'Choose a listed game.';
+  }
+
+  private renderGameDirectory() {
+    const directory = get('game-directory');
+    directory.hidden = Boolean(this.code) || !this.desktopJoining;
+    if (directory.hidden) return;
+    get('games-status').textContent = this.gameDirectoryStatus();
+    const entries = get('games');
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.game;
+    const buttons = (this.games ?? []).map((game) => {
+      const button = document.createElement('button');
+      button.dataset.game = game.code;
+      button.textContent = gameLabel(game) + (game.players >= 2 ? ' · Full' : '');
+      button.disabled = !this.connection.online || this.requestPending || game.players >= 2;
+      button.onclick = () => this.join(game.code, true);
+      return button;
+    });
+    entries.replaceChildren(...buttons);
+    if (focused) buttons.find((button) => button.dataset.game === focused && !button.disabled)?.focus();
+  }
+
   private renderLobby() {
+    this.syncGameWatch();
     this.renderProgression();
     this.renderSeatSwitch();
     const joined = Boolean(this.code);
     get('lobby').hidden = Boolean(this.seat);
     get('flight-panel').hidden = !this.seat;
     get('room-entry').hidden = joined;
+    get('game-actions').hidden = joined;
+    get('game-visibility').hidden = joined || this.desktopJoining;
+    get('sandbox').hidden = this.desktopJoining;
+    get('show-create').setAttribute('aria-pressed', String(!this.desktopJoining));
+    get('show-join').setAttribute('aria-pressed', String(this.desktopJoining));
     get('room').hidden = !joined;
     for (const button of get('room-entry').querySelectorAll('button')) {
       button.disabled = !this.connection.online || this.requestPending;
     }
+    this.renderGameDirectory();
     if (!this.snapshot) return;
     const { layout, players, seats, aircraft, strike } = this.snapshot;
-    const sortieTitle = this.snapshot.sortie?.id === 'starter' ? 'Training strike' : this.snapshot.sortie?.id === 'second-shift' ?
-      'Second Shift' : this.snapshot.sortie ? 'Tandem crew sortie' : undefined;
-    get('room-title').textContent = `${sortieTitle ?? (strike?.activity === 'rotor-strike' ? 'Helicopter strike' : strike?.activity === 'endless' ? 'Endless defense' : strike?.activity === 'defense' ? 'Bombing sortie' : strike?.activity === 'escort' ? 'Convoy escort' : strike?.activity === 'crew' ? 'Crew training' : strike?.activity === 'strike' ? 'Strike mission' : strike ? 'Free play range' : layouts[layout].label)} · ${this.code} · ${players}/2 players`;
+    const name = this.snapshot.listed ? gameName(this.snapshot.code) : this.snapshot.code;
+    get('room-title').textContent = `${activityTitle(layout, strike?.activity ?? 'flight', this.snapshot.sortie?.id)} · ${name} · ${players}/2 players`;
     for (const seat of seats) {
       let button = this.buttons.get(seat.id);
       if (!button) {
@@ -649,6 +734,7 @@ class FlightGame {
     const page = (name: string) => {
       this.menuPage = name;
       this.menuDirty = true;
+      this.syncGameWatch();
     };
     const button = (element: HTMLButtonElement, label = element.textContent?.trim() ?? '') => {
       rows.push({ label, run: element.disabled ? undefined : () => element.click() });
@@ -665,6 +751,10 @@ class FlightGame {
       });
     };
     const status = get('status').textContent || (get('progress-message').hidden ? '' : get('progress-message').textContent) || '';
+    const visibility = () => {
+      const listing = get<HTMLInputElement>('list-game');
+      action(`Visibility · ${listing.checked ? 'Listed' : 'Invite only'}`, () => { listing.click(); this.menuDirty = true; });
+    };
     let title = 'Flight Sandbox';
     let detail = status;
     const connected = this.connection.online && !this.requestPending;
@@ -673,11 +763,11 @@ class FlightGame {
       title = restore ? 'Restore flight profile' : 'Join a private room';
       const length = restore ? 64 : 10;
       detail = status || `${this.typedCode.slice(-10) || 'Enter the code'}    ${this.typedCode.length}/${length}`;
-      back();
+      action('Back', () => page(restore ? 'create' : 'games'));
       if (this.typedCode.length === length && connected) action(restore ? 'Restore profile' : 'Join room', () => {
         if (restore) this.connection.send({ type: 'profile-open', code: this.typedCode.toLowerCase() });
         else this.join(this.typedCode);
-        page('home');
+        if (restore) page('create');
       });
       if (this.typedCode) action('Delete last character', () => {
         this.typedCode = this.typedCode.slice(0, -1);
@@ -686,14 +776,37 @@ class FlightGame {
       if (this.typedCode.length < length) for (const character of '0123456789ABCDEF') {
         action(character, () => { this.typedCode += character; this.notice(''); });
       }
+    } else if (this.menuPage === 'games') {
+      title = 'Join game';
+      detail = status || this.gameDirectoryStatus();
+      back();
+      for (const game of this.games ?? []) {
+        const full = game.players >= 2;
+        rows.push({ id: game.code, label: gameLabel(game) + (full ? ' · Full' : ''),
+          run: connected && !full ? () => this.join(game.code, true) : undefined });
+      }
+      action('Use an invite code', () => { this.typedCode = ''; this.notice(''); page('join'); });
+    } else if (this.menuPage === 'create') {
+      title = 'Create game';
+      detail = status || get('arcade-wallet').textContent || '';
+      back();
+      visibility();
+      if (!this.profile) {
+        button(get('create-profile'));
+        action('Restore flight profile', () => { this.typedCode = ''; page('restore'); });
+      } else {
+        for (const entry of get('arcade-sorties').querySelectorAll('button')) if (!entry.hidden) button(entry);
+        action(`Spend credits · ${this.profile.balance} available`, () => page('hangar'));
+      }
+      action('Sandbox practice', () => page('sandbox'));
     } else if (this.menuPage === 'hangar') {
       title = 'Spend credits';
       detail = status || get('arcade-wallet').textContent || '';
-      back();
+      action('Back', () => page(this.code ? 'home' : 'create'));
       for (const entry of get('unlocks').querySelectorAll('button')) button(entry);
     } else if (this.menuPage === 'sandbox') {
       title = 'Sandbox practice';
-      back();
+      action('Back', () => page('create'));
       cycle('layout', 'Aircraft');
       cycle('activity', 'Activity');
       if (!get('intensity').hidden) cycle('intensity', 'Drone intensity');
@@ -701,7 +814,8 @@ class FlightGame {
         const assist = get<HTMLInputElement>('assisted-crew');
         action(`Assisted Crew · ${assist.checked ? 'On' : 'Off'}`, () => { assist.click(); this.menuDirty = true; });
       }
-      if (connected) action('Create sandbox room', () => get<HTMLFormElement>('create').requestSubmit());
+      visibility();
+      if (connected) action('Start sandbox', () => get<HTMLFormElement>('create').requestSubmit());
     } else if (this.menuPage === 'comfort') {
       title = 'Controls and comfort';
       back();
@@ -739,19 +853,11 @@ class FlightGame {
         });
         if (this.snapshot?.sortie && !this.snapshot.sortie.ended) action('End sortie for crew', () => get('end-sortie').click());
       }
-      action(`Copy invite · ${this.code}`, () => get('copy').click());
+      action(this.snapshot?.listed ? 'Copy invite link' : `Copy invite · ${this.code}`, () => get('copy').click());
       action('Leave room', () => get('leave').click());
     } else if (connected) {
-      detail = status || get('arcade-wallet').textContent || '';
-      if (!this.profile) {
-        button(get('create-profile'));
-        action('Restore flight profile', () => { this.typedCode = ''; page('restore'); });
-      } else {
-        for (const entry of get('arcade-sorties').querySelectorAll('button')) if (!entry.hidden) button(entry);
-        action(`Spend credits · ${this.profile.balance} available`, () => page('hangar'));
-      }
-      action('Join with room code', () => { this.typedCode = ''; page('join'); });
-      action('Sandbox practice', () => page('sandbox'));
+      action('Create game', () => { this.notice(''); page('create'); });
+      action('Join game', () => { this.notice(''); page('games'); });
     }
     if (this.menuPage === 'home') {
       action('Controls and comfort', () => page('comfort'));

@@ -1,5 +1,5 @@
 import { STEP } from '../shared/flight.ts';
-import { PROTOCOL_VERSION, readClientMessage, type ServerMessage } from '../shared/protocol.ts';
+import { PROTOCOL_VERSION, readClientMessage, type GameListing, type ServerMessage } from '../shared/protocol.ts';
 import { Room } from './room.ts';
 import { HEADSET_REPORT_MIN_INTERVAL_MS, type FlightDiagnostics } from './headset-timing.ts';
 import { profileId, type Award, type Profiles } from './profiles.ts';
@@ -22,6 +22,7 @@ interface Connection {
   headset?: { id: string; nextReportAt: number; nextHeadlineAt: number };
   profile?: string;
   openingProfile?: boolean;
+  watchingGames: boolean;
 }
 
 export class RoomServer {
@@ -49,8 +50,8 @@ export class RoomServer {
     this.carry = 0;
   }
 
-  connect(send: Connection['send']) {
-    const connection: Connection = { send };
+  connect(send: Connection['send'], watchingGames = false) {
+    const connection: Connection = { send, watchingGames };
     this.connections.add(connection);
     return {
       receive: (text: string | null) => this.receive(connection, text),
@@ -59,6 +60,7 @@ export class RoomServer {
         this.connections.delete(connection);
       },
       get joined() { return Boolean(connection.membership); },
+      get watchingGames() { return connection.watchingGames; },
     };
   }
 
@@ -67,6 +69,26 @@ export class RoomServer {
     const { room, playerId } = connection.membership;
     room.leave(playerId, performance.now());
     connection.membership = undefined;
+    if (room.listed) this.publishGames();
+  }
+
+  private listedGames() {
+    const games: GameListing[] = [];
+    for (const room of this.rooms.values()) {
+      if (room.listed && room.players.size) {
+        games.push({ code: room.code, activity: room.activity, layout: room.layout, sortie: room.sortie, players: room.players.size });
+      }
+    }
+    return { type: 'games', games } satisfies ServerMessage;
+  }
+
+  private publishGames() {
+    let message: string | undefined;
+    for (const connection of this.connections) {
+      if (!connection.watchingGames) continue;
+      message ??= JSON.stringify(this.listedGames());
+      connection.send(message);
+    }
   }
 
   private sendEarnings(connection: Connection, room: Room) {
@@ -140,6 +162,11 @@ export class RoomServer {
     if (!message) return error('Invalid message or protocol version.');
     const now = performance.now();
     if (message.type === 'ping') return send({ type: 'pong', sent: message.sent });
+    if (message.type === 'watch-games') {
+      connection.watchingGames = message.watching && !connection.membership;
+      if (connection.watchingGames) send(this.listedGames());
+      return;
+    }
     if (message.type === 'profile-open' || message.type === 'purchase' || message.type === 'create-sortie') {
       const unavailable = () => send({ type: 'progress-error', message: 'Flight progression is unavailable. Try again shortly.' });
       if (!this.profiles) return unavailable();
@@ -163,7 +190,7 @@ export class RoomServer {
       this.leave(connection);
       return send({ type: 'left' });
     }
-    if (message.type === 'create' || message.type === 'create-sortie' || message.type === 'join') {
+    if (message.type === 'create' || message.type === 'create-sortie' || message.type === 'join' || message.type === 'join-game') {
       if (connection.membership) return error('Leave the current room first.');
       let room: Room | undefined;
       let profile: ReturnType<Profiles['get']>;
@@ -172,7 +199,7 @@ export class RoomServer {
       } catch {
         return error('Flight profiles are unavailable. Try again shortly.');
       }
-      if (message.type !== 'join') {
+      if (message.type === 'create' || message.type === 'create-sortie') {
         if (this.rooms.size >= this.maxRooms) return error('The server is at its room limit.');
         let code: string;
         do { code = randomHex(5).toUpperCase(); } while (this.rooms.has(code));
@@ -185,9 +212,13 @@ export class RoomServer {
         } else {
           room = new Room(code, message.layout, message.activity, message.intensity, message.assistedCrew);
         }
+        room.listed = message.listed === true;
         this.rooms.set(code, room);
       } else {
         room = this.rooms.get(message.code);
+        if (message.type === 'join-game' && (!room?.listed || !room.players.size)) {
+          return error('This game is no longer listed. Choose another game.');
+        }
       }
       if (!room) return error('Room not found. Check the code or create a new room.');
       const playerId = crypto.randomUUID();
@@ -197,11 +228,14 @@ export class RoomServer {
         return error('This flight profile is already in the room.');
       }
       connection.membership = { room, playerId };
+      connection.watchingGames = false;
       send({ type: 'welcome', v: PROTOCOL_VERSION, playerId, code: room.code,
         ...(this.diagnostics ? { headsetLogging: true } : {}),
       });
       this.sendEarnings(connection, room);
-      return send(room.snapshot());
+      send(room.snapshot());
+      if (room.listed) this.publishGames();
+      return;
     }
     if (message.type === 'headset-timing') {
       if (!this.diagnostics || !connection.membership) return;

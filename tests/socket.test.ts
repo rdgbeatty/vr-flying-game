@@ -31,11 +31,12 @@ async function connect(url: string, origin?: string) {
   return {
     socket,
     latestSnapshot: () => latestSnapshot,
+    received: () => messages.length,
     send: (type: string, data: object = {}) => socket.send(JSON.stringify({ v, type, ...data })),
-    async wait<T extends ServerMessageType>(type: T, check = (_entry: Extract<ServerMessage, { type: T }>) => true) {
+    async wait<T extends ServerMessageType>(type: T, check = (_entry: Extract<ServerMessage, { type: T }>) => true, since = 0) {
       const until = Date.now() + 3000;
       do {
-        const message = messages.find((entry) => entry.type === type &&
+        const message = messages.find((entry, index) => index >= since && entry.type === type &&
           check(entry as Extract<ServerMessage, { type: T }>));
         if (message) return message as Extract<ServerMessage, { type: T }>;
         await delay(15);
@@ -45,8 +46,52 @@ async function connect(url: string, origin?: string) {
   };
 }
 
+async function verifyGameDirectory(url: string, origin: string | undefined, after: (cleanup: () => void) => void) {
+  const [host, guest, watcher] = await Promise.all([connect(url, origin), connect(url, origin), connect(url, origin)]);
+  after(() => { for (const client of [host, guest, watcher]) client.socket.terminate(); });
+  host.send('create', { layout: 'shared' });
+  const hidden = (await host.wait('welcome')).code;
+  guest.send('watch-games', { watching: true });
+  assert.ok(!(await guest.wait('games')).games.some((game) => game.code === hidden));
+  guest.send('join-game', { code: hidden });
+  await guest.wait('error', (reply) => /no longer listed/.test(reply.message));
+  guest.send('join', { code: hidden });
+  await guest.wait('welcome', (reply) => reply.code === hidden);
+  guest.send('leave');
+  await guest.wait('left');
+  host.send('leave');
+  await host.wait('left');
+  guest.send('watch-games', { watching: true });
+  watcher.send('watch-games', { watching: true });
+
+  host.send('create', { layout: 'shared', activity: 'crew', listed: true });
+  const { code } = await host.wait('welcome', (reply) => reply.code !== hidden);
+  const listing = await guest.wait('games', (reply) => reply.games.some((game) => game.code === code));
+  assert.deepEqual(listing.games.find((game) => game.code === code), { code, layout: 'shared', activity: 'crew', players: 1 });
+  guest.send('join-game', { code });
+  await guest.wait('welcome', (reply) => reply.code === code);
+  host.send('claim', { seat: 'tandem/pilot' });
+  guest.send('claim', { seat: 'tandem/observer' });
+  await guest.wait('snapshot', (snapshot) => snapshot.code === code && snapshot.seats.every((seat) => seat.occupant));
+  await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code && game.players === 2));
+  watcher.send('join-game', { code });
+  await watcher.wait('error', (reply) => /already has two/.test(reply.message));
+
+  const beforeClose = watcher.received();
+  guest.socket.close();
+  await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code && game.players === 1), beforeClose);
+  const beforeEmpty = watcher.received();
+  host.send('leave');
+  await watcher.wait('games', (reply) => !reply.games.some((game) => game.code === code), beforeEmpty);
+  watcher.send('join-game', { code });
+  await watcher.wait('error', (reply) => /no longer listed/.test(reply.message), beforeEmpty);
+}
+
 const workerSocket = process.env.FLIGHT_API_TEST_URL;
 if (workerSocket) {
+  test('the Worker discovers live listed games and preserves invite-only joins', async (t) => {
+    await verifyGameDirectory(workerSocket, 'https://flight.ryanbeatty.net', (cleanup) => t.after(cleanup));
+  });
   test('the Worker accepts the Pages origin and keeps two clients in the same flight', async (t) => {
     const origin = 'https://flight.ryanbeatty.net';
     await assert.rejects(connect(workerSocket, 'https://example.com'), /403/);
@@ -135,6 +180,17 @@ if (workerSocket) {
     await restored.wait('snapshot', (message) => message.seats.some(({ role, occupant }) => role === 'observer' && !!occupant));
   });
 }
+
+test('game discovery only lists opted-in active rooms and updates available seats', async (t) => {
+  const server = createServer();
+  const flight = attachFlightServer(server);
+  t.after(() => { flight.close(); server.close(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  await verifyGameDirectory(`ws://127.0.0.1:${address.port}${SOCKET_PATH}`, undefined, (cleanup) => t.after(cleanup));
+});
 
 test('Pages and same-host clients can share a room through the configured socket server', async (t) => {
   const origin = 'https://flight.ryanbeatty.net';

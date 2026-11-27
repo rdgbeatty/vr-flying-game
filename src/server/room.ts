@@ -41,7 +41,7 @@ interface Aircraft {
 }
 
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
-  'profile-open' | 'purchase' | 'create-sortie' }>;
+  'profile-open' | 'purchase' | 'create-sortie' | 'watch-games' | 'join-game' }>;
 function aircraftSnapshot({ spawn, state, generation, aim, weapons, crew, hold, config, routeLeg, autopilot }: Aircraft): AircraftSnapshot {
   const [x, , z] = state.position;
   const [vx, , vz] = state.velocity;
@@ -65,6 +65,7 @@ export class Room {
   readonly seats = new Map<string, SeatSnapshot>();
   private readonly aircraft = new Map<string, Aircraft>();
   readonly code: string;
+  listed = false;
   readonly layout: Layout;
   private readonly strike?: StrikeRange;
   private readonly assistedCrew: boolean;
@@ -429,6 +430,7 @@ export class Room {
   snapshot(): Snapshot {
     return {
       type: 'snapshot', code: this.code, tick: this.tick, layout: this.layout, players: this.players.size,
+      ...(this.listed ? { listed: true as const } : {}),
       ...(this.sortie ? { sortie: { id: this.sortie, ended: this.strike!.ended } } : {}),
       ...(this.assistedCrew ? { assistedCrew: true as const } : {}),
       seats: [...this.seats.values()].map((seat) => ({ ...seat })),

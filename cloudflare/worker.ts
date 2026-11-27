@@ -64,9 +64,12 @@ export class FlightRooms extends DurableObject<Env> {
     const connection = this.connections.get(socket);
     if (!connection) return;
     const wasJoined = connection.joined;
+    const wasWatching = connection.watchingGames;
     const pending = connection.receive(typeof message === 'string' && message.length <= MAX_MESSAGE_BYTES ? message : null);
     if (pending) await pending;
-    if (connection.joined !== wasJoined) socket.serializeAttachment(connection.joined);
+    if (connection.joined !== wasJoined || connection.watchingGames !== wasWatching) {
+      socket.serializeAttachment(connection.joined || (connection.watchingGames ? 'games' : false));
+    }
     if (this.rooms.hasRooms && this.timer === null) {
       this.rooms.resetClock();
       this.timer = setInterval(() => {
@@ -94,7 +97,7 @@ export class FlightRooms extends DurableObject<Env> {
   private attachSocket(socket: WebSocket) {
     this.connections.set(socket, this.rooms.connect((message) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(message);
-    }));
+    }, socket.deserializeAttachment() === 'games'));
   }
 
   private detachSocket(socket: WebSocket) {

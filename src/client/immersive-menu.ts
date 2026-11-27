@@ -2,6 +2,7 @@ import { CanvasTexture, Group, InputComponent, LinearFilter, Mesh, MeshBasicMate
   PlaneGeometry, SRGBColorSpace, type World } from '@iwsdk/core';
 
 export interface MenuRow {
+  id?: string;
   label: string;
   run?: () => void;
 }
@@ -42,8 +43,13 @@ export class ImmersiveMenu {
 
   set(title: string, detail: string, rows: MenuRow[]) {
     if (this.title !== title) this.selected = 0;
+    else {
+      const selected = this.rows[this.selected]?.id;
+      if (selected) this.selected = Math.max(0, rows.findIndex((row) => row.id === selected));
+    }
     this.dirty ||= this.title !== title || this.detail !== detail || this.rows.length !== rows.length ||
-      rows.some((row, index) => row.label !== this.rows[index]?.label || Boolean(row.run) !== Boolean(this.rows[index]?.run));
+      rows.some((row, index) => row.id !== this.rows[index]?.id || row.label !== this.rows[index]?.label ||
+        Boolean(row.run) !== Boolean(this.rows[index]?.run));
     this.title = title;
     this.detail = detail;
     this.rows = rows;

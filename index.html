@@ -12,6 +12,11 @@
       <section id="lobby" aria-labelledby="title">
         <h1 id="title">Flight Sandbox</h1>
         <button id="enter-vr-lobby" type="button" disabled>Enter VR</button>
+        <div id="game-actions" class="row" role="group" aria-label="Multiplayer">
+          <button id="show-create" type="button" aria-pressed="true">Create game</button>
+          <button id="show-join" type="button" aria-pressed="false">Join game</button>
+        </div>
+        <label id="game-visibility"><input id="list-game" type="checkbox" checked> List this game under Join game</label>
         <div id="arcade">
           <h2>Arcade</h2>
           <p id="arcade-wallet">Start with a trainer and a fixed gun. Earn credits to choose your next unlock.</p>
@@ -69,14 +74,21 @@
               <option value="hard">Hard</option>
             </select>
             <label id="assisted-crew-row" hidden><input id="assisted-crew" type="checkbox"> Assisted Crew</label>
-            <button>Create room</button>
+            <button disabled>Start sandbox</button>
           </form>
           </details>
-          <form id="join">
-            <label for="room-code">Private room code</label>
-            <input id="room-code" name="code" maxlength="10" autocomplete="off" spellcheck="false" required pattern="[a-fA-F0-9]{10}">
-            <button>Join room</button>
-          </form>
+          <div id="game-directory" hidden>
+            <p id="games-status" aria-live="polite"></p>
+            <div id="games" class="row" aria-label="Listed games"></div>
+            <details>
+              <summary>Use an invite code</summary>
+              <form id="join">
+                <label for="room-code">Room code</label>
+                <input id="room-code" name="code" maxlength="10" autocomplete="off" spellcheck="false" required pattern="[a-fA-F0-9]{10}">
+                <button disabled>Join by code</button>
+              </form>
+            </details>
+          </div>
         </div>
         <div id="room" hidden>
           <p id="room-title"></p>

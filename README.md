@@ -1,6 +1,6 @@
 # Flight Sandbox
 
-A two-player flight game for desktop and immersive WebXR sessions. Fly separate trainers, share a tandem trainer, escort a convoy, defend a bomber, or crew a helicopter on a low-speed strike. Flight practice and the free-play range use the same private room system.
+A two-player flight game for desktop and immersive WebXR sessions. Fly separate trainers, share a tandem trainer, escort a convoy, defend a bomber, or crew a helicopter on a low-speed strike. Games can be listed for easy joining or kept invite-only.
 
 ## Run locally on desktop
 
@@ -14,11 +14,11 @@ npm run preview
 
 On Windows PowerShell, run `npm ci` for the install step. Open `http://localhost:8443/` in a browser with WebGL 2. To let another desktop on the LAN connect, start with `npm run dev:lan` in place of `npm run preview`, and have both players use `http://<host-LAN-IP>:8443/`.
 
-Open **Sandbox practice**, choose a layout and select **Create room**. Share **Copy invite link** or the 10-character code. A guest can open the invite or enter the code and select **Join room**. Choose an available seat. **Lobby** releases your seat so you can swap roles. The room URL survives a refresh. Rejoining gives you a fresh connection and lets you claim an available seat. An otherwise empty room can be rejoined for five minutes while the server stays running.
+On one device choose **Create game → Sandbox practice**, pick a layout and select **Start sandbox**. On the other, open the same site, select **Join game**, then choose the game by its activity and short name (for example, **Game 01AB**). Both players then choose a seat. Clear **List this game under Join game** before creating a private game and share **Copy invite link**, or enter its code under **Join game → Use an invite code**. **Lobby** releases your seat so you can swap roles. A room URL can be reopened for five minutes after it empties while the server stays running.
 
 ## Arcade progression playtest
 
-1. Open the game and select **Create flight profile → Training strike**. Share the room invite. Your partner opens the invite and creates their own flight profile. Each of you claims a trainer.
+1. Open **Create game** and select **Create flight profile → Training strike**. Your partner selects your game under **Join game** and creates their own flight profile. Each of you claims a trainer.
 2. Fly toward the two marked robots. On desktop hold **Space** to fire. On Quest, choose **Enter VR**, grip the stick and squeeze its trigger to fire. Each seated player earns 10 credits per destroyed target. Clearing both adds 20 for the objective and 20 for completing the mission, for 60 per player. **End sortie for crew** keeps the credits already saved.
 3. Return to **Lobby** to see the breakdown and spend credits. Each player can spend 40 credits on **Arcade payload** for their trainer, **Tandem trainer** for a shared crew sortie, or **Second Shift** for a four-target strike. **Leave room** to launch the next activity. A tandem room owner can invite a guest to either seat, and solo **Assisted Crew** is available there.
 4. Use **Flight profile and recovery** to find your private code. The browser remembers the profile. To use the same profile on another browser, enter the code under **Restore a profile from another browser**. Keep it private because it grants access to the wallet. Local profiles and hosted profiles are saved separately.
@@ -46,11 +46,11 @@ The game opens the secure WebSocket automatically. Set the repository Actions va
    Wrangler registers `flight-api.ryanbeatty.net` as a Worker custom domain. Cloudflare provisions its DNS and TLS. Check `https://flight-api.ryanbeatty.net/healthz` for `{"status":"ok"}`, then create a room and join from a second browser at the public game URL. Active rooms are held in memory, so deploy the API between playtests. [Cloudflare custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 2. On the GitHub repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** and set **Custom domain** to `flight.ryanbeatty.net`. [GitHub Pages custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 3. In Cloudflare DNS, replace the existing `flight` LAN A record with a **DNS only** CNAME to the Pages account hostname. Use `rdgbeatty.github.io` if the repo is under the same account as the sibling projects. Enter the hostname alone, with no repository path. Once GitHub issues the certificate, enable **Enforce HTTPS** in Pages. [GitHub custom subdomain setup](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain)
-4. Push to the default `main` branch or run **Publish Flight Sandbox to Pages** manually from that branch. Confirm the deployment succeeds, then open the custom HTTPS URL. Create a room and join from an independent browser using the invite. Repeat with a Quest and a second device, ideally on separate networks.
+4. Push to the default `main` branch or run **Publish Flight Sandbox to Pages** manually from that branch. Confirm the deployment succeeds, then open the custom HTTPS URL. Create a game and use **Join game** from an independent browser. Repeat with a Quest and a second device, ideally on separate networks.
 
 ## Play on Quest 2 or Quest 3 over Wi-Fi
 
-Open `https://flight.ryanbeatty.net/` in Quest Browser. The page automatically connects to `wss://flight-api.ryanbeatty.net/flight` to create or join rooms. Select a seat, stay seated facing forward, and choose **Enter VR**. A second headset or desktop can join using the invite link.
+Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter VR** on the home page and use the controller thumbstick to move through the menu and trigger to select. The host chooses **Create game → Sandbox practice → Start sandbox** with **Visibility · Listed** selected. The guest chooses **Join game** and selects the host’s game. Choose an available seat while seated and facing forward. To play privately, set **Visibility · Invite only** before starting and use an invite link or code.
 
 For a quick two-headset check, take both pilot seats in **Separate planes** and bank in opposite directions. Watch for each other's plane and confirm one pilot's reset leaves the other flying. Then create a **Shared plane** room, have one player pilot and the other move the aim marker, and swap seats from the lobby. Try **Helicopter** at 50% collective, then climb, descend, yaw, and move laterally. Use the Quest system menu to leave immersive mode.
 

@@ -71,16 +71,26 @@ const bTrace = trace(b);
 const craft = (client: ReturnType<typeof trace>, id: string) => client.latest()?.aircraft.find((item) => item.id === id);
 const bank = (aircraft: AircraftSnapshot | undefined) => aircraft ? bankAngle(aircraft.orientation) : 0;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const create = async (layout: string, activity = 'flight', intensity = 'standard') => {
+const create = async (layout: string, activity = 'flight', intensity = 'standard', viaDirectory = false) => {
+  if (viaDirectory) {
+    await b.goto(origin);
+    await button(b, 'Join game').click();
+  }
   await a.goto(origin);
   await a.getByText('Sandbox practice', { exact: true }).click();
   await a.getByLabel('Aircraft layout').selectOption(layout);
   await a.getByLabel('Activity').selectOption(activity);
   if (layout === 'bomber') await a.getByLabel('Drone intensity').selectOption(intensity);
-  await button(a, 'Create room').click();
+  await button(a, 'Start sandbox').click();
   await a.getByText('Choose a seat').waitFor();
   const invite = a.url();
-  await b.goto(invite);
+  if (viaDirectory) {
+    const name = (await a.locator('#room-title').textContent())?.match(/Game [A-F0-9]{4}/)?.[0];
+    assert.ok(name, 'The host should see the name shown in the game list');
+    await b.locator('#games').getByRole('button', { name: `Separate planes · ${name} · 1/2`, exact: true }).click();
+  } else {
+    await b.goto(invite);
+  }
   await b.getByText('Choose a seat').waitFor();
   await b.getByText('2/2 players', { exact: false }).waitFor();
   return invite;
@@ -89,7 +99,7 @@ const create = async (layout: string, activity = 'flight', intensity = 'standard
 const leave = async (page: Page) => {
   await button(page, 'Lobby').click();
   await button(page, 'Leave room').click();
-  await page.getByText('Sandbox practice', { exact: true }).waitFor();
+  await button(page, 'Create game').click();
 };
 
 async function aimTrainers(targets: (() => number | undefined)[], finished: () => boolean, label: string) {
@@ -108,7 +118,7 @@ async function aimTrainers(targets: (() => number | undefined)[], finished: () =
 }
 
 try {
-  await create('separate');
+  await create('separate', 'flight', 'standard', true);
   await button(a, 'Blue · Pilot').click();
   await button(b, 'Orange · Pilot').click();
   await Promise.all([a.locator('#telemetry').waitFor(), b.locator('#telemetry').waitFor()]);

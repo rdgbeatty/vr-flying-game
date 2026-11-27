@@ -14,6 +14,14 @@ export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
 
+export interface GameListing {
+  code: string;
+  activity: Activity;
+  layout: Layout;
+  sortie?: Sortie;
+  players: number;
+}
+
 export interface HeadsetFrameReport {
   windowMs: number;
   frames: number;
@@ -30,12 +38,14 @@ export interface HeadsetReport extends HeadsetFrameReport {
 }
 
 export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
-  { type: 'create'; layout: Layout; activity?: Activity; intensity?: DefenseIntensity; assistedCrew?: true } |
+  { type: 'create'; layout: Layout; activity?: Activity; intensity?: DefenseIntensity; assistedCrew?: true; listed?: true } |
   { type: 'profile-open'; code?: string } |
   { type: 'purchase'; unlock: Unlock } |
-  { type: 'create-sortie'; sortie: Sortie } |
+  { type: 'create-sortie'; sortie: Sortie; listed?: true } |
   { type: 'end-sortie'; run: number } |
   { type: 'join'; code: string } |
+  { type: 'join-game'; code: string } |
+  { type: 'watch-games'; watching: boolean } |
   { type: 'claim'; seat: string } |
   { type: 'switch-seat'; from: string; seat: string; seq: number } |
   { type: 'release' } |
@@ -79,6 +89,7 @@ export interface Snapshot {
   code: string;
   layout: Layout;
   assistedCrew?: true;
+  listed?: true;
   players: number;
   sortie?: { id: Sortie; ended: boolean };
   seats: SeatSnapshot[];
@@ -89,6 +100,7 @@ export interface Snapshot {
 export type ServerMessage =
   { type: 'welcome'; v: typeof PROTOCOL_VERSION; playerId: string; code: string; headsetLogging?: true } |
   { type: 'left' } |
+  { type: 'games'; games: GameListing[] } |
   { type: 'error'; message: string } |
   { type: 'pong'; sent: number } |
   { type: 'profile'; profile: Profile; code?: string } |
@@ -134,11 +146,12 @@ export function readClientMessage(json: string): ClientMessage | null {
       return typeof data.unlock === 'string' && Object.hasOwn(unlocks, data.unlock) ?
         { v, type: data.type, unlock: data.unlock as Unlock } : null;
     case 'create-sortie':
-      return sorties.some((sortie) => sortie === data.sortie) ?
-        { v, type: data.type, sortie: data.sortie as Sortie } : null;
+      return (data.listed === undefined || data.listed === true) && sorties.some((sortie) => sortie === data.sortie) ?
+        { v, type: data.type, sortie: data.sortie as Sortie, ...(data.listed ? { listed: true as const } : {}) } : null;
     case 'end-sortie':
       return validSequence(data.run) ? { v, type: data.type, run: data.run } : null;
     case 'create': {
+      if (data.listed !== undefined && data.listed !== true) return null;
       if (typeof data.layout !== 'string' || !Object.hasOwn(layouts, data.layout)) return null;
       const activity = data.activity ?? (data.layout === 'fortress' ? 'escort' : data.layout === 'bomber' ? 'defense' : 'flight');
       if (!activities.some((entry) => entry === activity) || !supportsActivity(data.layout, activity as Activity)) return null;
@@ -147,12 +160,16 @@ export function readClientMessage(json: string): ClientMessage | null {
       if (data.intensity !== undefined && ((activity !== 'defense' && activity !== 'endless') ||
         !defenseIntensities.some((entry) => entry === data.intensity))) return null;
       return { v, type: data.type, layout: data.layout as Layout, activity: activity as Activity,
+        ...(data.listed ? { listed: true as const } : {}),
         ...(data.assistedCrew === true ? { assistedCrew: true } : {}),
         ...(data.intensity !== undefined ? { intensity: data.intensity as DefenseIntensity } : {}) };
     }
     case 'join':
+    case 'join-game':
       return typeof data.code === 'string' && ROOM_CODE.test(data.code) ?
         { v, type: data.type, code: data.code } : null;
+    case 'watch-games':
+      return typeof data.watching === 'boolean' ? { v, type: data.type, watching: data.watching } : null;
     case 'claim':
       return typeof data.seat === 'string' && data.seat.length <= 32 ?
         { v, type: data.type, seat: data.seat } : null;
