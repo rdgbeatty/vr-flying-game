@@ -1,0 +1,127 @@
+import type { World } from '@iwsdk/core';
+import type { HeadsetReport } from '../shared/protocol.ts';
+import { element } from './dom.ts';
+import { FrameTiming } from './frame-timing.ts';
+import type { CockpitSettings, Store } from './settings.ts';
+
+export interface ImmersiveModeEvents {
+  started(): void;
+  ended(): void;
+  /** The headset hid the page, for example for the system menu. */
+  hidden(): void;
+  /** The browser finished checking VR support. */
+  checked(): void;
+}
+
+/**
+ * Entering and leaving VR: the Enter VR buttons, resolution and refresh choices,
+ * frame timing, and the headset timing reports sent to the server.
+ */
+export class ImmersiveMode {
+  supported = false;
+  active = false;
+  readonly timing = new FrameTiming();
+  private checked = false;
+  private launchBlocked = false;
+  private runtime: HeadsetReport['runtime'] = 'webxr';
+  private renderScale: number;
+  private reportedRefresh: number | null = null;
+  private readonly world: World;
+  private readonly settings: Store<CockpitSettings>;
+  private readonly events: ImmersiveModeEvents;
+
+  constructor(world: World, settings: Store<CockpitSettings>, events: ImmersiveModeEvents) {
+    this.world = world;
+    this.settings = settings;
+    this.events = events;
+    this.renderScale = settings.value.vrResolution;
+    world.renderer.xr.setFramebufferScaleFactor(this.renderScale);
+    for (const hand of ['left', 'right'] as const) {
+      world.input.xr.visualAdapters.controller[hand].toggleVisual(false);
+      world.input.xr.visualAdapters.hand[hand].toggleVisual(false);
+    }
+    world.renderer.xr.addEventListener('sessionstart', () => this.start());
+    world.renderer.xr.addEventListener('sessionend', () => this.end());
+    element('enter-vr').onclick = element('enter-vr-lobby').onclick = () => this.toggle();
+    if (window.isSecureContext && navigator.xr) {
+      void navigator.xr.isSessionSupported('immersive-vr').then((supported) => { this.supported = supported; })
+        .catch(() => {}).finally(() => {
+          this.checked = true;
+          this.events.checked();
+        });
+    } else {
+      this.checked = true;
+    }
+    this.timing.reset(60);
+  }
+
+  /** The page is drawing: the headset shows it in VR, or the tab is visible on desktop. */
+  get visible() {
+    return this.active ? this.world.session?.visibilityState === 'visible' : !document.hidden;
+  }
+
+  toggle() {
+    if (this.active) this.world.exitXR();
+    else if (this.supported && !this.launchBlocked) {
+      this.renderScale = this.settings.value.vrResolution;
+      this.world.renderer.xr.setFramebufferScaleFactor(this.renderScale);
+      this.world.launchXR();
+    }
+  }
+
+  exit() { this.world.exitXR(); }
+
+  /** `blocked` covers a pending return to the lobby or seat change. */
+  renderButtons(seated: boolean, blocked: boolean) {
+    this.launchBlocked = blocked;
+    const enter = element<HTMLButtonElement>('enter-vr');
+    enter.textContent = this.active ? 'Exit VR' : 'Enter VR';
+    enter.disabled = !this.supported || !seated || blocked;
+    element<HTMLButtonElement>('enter-vr-lobby').disabled = !this.supported || this.active;
+    element('vr-status').textContent = this.supported || !this.checked ? '' : window.isSecureContext ?
+      'Immersive VR is unavailable in this browser.' : 'A trusted HTTPS URL is required for VR on a headset.';
+  }
+
+  /** Samples frame timing. Returns a headset report about every 10 seconds when `report` is set. */
+  sample(now: number, report: boolean, rttMs: number | null): HeadsetReport | undefined {
+    const refreshHz = this.active ? this.world.session?.frameRate ?? null : null;
+    if (this.active && refreshHz !== this.reportedRefresh) {
+      this.reportedRefresh = refreshHz;
+      this.timing.reset(refreshHz ?? 72);
+    }
+    if (!this.visible) {
+      this.timing.pause();
+      return undefined;
+    }
+    const frames = this.timing.sample(now, this.active && report);
+    return frames && { ...frames, runtime: this.runtime, refreshHz, renderScale: this.renderScale, rttMs };
+  }
+
+  private start() {
+    this.active = true;
+    const session = this.world.renderer.xr.getSession();
+    this.timing.reset(session?.frameRate ?? 72);
+    this.reportedRefresh = session?.frameRate ?? null;
+    this.runtime = import.meta.env.DEV && 'IWER_DEVICE' in window && !Reflect.get(window, 'IWER_NATIVE_OVERRIDE')
+      ? 'emulated' : /OculusBrowser/i.test(navigator.userAgent) ? 'quest' : 'webxr';
+    if (session) {
+      const requested = this.settings.value.vrRefresh;
+      if (requested && session.supportedFrameRates?.includes(requested) && session.updateTargetFrameRate) {
+        void session.updateTargetFrameRate(requested).catch(() => {});
+      }
+      const onVisibilityChange = () => {
+        this.timing.pause();
+        if (session.visibilityState !== 'visible') this.events.hidden();
+      };
+      session.addEventListener('visibilitychange', onVisibilityChange);
+      session.addEventListener('end', () => session.removeEventListener('visibilitychange', onVisibilityChange), { once: true });
+    }
+    this.events.started();
+  }
+
+  private end() {
+    this.active = false;
+    this.timing.reset(60);
+    this.events.ended();
+  }
+}

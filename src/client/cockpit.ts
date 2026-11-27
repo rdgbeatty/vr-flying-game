@@ -4,9 +4,10 @@ import {
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { InstrumentPanel } from './instruments.ts';
-import {
-  CockpitInput, cockpitSwitches, controlLocations, type CockpitAction,
-} from './input.ts';
+import type { CockpitInput } from './input.ts';
+import { cockpitSwitches, switchVisible, type CockpitAction, type CockpitSwitch, type SeatControls } from './cockpit-actions.ts';
+import { controlLocations, switchLocation } from './cockpit-layout.ts';
+import type { CockpitSettings } from './settings.ts';
 import { GunnerScope } from './gunner-scope.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import { StrikePanel } from './strike-panel.ts';
@@ -31,13 +32,12 @@ const handGeometry = new SphereGeometry(0.037, 12, 8);
 const noseReady = new MeshBasicMaterial({ color: 0xb5c984 });
 const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
 
-type PanelSwitch = typeof cockpitSwitches[number];
-const legends: Record<PanelSwitch, string> = {
+const legends: Record<CockpitSwitch, string> = {
   recenter: 'CENTER', assist: 'ASSIST', reset: 'RESET', drop: 'BOMB', restart: 'RETRY',
   mark: 'MARK', cycle: 'WEAPON', hold: 'HOLD', zoom: 'ZOOM', reach: 'REACH',
 };
 
-function controlButton(parent: Group, action: PanelSwitch) {
+function controlButton(parent: Group, action: CockpitSwitch) {
   const position = controlLocations[action];
   const body = new Group();
   body.name = `${legends[action]} button`;
@@ -230,26 +230,28 @@ export class CockpitView {
     this.noseCage.rotation.set(pitch * 0.20, -yaw * 0.24, 0, 'YXZ');
   }
 
-  render(input: CockpitInput, flight: AircraftSnapshot, attitude: Quaternion, altitude: number,
-    pilot: boolean, immersive: boolean, largeHud: boolean, now: number, timing: FrameTiming, exiting: boolean) {
+  render(input: CockpitInput, controls: SeatControls, settings: Readonly<CockpitSettings>, flight: AircraftSnapshot,
+    attitude: Quaternion, altitude: number, immersive: boolean, now: number, timing: FrameTiming, exiting: boolean) {
     if (!this.root.visible) return;
-    const side = input.mirror ? -1 : 1;
+    const { capabilities: seat, seatSwitch } = controls;
+    const pilot = seat.flies;
+    const side = settings.mirror ? -1 : 1;
     const left = input.hands.left;
     const right = input.hands.right;
     this.shell.visible = pilot;
     this.helicopterCabin.visible = pilot && flight.archetype === 'helicopter';
     this.cowling.visible = Boolean(flight.aero);
-    this.nose.visible = this.yoke.visible = !pilot && input.poweredNose;
-    this.gunnerStations.visible = !pilot && !input.poweredNose;
+    this.nose.visible = this.yoke.visible = !pilot && seat.poweredNose;
+    this.gunnerStations.visible = !pilot && !seat.poweredNose;
     const station = flight.archetype === 'bomber' ? 0 : flight.archetype === 'fortress' ? 1 : flight.archetype === 'helicopter' ? 3 : 2;
     for (let i = 0; i < this.gunnerStations.children.length; i++) this.gunnerStations.children[i].visible = i === station;
-    this.scope.screen.visible = input.scopeAvailable;
+    this.scope.screen.visible = seat.scopeAvailable;
     this.tablet.root.visible = immersive;
     if (immersive) this.tablet.draw(timing, left.hover === 'lobby' || right.hover === 'lobby', exiting,
-      input.seatSwitchLabel, left.hover === 'switch-seat' || right.hover === 'switch-seat',
-      input.seatSwitchAvailable, flight.autopilot);
+      seatSwitch.tabletLabel, left.hover === 'switch-seat' || right.hover === 'switch-seat',
+      seatSwitch.available, flight.autopilot);
     this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
-    this.aiming.assembly.visible = !pilot && !input.poweredNose;
+    this.aiming.assembly.visible = !pilot && !seat.poweredNose;
     this.stick.assembly.position.x = controlLocations.stick.x * side;
     this.throttle.assembly.position.x = controlLocations.throttle.x * side;
     this.aiming.assembly.position.x = controlLocations.aim.x * side;
@@ -264,9 +266,9 @@ export class CockpitView {
       left.hover === 'Aim Grip' || right.hover === 'Aim Grip' ? highlight : lever;
     for (const action of cockpitSwitches) {
       const { body, cap } = this.buttons[action];
-      body.visible = input.switchVisible(action);
+      body.visible = switchVisible(controls, action);
       if (!body.visible) continue;
-      body.position.copy(input.switchLocation(action));
+      body.position.copy(switchLocation(controls, action));
       const clicked = this.pressed?.action === action && now < this.pressed.until;
       cap.material = clicked || (action === 'hold' && (flight.headingHold || flight.rotaryHold)) ? active : left.hover === action || right.hover === action ? highlight : buttonColors[action];
       cap.position.z = clicked ? -0.009 : 0;
@@ -287,6 +289,6 @@ export class CockpitView {
     }
     this.left.material = left.held ? active : knob;
     this.right.material = right.held ? active : lever;
-    if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, largeHud, now);
+    if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now);
   }
 }

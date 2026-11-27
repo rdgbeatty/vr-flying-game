@@ -1,0 +1,104 @@
+import { aircraftDefinitions, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
+import type { AircraftSnapshot, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
+import type { Profile } from '../shared/progression.ts';
+
+/**
+ * What the local player's seat may do. Derived from server state by `deriveSeat`;
+ * input, cockpit and HUD code read it and never set it.
+ */
+export interface SeatCapabilities {
+  readonly role: SeatRole | undefined;
+  /** The station flies the aircraft. Otherwise it aims a gun mount. */
+  readonly flies: boolean;
+  /** A pilot with fixed guns and bombs, except in Endless defense. */
+  readonly armedAircraft: boolean;
+  /** A scored sortie where this profile has not bought Arcade payload. */
+  readonly payloadLocked: boolean;
+  /** The pilot of an aircraft with a gunner station. */
+  readonly crewPilot: boolean;
+  /** An armed pilot whose bomb is the Bomber Defense payload. */
+  readonly payloadPilot: boolean;
+  readonly rotaryPilot: boolean;
+  /** The observer seat of an aircraft with crew weapons. */
+  readonly gunner: boolean;
+  /** The observer seat of an aircraft with the powered nose turret. */
+  readonly poweredNose: boolean;
+  /** A gunner with the Portside Gunship scope. */
+  readonly scopeAvailable: boolean;
+  /** The room host, who may restart the mission. */
+  readonly host: boolean;
+}
+
+export interface SeatContext {
+  readonly seat?: SeatSnapshot;
+  /** The other seat in the same aircraft, offered only in Assisted Crew rooms. */
+  readonly alternateSeat?: SeatSnapshot;
+  readonly flight?: AircraftSnapshot;
+  readonly definition?: AircraftDefinition;
+  readonly station?: Station;
+  readonly capabilities: SeatCapabilities;
+}
+
+export const noCapabilities: SeatCapabilities = Object.freeze({
+  role: undefined, flies: false, armedAircraft: false, payloadLocked: false, crewPilot: false, payloadPilot: false,
+  rotaryPilot: false, gunner: false, poweredNose: false, scopeAvailable: false, host: false,
+});
+
+export const unseated: SeatContext = Object.freeze({ capabilities: noCapabilities });
+
+export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | undefined, profile: Profile | undefined): SeatContext {
+  if (!snapshot) return unseated;
+  const seat = snapshot.seats.find((entry) => entry.occupant === playerId);
+  const host = Boolean(snapshot.strike && snapshot.strike.owner === playerId);
+  const payloadLocked = Boolean(snapshot.sortie && !profile?.owned.includes('payload'));
+  if (!seat) return { capabilities: { ...noCapabilities, payloadLocked, host } };
+  const alternateSeat = snapshot.assistedCrew
+    ? snapshot.seats.find((other) => other.aircraftId === seat.aircraftId && other.id !== seat.id)
+    : undefined;
+  const flight = snapshot.aircraft.find((craft) => craft.id === seat.aircraftId);
+  const definition: AircraftDefinition | undefined = flight ? aircraftDefinitions[flight.archetype] : undefined;
+  const station = definition?.stations.find((entry) => entry.role === seat.role);
+  const role = seat.role;
+  const armedAircraft = Boolean(flight?.weapons && role === 'pilot' && snapshot.strike?.activity !== 'endless');
+  const gunner = Boolean(flight?.crew && role === 'observer');
+  return {
+    seat, alternateSeat, flight, definition, station,
+    capabilities: {
+      role,
+      flies: station?.input === 'flight',
+      armedAircraft,
+      payloadLocked,
+      crewPilot: Boolean(flight?.crew && role === 'pilot'),
+      payloadPilot: Boolean(armedAircraft && snapshot.strike?.defense),
+      rotaryPilot: flight?.archetype === 'helicopter' && role === 'pilot',
+      gunner,
+      poweredNose: role === 'observer' && definition?.gunnerStation === 'powered-nose',
+      scopeAvailable: gunner && flight?.archetype === 'fortress',
+      host,
+    },
+  };
+}
+
+/** The Assisted Crew seat change offered on the desktop panel and the lap tablet. */
+export interface SeatSwitchOffer {
+  /** Desktop button text, or empty when no seat change is offered. */
+  readonly label: string;
+  /** Upper-case text for the lap tablet. */
+  readonly tabletLabel: string;
+  readonly available: boolean;
+}
+
+export const noSeatSwitch: SeatSwitchOffer = Object.freeze({ label: '', tabletLabel: '', available: false });
+
+export function seatSwitchOffer({ alternateSeat: target, flight }: SeatContext, pending: boolean): SeatSwitchOffer {
+  if (!target) return noSeatSwitch;
+  const label = pending ? 'Switching…' : target.occupant ? 'Seat occupied' :
+    target.role === 'pilot' ? 'Take controls' : flight?.crew ? 'Switch to gunner' : 'Switch to observer';
+  return { label, tabletLabel: label.toUpperCase(), available: !pending && !target.occupant };
+}
+
+/** Whether a pilot is flying, including the Assisted Crew autopilot. */
+export function pilotPresent(snapshot: Snapshot, flight: AircraftSnapshot) {
+  return Boolean(flight.autopilot) ||
+    snapshot.seats.some((seat) => seat.aircraftId === flight.id && seat.role === 'pilot' && seat.occupant);
+}

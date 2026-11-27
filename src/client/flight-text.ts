@@ -1,0 +1,124 @@
+import type { AircraftDefinition, Station } from '../shared/aircraft.ts';
+import { crewWeaponLabels } from '../shared/crew.ts';
+import { KNOTS_PER_MPS } from '../shared/flight-math.ts';
+import type { AircraftSnapshot } from '../shared/protocol.ts';
+import type { StrikeSnapshot } from '../shared/strike.ts';
+import type { SeatCapabilities } from './seat-context.ts';
+
+// Text shown on the desktop flight panel and the cockpit mission display.
+
+export function strikeProgress(strike: StrikeSnapshot) {
+  if (strike.defense) {
+    const { stage, hull, wave } = strike.defense;
+    if (stage === 'secured') return 'Sortie complete';
+    if (stage === 'lost') return 'Bomber lost';
+    return `Hull ${hull}% · Wave ${wave}${strike.activity === 'endless' ? '' : '/2'}`;
+  }
+  if (strike.convoy) {
+    const { health, progress, failed } = strike.convoy;
+    if (failed) return 'Convoy lost';
+    if (strike.complete) return 'Convoy secured';
+    return `Convoy ${Math.floor(progress * 100)}% · ${health} HP`;
+  }
+  let destroyed = 0;
+  for (const target of strike.targets) if (target.health === 0) destroyed++;
+  return strike.activity === 'range' ? 'Free play' :
+    strike.complete ? 'Strike complete' : `Targets ${destroyed}/${strike.targets.length}`;
+}
+
+export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: number, pilotPresent: boolean) {
+  const crew = flight.crew!;
+  const marked = crew.designation?.toUpperCase() ?? (flight.route ? 'Ready' : 'No mark');
+  if (!gunner && flight.rotaryHold) {
+    return `Gun ${flight.weapons?.gun ?? 0} · ${flight.rotaryHold === 'hover' ? 'Hover hold' : 'Alt hold'}`;
+  }
+  if (!gunner && flight.route) return `Route ${flight.headingHold ? 'on' : 'off'} · Leg ${flight.route.leg}/${flight.route.total}`;
+  if (!gunner) return `Gun ${flight.weapons?.gun ?? 0} · ${flight.headingHold ? 'Hold on' : marked}`;
+  const state = !pilotPresent ? 'Pilot away' : crew.readyAt[crew.weapon] > tick ? 'Cooling' : marked;
+  return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}`;
+}
+
+export function defenseCue(strike: StrikeSnapshot, ready: boolean) {
+  switch (strike.defense?.stage) {
+    case 'survive': return 'Defend the bomber';
+    case 'checkpoint': return 'Fly through checkpoint';
+    case 'payload': return ready ? 'Drop payload now' : 'Fly to payload gate';
+    case 'delivery': return 'Payload away';
+    case 'exit': return 'Fly through exit gate';
+    default: return 'Retry sortie';
+  }
+}
+
+export const stationTitle = (definition: AircraftDefinition, station: Station, seat: SeatCapabilities) =>
+  `${definition.name} · ${seat.gunner ? 'Gunner' : station.label}`;
+
+export const holdLabel = (seat: SeatCapabilities, flight?: AircraftSnapshot) =>
+  seat.rotaryPilot ? 'Hover / altitude hold' : flight?.route ? 'Route Assist' : 'Heading Hold';
+
+export const dropLabel = (seat: SeatCapabilities) => seat.payloadPilot ? 'Drop payload' : 'Drop bomb';
+
+/** Shows the strike panel to anyone with a weapon or a crew role. */
+export const showsStrikePanel = (seat: SeatCapabilities) =>
+  seat.armedAircraft || (seat.crewPilot && !seat.payloadPilot) || seat.gunner;
+
+const fixedWingKeys = 'W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl power · drag to fly · right-drag to look · C chase · R reset · F Assist/Direct · V recenter.';
+const rotaryKeys = 'W/S and A/D translate · Q/E yaw · Shift/Ctrl collective · H cycles Hover Hold, Altitude Hold, and off · R reset.';
+const holdAndFire = ' In VR, hold the stick and squeeze trigger.';
+
+function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
+  if (strike?.activity === 'endless') return ' Keep the aircraft inside the island flight area. Use R to retry.';
+  if (seat.payloadPilot) return ' Follow the gates. B drops the payload when the display is ready. R retries the sortie.';
+  if (flight?.route) return ' H toggles Route Assist. Give the gunner a clear view to port and steer to take over. M restarts (host).';
+  if (seat.crewPilot) return ` Space fires · H toggles Heading Hold · M restarts (host).${holdAndFire}`;
+  if (strike) return ` Space fires guns · M restarts (host).${holdAndFire}${seat.payloadLocked ? '' : ' B or BOMB drops a bomb.'}`;
+  return '';
+}
+
+/** The desktop control guide for the current seat. */
+export function controlGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
+  if (seat.flies) {
+    if (seat.rotaryPilot) {
+      return rotaryKeys + (seat.armedAircraft ? ' Space fires the fixed guns. In VR, squeeze trigger while grabbing the cyclic.' : '');
+    }
+    return fixedWingKeys + pilotMissionHint(seat, flight, strike);
+  }
+  if (!seat.gunner) {
+    return 'Move mouse to aim · right-drag to look · C chase · V recenter. In VR, squeeze the amber grip or hold trigger to point.';
+  }
+  const grip = seat.poweredNose
+    ? 'In VR, grip either or both yoke handles, move them to slew, and press trigger. You can also use the thumbstick.'
+    : 'In VR, grab the amber grip to aim and fire. Use MARK and WEAPON on the panel.';
+  return 'Mouse aims · T marks · G cycles weapons · Space fires. ' + grip +
+    (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
+}
+
+export function flightMode(flight: AircraftSnapshot) {
+  if (flight.autopilot === 'take-controls') return 'Take controls';
+  if (flight.autopilot === 'active') return 'Straight & Level';
+  if (flight.rotaryHold === 'hover') return 'Hover Hold';
+  if (flight.rotaryHold === 'altitude') return 'Altitude Hold';
+  if (flight.headingHold) return flight.route ? 'Route Assist' : 'Heading Hold';
+  return flight.assist ? 'Assist' : 'Direct';
+}
+
+/** Altitude, airspeed, the pilot's power setting, mode and any stall or runway cue. */
+export function telemetry(flight: AircraftSnapshot, pilot: boolean, throttle: number) {
+  const speed = Math.hypot(...flight.velocity);
+  const { aero } = flight;
+  const airspeed = aero ? `${Math.round(speed * KNOTS_PER_MPS)} kt` : `${Math.round(speed)} m/s`;
+  const stats = `${Math.round(flight.position[1])} m  ·  ${airspeed}${pilot ? `  ·  ${Math.round(throttle * 100)}%` : ''}`;
+  const cue = aero?.onRunway ? 'On runway' : aero?.stall === 'stalled' ? 'STALL' :
+    aero?.stall === 'approaching' ? 'Approaching stall' : '';
+  return `${stats}  ·  ${flightMode(flight)}${cue ? `  ·  ${cue}` : ''}`;
+}
+
+/** Ammunition, cooldown and mission cue for the seat. Only called during a mission. */
+export function weaponStatus(strike: StrikeSnapshot, flight: AircraftSnapshot, seat: SeatCapabilities, tick: number,
+  pilotPresent: boolean, hit: boolean, dropReady: boolean) {
+  if (strike.defense && !seat.gunner) return defenseCue(strike, dropReady);
+  const confirmed = hit ? ' · Hit confirmed' : '';
+  if (flight.crew) return crewArsenal(flight, seat.gunner, tick, pilotPresent) + confirmed;
+  const { gun, bomb, bombReadyAt } = flight.weapons ?? { gun: 0, bomb: 0, bombReadyAt: 0 };
+  return `Gun ${gun ?? '∞'} · Bomb ${bomb ?? '∞'}` +
+    (confirmed || (bombReadyAt > tick ? ' · Bomb cooling' : dropReady ? ' · Drop now' : ''));
+}

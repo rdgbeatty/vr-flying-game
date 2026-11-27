@@ -1,51 +1,9 @@
 import {
   CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, SRGBColorSpace,
 } from '@iwsdk/core';
-import { crewWeaponLabels } from '../shared/crew.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
-
-export function strikeProgress(strike: StrikeSnapshot) {
-  if (strike.defense) {
-    const { stage, hull, wave } = strike.defense;
-    if (stage === 'secured') return 'Sortie complete';
-    if (stage === 'lost') return 'Bomber lost';
-    return `Hull ${hull}% · Wave ${wave}${strike.activity === 'endless' ? '' : '/2'}`;
-  }
-  if (strike.convoy) {
-    const { health, progress, failed } = strike.convoy;
-    if (failed) return 'Convoy lost';
-    if (strike.complete) return 'Convoy secured';
-    return `Convoy ${Math.floor(progress * 100)}% · ${health} HP`;
-  }
-  let destroyed = 0;
-  for (const target of strike.targets) if (target.health === 0) destroyed++;
-  return strike.activity === 'range' ? 'Free play' :
-    strike.complete ? 'Strike complete' : `Targets ${destroyed}/${strike.targets.length}`;
-}
-
-export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: number, pilotPresent: boolean) {
-  const crew = flight.crew!;
-  const marked = crew.designation?.toUpperCase() ?? (flight.route ? 'Ready' : 'No mark');
-  if (!gunner && flight.rotaryHold) {
-    return `Gun ${flight.weapons?.gun ?? 0} · ${flight.rotaryHold === 'hover' ? 'Hover hold' : 'Alt hold'}`;
-  }
-  if (!gunner && flight.route) return `Route ${flight.headingHold ? 'on' : 'off'} · Leg ${flight.route.leg}/${flight.route.total}`;
-  if (!gunner) return `Gun ${flight.weapons?.gun ?? 0} · ${flight.headingHold ? 'Hold on' : marked}`;
-  const state = !pilotPresent ? 'Pilot away' : crew.readyAt[crew.weapon] > tick ? 'Cooling' : marked;
-  return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}`;
-}
-
-export function defenseCue(strike: StrikeSnapshot, ready: boolean) {
-  switch (strike.defense?.stage) {
-    case 'survive': return 'Defend the bomber';
-    case 'checkpoint': return 'Fly through checkpoint';
-    case 'payload': return ready ? 'Drop payload now' : 'Fly to payload gate';
-    case 'delivery': return 'Payload away';
-    case 'exit': return 'Fly through exit gate';
-    default: return 'Retry sortie';
-  }
-}
+import { crewArsenal, defenseCue, strikeProgress } from './flight-text.ts';
 
 export class StrikePanel {
   readonly root = new Group();
