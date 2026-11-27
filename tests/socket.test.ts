@@ -37,6 +37,44 @@ async function connect(url: string, origin?: string) {
   };
 }
 
+const workerSocket = process.env.FLIGHT_API_TEST_URL;
+if (workerSocket) {
+  test('the Worker accepts the Pages origin and keeps two clients in the same flight', async (t) => {
+    const origin = 'https://flight.ryanbeatty.net';
+    await assert.rejects(connect(workerSocket, 'https://example.com'), /403/);
+    const pilot = await connect(workerSocket, origin);
+    t.after(() => pilot.socket.terminate());
+    const observer = await connect(workerSocket, origin);
+    t.after(() => observer.socket.terminate());
+    pilot.send('create', { layout: 'shared' });
+    const welcome = await pilot.wait('welcome');
+    assert.equal(welcome.headsetLogging, true);
+    observer.send('join', { code: welcome.code });
+    const second = await observer.wait('welcome');
+    pilot.send('claim', { seat: 'tandem/pilot' });
+    observer.send('claim', { seat: 'tandem/observer' });
+    await observer.wait('snapshot', (snapshot) =>
+      snapshot.seats[0].occupant === welcome.playerId && snapshot.seats[1].occupant === second.playerId);
+    pilot.send('flight', { seq: 0, generation: 0, command: { ...neutralFlight(0.7), roll: -1 } });
+    const banked = await observer.wait('snapshot', (snapshot) =>
+      Math.abs(bankAngle(snapshot.aircraft[0].orientation)) > 0.04);
+    assert.deepEqual(await pilot.wait('snapshot', (snapshot) => snapshot.tick === banked.tick), banked);
+
+    const report: HeadsetReport = {
+      runtime: 'emulated', windowMs: 10_000, frames: 720, p95Ms: 14, peakMs: 20, slowFrames: 0,
+      refreshHz: 72, renderScale: 0.82, rttMs: 10,
+    };
+    pilot.send('headset-timing', { report });
+    observer.socket.close();
+    await pilot.wait('snapshot', (snapshot) => snapshot.players === 1);
+    const rejoin = await connect(workerSocket, origin);
+    t.after(() => rejoin.socket.terminate());
+    rejoin.send('join', { code: welcome.code });
+    assert.equal((await rejoin.wait('welcome')).code, welcome.code);
+    await rejoin.wait('snapshot', (snapshot) => snapshot.seats[1].occupant === null && snapshot.players === 2);
+  });
+}
+
 test('Pages and same-host clients can share a room through the configured socket server', async (t) => {
   const origin = 'https://flight.ryanbeatty.net';
   const server = createServer();

@@ -1,0 +1,92 @@
+import { DurableObject } from 'cloudflare:workers';
+import { SOCKET_PATH } from '../src/shared/protocol.ts';
+import { HeadsetTiming } from '../src/server/headset-timing.ts';
+import { MAX_MESSAGE_BYTES, RoomServer, TIMER_MS } from '../src/server/room-server.ts';
+
+interface Env {
+  ROOM_SERVER: DurableObjectNamespace<FlightRooms>;
+  GAME_ORIGIN: string;
+}
+
+const MAX_ROOMS = 8;
+const MAX_CONNECTIONS = 32;
+type Connection = ReturnType<RoomServer['connect']>;
+
+export default {
+  fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (path === '/healthz' && (request.method === 'GET' || request.method === 'HEAD')) {
+      const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+      return new Response(request.method === 'HEAD' ? null : '{"status":"ok"}', { headers });
+    }
+    if (path !== SOCKET_PATH) return new Response('Not found', { status: 404 });
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response('WebSocket upgrade required', { status: 426 });
+    }
+    if (request.headers.get('Origin') !== env.GAME_ORIGIN) {
+      return new Response('Forbidden', { status: 403 });
+    }
+    return env.ROOM_SERVER.getByName('flight-rooms').fetch(request);
+  },
+} satisfies ExportedHandler<Env>;
+
+export class FlightRooms extends DurableObject<Env> {
+  private readonly rooms = new RoomServer(new HeadsetTiming((report) => {
+    console.info({ event: 'headset-timing', ...report });
+  }), MAX_ROOMS);
+  private readonly connections = new Map<WebSocket, Connection>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    for (const socket of ctx.getWebSockets()) {
+      // A room lives in memory. Ask clients to reconnect if the runtime replaced this instance.
+      if (socket.deserializeAttachment() === true) socket.close(1012, 'Room server restarted');
+      else this.attachSocket(socket);
+    }
+  }
+
+  fetch(): Response {
+    if (this.connections.size >= MAX_CONNECTIONS) {
+      return new Response('Flight room server is busy', { status: 503 });
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    this.attachSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
+    const connection = this.connections.get(socket);
+    if (!connection) return;
+    const wasJoined = connection.joined;
+    connection.receive(typeof message === 'string' && message.length <= MAX_MESSAGE_BYTES ? message : null);
+    if (connection.joined !== wasJoined) socket.serializeAttachment(connection.joined);
+    if (this.rooms.hasRooms && this.timer === null) {
+      this.rooms.resetClock();
+      this.timer = setInterval(() => {
+        this.rooms.advance();
+        if (!this.rooms.hasRooms) {
+          clearInterval(this.timer);
+          this.timer = null;
+        }
+      }, TIMER_MS);
+    }
+  }
+
+  webSocketClose(socket: WebSocket) {
+    this.connections.get(socket)?.leave();
+    this.connections.delete(socket);
+  }
+
+  webSocketError(socket: WebSocket) {
+    this.webSocketClose(socket);
+    if (socket.readyState === WebSocket.OPEN) socket.close(1011, 'Connection error');
+  }
+
+  private attachSocket(socket: WebSocket) {
+    this.connections.set(socket, this.rooms.connect((message) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(message);
+    }));
+  }
+}

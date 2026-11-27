@@ -13,6 +13,8 @@ on:
       - package-lock.json
       - tsconfig.json
       - vite.config.ts
+      - cloudflare/**
+      - wrangler.jsonc
       - public/**
       - src/**
       - tests/**

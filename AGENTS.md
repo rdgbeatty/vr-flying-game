@@ -230,3 +230,8 @@ skill directory and state when they apply.
 - For each large coding task, create a short ADR in `docs/` with the next two-digit index as its filename prefix. Keep it to one or two paragraphs. Link to runbooks, research spikes, measurements or external references for supporting detail.
 - Label decisions **Owner decision** or **AI decision**. Attribute owner decisions to explicit requests, confirmations or approvals. Get the owner's approval before changing an owner decision.
 - AI decisions are reversible. Revise them without owner approval when the change satisfies the owner decisions and applicable external constraints. Record significant choices and rationale in the ADR. Keep routine details such as the exact minute of an hourly job in code or runbooks. Identify provider requirements as external constraints.
+
+# Hosting and billing constraint
+
+- Flight Sandbox is a free hobby project. Keep hosting at $0 across the project. Use services with provider-enforced limits that reject, skip, or pause work before charges accrue. Verify billing behavior for compute, bandwidth, storage, logs, and backups. Treat billing alerts and application-side caps as supplementary controls. Get owner approval before enabling a paid plan or billable feature.
+- Keep the API on Cloudflare Workers Free. Verify and deploy API or shared protocol changes with Wrangler as part of the playtesting handoff. Check the public health endpoint and exercise two independent clients after a backend deployment.

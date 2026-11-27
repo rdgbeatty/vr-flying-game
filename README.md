@@ -23,18 +23,18 @@ GitHub Actions builds the game client and publishes `dist/` to Pages. The hosted
 | Browser connects to | What it provides |
 | --- | --- |
 | `https://flight.ryanbeatty.net/` | GitHub Pages serves the game page, JavaScript, and assets. |
-| `wss://flight-api.ryanbeatty.net/flight` | The Node room server runs the shared flight simulation, handles room creation and joins, and receives headset timing reports. |
+| `wss://flight-api.ryanbeatty.net/flight` | A Cloudflare Worker accepts the connection and forwards it to a Durable Object that runs the rooms, shared flight simulation, and headset diagnostics. |
 
 The game opens the secure WebSocket automatically. Set the repository Actions variable `FLIGHT_SOCKET_URL` to use a different endpoint, then rerun the workflow. For a local build with no `VITE_FLIGHT_SOCKET_URL` configured, Node serves both the files and multiplayer under the local game URL.
 
-1. In a checkout on the machine that runs the HTTPS proxy or tunnel, start one copy of the room server. Each running copy has its own in-memory rooms. Use a separate checkout if you also develop on that machine, since the production install omits development tools.
+1. Verify the Cloudflare account is on Workers Free and authenticate Wrangler with `npx wrangler login` if needed. Run the API deployment from the project directory.
 
    ```bash
-   npm ci --omit=dev
-   npm start -- --socket-only --host 127.0.0.1 --port 8080 --allowed-origin https://flight.ryanbeatty.net
+   ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+   npm run deploy:api
    ```
 
-   Run `cloudflared` on the same machine as Node. It opens an outbound connection to Cloudflare, which relays requests from the public hostname to the Node service over loopback. Add a **Published application** route from `flight-api.ryanbeatty.net` to `http://127.0.0.1:8080`. The dashboard creates the proxied `flight-api` CNAME to `<tunnel-UUID>.cfargotunnel.com`. Keep both Node and `cloudflared` running on the backend host. Check `https://flight-api.ryanbeatty.net/healthz` for `{"status":"ok"}`. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/#publish-an-application) · [Cloudflare tunnel routing and DNS](https://developers.cloudflare.com/tunnel/concepts/routing/)
+   Wrangler registers `flight-api.ryanbeatty.net` as a Worker custom domain. Cloudflare provisions its DNS and TLS. Check `https://flight-api.ryanbeatty.net/healthz` for `{"status":"ok"}`, then create a room and join from a second browser at the public game URL. Active rooms are held in memory, so deploy the API between playtests. [Cloudflare custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 2. On the GitHub repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** and set **Custom domain** to `flight.ryanbeatty.net`. [GitHub Pages custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 3. In Cloudflare DNS, replace the existing `flight` LAN A record with a **DNS only** CNAME to the Pages account hostname. Use `rdgbeatty.github.io` if the repo is under the same account as the sibling projects. Enter the hostname alone, with no repository path. Once GitHub issues the certificate, enable **Enforce HTTPS** in Pages. [GitHub custom subdomain setup](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain)
 4. Push to the default `main` branch or run **Publish Flight Sandbox to Pages** manually from that branch. Confirm the deployment succeeds, then open the custom HTTPS URL. Create a room and join from an independent browser using the invite. Repeat with a Quest and a second device, ideally on separate networks.
@@ -53,13 +53,13 @@ For a quick two-headset check, take both pilot seats in **Separate planes** and 
 
 #### Headset timing logs
 
-During a visible, seated VR session, the game automatically sends a timing report about every 10 seconds. The Node room server appends reports to `.iwsdk/diagnostics/headsets-<port>.jsonl` in its project directory. For hosted play, read the file on the machine running the room server. The IWSDK development server uses `headsets-dev.jsonl`. A terminal running the server shows the first report and a one-line update about every 30 seconds per headset. Each connection gets a temporary ID to distinguish simultaneous players.
+During a visible, seated VR session, the game automatically sends a timing report about every 10 seconds. For hosted play, open **Workers & Pages → flight-sandbox-api → Observability** in Cloudflare and look for `headset-timing` events. Use Wrangler to watch the same events during a test. Cloudflare applies its free retention window, so export samples you plan to keep. [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)
 
-```powershell
-Get-Content .iwsdk/diagnostics/headsets-8080.jsonl -Tail 5 -Wait
+```bash
+npx wrangler tail --format json
 ```
 
-For the deployment example on Linux or WSL, use `tail -n 5 -f .iwsdk/diagnostics/headsets-8080.jsonl`. Look for `"runtime":"quest"` when analyzing Quest hardware. Reports include browser callback FPS, the estimated 95th-percentile frame interval in 1 ms buckets, peak interval, slow frames, headset refresh rate when reported, render scale, round-trip time, mission, and seat. A slow frame interval exceeds one and a half refresh intervals. The server fields summarize recent scheduling gaps of at least 50 ms and simulation time skipped during catch-up. Compare runs with the same mission and seat.
+In local Node play, reports append to `.iwsdk/diagnostics/headsets-<port>.jsonl`. The IWSDK development server uses `headsets-dev.jsonl`. Each connection gets a temporary ID to distinguish simultaneous players. Filter by `"runtime":"quest"` when analyzing Quest hardware. Reports include browser callback FPS, the estimated 95th-percentile frame interval in 1 ms buckets, peak interval, slow frames, headset refresh rate when reported, render scale, round-trip time, mission, and seat. A slow frame interval exceeds one and a half refresh intervals. The server fields summarize recent scheduling gaps of at least 50 ms and simulation time skipped during catch-up. Compare runs with the same mission and seat.
 
 ### Assisted Crew
 
@@ -182,6 +182,8 @@ npx playwright install chromium
 ```
 
 Keep `npm run preview` running in one terminal and run `npm run test:browser` in another. Two independent Chromium processes exercise the flight layouts, earlier missions, and the helicopter strike with concurrent fixed and guided weapons. Set `FLIGHT_TEST_URL` to use another running browser-accessible origin.
+
+To test the Worker locally, run `npm run dev:api`, then run `FLIGHT_API_TEST_URL=ws://127.0.0.1:8787/flight npm test` in another terminal. This adds a two-client room, flight, and reconnect check against Wrangler's local runtime.
 
 Run `npm run dev` for the IWSDK managed development browser, or `npx @iwsdk/cli dev up --ai-mode agent --foreground` for headless emulation. In a second terminal, use `npm run dev:status` to get the local URL and confirm browser command readiness. If the SDK's developer tools cannot register on a Windows-mounted WSL directory, run them from a project copy under the WSL Linux filesystem. The standalone LAN server can still run from Windows or WSL. IWER is the SDK's browser-based emulator for immersive WebXR sessions. [IWSDK setup](https://developers.meta.com/vr/documentation/iwsdk/guides/01-project-setup/) · [IWSDK emulator controls](https://iwsdk.dev/guides/02-testing-experience.html)
 

@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "flight-sandbox-api",
+  "main": "./cloudflare/worker.ts",
+  "compatibility_date": "2026-11-18",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "flight-api.ryanbeatty.net", "custom_domain": true }],
+  "vars": { "GAME_ORIGIN": "https://flight.ryanbeatty.net" },
+  "durable_objects": { "bindings": [{ "name": "ROOM_SERVER", "class_name": "FlightRooms" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FlightRooms"] }],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

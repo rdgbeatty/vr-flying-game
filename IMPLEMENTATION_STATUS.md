@@ -2,9 +2,9 @@
 
 ## Public deployment
 
-GitHub Actions installs from the lockfile, runs TypeScript and the Node tests, and publishes the built client to Pages. The Node room server can run by itself behind an HTTPS proxy or tunnel. The public client uses a separate secure WebSocket, and local builds still connect to their own host. [Deployment guide](README.md#publish-to-flightryanbeattynet) · [Architecture decision](docs/09-github-pages-deployment.md)
+GitHub Actions publishes the built client to Pages at `flight.ryanbeatty.net`. The public client connects to the Cloudflare room service at `wss://flight-api.ryanbeatty.net/flight`. The Worker uses the same room and simulation code as the local Node server and emits headset timing reports to Workers Logs. [Deployment guide](README.md#publish-to-flightryanbeattynet) · [Architecture decision](docs/10-cloudflare-room-server.md)
 
-The clean production build, all 42 Node tests, and the full two-browser LAN regression passed. Two independent Chromium clients also joined one room and took separate pilot seats with the static client and room server on different HTTPS origins. The GitHub Pages deployment, public WebSocket endpoint, and Quest browser play over the public URL still need live verification after setup.
+The clean production builds, 43 tests including Wrangler's local Worker, and the full two-browser LAN regression passed. Two independent Chromium clients also joined the emulated Worker and took separate pilot seats with the static client and room server on different HTTPS origins. Verify WebSocket play and headset logging again after the Worker custom domain goes live.
 
 ## Phase 6 · Helicopter strike
 
