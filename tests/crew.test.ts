@@ -7,6 +7,7 @@ import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { strikeTargets, targetMarkerHeight } from '../src/shared/strike.ts';
+import { loadCrew, StrikeRange } from '../src/server/strike.ts';
 
 function training() {
   const room = new Room('ABCDE12345', 'shared', 'crew');
@@ -41,6 +42,24 @@ function training() {
   };
   return { room, state, strike, send, gunner, pilot, aim, step, next: () => ++seq };
 }
+
+test('the tandem turret fires traveling rounds from alternating moving muzzles', () => {
+  const range = new StrikeRange('crew');
+  const mount = aircraftDefinitions.tandem.aimMount;
+  const crew = loadCrew(crewMounts);
+  const pose = { position: [0, 40, 0] as Vec3, velocity: [0, 0, 0] as Vec3,
+    orientation: [0, 0, 0, 1] as [number, number, number, number], throttle: 0.5, assist: true };
+  range.fireCrew('tandem', pose, mount, { yaw: 0, pitch: 0 }, crewMounts, crew, 0, true);
+  range.fireCrew('tandem', pose, mount, { yaw: 0, pitch: 0 }, crewMounts, crew, crewMounts.turret.cooldown, true);
+  range.fireCrew('tandem', pose, mount, { yaw: 0.28, pitch: 0.15 }, crewMounts, crew, 2 * crewMounts.turret.cooldown, true);
+  const [right, left, slewed] = range.snapshot(null).events;
+  assert.deepEqual(right.position, [mount.muzzleOffset, 40 + mount.position[1], mount.position[2] - mount.muzzle]);
+  assert.equal(left.position[0], -mount.muzzleOffset);
+  assert.equal(left.end?.[0], left.position[0]);
+  assert.ok(slewed.position[0] > right.position[0]);
+  assert.ok(slewed.end![0] > slewed.position[0]);
+  assert.ok(slewed.end![1] > slewed.position[1]);
+});
 
 test('one tandem pilot and gunner fire independently with seat-authorized commands', () => {
   const { state, strike, send, gunner, pilot, aim, step, next } = training();

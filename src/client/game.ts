@@ -25,11 +25,12 @@ const vertical = new Vector3(0, 1, 0);
 const orbit = new Vector3(305, 225, 570);
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, helicopterCabin, gunnerStations] = await Promise.all([
+  const [views, shell, range, helicopterCabin, gunnerStations, nose, yoke] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('helicopterCabin'), world.assets.instantiate<Group>('gunnerStations'),
+    world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('poweredYoke'),
   ]);
-  const cockpit = new CockpitView(world, shell, helicopterCabin, gunnerStations);
+  const cockpit = new CockpitView(world, shell, helicopterCabin, gunnerStations, nose, yoke);
   const game = new FlightGame(world, surface, views, cockpit, range);
   world.registerSystem(class FlightSystem extends createSystem({}) {
     update(dt: number) { game.update(Math.min(dt, 0.1)); }
@@ -49,6 +50,7 @@ class FlightGame {
   private readonly inverseAircraft = new Quaternion();
   private readonly yaw = new Quaternion();
   private readonly recenterOffset = new Vector3();
+  private readonly mountOffset = new Vector3();
   private readonly temp = new Vector3();
   private readonly direction = new Vector3();
   private readonly position = new Vector3();
@@ -160,6 +162,7 @@ class FlightGame {
     if (this.inputActive) this.connection.send({ type: 'idle', seq: ++this.sequence });
     this.inputActive = false;
     this.input.resetTransient();
+    this.range.slewSound(0);
   }
 
   private notice(message: string) {
@@ -304,6 +307,11 @@ class FlightGame {
       if (!this.input.scopeAvailable) return;
       this.input.cycleScopeZoom();
       get('zoom').textContent = `Scope ${this.input.scopeZoom}×`;
+    } else if (action === 'reach') {
+      if (!this.input.poweredNose) return;
+      this.suspend();
+      const reach = this.input.noseReach = this.input.noseReach === 0 ? 0.065 : this.input.noseReach > 0 ? -0.065 : 0;
+      get('reach').textContent = `Yoke reach · ${reach > 0 ? 'Near' : reach < 0 ? 'Far' : 'Standard'}`;
     } else if (action === 'recenter') {
       this.suspend();
       this.input.recenter();
@@ -402,6 +410,7 @@ class FlightGame {
     this.snapshot = this.seat = this.flight = this.station = this.definition = undefined;
     this.earnings = undefined;
     this.input.armedAircraft = this.input.crewPilot = this.input.payloadPilot = this.input.rotaryPilot = this.input.gunner = this.input.host = false;
+    this.input.poweredNose = false;
     this.input.scopeAvailable = false;
     this.pendingSeat = this.alternateSeat = undefined;
     this.seatFadeOutAt = -Infinity;
@@ -494,7 +503,7 @@ class FlightGame {
         view.receive(flight, snapshot.tick, now);
       }
       view.root.visible = true;
-      view.showSight(!flight.crew || this.input.gunner);
+      view.showSight(!flight.crew);
     }
     if (oldSeat?.id !== this.seat?.id) {
       this.finishSeatSwitch(now);
@@ -528,6 +537,7 @@ class FlightGame {
       this.input.aim.yaw = mount ? this.flight.aim.yaw / mount.yawLimit : 0;
       this.input.aim.pitch = mount ? this.flight.aim.pitch / mount.pitchLimit : 0;
     }
+    this.input.poweredNose = this.seat?.role === 'observer' && this.definition?.gunnerStation === 'powered-nose';
     if (!previous || previous.players !== snapshot.players || previous.strike?.run !== snapshot.strike?.run ||
       previous.sortie?.ended !== snapshot.sortie?.ended ||
       snapshot.seats.some((seat, index) => previous.seats[index].occupant !== seat.occupant)) this.renderLobby();
@@ -612,7 +622,7 @@ class FlightGame {
       const pilot = this.station.input === 'flight';
       get('reset').hidden = get('assist').hidden = !pilot;
       get('strike-panel').hidden = !this.input.armedAircraft && (!this.input.crewPilot || this.input.payloadPilot) && !this.input.gunner;
-      for (const action of ['drop', 'mark', 'cycle', 'hold', 'zoom'] as const) get(action).hidden = !this.input.switchVisible(action);
+      for (const action of ['drop', 'mark', 'cycle', 'hold', 'zoom', 'reach'] as const) get(action).hidden = !this.input.switchVisible(action);
       get('drop').textContent = this.input.payloadPilot ? 'Drop payload' : 'Drop bomb';
       get('hold').textContent = this.input.rotaryPilot ? 'Hover / altitude hold' : this.flight?.route ? 'Route Assist' : 'Heading Hold';
       get('control-guide').textContent = pilot
@@ -625,7 +635,9 @@ class FlightGame {
             this.input.crewPilot ? ' Space fires · H toggles Heading Hold · M restarts (host). In VR, hold the stick and squeeze trigger.' :
             strike ? ' Space fires guns · M restarts (host). In VR, hold the stick and squeeze trigger.' +
               (this.input.payloadLocked ? '' : ' B or BOMB drops a bomb.') : ''))
-        : this.input.gunner ? 'Mouse aims · T marks · G cycles weapons · Space fires. In VR, grab the amber grip to aim and fire. Use MARK and WEAPON on the panel.' +
+        : this.input.gunner ? 'Mouse aims · T marks · G cycles weapons · Space fires. ' +
+          (this.input.poweredNose ? 'In VR, grip either or both yoke handles, move them to slew, and press trigger. You can also use the thumbstick.' :
+            'In VR, grab the amber grip to aim and fire. Use MARK and WEAPON on the panel.') +
           (this.input.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '')
           : 'Move mouse to aim · right-drag to look · C chase · V recenter. In VR, squeeze the amber grip or hold trigger to point.';
     }
@@ -794,7 +806,7 @@ class FlightGame {
     this.cockpit.root.position.copy(this.position);
     this.cockpit.root.quaternion.copy(this.seatQuaternion);
     this.cockpit.root.visible = this.immersive || !this.input.chase;
-    for (const view of this.views.values()) view.showExterior(view !== craft || !this.cockpit.root.visible);
+    for (const view of this.views.values()) view.showExterior(view !== craft || !this.cockpit.root.visible, view === craft && this.input.gunner);
 
     const active = this.enabled();
     if (!active && this.inputActive) this.suspend();
@@ -814,6 +826,14 @@ class FlightGame {
       } : { ...header, type: 'aim', command: this.input.aim, ...(this.input.gunner ? { fire: this.input.gun } : {}) });
     }
 
+    if (this.input.poweredNose && definition.aimMount) {
+      const mount = definition.aimMount;
+      this.mountOffset.set(...mount.position).sub(this.temp.set(...station.eye));
+      this.cockpit.pointNose(this.mountOffset, this.input.aim.yaw * mount.yawLimit, this.input.aim.pitch * mount.pitchLimit);
+      const yawing = this.input.aim.yaw * this.input.yoke.yaw > 0 && Math.abs(this.input.aim.yaw) === 1 ? 0 : this.input.yoke.yaw;
+      const pitching = this.input.aim.pitch * this.input.yoke.pitch > 0 && Math.abs(this.input.aim.pitch) === 1 ? 0 : this.input.yoke.pitch;
+      this.range.slewSound(active ? Math.max(Math.abs(yawing), Math.abs(pitching)) : 0);
+    }
     this.cockpit.render(this.input, flight, craft.root.quaternion, craft.root.position.y,
       pilot, this.immersive, this.largeHud, now, this.frameTiming, this.returningToLobby);
     if (this.input.scopeAvailable && definition.aimMount) {
@@ -895,7 +915,7 @@ class FlightGame {
     const { strike, tick, seats } = this.snapshot!;
     const pilotPresent = Boolean(flight.autopilot) || seats.some((seat) => seat.aircraftId === flight.id && seat.role === 'pilot' && seat.occupant);
     const hit = now < this.range.hitUntil;
-    this.cockpit.strike.update(strike, flight, tick, hit, this.range.dropReady, !pilot, pilotPresent);
+    this.cockpit.strike.update(strike, flight, tick, hit, this.range.dropReady, !pilot, pilotPresent, this.input.poweredNose);
     if (this.immersive) return;
     const throttle = Math.round(this.input.flight.throttle * 100);
     const speed = Math.hypot(...flight.velocity);

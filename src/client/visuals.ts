@@ -30,16 +30,18 @@ class AircraftView {
   private marker?: Group;
   private swivel?: Group;
   private rotor?: Group;
+  private readonly poweredNose: boolean;
 
   constructor(world: World, spawn: Spawn, readonly exterior: Group, private turret?: Group) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
+    this.poweredNose = definition.gunnerStation === 'powered-nose';
     this.root.name = `Aircraft ${spawn.id}`;
     this.root.add(exterior);
     if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
     this.root.visible = false;
     world.createTransformEntity(this.root);
     if (definition.aimMount) {
-      this.mount.name = 'Dummy aim mount';
+      this.mount.name = 'Gunner mount';
       this.mount.position.set(...definition.aimMount.position);
       this.mount.rotation.y = definition.aimMount.heading ?? 0;
       this.marker = new Group();
@@ -101,12 +103,13 @@ class AircraftView {
   }
 
   showSight(visible: boolean) {
-    if (this.marker) this.marker.visible = visible;
+    if (this.marker) this.marker.visible = visible && !this.poweredNose;
   }
 
-  showExterior(visible: boolean) {
+  showExterior(visible: boolean, localGunner = false) {
     this.exterior.visible = visible;
-    if (this.turret) this.turret.visible = visible && Boolean(this.samples.at(-1)?.state.crew);
+    if (this.turret) this.turret.visible = this.poweredNose ? visible :
+      (visible || localGunner) && Boolean(this.samples.at(-1)?.state.crew);
   }
 
   aim(yaw: number, pitch: number) {
@@ -124,10 +127,12 @@ export async function createAircraftViews(world: World) {
   const entries = Object.values(layouts).flatMap<Spawn>((layout) => layout.aircraft);
   const views = await Promise.all(entries.map(async (spawn) => {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
-    const id = definition.visual === 'bomber' ? 'bomber' : definition.visual === 'fortress' ? 'fortress' : definition.visual === 'rotary-wing' ? 'helicopter' :
+    const id = definition.gunnerStation === 'powered-nose' ? 'tandemPlane' :
+      definition.visual === 'bomber' ? 'bomber' : definition.visual === 'fortress' ? 'fortress' : definition.visual === 'rotary-wing' ? 'helicopter' :
       spawn.id === 'orange' ? 'orangePlane' : 'bluePlane';
     const exterior = await world.assets.instantiate<Group>(id);
-    const turret = definition.crewMounts ? await world.assets.instantiate<Group>('crewTurret') : undefined;
+    const turret = definition.crewMounts ? await world.assets.instantiate<Group>(
+      definition.gunnerStation === 'powered-nose' ? 'poweredNose' : 'crewTurret') : undefined;
     return [spawn.id, new AircraftView(world, spawn, exterior, turret)] as const;
   }));
   return new Map(views);

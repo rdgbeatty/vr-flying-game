@@ -7,7 +7,7 @@ import type { AimCommand } from '../shared/protocol.ts';
 const SIDES = ['left', 'right'] as const;
 type HandSide = typeof SIDES[number];
 type Control = 'Stick' | 'Throttle' | 'Aim Grip';
-export const cockpitSwitches = ['recenter', 'assist', 'reset', 'drop', 'restart', 'mark', 'cycle', 'hold', 'zoom'] as const;
+export const cockpitSwitches = ['recenter', 'assist', 'reset', 'drop', 'restart', 'mark', 'cycle', 'hold', 'zoom', 'reach'] as const;
 export const immersiveSwitches = [...cockpitSwitches, 'lobby', 'switch-seat'] as const;
 export type SwitchAction = typeof immersiveSwitches[number];
 export type CockpitAction = SwitchAction | 'view' | 'launch';
@@ -31,6 +31,7 @@ export const controlLocations = {
   cycle: new Vector3(-0.15, -0.30, -0.48),
   hold: new Vector3(0.42, -0.47, -0.42),
   zoom: new Vector3(0.02, -0.30, -0.48),
+  reach: new Vector3(0.33, -0.39, -0.43),
   lobby: new Vector3(0.015, -0.56, -0.29),
   'switch-seat': new Vector3(0.093, -0.56, -0.29),
 };
@@ -48,6 +49,8 @@ interface Hand {
   armed: boolean;
   stickReady: boolean;
   squeeze: boolean;
+  trigger: boolean;
+  triggerDown: boolean;
   thumbX: number;
   thumbY: number;
 }
@@ -55,7 +58,8 @@ interface Hand {
 function makeHand(): Hand {
   return {
     pose: new Vector3(), origin: new Vector3(), aimAtGrab: { yaw: 0, pitch: 0 },
-    held: null, hover: null, tracked: false, armed: false, stickReady: false, squeeze: false, thumbX: 0, thumbY: 0,
+    held: null, hover: null, tracked: false, armed: false, stickReady: false, squeeze: false,
+    trigger: false, triggerDown: false, thumbX: 0, thumbY: 0,
   };
 }
 
@@ -75,6 +79,11 @@ export class CockpitInput {
   payloadPilot = false;
   rotaryPilot = false;
   gunner = false;
+  poweredNose = false;
+  noseReach = 0;
+  readonly yoke = { yaw: 0, pitch: 0 };
+  private yokeOwners = 0;
+  private yokeSafe = false;
   scopeAvailable = false;
   scopeZoom = 1;
   seatSwitchLabel = '';
@@ -166,6 +175,7 @@ export class CockpitInput {
     if (action === 'recenter' || action === 'lobby') return true;
     if (action === 'switch-seat') return this.seatSwitchAvailable;
     if (action === 'zoom') return this.scopeAvailable;
+    if (action === 'reach') return this.poweredNose;
     if (action === 'drop') return this.armedAircraft && !this.payloadLocked && (!this.crewPilot || this.payloadPilot);
     if (action === 'restart') return (this.armedAircraft || this.crewPilot || this.gunner) && this.host;
     if (action === 'hold') return this.crewPilot || this.rotaryPilot;
@@ -193,6 +203,10 @@ export class CockpitInput {
     }
   }
 
+  setNoseGrip(side: HandSide, out: Vector3) {
+    return out.set(side === 'left' ? -0.16 : 0.16, -0.36, -0.42 + this.noseReach);
+  }
+
   resetTransient() {
     this.keys.clear();
     if (this.dragPointer !== null && this.canvas.hasPointerCapture(this.dragPointer)) {
@@ -203,6 +217,9 @@ export class CockpitInput {
     this.pointer.active = false;
     this.pointer.dirty = false;
     this.padArmed = false;
+    this.yokeOwners = 0;
+    this.yokeSafe = false;
+    this.yoke.yaw = this.yoke.pitch = 0;
     for (const side of SIDES) this.loseHand(this.hands[side]);
     this.neutral();
   }
@@ -275,6 +292,7 @@ export class CockpitInput {
   private loseHand(hand: Hand) {
     hand.hover = hand.held = null;
     hand.armed = hand.tracked = hand.squeeze = hand.stickReady = false;
+    hand.trigger = hand.triggerDown = false;
     hand.thumbX = hand.thumbY = 0;
   }
 
@@ -297,6 +315,8 @@ export class CockpitInput {
       hand.pose.set(position.x, position.y, position.z).applyQuaternion(rigYaw).add(recenterOffset);
       const squeeze = pad.getButtonPressed(InputComponent.Squeeze);
       const trigger = pad.getButtonPressed(InputComponent.Trigger);
+      hand.trigger = trigger;
+      hand.triggerDown = pad.getButtonDown(InputComponent.Trigger);
       const axes = pad.getAxesValues(InputComponent.Thumbstick);
       const x = axes?.x ?? 0;
       const y = axes?.y ?? 0;
@@ -307,9 +327,11 @@ export class CockpitInput {
       const location = control === 'Aim Grip' ? controlLocations.aim :
         control === 'Stick' ? controlLocations.stick : controlLocations.throttle;
       this.goal.copy(location);
-      if (this.mirror) this.goal.x *= -1;
+      if (this.poweredNose && control === 'Aim Grip') this.setNoseGrip(side, this.goal);
+      else if (this.mirror) this.goal.x *= -1;
       if (control === 'Throttle') this.goal.z -= (this.flight.throttle - 0.5) * 0.22;
-      hand.hover = hand.pose.distanceToSquared(this.goal) < 0.17 ** 2 ? control : null;
+      const grabRadius = this.poweredNose ? 0.135 : 0.17;
+      hand.hover = hand.pose.distanceToSquared(this.goal) < grabRadius ** 2 ? control : null;
       let switchNear: SwitchAction | undefined;
       let nearest = Infinity;
       for (const action of immersiveSwitches) {
@@ -355,14 +377,14 @@ export class CockpitInput {
         // Integrate displacement since the last pose so regrabbing never jumps the lever.
         this.flight.throttle = clamp(this.flight.throttle + (hand.origin.z - hand.pose.z) * (this.rotaryPilot ? 2.8 : 3.8), 0, 1);
         hand.origin.copy(hand.pose);
-      } else if (hand.held === 'Aim Grip') {
+      } else if (hand.held === 'Aim Grip' && !this.poweredNose) {
         this.aim.yaw = clamp(hand.aimAtGrab.yaw + (hand.pose.x - hand.origin.x) * this.sensitivity / (0.20 * this.scopeZoom));
         this.aim.pitch = clamp(hand.aimAtGrab.pitch + (hand.pose.y - hand.origin.y) * this.sensitivity / (0.16 * this.scopeZoom));
         if (this.gunner && hand.armed && trigger) {
           this.gun = true;
           if (pad.getButtonDown(InputComponent.Trigger)) this.action('launch');
         }
-      } else if (!pilot && mount && hand.armed && trigger && !switchNear) {
+      } else if (!pilot && !this.poweredNose && mount && hand.armed && trigger && !switchNear) {
         const ray = frame.getPose(source.targetRaySpace, reference);
         if (ray) {
           const q = ray.transform.orientation;
@@ -375,6 +397,7 @@ export class CockpitInput {
       if (this.gunner && hand.armed &&
         (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('mark');
     }
+    if (this.poweredNose) this.updatePoweredYoke(dt);
     if (pilot) {
       const stick = this.hands[stickSide];
       const other = this.hands[stickSide === 'left' ? 'right' : 'left'];
@@ -385,5 +408,47 @@ export class CockpitInput {
       this.flight.yaw = clamp(other.thumbX * this.sensitivity);
       if (other.held !== 'Throttle') this.flight.throttle = clamp(this.flight.throttle - other.thumbY * dt * 0.36, 0, 1);
     }
+  }
+
+  private updatePoweredYoke(dt: number) {
+    const { left, right } = this.hands;
+    const leftHeld = left.held === 'Aim Grip';
+    const rightHeld = right.held === 'Aim Grip';
+    const owners = Number(leftHeld) + 2 * Number(rightHeld);
+    if (owners !== this.yokeOwners) {
+      if (leftHeld) left.origin.copy(left.pose);
+      if (rightHeld) right.origin.copy(right.pose);
+      this.yokeOwners = owners;
+      this.yokeSafe = false;
+    }
+    const preferred = this.hands[this.mirror ? 'left' : 'right'];
+    const fallback = this.hands[this.mirror ? 'right' : 'left'];
+    const stick = preferred.tracked ? preferred : fallback;
+    let yaw = stick.thumbX;
+    let pitch = -stick.thumbY;
+    if (owners) {
+      const count = Number(leftHeld) + Number(rightHeld);
+      const leftDepth = leftHeld ? left.pose.z - left.origin.z : 0;
+      const rightDepth = rightHeld ? right.pose.z - right.origin.z : 0;
+      const lateral = (leftHeld ? left.pose.x - left.origin.x : 0) + (rightHeld ? right.pose.x - right.origin.x : 0);
+      const vertical = (leftHeld ? left.pose.y - left.origin.y : 0) + (rightHeld ? right.pose.y - right.origin.y : 0);
+      const twist = count === 2 ? (leftDepth - rightDepth) * 0.55 : 0;
+      yaw = deadZone((lateral / count + twist) * this.sensitivity / 0.075, 0.13);
+      pitch = deadZone((vertical + (leftDepth + rightDepth) * 0.65) / count * this.sensitivity / 0.075, 0.13);
+    } else {
+      yaw *= this.sensitivity;
+      pitch *= this.sensitivity;
+    }
+    this.yoke.yaw = clamp(yaw);
+    this.yoke.pitch = clamp(pitch);
+    this.aim.yaw = clamp(this.aim.yaw + this.yoke.yaw * dt * 1.15);
+    this.aim.pitch = clamp(this.aim.pitch + this.yoke.pitch * dt * 1.3);
+    // A grip transition or tracking loss must not turn an already-held trigger into a shot.
+    if (!left.trigger && !right.trigger) this.yokeSafe = true;
+    const leftFire = left.armed && (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
+    const rightFire = right.armed && (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
+    if (!this.gunner || !this.yokeSafe) return;
+    this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);
+    if ((leftFire && left.triggerDown) || (rightFire && right.triggerDown)) this.action('launch');
   }
 }

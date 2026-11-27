@@ -33,6 +33,9 @@ function createEffect() {
 
 class StrikeAudio {
   private context?: AudioContext;
+  private motor?: OscillatorNode;
+  private motorGain?: GainNode;
+  private motorLevel = 0;
 
   constructor() {
     const enable = () => {
@@ -62,6 +65,24 @@ class StrikeAudio {
     sound.onended = () => { sound.disconnect(); level.disconnect(); };
     sound.start();
     sound.stop(start + length);
+  }
+
+  moveTurret(amount: number) {
+    const context = this.context;
+    if (context?.state !== 'running') return;
+    const level = Math.floor(clamp(amount, 0, 1) * 8) / 8;
+    if (level === this.motorLevel) return;
+    this.motorLevel = level;
+    if (!this.motor) {
+      this.motor = context.createOscillator();
+      this.motorGain = context.createGain();
+      this.motor.type = 'triangle';
+      this.motorGain.gain.value = 0;
+      this.motor.connect(this.motorGain).connect(context.destination);
+      this.motor.start();
+    }
+    this.motor.frequency.setTargetAtTime(48 + level * 24, context.currentTime, 0.035);
+    this.motorGain!.gain.setTargetAtTime(level * 0.025, context.currentTime, 0.06);
   }
 }
 
@@ -276,6 +297,10 @@ export class StrikeView {
     for (const effect of this.effects) effect.mesh.visible = false;
     for (const bomb of this.bombs) bomb.visible = false;
     this.hitUntil = 0;
+  }
+
+  slewSound(amount: number) {
+    this.audio.moveTurret(amount);
   }
 
   render(now: number) {

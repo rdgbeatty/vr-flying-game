@@ -400,6 +400,8 @@ This is the most important architectural phase. Keep the environment, UI, flight
 - Build a crew training mission with marked targets, separate roles and shared objectives. Allow seat selection and swapping at safe points so each player can try both roles.
 - Keep the gunner station compatible with the later helicopter and gunship variants.
 
+The tandem station uses a powered glazed nose with a steady gunner seat and a reusable two-handle yoke. Physical Quest comfort, reach and stereo glazing checks are pending. A wider medium-aircraft variant follows those checks. [Nose station implementation and evidence](docs/ww2-nose-gunner-implementation.md)
+
 ### Acceptance criteria
 
 - [ ] One player pilots and fires fixed forward guns while another aims and fires an independent turret on the same aircraft; no authority or control conflict.

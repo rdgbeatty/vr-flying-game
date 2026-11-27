@@ -92,22 +92,22 @@ On headsets, try one pilot on the gun while the other drops a bomb. Compare the 
 
 ## Attack Crew
 
-Choose **Shared plane → Crew training**, create a room, and share the invite. Take the **Pilot** and **Gunner** seats. Both players ride in one tandem trainer and share a 500-point objective across four range robots. Either seat can join from a desktop browser or a headset.
+Choose **Sandbox practice → Shared plane → Crew training**, create a room, and share the invite. The arcade **Tandem trainer** unlock also opens this station. Take **Pilot** and **Gunner**. Both players share a 500-point objective across four range robots.
 
 | Action | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
 | Pilot fires forward guns | Hold the cyan stick and squeeze its trigger. | Hold Space |
 | Pilot holds heading | Press the cockpit **Hold** switch. Use pitch, roll, or yaw to take over again. | H or **Heading Hold** |
-| Gunner aims | Grip the amber lever and move it. With the lever released, hold trigger to aim by pointing. | Move the mouse over the flight view. |
+| Gunner aims | Squeeze either or both handles of the nose yoke. Move sideways to traverse and tilt fore or aft to change elevation. Release to hold the aim. With both grips free, use the right thumbstick, or the left with **Stick on left**. | Move the mouse over the flight view or use a gamepad stick. |
 | Gunner marks a target | Aim the sight at a diamond, then press A/X or touch the **Mark** switch with a free controller and squeeze its trigger. | T or **Mark target** |
 | Gunner selects a weapon | Touch the **Weapon** switch with a free controller and squeeze trigger. | G or **Cycle weapon** |
-| Gunner fires | Squeeze trigger while holding the amber lever. Hold for turret fire. Each new trigger pull launches one guided shot. | Space |
+| Gunner fires | Squeeze trigger on a hand holding the yoke, or on the thumbstick controller when aiming with the stick. Hold for turret fire. Each new trigger pull launches one guided shot. | Space |
 
-The gunner cycles **Turret → Pulse → Glide bomb**. The turret hits where the sight points. Pulse is the quicker guided shot and Glide bomb has a slower, visible approach. Both require a live mark and follow the target selected at launch. The marked diamond turns cyan for both players. Heading Hold uses the existing flight assistance and captures the current heading. The pilot still manages power.
+The gunner cycles **Turret → Pulse → Glide bomb**. Gun rounds travel from the moving barrels. Aim at the robot below the floating diamond. Pulse and Glide bomb follow a marked game target. The marked diamond turns cyan for both players. **Reach** cycles through Standard, Near and Far. **Center** resets the seated view and preserves the gun’s aim. The pilot’s Heading Hold captures the current heading while the pilot manages power.
 
 For a fresh approach, the pilot can press **Reset** to return the tandem to its start and reload both stations. The host can use **Restart range** or the cockpit **Retry** switch to reset the entire mission. To swap, both players return to **Lobby** before taking the other seat. The aircraft parks and the turret stops firing while its pilot seat is empty. The gunner can still choose a weapon while waiting for a pilot.
 
-On two headsets or a headset and desktop, verify that the pilot can steer and fire while the gunner aims, marks and shoots. Switch roles and repeat. Check the **Pilot away** cue when the pilot leaves and confirm controller tracking loss or opening the headset menu ends held fire.
+On two headsets or a headset and desktop, verify that the pilot can steer and fire while the gunner aims, marks and shoots. Check the view through the lower glazing, both grip reaches, one hand releasing mid-slew, and tracking loss while the trigger is held. Switch roles and repeat. [Nose station design and playtest evidence](docs/ww2-nose-gunner-implementation.md)
 
 ## Portside Gunship
 

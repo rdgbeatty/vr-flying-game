@@ -202,7 +202,13 @@ export class StrikeRange {
     if (!config) return;
     if (weapon === 'turret' || weapon === 'burst') {
       const { from, heading } = this.aimRay(pose, mount, aim);
-      this.fireGun(aircraftId, from, heading, config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer');
+      const muzzle = alongShot(from, heading, mount.muzzle ?? 0.67);
+      const side = crew.ammo[weapon] % 2 ? -1 : 1;
+      const width = (mount.muzzleOffset ?? 0.085) * side;
+      const local = rotateVector(orientationFromEuler(aim.pitch, (mount.heading ?? 0) - aim.yaw, 0), width, 0, 0);
+      const barrel = rotateVector(pose.orientation, ...local);
+      for (let axis = 0; axis < 3; axis++) muzzle[axis] += barrel[axis];
+      this.fireGun(aircraftId, muzzle, heading, config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer');
     } else {
       const target = this.targets.find(({ definition, health }) => definition.id === crew.designation && health > 0);
       if (!target) return;

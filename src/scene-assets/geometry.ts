@@ -1,6 +1,6 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D } from '@iwsdk/core';
+import { BoxGeometry, Mesh, type Material, Object3D } from '@iwsdk/core';
 
-export function box(parent: Object3D, size: [number, number, number], material: MeshBasicMaterial,
+export function box<T extends Material>(parent: Object3D, size: [number, number, number], material: T,
   position: [number, number, number], name = '') {
   const mesh = new Mesh(new BoxGeometry(...size), material);
   mesh.position.set(...position);

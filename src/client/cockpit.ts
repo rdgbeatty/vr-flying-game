@@ -23,15 +23,18 @@ const buttonColors = {
   drop: paint(0xeaaa57), restart: paint(0x648aa4),
   mark: paint(0x65ba9e), cycle: paint(0xeaaa57), hold: paint(0x65ba9e),
   zoom: paint(0x648aa4),
+  reach: paint(0xc7b076),
 };
 const capGeometry = new CylinderGeometry(0.029, 0.030, 0.019, 18);
 const bezelGeometry = new CylinderGeometry(0.040, 0.042, 0.014, 20);
 const handGeometry = new SphereGeometry(0.037, 12, 8);
+const noseReady = new MeshBasicMaterial({ color: 0xb5c984 });
+const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
 
 type PanelSwitch = typeof cockpitSwitches[number];
 const legends: Record<PanelSwitch, string> = {
   recenter: 'CENTER', assist: 'ASSIST', reset: 'RESET', drop: 'BOMB', restart: 'RETRY',
-  mark: 'MARK', cycle: 'WEAPON', hold: 'HOLD', zoom: 'ZOOM',
+  mark: 'MARK', cycle: 'WEAPON', hold: 'HOLD', zoom: 'ZOOM', reach: 'REACH',
 };
 
 function controlButton(parent: Group, action: PanelSwitch) {
@@ -181,6 +184,7 @@ export class CockpitView {
     reset: controlButton(this.root, 'reset'), drop: controlButton(this.root, 'drop'),
     restart: controlButton(this.root, 'restart'), mark: controlButton(this.root, 'mark'),
     cycle: controlButton(this.root, 'cycle'), hold: controlButton(this.root, 'hold'), zoom: controlButton(this.root, 'zoom'),
+    reach: controlButton(this.root, 'reach'),
   };
   private readonly left = new Mesh(handGeometry, knob);
   private readonly right = new Mesh(handGeometry, lever);
@@ -189,13 +193,24 @@ export class CockpitView {
   readonly scope = new GunnerScope(this.root);
   private readonly tablet = new LobbyTablet(this.root);
   private readonly cowling;
+  private readonly noseGimbal;
+  private readonly noseCage;
+  private readonly leftGrip;
+  private readonly rightGrip;
+  private readonly noseLamp;
   private pressed?: { action: CockpitAction; until: number };
 
-  constructor(world: World, private shell: Group, private helicopterCabin: Group, private gunnerStations: Group) {
+  constructor(world: World, private shell: Group, private helicopterCabin: Group, private gunnerStations: Group,
+    private nose: Group, private yoke: Group) {
     this.root.name = 'Local cockpit';
     this.root.visible = false;
     this.helicopterCabin.visible = false;
-    this.root.add(shell, helicopterCabin, gunnerStations, this.left, this.right);
+    this.root.add(shell, helicopterCabin, gunnerStations, nose, yoke, this.left, this.right);
+    this.noseGimbal = nose.getObjectByName('Local nose gimbal')!;
+    this.noseCage = nose.getObjectByName('Moving lower cage')!;
+    this.leftGrip = yoke.getObjectByName('Nose left grip') as Mesh;
+    this.rightGrip = yoke.getObjectByName('Nose right grip') as Mesh;
+    this.noseLamp = nose.getObjectByName('Readiness lamp') as Mesh;
     this.cowling = shell.getObjectByName('Fixed-wing cowling')!;
     this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
     this.left.name = 'Left grip proxy';
@@ -208,6 +223,13 @@ export class CockpitView {
     this.pressed = { action, until: performance.now() + 280 };
   }
 
+  pointNose(offset: Vector3, yaw: number, pitch: number) {
+    this.noseGimbal.position.copy(offset);
+    this.noseGimbal.rotation.set(pitch, -yaw, 0, 'YXZ');
+    // The lower carriage shows movement while the upper glazing and seat anchor stay steady.
+    this.noseCage.rotation.set(pitch * 0.20, -yaw * 0.24, 0, 'YXZ');
+  }
+
   render(input: CockpitInput, flight: AircraftSnapshot, attitude: Quaternion, altitude: number,
     pilot: boolean, immersive: boolean, largeHud: boolean, now: number, timing: FrameTiming, exiting: boolean) {
     if (!this.root.visible) return;
@@ -217,7 +239,8 @@ export class CockpitView {
     this.shell.visible = pilot;
     this.helicopterCabin.visible = pilot && flight.archetype === 'helicopter';
     this.cowling.visible = Boolean(flight.aero);
-    this.gunnerStations.visible = !pilot;
+    this.nose.visible = this.yoke.visible = !pilot && input.poweredNose;
+    this.gunnerStations.visible = !pilot && !input.poweredNose;
     const station = flight.archetype === 'bomber' ? 0 : flight.archetype === 'fortress' ? 1 : flight.archetype === 'helicopter' ? 3 : 2;
     for (let i = 0; i < this.gunnerStations.children.length; i++) this.gunnerStations.children[i].visible = i === station;
     this.scope.screen.visible = input.scopeAvailable;
@@ -226,7 +249,7 @@ export class CockpitView {
       input.seatSwitchLabel, left.hover === 'switch-seat' || right.hover === 'switch-seat',
       input.seatSwitchAvailable, flight.autopilot);
     this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
-    this.aiming.assembly.visible = !pilot;
+    this.aiming.assembly.visible = !pilot && !input.poweredNose;
     this.stick.assembly.position.x = controlLocations.stick.x * side;
     this.throttle.assembly.position.x = controlLocations.throttle.x * side;
     this.aiming.assembly.position.x = controlLocations.aim.x * side;
@@ -252,6 +275,16 @@ export class CockpitView {
     this.right.visible = immersive && right.tracked;
     this.left.position.copy(left.pose);
     this.right.position.copy(right.pose);
+    if (this.yoke.visible) {
+      this.yoke.position.set(0, -0.36, -0.42 + input.noseReach);
+      this.yoke.rotation.set(-input.yoke.pitch * 0.32, -input.yoke.yaw * 0.35, 0, 'YXZ');
+      this.noseLamp.material = Math.max(Math.abs(input.aim.yaw), Math.abs(input.aim.pitch)) >= 0.98 ? noseLimit : noseReady;
+      this.leftGrip.material = left.held === 'Aim Grip' ? active : left.hover === 'Aim Grip' ? highlight : rubber;
+      this.rightGrip.material = right.held === 'Aim Grip' ? active : right.hover === 'Aim Grip' ? highlight : rubber;
+      this.yoke.updateMatrix();
+      if (left.held === 'Aim Grip') this.left.position.copy(this.leftGrip.position).applyMatrix4(this.yoke.matrix);
+      if (right.held === 'Aim Grip') this.right.position.copy(this.rightGrip.position).applyMatrix4(this.yoke.matrix);
+    }
     this.left.material = left.held ? active : knob;
     this.right.material = right.held ? active : lever;
     if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, largeHud, now);

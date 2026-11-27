@@ -26,7 +26,8 @@ interface Airframe {
   weaponMounts?: typeof strikeMounts;
   crewMounts?: CrewMounts;
   route?: readonly Vec3[];
-  aimMount?: { position: Vec3; yawLimit: number; pitchLimit: number; heading?: number };
+  aimMount?: { position: Vec3; yawLimit: number; pitchLimit: number; heading?: number; muzzle?: number; muzzleOffset?: number };
+  gunnerStation?: 'powered-nose';
 }
 
 export interface FixedWingDefinition extends Airframe {
@@ -83,8 +84,11 @@ const trainer: FixedWingDefinition = {
 export const aircraftDefinitions = {
   trainer,
   tandem: {
-    ...trainer, name: 'Tandem trainer', stations: [pilot, observer], crewMounts,
-    aimMount: { position: [0, 0.58, -2.6], yawLimit: 1.05, pitchLimit: 0.6 },
+    ...trainer, name: 'Tandem trainer', stations: [
+      { ...pilot, eye: [0, 1.12, -0.73] },
+      { ...observer, eye: [0, 0.80, -2.84] },
+    ], crewMounts, gunnerStation: 'powered-nose',
+    aimMount: { position: [0, 0.44, -3.20], yawLimit: 1.05, pitchLimit: 0.6, muzzle: 1.18, muzzleOffset: 0.51 },
   },
   fortress: {
     ...trainer, name: 'Portside Gunship', visual: 'fortress', weaponMounts: undefined, crewMounts: fortressMounts,

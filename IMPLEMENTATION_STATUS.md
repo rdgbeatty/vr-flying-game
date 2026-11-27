@@ -1,5 +1,9 @@
 # Implementation status
 
+## Powered nose gunner
+
+The tandem has a glazed nose, steady seat, working two-handle yoke, moving sight and articulated barrels. The Portside Gunship retains its scope and controls and shows the working gun. The existing room protocol still owns aim, seat permissions and projectiles. Quest 3 emulation verified independent head motion, two-hand to one-hand transition and thumbstick fallback. A second client observed concurrent pilot and gunner fire. Physical Quest comfort, optics, reach and frame timing are pending. [Implementation notes and seven views](docs/ww2-nose-gunner-implementation.md)
+
 ## Phase 7 · First arcade playtest
 
 Scored play starts with a two-target training sortie. Each participating player has a saved wallet and can spend credits on Arcade payload, the Tandem trainer and its crew sortie, or the longer Second Shift. The personal debrief shows target, objective and completion rewards. Tandem guests can take either seat with their own profile. The next sortie uses a new room invite in this slice. The immersive lobby supports seats, purchases, sortie selection and room changes. Guns now fire traveling rounds that hit the body of the target. Same-room mission changes, larger maps and later aircraft remain in the [Phase 7 plan](docs/phase-7-plan.md). [Playtest instructions](README.md#arcade-progression-playtest) · [Architecture decision](docs/12-projectiles-and-immersive-lobby.md)

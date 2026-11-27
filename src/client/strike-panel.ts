@@ -76,13 +76,15 @@ export class StrikePanel {
   }
 
   update(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
-    drop: boolean, gunner: boolean, pilotPresent: boolean) {
+    drop: boolean, gunner: boolean, pilotPresent: boolean, poweredNose = false) {
     const { weapons } = flight;
     const takeControls = flight.autopilot === 'take-controls';
     this.root.visible = Boolean(flight.autopilot || strike && (weapons || flight.crew));
     if (!this.root.visible) return;
-    if (gunner) this.display.position.set(-0.32, -0.18, -0.78);
+    if (poweredNose) this.display.position.set(-0.35, -0.48, -0.60);
+    else if (gunner) this.display.position.set(-0.32, -0.18, -0.78);
     else this.display.position.set(0, 0.28, -1.14);
+    this.display.scale.setScalar(poweredNose ? 0.74 : 1);
     this.reticle.visible = !gunner && Boolean(strike && weapons) && !strike?.defense;
     this.reticle.material.color.setHex(hit ? 0x9ff4c4 : 0xffdf99);
     const mark = flight.crew?.designation;
