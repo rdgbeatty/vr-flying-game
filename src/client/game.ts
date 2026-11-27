@@ -249,8 +249,12 @@ class FlightGame {
   }
 
   private bindUI() {
-    get('show-create').onclick = () => this.setDesktopJoining(false);
-    get('show-join').onclick = () => this.setDesktopJoining(true);
+    const showCreate = get<HTMLButtonElement>('show-create');
+    const showJoin = get<HTMLButtonElement>('show-join');
+    showCreate.onclick = () => this.setDesktopJoining(false);
+    showJoin.onclick = () => this.setDesktopJoining(true);
+    showCreate.disabled = false;
+    showJoin.disabled = false;
     get('create-profile').onclick = () => this.connection.send({ type: 'profile-open' });
     get<HTMLFormElement>('restore-profile').onsubmit = (event) => {
       event.preventDefault();
