@@ -13,6 +13,7 @@ import { createStrikeView, type StrikeView } from './strike-view.ts';
 import { crewArsenal, defenseCue, strikeProgress } from './strike-panel.ts';
 import type { DefenseIntensity } from '../shared/defense.ts';
 import { supportsActivity, type Activity } from '../shared/strike.ts';
+import { ImmersiveMenu, type MenuRow } from './immersive-menu.ts';
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const formatted = (number: number) => number.toFixed(2);
@@ -38,6 +39,10 @@ export async function startGame(world: World, surface: HTMLElement) {
 
 class FlightGame {
   private readonly input: CockpitInput;
+  private readonly menu: ImmersiveMenu;
+  private menuPage = 'home';
+  private menuDirty = true;
+  private typedCode = '';
   private readonly connection: FlightConnection;
   private readonly rigYaw = new Quaternion();
   private readonly seatQuaternion = new Quaternion();
@@ -91,6 +96,7 @@ class FlightGame {
     world.player.head.add(this.seatFade);
     this.input = new CockpitInput(surface, () => this.station?.role, () => this.enabled() && !this.immersive,
       (action) => this.action(action));
+    this.menu = new ImmersiveMenu(world);
     this.connection = new FlightConnection((message) => this.receive(message), (online) => this.networkChanged(online));
     this.routeFromLink();
     this.bindUI();
@@ -100,6 +106,8 @@ class FlightGame {
     }
     world.renderer.xr.addEventListener('sessionstart', () => {
       this.immersive = true;
+      this.menuDirty = true;
+      this.menu.disarm();
       this.recenterPending = true;
       get('enter-vr').textContent = 'Exit VR';
       this.suspend();
@@ -123,6 +131,7 @@ class FlightGame {
     });
     world.renderer.xr.addEventListener('sessionend', () => {
       this.immersive = false;
+      this.menu.root.visible = false;
       this.frameTiming.reset(60);
       get('enter-vr').textContent = 'Enter VR';
       this.suspend();
@@ -153,7 +162,10 @@ class FlightGame {
     this.input.resetTransient();
   }
 
-  private notice(message: string) { get('status').textContent = message; }
+  private notice(message: string) {
+    get('status').textContent = message;
+    this.menuDirty = true;
+  }
 
   private routeFromLink() {
     const code = new URL(location.href).searchParams.get('room')?.toUpperCase() ?? '';
@@ -249,18 +261,16 @@ class FlightGame {
     get<HTMLButtonElement>('leave').onclick = () => this.connection.send({ type: 'leave' });
     get<HTMLButtonElement>('lobby-button').onclick = () => this.returnToLobby();
     get<HTMLButtonElement>('switch-seat').onclick = () => this.switchSeat();
-    get<HTMLButtonElement>('enter-vr').onclick = () => {
+    const toggleVR = () => {
       if (this.immersive) this.world.exitXR();
-      else if (this.seat && !this.returningToLobby && this.xrSupported) {
+      else if (this.xrSupported && !this.returningToLobby) {
         this.vrScale = Number(get<HTMLSelectElement>('vr-resolution').value);
         this.world.renderer.xr.setFramebufferScaleFactor(this.vrScale);
         this.world.launchXR();
       }
     };
+    get('enter-vr').onclick = get('enter-vr-lobby').onclick = toggleVR;
     for (const action of cockpitSwitches) get(action).onclick = () => this.action(action);
-    get<HTMLInputElement>('gun-assist').onchange = (event) => {
-      this.input.aimAssist = (event.target as HTMLInputElement).checked;
-    };
     get<HTMLInputElement>('mirror').onchange = (event) => {
       this.suspend();
       this.input.mirror = (event.target as HTMLInputElement).checked;
@@ -278,6 +288,7 @@ class FlightGame {
 
   private updateVRButton() {
     get<HTMLButtonElement>('enter-vr').disabled = !this.xrSupported || !this.seat || this.returningToLobby || Boolean(this.pendingSeat);
+    get<HTMLButtonElement>('enter-vr-lobby').disabled = !this.xrSupported || this.immersive;
     get('vr-status').textContent = this.xrSupported ? '' : window.isSecureContext ?
       'Immersive VR is unavailable in this browser.' : 'A trusted HTTPS URL is required for VR on a headset.';
   }
@@ -401,7 +412,9 @@ class FlightGame {
     get('seats').replaceChildren();
     this.cockpit.root.visible = false;
     for (const view of this.views.values()) view.clear();
-    if (this.immersive) this.world.exitXR();
+    this.menuPage = 'home';
+    this.recenterPending = this.immersive;
+    this.menu.disarm();
   }
 
   private receive(message: ServerMessage) {
@@ -431,6 +444,7 @@ class FlightGame {
       this.headsetLogging = message.headsetLogging === true;
       this.playerId = message.playerId;
       this.code = message.code;
+      this.menuPage = 'home';
       get<HTMLInputElement>('room-code').value = message.code;
       history.replaceState(null, '', this.invite(message.code));
       this.notice('');
@@ -493,14 +507,18 @@ class FlightGame {
       get('zoom').textContent = 'Scope 1×';
       this.definition = this.flight ? aircraftDefinitions[this.flight.archetype] : undefined;
       this.station = this.definition?.stations.find((station) => station.role === this.seat?.role);
-      if (oldSeat && this.seat && this.immersive) this.recenterPending = true;
+      if (this.immersive) {
+        this.recenterPending = true;
+        this.menuPage = 'home';
+        this.menu.disarm();
+        this.seatFadeOutAt = now;
+      }
       this.notice('');
       this.updateVRButton();
       if (!this.seat) {
         this.cockpit.root.visible = false;
         for (const view of this.views.values()) view.showExterior(true);
         this.renderCursor(false);
-        if (this.immersive) this.world.exitXR();
       }
     }
     if (this.flight && (oldSeat?.id !== this.seat?.id || oldFlight?.generation !== this.flight.generation)) {
@@ -516,6 +534,7 @@ class FlightGame {
   }
 
   private renderProgression() {
+    this.menuDirty = true;
     const { snapshot, profile } = this;
     const online = this.connection.online;
     get('arcade').hidden = Boolean(this.code && snapshot && !snapshot.sortie);
@@ -593,7 +612,6 @@ class FlightGame {
       const pilot = this.station.input === 'flight';
       get('reset').hidden = get('assist').hidden = !pilot;
       get('strike-panel').hidden = !this.input.armedAircraft && (!this.input.crewPilot || this.input.payloadPilot) && !this.input.gunner;
-      get('gun-assist-row').hidden = !this.input.armedAircraft || this.input.payloadPilot;
       for (const action of ['drop', 'mark', 'cycle', 'hold', 'zoom'] as const) get(action).hidden = !this.input.switchVisible(action);
       get('drop').textContent = this.input.payloadPilot ? 'Drop payload' : 'Drop bomb';
       get('hold').textContent = this.input.rotaryPilot ? 'Hover / altitude hold' : this.flight?.route ? 'Route Assist' : 'Heading Hold';
@@ -611,6 +629,123 @@ class FlightGame {
           (this.input.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '')
           : 'Move mouse to aim · right-drag to look · C chase · V recenter. In VR, squeeze the amber grip or hold trigger to point.';
     }
+  }
+
+  private drawImmersiveMenu() {
+    this.menuDirty = false;
+    const rows: MenuRow[] = [];
+    const page = (name: string) => {
+      this.menuPage = name;
+      this.menuDirty = true;
+    };
+    const button = (element: HTMLButtonElement, label = element.textContent?.trim() ?? '') => {
+      rows.push({ label, run: element.disabled ? undefined : () => element.click() });
+    };
+    const action = (label: string, run: () => void) => rows.push({ label, run });
+    const back = () => action('Back', () => page('home'));
+    const cycle = (id: string, label: string) => {
+      const select = get<HTMLSelectElement>(id);
+      action(`${label} · ${select.selectedOptions[0].textContent}`, () => {
+        do { select.selectedIndex = (select.selectedIndex + 1) % select.options.length; }
+        while (select.selectedOptions[0].disabled);
+        select.dispatchEvent(new Event('change'));
+        this.menuDirty = true;
+      });
+    };
+    const status = get('status').textContent || (get('progress-message').hidden ? '' : get('progress-message').textContent) || '';
+    let title = 'Flight Sandbox';
+    let detail = status;
+    const connected = this.connection.online && !this.requestPending;
+    if (this.menuPage === 'join' || this.menuPage === 'restore') {
+      const restore = this.menuPage === 'restore';
+      title = restore ? 'Restore flight profile' : 'Join a private room';
+      const length = restore ? 64 : 10;
+      detail = status || `${this.typedCode.slice(-10) || 'Enter the code'}    ${this.typedCode.length}/${length}`;
+      back();
+      if (this.typedCode.length === length && connected) action(restore ? 'Restore profile' : 'Join room', () => {
+        if (restore) this.connection.send({ type: 'profile-open', code: this.typedCode.toLowerCase() });
+        else this.join(this.typedCode);
+        page('home');
+      });
+      if (this.typedCode) action('Delete last character', () => {
+        this.typedCode = this.typedCode.slice(0, -1);
+        this.notice('');
+      });
+      if (this.typedCode.length < length) for (const character of '0123456789ABCDEF') {
+        action(character, () => { this.typedCode += character; this.notice(''); });
+      }
+    } else if (this.menuPage === 'hangar') {
+      title = 'Spend credits';
+      detail = status || get('arcade-wallet').textContent || '';
+      back();
+      for (const entry of get('unlocks').querySelectorAll('button')) button(entry);
+    } else if (this.menuPage === 'sandbox') {
+      title = 'Sandbox practice';
+      back();
+      cycle('layout', 'Aircraft');
+      cycle('activity', 'Activity');
+      if (!get('intensity').hidden) cycle('intensity', 'Drone intensity');
+      if (!get('assisted-crew-row').hidden) {
+        const assist = get<HTMLInputElement>('assisted-crew');
+        action(`Assisted Crew · ${assist.checked ? 'On' : 'Off'}`, () => { assist.click(); this.menuDirty = true; });
+      }
+      if (connected) action('Create sandbox room', () => get<HTMLFormElement>('create').requestSubmit());
+    } else if (this.menuPage === 'comfort') {
+      title = 'Controls and comfort';
+      back();
+      rows.push({ label: 'Pilot · Grip the stick and squeeze trigger to fire' });
+      rows.push({ label: 'Gunner · Aim with the amber grip and squeeze trigger' });
+      rows.push({ label: 'Lobby · Reach for the lap tablet and squeeze trigger' });
+      action('Recenter view', () => { this.recenterPending = true; });
+      for (const [id, name] of [['mirror', 'Stick on left'], ['large-hud', 'Larger readouts']] as const) {
+        const control = get<HTMLInputElement>(id);
+        action(`${name} · ${control.checked ? 'On' : 'Off'}`, () => { control.click(); this.menuDirty = true; });
+      }
+      cycle('vr-resolution', 'Resolution on next entry');
+      cycle('vr-refresh', 'Refresh on next entry');
+      for (const [id, label, step] of [['sensitivity', 'Control sensitivity', 0.15], ['seat-height', 'Seat height', 0.05]] as const) {
+        const slider = get<HTMLInputElement>(id);
+        action(`${label} · ${Number(slider.value).toFixed(2)}`, () => {
+          const next = Math.round((Number(slider.value) + step) * 100) / 100;
+          slider.value = next > Number(slider.max) ? slider.min : String(next);
+          slider.dispatchEvent(new Event('input'));
+          this.menuDirty = true;
+        });
+      }
+    } else if (this.code) {
+      title = 'Room lobby';
+      detail = status || get('room-title').textContent || this.code;
+      for (const entry of get('seats').querySelectorAll('button')) button(entry);
+      if (this.snapshot?.sortie) {
+        if (!this.profile) button(get('create-profile'));
+        else action(`Spend credits · ${this.profile.balance} available`, () => page('hangar'));
+        if (this.earnings) rows.push({ label: get('lobby-earnings').textContent || '' });
+      }
+      if (this.snapshot?.strike?.owner === this.playerId) {
+        action('Retry sortie', () => {
+          this.connection.send({ type: 'restart', seq: ++this.sequence, run: this.snapshot!.strike!.run });
+        });
+        if (this.snapshot?.sortie && !this.snapshot.sortie.ended) action('End sortie for crew', () => get('end-sortie').click());
+      }
+      action(`Copy invite · ${this.code}`, () => get('copy').click());
+      action('Leave room', () => get('leave').click());
+    } else if (connected) {
+      detail = status || get('arcade-wallet').textContent || '';
+      if (!this.profile) {
+        button(get('create-profile'));
+        action('Restore flight profile', () => { this.typedCode = ''; page('restore'); });
+      } else {
+        for (const entry of get('arcade-sorties').querySelectorAll('button')) if (!entry.hidden) button(entry);
+        action(`Spend credits · ${this.profile.balance} available`, () => page('hangar'));
+      }
+      action('Join with room code', () => { this.typedCode = ''; page('join'); });
+      action('Sandbox practice', () => page('sandbox'));
+    }
+    if (this.menuPage === 'home') {
+      action('Controls and comfort', () => page('comfort'));
+      action('Exit VR', () => this.world.exitXR());
+    }
+    this.menu.set(title, detail, rows);
   }
 
   update(dt: number) {
@@ -633,9 +768,16 @@ class FlightGame {
     this.range.render(now);
 
     const { flight, station, definition } = this;
+    this.menu.root.visible = this.immersive && !flight;
     if (!flight || !station || !definition) {
       this.inputActive = false;
-      if (!this.immersive) {
+      if (this.immersive) {
+        this.position.set(0, 1.55, 240.15);
+        this.seatQuaternion.identity();
+        this.updateXR(dt, false);
+        if (this.menuDirty) this.drawImmersiveMenu();
+        this.menu.update(this.world, this.world.session?.visibilityState === 'visible');
+      } else {
         this.world.player.position.copy(orbit);
         this.world.player.quaternion.identity();
         this.world.camera.position.set(0, 0, 0);
@@ -668,7 +810,7 @@ class FlightGame {
       const header = { seq: ++this.sequence, generation: flight.generation };
       this.connection.send(pilot ? {
         ...header, type: 'flight', command: this.input.flight,
-        ...(flight.weapons ? { weapons: { gun: this.input.gun, assist: this.input.aimAssist } } : {}),
+        ...(flight.weapons ? { weapons: { gun: this.input.gun, assist: false } } : {}),
       } : { ...header, type: 'aim', command: this.input.aim, ...(this.input.gunner ? { fire: this.input.gun } : {}) });
     }
 

@@ -81,7 +81,6 @@ export class CockpitInput {
   seatSwitchAvailable = false;
   host = false;
   gun = false;
-  aimAssist = true;
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();

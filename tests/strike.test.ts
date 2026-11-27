@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import { Room } from '../src/server/room.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { strikeMounts } from '../src/shared/strike.ts';
+import { strikeMounts, strikeTargets, targetMarkerHeight } from '../src/shared/strike.ts';
+import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
+import { StrikeRange, loadWeapons } from '../src/server/strike.ts';
+import { trainerAim } from './trainer-aim.ts';
 
 function setup(activity: 'strike' | 'range') {
   const room = new Room('ABCDE12345', 'separate', activity);
@@ -14,9 +17,10 @@ function setup(activity: 'strike' | 'range') {
   let sequence = 0;
   const snapshot = () => room.snapshot().strike!;
   const aircraft = (id: 'blue' | 'orange') => room.snapshot().aircraft[id === 'blue' ? 0 : 1];
-  const flight = (id: 'blue' | 'orange', gun = false, assist = true) => room.handle(id, {
+  const flight = (id: 'blue' | 'orange', gun = false, target?: number) => room.handle(id, {
     v, type: 'flight', seq: ++sequence, generation: aircraft(id).generation, command: neutralFlight(0.456),
-    weapons: { gun, assist },
+    weapons: { gun, assist: true },
+    ...(target === undefined ? {} : trainerAim(aircraft(id), strikeTargets[target].position)),
   }, room.tick * STEP * 1000);
   const drop = (id: 'blue' | 'orange') => room.handle(id, {
     v, type: 'drop', seq: ++sequence, generation: aircraft(id).generation,
@@ -31,7 +35,7 @@ function setup(activity: 'strike' | 'range') {
 test('strike applies damage and score once, completes, and resets only on a current host request', () => {
   const { room, snapshot, aircraft, flight, drop, step, restart } = setup('strike');
   while (aircraft('orange').position[2] > -147) {
-    flight('blue', snapshot().targets[0].health > 0);
+    if (snapshot().targets[0].health > 0) flight('blue', true, 0);
     flight('orange');
     step();
     assert.ok(room.tick < 180);
@@ -50,19 +54,20 @@ test('strike applies damage and score once, completes, and resets only on a curr
   assert.equal(snapshot().score, 200);
   assert.ok(snapshot().events.some((event) => event.kind === 'impact' && event.aircraftId === 'orange'));
 
-  for (let i = 0; i < 130 && !snapshot().complete; i++) {
-    flight('blue', true);
-    flight('orange', true);
+  restart('blue', 0);
+  for (let i = 0; i < 200 && !snapshot().complete; i++) {
+    flight('blue', true, snapshot().targets[0].health ? 0 : 2);
+    flight('orange', true, snapshot().targets[1].health ? 1 : 3);
     step();
   }
   assert.ok(snapshot().complete);
   assert.equal(snapshot().score, 500);
-  assert.match(restart('orange', 0)!, /host/);
-  assert.equal(snapshot().run, 0);
-  const generation = aircraft('blue').generation;
-  restart('blue', 0);
-  restart('blue', 0);
+  assert.match(restart('orange', 1)!, /host/);
   assert.equal(snapshot().run, 1);
+  const generation = aircraft('blue').generation;
+  restart('blue', 1);
+  restart('blue', 1);
+  assert.equal(snapshot().run, 2);
   assert.equal(snapshot().score, 0);
   assert.equal(aircraft('blue').generation, generation + 1);
   assert.equal(aircraft('orange').weapons!.bomb, strikeMounts.bomb.ammo);
@@ -71,9 +76,9 @@ test('strike applies damage and score once, completes, and resets only on a curr
   assert.equal(snapshot().drops.length, 0);
 });
 
-test('aim assist is optional and idle, stale input, and disconnect end automatic fire', () => {
+test('legacy aim-assist flag cannot redirect shots, and stale input or disconnect stop firing', () => {
   const { room, aircraft, flight, step, idle, snapshot } = setup('strike');
-  flight('blue', true, false);
+  flight('blue', true);
   step();
   assert.equal(snapshot().targets[0].health, 48);
   const spent = aircraft('blue').weapons!.gun!;
@@ -84,7 +89,7 @@ test('aim assist is optional and idle, stale input, and disconnect end automatic
   assert.equal(aircraft('blue').weapons!.gun, expired);
   flight('blue', true);
   step();
-  assert.ok(snapshot().targets[0].health < 48);
+  assert.equal(snapshot().targets[0].health, 48);
   idle('blue');
   for (let i = 0; i < 12; i++) step();
   assert.equal(aircraft('blue').weapons!.gun, expired - 1);
@@ -100,7 +105,7 @@ test('aim assist is optional and idle, stale input, and disconnect end automatic
 
 test('free play has unlimited ammo and destroyed targets return without mission completion', () => {
   const { aircraft, flight, step, snapshot } = setup('range');
-  for (let i = 0; i < 50; i++) { flight('blue', snapshot().targets[0].health > 0); step(); }
+  for (let i = 0; i < 160 && snapshot().targets[0].health; i++) { flight('blue', true, 0); step(); }
   assert.equal(snapshot().targets[0].health, 0);
   assert.equal(aircraft('blue').weapons!.gun, null);
   assert.equal(aircraft('blue').weapons!.bomb, null);
@@ -108,6 +113,26 @@ test('free play has unlimited ammo and destroyed targets return without mission 
   assert.equal(snapshot().targets[0].health, 48);
   assert.equal(snapshot().score, 100);
   assert.equal(snapshot().complete, false);
+});
+
+test('a round through the marker misses, while a round through the hull hits after travel', () => {
+  const strike = new StrikeRange('strike');
+  const weapons = loadWeapons(strikeMounts, 'strike');
+  const fire = (tick: number, height: number) => {
+    const position: Vec3 = [-81, height, -157];
+    strike.fire('gun', 'blue', { position, velocity: [0, 0, 0], orientation: orientationFromEuler(0, 0, 0), throttle: 0, assist: false },
+      strikeMounts, weapons, tick);
+  };
+  fire(0, targetMarkerHeight);
+  for (let tick = 1; tick <= 15; tick++) strike.step(tick);
+  assert.equal(strike.snapshot(null).targets[0].health, 48);
+  fire(16, 2);
+  for (let tick = 17; tick <= 19; tick++) strike.step(tick);
+  assert.equal(strike.snapshot(null).targets[0].health, 48);
+  strike.step(20);
+  const hit = strike.snapshot(null);
+  assert.equal(hit.targets[0].health, 36);
+  assert.ok(hit.events.some((event) => event.kind === 'hit' && event.shot && event.position[1] < 3));
 });
 
 test('combat messages validate action flags, sequence and compatible layouts', () => {

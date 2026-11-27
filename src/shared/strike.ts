@@ -16,6 +16,8 @@ export function supportsActivity(layout: string, activity: Activity) {
 
 export type Weapon = 'gun' | 'bomb';
 
+export const tracerSpeed = 720; // World units per second.
+
 export const strikeMounts = {
   gun: { position: [0, 0.12, -2.9], cooldown: 4, ammo: 80, damage: 12 },
   bomb: { position: [0, -0.24, -0.8], cooldown: 38, ammo: 4, damage: 100 },
@@ -61,6 +63,7 @@ export interface StrikeEvent {
   end?: Vec3;
   aircraftId: string;
   station?: 'observer';
+  shot?: number;
 }
 
 export interface StrikeSnapshot {

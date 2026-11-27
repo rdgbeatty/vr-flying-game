@@ -5,9 +5,9 @@ import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import type { CrewAction } from '../src/shared/crew.ts';
 import { convoyEnd, convoyStart, escortDuration } from '../src/shared/escort.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
-import { orientationFromEuler, rotateVector } from '../src/shared/flight-math.ts';
+import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { escortMarkerHeight } from '../src/shared/strike.ts';
+import { tracerSpeed } from '../src/shared/strike.ts';
 
 function escort() {
   const room = new Room('0011223344', 'fortress');
@@ -19,9 +19,13 @@ function escort() {
   room.join('gunner');
   send('gunner', { v, type: 'claim', seat: 'fortress/observer' });
   let seq = 0;
+  let previous: (Vec3 | undefined)[] = [];
   const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'fortress/pilot' });
   const step = (count = 1) => {
-    for (let i = 0; i < count; i++) room.step((room.tick + 1) * STEP * 1000);
+    for (let i = 0; i < count; i++) {
+      previous = strike().targets.map((entry) => entry.position);
+      room.step((room.tick + 1) * STEP * 1000);
+    }
   };
   const action = (id: string, action: CrewAction) =>
     send(id, { v, type: 'crew', generation: craft().generation, seq: ++seq, action });
@@ -29,10 +33,13 @@ function escort() {
     const mount = aircraftDefinitions.fortress.aimMount;
     const { orientation, position, generation } = craft();
     const point = strike().targets[target].position!;
+    const old = previous[target] ?? point;
+    const ticks = Math.hypot(point[0] - position[0], point[1] - position[1], point[2] - position[2]) / (tracerSpeed * STEP);
     const offset = rotateVector(orientation, ...mount.position);
     const [x, y, z, w] = orientation;
     const body = rotateVector([-x, -y, -z, w],
-      point[0] - position[0] - offset[0], escortMarkerHeight - position[1] - offset[1], point[2] - position[2] - offset[2]);
+      point[0] + (point[0] - old[0]) * ticks - position[0] - offset[0],
+      2 - position[1] - offset[1], point[2] + (point[2] - old[2]) * ticks - position[2] - offset[2]);
     const [u, h, d] = rotateVector(orientationFromEuler(0, -mount.heading, 0), ...body);
     send('gunner', { v, type: 'aim', generation, seq: ++seq, fire, command: {
       yaw: forward ? 1 : Math.atan2(u, -d) / mount.yawLimit,
@@ -81,7 +88,7 @@ test('port turret and burst cannon protect the convoy while the pilot follows an
   aim(0, true, true);
   step();
   assert.equal(strike().targets[0].health, 54);
-  for (let tick = 0; tick < 30 && strike().targets[0].health > 0; tick++) {
+  for (let tick = 0; tick < 45 && strike().targets[0].health > 0; tick++) {
     aim(0, true);
     step();
   }
@@ -93,6 +100,7 @@ test('port turret and burst cannon protect the convoy while the pilot follows an
   assert.equal(craft().crew?.weapon, 'burst');
   aim(1);
   action('gunner', 'launch');
+  step(22);
   assert.equal(strike().targets[1].health, 0);
   assert.ok(strike().events.some((event) => event.station === 'observer' && event.kind === 'burst'));
   aim(2);
@@ -101,6 +109,7 @@ test('port turret and burst cannon protect the convoy while the pilot follows an
   step(28);
   aim(2);
   action('gunner', 'launch');
+  step(22);
   assert.equal(strike().targets[2].health, 0);
   assert.equal(strike().score, 450);
   assert.equal(strike().complete, false);

@@ -14,15 +14,23 @@ import { bankAngle } from '../src/shared/flight-math.ts';
 import { neutralFlight } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, SOCKET_PATH } from '../src/shared/protocol.ts';
 import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/protocol.ts';
+import { strikeTargets } from '../src/shared/strike.ts';
+import { trainerAim } from './trainer-aim.ts';
 
 type ServerMessageType = ServerMessage["type"];
 async function connect(url: string, origin?: string) {
   const socket = new WebSocket(url, { origin });
   const messages: ServerMessage[] = [];
-  socket.on('message', (raw) => messages.push(JSON.parse(raw.toString()) as ServerMessage));
+  let latestSnapshot: Snapshot | undefined;
+  socket.on('message', (raw) => {
+    const message = JSON.parse(raw.toString()) as ServerMessage;
+    messages.push(message);
+    if (message.type === 'snapshot') latestSnapshot = message;
+  });
   await once(socket, 'open');
   return {
     socket,
+    latestSnapshot: () => latestSnapshot,
     send: (type: string, data: object = {}) => socket.send(JSON.stringify({ v, type, ...data })),
     async wait<T extends ServerMessageType>(type: T, check = (_entry: Extract<ServerMessage, { type: T }>) => true) {
       const until = Date.now() + 3000;
@@ -98,8 +106,9 @@ if (workerSocket) {
     wingman.send('claim', { seat: 'orange/pilot' });
     await pilot.wait('snapshot', (message) => message.seats.every((seat) => seat.occupant));
     for (let seq = 0; seq < 135; seq++) {
-      for (const client of [pilot, wingman]) {
-        client.send('flight', { seq, generation: 0, command: neutralFlight(0.55), weapons: { gun: true, assist: true } });
+      for (const [index, client] of [pilot, wingman].entries()) {
+        const craft = client.latestSnapshot()?.aircraft[index];
+        if (craft) client.send('flight', { seq, generation: craft.generation, ...trainerAim(craft, strikeTargets[index].position) });
       }
       await delay(60);
     }

@@ -311,7 +311,7 @@ export class Room {
         if (this.sortie && !player.payload) return;
         if (message.generation === aircraft.generation && aircraft.weapons && aircraft.config.weaponMounts) {
           this.strike?.fire('bomb', aircraft.spawn.id, aircraft.state, aircraft.config.weaponMounts,
-            aircraft.weapons, this.tick, false);
+            aircraft.weapons, this.tick);
         }
         break;
       case 'flight':
@@ -409,8 +409,7 @@ export class Room {
         continue;
       }
       if (pilot?.flight?.weapons?.gun && aircraft.weapons && config.weaponMounts) {
-        this.strike?.fire('gun', aircraft.spawn.id, state, config.weaponMounts, aircraft.weapons,
-          this.tick, pilot.flight.weapons.assist);
+        this.strike?.fire('gun', aircraft.spawn.id, state, config.weaponMounts, aircraft.weapons, this.tick);
       }
       if (aircraft.crew && this.strike && config.aimMount && config.crewMounts) {
         const gunner = aircraft.gunner?.occupant && this.players.get(aircraft.gunner.occupant);

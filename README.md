@@ -23,7 +23,7 @@ Open **Sandbox practice**, choose a layout and select **Create room**. Share **C
 3. Return to **Lobby** to see the breakdown and spend credits. Each player can spend 40 credits on **Arcade payload** for their trainer, **Tandem trainer** for a shared crew sortie, or **Second Shift** for a four-target strike. **Leave room** to launch the next activity. A tandem room owner can invite a guest to either seat, and solo **Assisted Crew** is available there.
 4. Use **Flight profile and recovery** to find your private code. The browser remembers the profile. To use the same profile on another browser, enter the code under **Restore a profile from another browser**. Keep it private because it grants access to the wallet. Local profiles and hosted profiles are saved separately.
 
-The headset opens the browser’s lobby for purchases and sortie selection. The cockpit lap tablet’s **Back to lobby** button takes you there. **Sandbox practice** offers the previous aircraft and activities for unscored practice. Local servers default to `.iwsdk/profiles/flight.sqlite`. Use `npm run preview -- --profiles-db /path/to/flight.sqlite` for an isolated local playtest.
+On Quest, select **Enter VR** on the home page. Use either controller’s thumbstick to highlight a menu item and trigger to select it. You can create or restore a profile, enter a room code, choose a sortie or seat, and spend credits from this menu. **Sandbox practice** offers the previous aircraft and activities for unscored practice. Local servers default to `.iwsdk/profiles/flight.sqlite`. Use `npm run preview -- --profiles-db /path/to/flight.sqlite` for an isolated local playtest.
 
 ## Publish to flight.ryanbeatty.net
 
@@ -56,7 +56,7 @@ For a quick two-headset check, take both pilot seats in **Separate planes** and 
 
 ### Headset cockpit and performance checks
 
-- **Return to the lobby.** Look down at the lap tablet, bring a free controller to **Back to lobby**, and press trigger. This releases your seat and exits the immersive session so the room menu is visible. The other player stays connected. Exiting with the headset system menu keeps your seat.
+- **Return to the lobby.** Look down at the lap tablet, bring a free controller to **Back to lobby**, and press trigger. This releases your seat and opens the room lobby inside VR. Choose another seat, leave the room, or select **Exit VR**. Using the headset system menu to exit while flying keeps your seat.
 - **Gunner views.** In the **Lantern Bomber**, look out through the rear-facing turret frame. In the **Portside Gunship**, look left out of the aircraft and use the port scope to see and aim at game targets. The scope is a sensor display. Press **ZOOM** with a free controller, or **Z** on desktop, to cycle 1×, 2×, and 4×. With the aim grip held, higher zoom gives finer control. **MARK**, **WEAPON**, and any host-only **RETRY** switch are on the low gunner console.
 - **Frame pacing.** Before entering VR, choose **Balanced** (default), **Performance**, or **Full resolution** in **Controls and comfort**. Choose **72 Hz**, **90 Hz**, or the headset's default there as well. The browser uses its default if it cannot apply the requested rate. Changes take effect on the next VR entry. After warming up on each headset, fly low over the water and repeat a busy convoy or bomber sortie with both players. Record the device, setting, displayed FPS, peak frame time, and slow frames from the lap tablet. The tablet shows browser callback timing over roughly one second. Use Meta's Performance HUD to confirm application FPS and dropped frames on the headset. Aim for stable 72 Hz on Quest 2 (13.9 ms per frame), then check 90 Hz on Quest 3 if the browser session supports it. [Meta WebXR performance workflow](https://developers.meta.com/vr/documentation/web/webxr-perf-workflow/)
 
@@ -86,7 +86,7 @@ Choose **Separate planes** and **Strike mission**, then create the room and shar
 | Release bomb | Press A/X on the stick controller, or reach for the amber **Bomb** button and press trigger with a free hand. | B or **Drop bomb** | B or Circle |
 | Restart range | The room host reaches for the blue **Retry** button and presses trigger. | Host presses M or **Restart range** | Use the desktop button |
 
-Aircraft reset returns that aircraft to its approach and reloads it. A range restart returns both aircraft to their approaches and resets targets, ammo, and score. **Free play range** gives you unlimited ammo and respawns destroyed targets after three seconds. **Gun aim assist** widens hit detection around the nose and can be turned off in **Controls and comfort**.
+Aircraft reset returns that aircraft to its approach and reloads it. A range restart returns both aircraft to their approaches and resets targets, ammo, and score. **Free play range** gives you unlimited ammo and respawns destroyed targets after three seconds. Gun rounds travel in the direction the barrel points. Aim at the vehicle beneath the diamond and lead moving targets. The diamond identifies an objective and can be selected with **Mark** for guided weapons.
 
 On headsets, try one pilot on the gun while the other drops a bomb. Compare the shared target health and score, then restart from the host seat. Check that releasing grip, interrupting controller tracking, or opening the headset system menu stops sustained fire.
 

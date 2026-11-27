@@ -4,7 +4,8 @@ import { chromium, type Page } from 'playwright';
 import { bankAngle, orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { aircraftDefinitions, type AircraftDefinition } from '../src/shared/aircraft.ts';
 import { rotorMarkerHeight, rotorTargets } from '../src/shared/rotor-strike.ts';
-import { escortMarkerHeight, strikeTargets, targetMarkerHeight } from '../src/shared/strike.ts';
+import { strikeTargets, targetMarkerHeight, tracerSpeed } from '../src/shared/strike.ts';
+import { trainerAim } from './trainer-aim.ts';
 import type { AircraftSnapshot, ClientMessage, Snapshot } from '../src/shared/protocol.ts';
 
 const origin = process.env.FLIGHT_TEST_URL ?? 'http://127.0.0.1:8443/';
@@ -16,6 +17,17 @@ const contexts = await Promise.all(browsers.map((browser) => browser.newContext(
   deviceScaleFactor: 0.75,
 })));
 const pages = await Promise.all(contexts.map((context) => context.newPage()));
+await Promise.all(pages.map((page) => page.addInitScript(() => {
+  const send = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (payload) {
+    const test = Reflect.get(window, 'trainerFlight');
+    if (test && typeof payload === 'string' && new URL(this.url).pathname === '/flight') {
+      const message = JSON.parse(payload);
+      if (message.type === 'flight' && message.weapons?.gun) payload = JSON.stringify({ ...message, ...test });
+    }
+    return send.call(this, payload);
+  };
+})));
 const errors: string[] = [];
 for (const page of pages) page.setDefaultTimeout(12_000);
 
@@ -79,6 +91,21 @@ const leave = async (page: Page) => {
   await button(page, 'Leave room').click();
   await page.getByText('Sandbox practice', { exact: true }).waitFor();
 };
+
+async function aimTrainers(targets: (() => number | undefined)[], finished: () => boolean, label: string) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    if (finished()) return;
+    await Promise.all(targets.map(async (target, i) => {
+      const index = target();
+      const craft = (i ? bTrace : aTrace).latest()?.aircraft[i];
+      if (index !== undefined && craft) {
+        await pages[i].evaluate((command) => Reflect.set(window, 'trainerFlight', command), trainerAim(craft, strikeTargets[index].position));
+      }
+    }));
+    await delay(45);
+  }
+  assert.fail(label);
+}
 
 try {
   await create('separate');
@@ -208,31 +235,27 @@ try {
   await button(b, 'Orange · Pilot').click();
   await Promise.all([a.locator('#strike-status').waitFor(), b.locator('#strike-status').waitFor()]);
   await a.keyboard.down('Space');
-  await until('Blue should destroy the first west target using its gun', () =>
-    bTrace.latest()?.strike?.targets[0].health === 0);
+  await aimTrainers([() => 0], () => bTrace.latest()?.strike?.targets[0].health === 0,
+    'Blue should destroy the first west target using its gun');
   await a.keyboard.up('Space');
   await until('Orange should approach its bomb window', () =>
     (craft(bTrace, 'orange')?.position[2] ?? 0) < -145);
   await b.keyboard.press('b');
   await until('A dropped bomb should be visible to the other client', () => aTrace.latest()?.strike?.drops.length === 1);
-  await a.keyboard.down('Space');
   await until('The orange bomb should register an impact', () => aTrace.latest()?.strike?.events.some(
     (event) => event.kind === 'impact' && event.aircraftId === 'orange'));
-  await b.keyboard.down('Space');
-  const complete = await until('Both pilots should complete the strike', () => {
+  const strikeDamage = await until('Both pilots should see the ground strike results', () => {
     const snapshot = bTrace.latest();
-    return snapshot?.strike?.complete ? snapshot : undefined;
+    return snapshot?.strike?.targets[0].health === 0 && snapshot.strike.targets[1].health === 0 ? snapshot : undefined;
   });
-  await Promise.all([a.keyboard.up('Space'), b.keyboard.up('Space')]);
-  assert.equal(complete.strike?.score, 500);
-  const match = await until('Host should receive the same completion tick', () => aTrace.atTick(complete.tick));
-  assert.deepEqual(match.strike, complete.strike);
-  await Promise.all([a.getByText('Strike complete · 500 pts').waitFor(), b.getByText('Strike complete · 500 pts').waitFor()]);
+  assert.equal(strikeDamage.strike?.score, 200);
+  const match = await until('Host should receive the same damage tick', () => aTrace.atTick(strikeDamage.tick));
+  assert.deepEqual(match.strike, strikeDamage.strike);
   await button(a, 'Restart range').click();
   await until('Both clients should see a new strike run', () =>
     aTrace.latest()?.strike?.run === 1 && bTrace.latest()?.strike?.run === 1 && bTrace.latest()?.strike?.score === 0);
   assert.ok(bTrace.latest()?.strike?.targets.every((target) => target.health > 0));
-  console.log('Strike: shared gun damage, bomb impact, matched completion and score, host restart');
+  console.log('Strike: shared gun damage, bomb impact, matched score, host restart');
 
   await leave(a);
   await leave(b);
@@ -240,7 +263,7 @@ try {
   await button(a, 'Blue · Pilot').click();
   await a.getByText('Gun ∞ · Bomb ∞', { exact: false }).waitFor();
   await a.keyboard.down('Space');
-  await until('Free play target should break', () => bTrace.latest()?.strike?.targets[0].health === 0);
+  await aimTrainers([() => 0], () => bTrace.latest()?.strike?.targets[0].health === 0, 'Free play target should break');
   await a.evaluate(() => window.dispatchEvent(new FocusEvent('blur')));
   await until('Focus loss should clear the held gun trigger', () => aTrace.lastFlight()?.weapons?.gun === false);
   await a.keyboard.up('Space');
@@ -340,10 +363,20 @@ try {
   assert.deepEqual(pilotMotion.strike, convoyMotion.strike);
   assert.notDeepEqual(convoyMotion.strike?.targets[0].position, [-316, 0, 105]);
 
-  const pointScout = (index: number) => pointGunner(bTrace.latest()!.strike!.targets[index].position!, escortMarkerHeight);
+  const movingAim = (index: number): Vec3 => {
+    const snapshot = bTrace.latest()!;
+    const [x, y, z] = snapshot.strike!.targets[index].position!;
+    const origin = snapshot.aircraft[0].position;
+    const old = (bTrace.atTick(snapshot.tick - 3) ?? bTrace.atTick(snapshot.tick - 2))?.strike?.targets[index].position;
+    if (!old) return [x, y, z];
+    const scale = Math.hypot(x - origin[0], y - origin[1], z - origin[2]) / tracerSpeed * 12;
+    return [x + (x - old[0]) * scale, y + (y - old[1]) * scale, z + (z - old[2]) * scale];
+  };
+  const pointScout = (index: number) => pointGunner(movingAim(index), 2);
   await pointScout(0);
   await b.keyboard.down('Space');
-  await until('The port turret should disable the first moving scout', () => bTrace.latest()?.strike?.targets[0].health === 0);
+  for (let i = 0; i < 28 && bTrace.latest()?.strike?.targets[0].health; i++) { await pointScout(0); await delay(50); }
+  assert.equal(bTrace.latest()?.strike?.targets[0].health, 0);
   await b.keyboard.up('Space');
   await b.keyboard.press('g');
   await until('The other station should see the selected burst cannon', () => craft(aTrace, 'fortress')?.crew?.weapon === 'burst');
@@ -393,13 +426,14 @@ try {
   assert.deepEqual(pilotDamaged.strike, damaged.strike);
   assert.ok(damaged.strike?.events.some((event) => event.kind === 'hull'));
   const pointDrone = (index: number) => {
-    const position = bTrace.latest()!.strike!.targets[index].position!;
-    return pointGunner(position, position[1] + 2);
+    const position = movingAim(index);
+    return pointGunner(position, position[1]);
   };
 
   await pointDrone(0);
   await b.keyboard.down('Space');
-  await until('The rear turret should disable the first drone', () => bTrace.latest()?.strike?.targets[0].health === 0);
+  for (let i = 0; i < 28 && bTrace.latest()?.strike?.targets[0].health; i++) { await pointDrone(0); await delay(50); }
+  assert.equal(bTrace.latest()?.strike?.targets[0].health, 0);
   await b.keyboard.up('Space');
   await b.keyboard.press('g');
   await until('The gunner should select the burst cannon', () => craft(aTrace, 'lantern')?.crew?.weapon === 'burst');
@@ -487,14 +521,9 @@ try {
   });
   await a.keyboard.up('Space');
   await until('Pulse should resolve against the marked target', () => bTrace.latest()?.strike?.targets[1].health === 0);
-  if (bTrace.latest()?.strike?.targets[0].health) {
-    await a.keyboard.down('Space');
-    await until('The pilot should disable the west target', () => bTrace.latest()?.strike?.targets[0].health === 0);
-    await a.keyboard.up('Space');
-  }
   await b.keyboard.press('g');
   await until('Glide bomb selection should reach the pilot', () => craft(aTrace, 'hover')?.crew?.weapon === 'glide');
-  const glideTargets = [2, 3].filter((index) => (bTrace.latest()?.strike?.targets[index].health ?? 0) > 0);
+  const glideTargets = [0, 2, 3].filter((index) => (bTrace.latest()?.strike?.targets[index].health ?? 0) > 0);
   assert.ok(glideTargets.length > 0);
   for (const index of glideTargets) {
     await until('Glide bomb cooling period should end', () => {
@@ -534,6 +563,7 @@ try {
     await Promise.all(pages.map((page) => page.locator('#telemetry').waitFor()));
     assert.equal(await button(a, 'Drop bomb').isVisible(), false);
     await Promise.all([a.keyboard.down('Space'), b.keyboard.down('Space')]);
+    await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Both profiles should finish the two-target strike');
     for (const page of pages) {
       await page.getByText('Mission complete · Targets +20 · Objectives +20 · Completion +20', { exact: true }).filter({ visible: true }).waitFor();
       await page.keyboard.up('Space');

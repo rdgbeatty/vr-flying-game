@@ -7,6 +7,8 @@ import { openLocalProfiles } from '../src/server/local-profiles.ts';
 import { Room } from '../src/server/room.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
+import { strikeTargets } from '../src/shared/strike.ts';
+import { trainerAim } from './trainer-aim.ts';
 
 test('a profile keeps partial rewards, and duplicate payouts and purchases are idempotent across restarts', () => {
   const dir = mkdtempSync(join(tmpdir(), 'flight-progression-'));
@@ -51,7 +53,7 @@ test('only seated profiles earn target rewards, and an ended run cannot award de
   assert.equal(room.snapshot().strike?.drops.length, 0);
   for (let i = 1; i < 400 && !awards.length; i++) {
     room.handle('first', { v, type: 'flight', seq: i, generation: 0,
-      command: { pitch: 0, roll: 0, yaw: 0, throttle: 0.55 }, weapons: { gun: true, assist: true } }, i * 33);
+      ...trainerAim(room.snapshot().aircraft[0], strikeTargets[0].position) }, i * 33);
     room.step(i * 33);
   }
   assert.equal(awards.length, 1);

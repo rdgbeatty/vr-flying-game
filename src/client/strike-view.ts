@@ -7,7 +7,7 @@ import { defenseCheckpoint, defenseDrones, defenseExit, defenseObjective, payloa
 import { rotorMarkerHeight, rotorTargets } from '../shared/rotor-strike.ts';
 import { escortEnemies } from '../shared/escort.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import { bombPoint, bombRadius, escortMarkerHeight, strikeMounts, strikeTargets, targetHealth, targetMarkerHeight } from '../shared/strike.ts';
+import { bombPoint, bombRadius, escortMarkerHeight, strikeMounts, strikeTargets, targetHealth, targetMarkerHeight, tracerSpeed } from '../shared/strike.ts';
 import type { StrikeEvent, StrikeSnapshot } from '../shared/strike.ts';
 
 const cueGold = 0xffcf76;
@@ -27,7 +27,8 @@ function marker(width: number, height: number, color: number, rotation = 0) {
 function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
   mesh.visible = false;
-  return { mesh, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0 };
+  return { mesh, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0, tick: 0,
+    origin: new Vector3(), direction: new Vector3(), distance: 0 };
 }
 
 class StrikeAudio {
@@ -233,6 +234,10 @@ export class StrikeView {
       if (event.id <= this.lastEvent) continue;
       this.lastEvent = event.id;
       if (tick - event.tick > 12) continue;
+      if (event.shot) {
+        const tracer = this.effects[event.shot % this.effects.length];
+        if (tracer.id === event.shot) tracer.mesh.visible = false;
+      }
       const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
       if (event.kind === 'hit' || event.kind === 'destroyed') {
         if (own) this.hitUntil = now + 480;
@@ -240,6 +245,8 @@ export class StrikeView {
       if (flight && (own || event.kind === 'impact' || event.kind === 'destroyed' || event.kind === 'hull' || event.kind === 'incoming')) this.audio.play(event.kind);
       if (event.kind === 'drop' || event.kind === 'incoming' || event.kind === 'hull') continue;
       const effect = this.effects[event.id % this.effects.length];
+      effect.id = event.id;
+      effect.tick = event.tick;
       effect.kind = event.kind;
       effect.duration = event.kind === 'burst' ? 190 : event.kind === 'gun' ? 94 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
@@ -250,11 +257,13 @@ export class StrikeView {
         mesh.geometry = tracer;
         mesh.material.color.setHex(event.kind === 'burst' ? 0x80eaff : cueGold);
         this.end.set(...event.end);
-        this.direction.copy(this.end).sub(mesh.position);
+        effect.origin.copy(mesh.position);
+        effect.direction.copy(this.end).sub(mesh.position);
+        effect.distance = effect.direction.length();
+        effect.direction.normalize();
         const width = event.kind === 'burst' ? 4.4 : 1;
-        mesh.scale.set(width, this.direction.length(), width);
-        mesh.quaternion.setFromUnitVectors(up, this.direction.normalize());
-        mesh.position.lerp(this.end, 0.5);
+        mesh.scale.set(width, 0, width);
+        mesh.quaternion.setFromUnitVectors(up, effect.direction);
       } else {
         mesh.geometry = burst;
         mesh.quaternion.identity();
@@ -296,8 +305,17 @@ export class StrikeView {
     }
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
-      if (now >= effect.until) effect.mesh.visible = false;
-      else if (effect.kind !== 'gun' && effect.kind !== 'burst') {
+      if (effect.kind === 'gun' || effect.kind === 'burst') {
+        const head = (tick - effect.tick) * tracerSpeed / 30;
+        const tail = Math.max(0, head - (effect.kind === 'burst' ? 9 : 5));
+        const front = Math.min(effect.distance, head);
+        if (tail >= effect.distance) effect.mesh.visible = false;
+        else {
+          effect.mesh.position.copy(effect.origin).addScaledVector(effect.direction, (tail + front) / 2);
+          effect.mesh.scale.y = Math.max(0, front - tail);
+        }
+      } else if (now >= effect.until) effect.mesh.visible = false;
+      else {
         const progress = 1 - (effect.until - now) / effect.duration;
         effect.mesh.scale.setScalar((effect.kind === 'hit' ? 2.6 : 13) * Math.sin(progress * Math.PI));
       }

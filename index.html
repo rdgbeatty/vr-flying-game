@@ -11,6 +11,7 @@
     <main>
       <section id="lobby" aria-labelledby="title">
         <h1 id="title">Flight Sandbox</h1>
+        <button id="enter-vr-lobby" type="button" disabled>Enter VR</button>
         <div id="arcade">
           <h2>Arcade</h2>
           <p id="arcade-wallet">Start with a trainer and a fixed gun. Earn credits to choose your next unlock.</p>
@@ -117,7 +118,6 @@
             <button id="reset">Reset aircraft</button>
             <button id="assist">Toggle assist</button>
           </div>
-          <label id="gun-assist-row" hidden><input id="gun-assist" type="checkbox" checked> Gun aim assist</label>
           <label><input id="mirror" type="checkbox"> Stick on left</label>
           <label for="sensitivity">Control sensitivity</label>
           <input id="sensitivity" type="range" min="0.55" max="1.45" value="1" step="0.05">

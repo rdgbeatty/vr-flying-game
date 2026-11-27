@@ -93,13 +93,13 @@ test('pilot movement and fixed guns coexist with target marking and both guided 
   }
   assert.equal(craft().rotaryHold, 'altitude');
   assert.ok(craft().position[0] > rotorApproach[0]);
-  assert.equal(strike().targets[0].health, 0);
+  assert.equal(strike().targets[0].health, 48);
   assert.equal(strike().targets[1].health, 0);
   assert.ok(craft().weapons!.gun! < 80);
   assert.equal(craft().crew?.ammo.pulse, 2);
 
   action('gunner', 'cycle');
-  for (const index of [2, 3]) {
+  for (const index of [0, 2, 3]) {
     aim(index);
     action('gunner', 'mark');
     assert.equal(craft().crew?.designation, rotorTargets[index].id);

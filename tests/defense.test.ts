@@ -4,21 +4,26 @@ import { Room } from '../src/server/room.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/defense.ts';
 import { STEP } from '../src/shared/flight.ts';
-import { orientationFromEuler, rotateVector } from '../src/shared/flight-math.ts';
+import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
+import { tracerSpeed } from '../src/shared/strike.ts';
 
 function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense') {
   const room = new Room('ABCD123456', 'bomber', activity, intensity);
   const strike = () => room.snapshot().strike!;
   const ship = () => room.snapshot().aircraft[0];
   let seq = 0;
+  let previous: (Vec3 | undefined)[] = [];
   const time = () => room.tick * STEP * 1000;
   const send = (id: string, message: Parameters<Room['handle']>[1]) => room.handle(id, message, time());
   const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'lantern/pilot' });
   for (const id of ['pilot', 'gunner']) room.join(id);
   send('gunner', { v, type: 'claim', seat: 'lantern/observer' });
   const step = (count = 1) => {
-    for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
+    for (let i = 0; i < count; i++) {
+      previous = strike().targets.map((entry) => entry.position);
+      room.step(time() + STEP * 1000);
+    }
   };
   const drop = (id: string) => send(id, { v, type: 'drop', seq: ++seq, generation: ship().generation });
   const command = (action: 'cycle' | 'launch') =>
@@ -27,10 +32,14 @@ function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 
     const { orientation, position, generation } = ship();
     const mount = aircraftDefinitions.bomber.aimMount;
     const drone = strike().targets[target].position!;
+    const old = previous[target] ?? drone;
+    const ticks = Math.hypot(drone[0] - position[0], drone[1] - position[1], drone[2] - position[2]) / (tracerSpeed * STEP);
     const offset = rotateVector(orientation, ...mount.position);
     const [x, y, z, w] = orientation;
     const body = rotateVector([-x, -y, -z, w],
-      drone[0] - position[0] - offset[0], drone[1] + 2 - position[1] - offset[1], drone[2] - position[2] - offset[2]);
+      drone[0] + (drone[0] - old[0]) * ticks - position[0] - offset[0],
+      drone[1] + (drone[1] - old[1]) * ticks - position[1] - offset[1],
+      drone[2] + (drone[2] - old[2]) * ticks - position[2] - offset[2]);
     const [u, h, d] = rotateVector(orientationFromEuler(0, -mount.heading, 0), ...body);
     send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
       yaw: Math.atan2(u, -d) / mount.yawLimit, pitch: Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
@@ -61,6 +70,7 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
   command('cycle');
   aim(1);
   command('launch');
+  step(12);
   assert.equal(strike().targets[1].health, 0);
 
   for (let i = 0; i < 350 && !strike().complete; i++) {
@@ -153,5 +163,5 @@ test('endless defense repeats waves and replenishes gunner ammo while keeping th
   assert.equal(strike().defense!.wave, 3);
   assert.equal(strike().score, 700);
   assert.equal(strike().complete, false);
-  assert.equal(ship().crew!.ammo.burst, 5);
+  assert.equal(ship().crew!.ammo.burst, 4);
 });
