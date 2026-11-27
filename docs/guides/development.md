@@ -1,0 +1,29 @@
+# Development and testing
+
+Commands for automated tests, the two-browser regression, the local Worker, and IWSDK emulation.
+
+## Test and develop
+
+```bash
+npm test
+npm run typecheck
+npm run build
+node --experimental-strip-types tests/flight.bench.ts
+node --experimental-strip-types tests/strike.bench.ts
+npx playwright install chromium
+```
+
+Keep `npm run preview` running in one terminal and run `npm run test:browser` in another. Two independent Chromium processes exercise the flight layouts, earlier missions, and the helicopter strike with concurrent fixed and guided weapons. Set `FLIGHT_TEST_URL` to use another running browser-accessible origin.
+
+To test the Worker locally, run `npm run dev:api`, then run `FLIGHT_API_TEST_URL=ws://127.0.0.1:8787/flight npm test` in another terminal. This adds a two-client room, flight, and reconnect check against Wrangler's local runtime.
+
+Run `npm run dev` for the IWSDK managed development browser, or `npx @iwsdk/cli dev up --ai-mode agent --foreground` for headless emulation. In a second terminal, use `npm run dev:status` to get the local URL and confirm browser command readiness. If the SDK's developer tools cannot register on a Windows-mounted WSL directory, run them from a project copy under the WSL Linux filesystem. The standalone LAN server can still run from Windows or WSL. IWER is the SDK's browser-based emulator for immersive WebXR sessions. [IWSDK setup](https://developers.meta.com/vr/documentation/iwsdk/guides/01-project-setup/) · [IWSDK emulator controls](https://iwsdk.dev/guides/02-testing-experience.html)
+
+To check a physical control in emulation, claim a pilot seat, open **Diagnostics**, enter VR, and confirm `npx @iwsdk/cli xr status` reports an active emulated session. With the default headset pose at `(0, 1.6, 0)`, move the right controller to about `(0.25, 1.17, -0.53)` with `xr set-transform`. Use `xr set-gamepad-state` to set squeeze (button 1) to 1, move it about 0.1 m right or forward, then set squeeze to 0. Pitch and roll should return to zero. Repeat with the left controller near `(-0.31, 1.17, -0.48)` and move it about 0.1 m forward. Power should stay at the selected level after release. The controller's grip pose controls the levers. Its forward pointing ray controls observer aim when the trigger is held. [IWSDK XR input](https://iwsdk.dev/concepts/xr-input/)
+
+### Browser tests on WSL
+
+Playwright's Chromium needs system libraries that a minimal WSL Ubuntu lacks (`libnspr4`, `libnss3`, `libasound2t64`). Install them once with `sudo npx playwright install-deps chromium`. Without root access, `apt-get download` the three packages, unpack them with `dpkg -x` into a scratch directory, and set `LD_LIBRARY_PATH` to its `usr/lib/x86_64-linux-gnu` folder.
+
+Under WSL, the IWSDK managed browser can fail to create a WebGL context with the hardware GL backend. Start it with `IWSDK_GPU=swiftshader npx @iwsdk/cli dev up --ai-mode agent --foreground`. The dev server needs port 8081. If another session already holds it, run from a copy of the project with a different `server.port`.
+

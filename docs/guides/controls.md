@@ -1,0 +1,29 @@
+# Controls and flight
+
+Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-wing aircraft fly.
+
+## Controls
+
+| Action | Tracked Quest Touch controllers | Desktop | Standard-mapped gamepad |
+| --- | --- | --- | --- |
+| Pitch / roll | Reach for the cyan stick and squeeze grip. Push/pull for pitch, move sideways for roll. The stick hand's thumbstick is a fallback. | W/S or up/down arrows, A/D or left/right arrows. Left-drag the flight view for analog control. | Left stick |
+| Throttle / collective | Squeeze the amber lever with the other hand. Move it toward the nose to increase power. The same hand's thumbstick up/down works too. | Shift/Ctrl, mouse wheel, or Alt + left-drag. | Right/left trigger or bumper |
+| Yaw | Other hand's thumbstick left/right. | Q/E | Right stick left/right |
+| Aim as observer | Squeeze the amber grip and move sideways/up/down, or hold the trigger and point with either controller. | Move the mouse over the flight view. | Left stick |
+| Look | Move your head. | Right-drag to look. C toggles chase view. | X or Square toggles chase view |
+| Recenter | B/Y, or reach for the center cyan button and press trigger. | V or **Recenter view** | Y or Triangle |
+| Assist / reset | Reach to the green left or red right dashboard button and press trigger. | F toggles assist. R resets your aircraft. | Both bumpers toggle assist. Start resets. |
+
+The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
+
+## Cockpit instruments
+
+Scan left to right for airspeed, attitude with heading, and altitude in feet. The rotary-wing speed dial shows metres per second. The small strip above the dials shows the current mode and pilot power, and gives priority to stall and runway cues. The three switches below the panel are **Assist**, **Center**, and **Reset**. The observer has the flight readouts, the center switch, and the aiming grip.
+
+## Fixed-wing flight
+
+The trainer and tandem trainer spawn trimmed at about **85 kt** in still air. Power adds thrust. A pull-up trades airspeed for height, and a push-over trades height for airspeed. Airspeed is shown in knots. **Diagnostics** adds angle of attack (AoA), load factor, and vertical speed.
+
+- **Assist** is the default. It targets up to about 30° of bank, levels the wings when you release roll input, and helps coordinate turns. Press **F** or the green cockpit button to enter **Direct**. In Direct, hold **A** or **D** or move the grabbed stick sideways to roll through inverted. Releasing the stick centers the controls and the roll rate damps out.
+- Lower the throttle to idle and center the stick to try the power-off glide. From trimmed cruise, the nose lowers and the trainer settles near **65 kt** with roughly a **9:1** glide ratio. The stall cue responds to wing angle of attack, so you can stall above the roughly **45 kt** level-flight stall speed by pulling hard.
+- Line up with the runway, let the aircraft glide down, then use a small elevator input to flare. Aligned touchdowns with a modest sink rate roll out and stop. Hard, misaligned, or off-runway contact resets the aircraft. Use **R** or the red cockpit button after a rollout to return to the airborne spawn in Assist.

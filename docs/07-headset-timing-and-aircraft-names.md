@@ -2,4 +2,4 @@
 
 **Owner decision.** Collect basic headset performance diagnostics automatically during the testing phase. Keep the fictional side-firing gunship clearly distinguishable from the Flying Fortress-inspired turret bomber.
 
-**AI decision.** Send bounded timing summaries over the existing game connection and append them to a local log per listener. Label the two aircraft **Portside Gunship** and **Lantern Bomber** while retaining the existing room and aircraft IDs. [Headset timing logs](../README.md#headset-timing-logs) · [Portside Gunship](../README.md#portside-gunship) · [Bomber Defense](../README.md#bomber-defense)
+**AI decision.** Send bounded timing summaries over the existing game connection and append them to a local log per listener. Label the two aircraft **Portside Gunship** and **Lantern Bomber** while retaining the existing room and aircraft IDs. [Headset timing logs](guides/headset-playtest.md#headset-timing-logs) · [Portside Gunship](guides/missions.md#portside-gunship) · [Bomber Defense](guides/missions.md#bomber-defense)

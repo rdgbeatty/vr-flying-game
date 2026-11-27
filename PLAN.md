@@ -7,17 +7,17 @@
 
 ## 0. Instructions for the building agent
 
-This document defines the desired finished game, the architectural decisions that must survive across phases, and the ordered implementation milestones. It is not a request to build everything at once.
+This document defines the desired finished game, the architectural decisions that must survive across phases, and the ordered implementation milestones. It is not a request to build everything at once. It is background reference: read only the sections for the phase or feature you are changing. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the current code.
 
 A typical implementation request is: **Read `PLAN.md` and implement Phase 1 only.**
 
 When executing a phase:
 
-1. Inspect the repository, this plan, existing implementation notes, and tests. If starting from an empty repository, use the official IWSDK project generator and follow its current setup instructions.
+1. Inspect the relevant code, the matching sections of this plan, open items in `IMPLEMENTATION_STATUS.md`, and tests. If starting from an empty repository, use the official IWSDK project generator and follow its current setup instructions.
 2. Implement the requested phase and any genuinely necessary prerequisite fixes. Do not begin later phases without explicit instruction. Keep future functionality as design intent, not speculative code.
 3. Prefer a working, playable vertical slice to a large framework. Reuse simple components, typed interfaces, and data-driven definitions where they have immediate value. Avoid excessive abstractions and dependencies.
 4. Use the IWSDK AI tooling and XR emulator where available. Test in ordinary browsers and multiple independent client sessions. Run automated tests, type checking, linting if configured, and the production build.
-5. Maintain a concise `README.md` with exact startup, connection, controls, and test commands. Maintain `IMPLEMENTATION_STATUS.md` with completed phases, acceptance criteria, decisions, known issues, and unverified items. Preserve `PLAN.md` as the product specification unless explicitly asked to change it.
+5. Keep `README.md` short, with startup steps and links. Put mode instructions, controls, deployment and test commands in the matching guide under `docs/guides/`. Keep `IMPLEMENTATION_STATUS.md` to open verification items and known limits. Record decisions in an ADR and verification results in the ADR or commit message. Preserve `PLAN.md` as the product specification unless explicitly asked to change it.
 6. At completion, report what actually works, how to play it, what was tested, and what needs a real headset test. Do not claim actual device tests or performance measurements based on emulation alone. Stop after the requested phase.
 
 If an SDK API or dependency differs from this plan, consult its official current documentation and choose the simplest supported alternative. Do not silently abandon the core requirements. Ask for guidance only when a decision would materially change the product or prevent progress.

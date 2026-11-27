@@ -1,0 +1,42 @@
+# Headset playtesting
+
+Playing on Quest 2 or Quest 3, the cockpit and frame-timing checks, and serving a build over your own Wi-Fi.
+
+## Play on Quest 2 or Quest 3 over Wi-Fi
+
+Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter VR** on the home page and use the controller thumbstick to move through the menu and trigger to select. The host chooses **Create game → Sandbox practice → Start sandbox** with **Visibility · Listed** selected. The guest chooses **Join game** and selects the host’s game. Choose an available seat while seated and facing forward. To play privately, set **Visibility · Invite only** before starting and use an invite link or code.
+
+For a quick two-headset check, take both pilot seats in **Separate planes** and bank in opposite directions. Watch for each other's plane and confirm one pilot's reset leaves the other flying. Then create a **Shared plane** room, have one player pilot and the other move the aim marker, and swap seats from the lobby. Try **Helicopter** at 50% collective, then climb, descend, yaw, and move laterally. Use the Quest system menu to leave immersive mode.
+
+### Headset cockpit and performance checks
+
+- **Return to the lobby.** Look down at the lap tablet, bring a free controller to **Back to lobby**, and press trigger. This releases your seat and opens the room lobby inside VR. Choose another seat, leave the room, or select **Exit VR**. Using the headset system menu to exit while flying keeps your seat.
+- **Gunner views.** In the **Lantern Bomber**, look out through the rear-facing turret frame. In the **Portside Gunship**, look left out of the aircraft and use the port scope to see and aim at game targets. The scope is a sensor display. Press **ZOOM** with a free controller, or **Z** on desktop, to cycle 1×, 2×, and 4×. With the aim grip held, higher zoom gives finer control. **MARK**, **WEAPON**, and any host-only **RETRY** switch are on the low gunner console.
+- **Frame pacing.** Before entering VR, choose **Balanced** (default), **Performance**, or **Full resolution** in **Controls and comfort**. Choose **72 Hz**, **90 Hz**, or the headset's default there as well. The browser uses its default if it cannot apply the requested rate. Changes take effect on the next VR entry. After warming up on each headset, fly low over the water and repeat a busy convoy or bomber sortie with both players. Record the device, setting, displayed FPS, peak frame time, and slow frames from the lap tablet. The tablet shows browser callback timing over roughly one second. Use Meta's Performance HUD to confirm application FPS and dropped frames on the headset. Aim for stable 72 Hz on Quest 2 (13.9 ms per frame), then check 90 Hz on Quest 3 if the browser session supports it. [Meta WebXR performance workflow](https://developers.meta.com/vr/documentation/web/webxr-perf-workflow/)
+
+### Headset timing logs
+
+During a visible, seated VR session, the game automatically sends a timing report about every 10 seconds. For hosted play, open **Workers & Pages → flight-sandbox-api → Observability** in Cloudflare and look for `headset-timing` events. Use Wrangler to watch the same events during a test. Cloudflare applies its free retention window, so export samples you plan to keep. [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)
+
+```bash
+npx wrangler tail --format json
+```
+
+In local Node play, reports append to `.iwsdk/diagnostics/headsets-<port>.jsonl`. The IWSDK development server uses `headsets-dev.jsonl`. Each connection gets a temporary ID to distinguish simultaneous players. Filter by `"runtime":"quest"` when analyzing Quest hardware. Reports include browser callback FPS, the estimated 95th-percentile frame interval in 1 ms buckets, peak interval, slow frames, headset refresh rate when reported, render scale, round-trip time, mission, and seat. A slow frame interval exceeds one and a half refresh intervals. The server fields summarize recent scheduling gaps of at least 50 ms and simulation time skipped during catch-up. Compare runs with the same mission and seat.
+
+## Local headset testing over Wi-Fi
+
+Use these steps when serving a development build directly from your LAN. In this setup, the Node server serves the game files and multiplayer on the same hostname and port.
+
+1. Use a hostname you control, such as `flight.example.com`, and a certificate chain trusted by Quest Browser for that hostname. One way to obtain it is Certbot with a DNS-01 challenge. On a machine with Certbot, run `certbot certonly --manual --preferred-challenges dns -d flight.example.com` and follow the prompt to create the DNS TXT record. The challenge uses public DNS and needs no inbound Internet connection to your game server. [Let's Encrypt DNS-01](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge) · [Certbot manual certificates](https://eff-certbot.readthedocs.io/en/stable/using.html#manual)
+2. Set a LAN DNS record for `flight.example.com` to the host computer's Wi-Fi/Ethernet IPv4 address, for example `192.168.1.50`. Use the DNS resolver configured for the headsets' Wi-Fi. The name you open must match the certificate. Use the full certificate chain and a private key readable by the account that runs the server.
+3. Build the client once with `VITE_FLIGHT_SOCKET_URL` unset, then start the HTTPS and WebSocket server together. Substitute your certificate paths and keep the private key outside the project directory.
+
+   ```bash
+   npm run build
+   npm run dev:lan -- --port 8443 --cert /path/to/fullchain.pem --key /path/to/privkey.pem
+   ```
+
+4. On the same Wi-Fi, open `https://flight.example.com:8443/` in Quest Browser. The page should load without a certificate warning. Create or join the room, select a seat, stay seated facing forward, and choose **Enter VR**. The multiplayer connection uses `wss://flight.example.com:8443/flight`. A desktop guest can open that same invite.
+
+**Windows and WSL2.** Running on Windows directly lets you use the LAN IPv4 address from `ipconfig`. Allow inbound TCP 8443 in Windows Firewall on the private network. For WSL2, either enable `networkingMode=mirrored` under `[wsl2]` in `%UserProfile%\.wslconfig` on supported Windows 11, restart WSL, and allow TCP 8443 through its Hyper-V firewall, or forward TCP 8443 from the Windows LAN address to the WSL address using Windows `netsh interface portproxy`. For example, run `netsh interface portproxy add v4tov4 listenaddress=192.168.1.50 listenport=8443 connectaddress=172.22.48.10 connectport=8443` in elevated PowerShell, replacing both addresses. With NAT, get the current WSL address with `wsl hostname -I` and update the proxy if it changes. From another LAN device, verify the HTTPS URL before putting on the headset. Use a Wi-Fi network that allows devices to reach each other. A local CA is another option only if Quest Browser on each headset already trusts that CA. [Microsoft WSL networking](https://learn.microsoft.com/en-us/windows/wsl/networking)
