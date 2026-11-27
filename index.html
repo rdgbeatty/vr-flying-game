@@ -14,7 +14,7 @@
         <div id="arcade">
           <h2>Arcade</h2>
           <p id="arcade-wallet">Start with a trainer and a fixed gun. Earn credits to choose your next unlock.</p>
-          <button id="create-profile" type="button">Create flight profile</button>
+          <button id="create-profile" type="button" disabled>Create flight profile</button>
           <details id="profile-details">
             <summary>Flight profile and recovery</summary>
             <label id="recovery-label" hidden>Your private recovery code
@@ -23,7 +23,7 @@
             <form id="restore-profile">
               <label for="restore-code">Restore a profile from another browser</label>
               <input id="restore-code" type="password" required autocomplete="off" spellcheck="false" pattern="[a-fA-F0-9]{64}">
-              <button>Restore profile</button>
+              <button disabled>Restore profile</button>
             </form>
           </details>
           <div id="arcade-sorties" class="row" hidden>

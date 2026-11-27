@@ -521,6 +521,7 @@ class FlightGame {
     get('arcade').hidden = Boolean(this.code && snapshot && !snapshot.sortie);
     get('create-profile').hidden = Boolean(profile);
     get<HTMLButtonElement>('create-profile').disabled = !online;
+    get<HTMLFormElement>('restore-profile').querySelector('button')!.disabled = !online;
     get('profile-details').hidden = Boolean(this.code && profile);
     get('recovery-label').hidden = !profile;
     get('arcade-wallet').textContent = profile ? `Balance · ${profile.balance} credits` :
