@@ -1,12 +1,15 @@
-import { supportsActivity, type Layout } from '../../shared/layouts.ts';
+import type { Archetype } from '../../shared/aircraft.ts';
+import { mission } from '../../shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../../shared/missions/defense.ts';
+import { crewedAircraft, withAircraft, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
 import type { Sortie, Unlock } from '../../shared/progression.ts';
 import type { Activity } from '../../shared/strike.ts';
 import { element } from '../dom.ts';
 import type { ClientSession } from '../session.ts';
-import { offersAssistedCrew, showsIntensity, withLayout, type LobbyOptions, type Store } from '../settings.ts';
+import type { LobbyOptions, Store } from '../settings.ts';
 import {
-  earningsSummary, gameDirectoryStatus, gameLabel, gameFull, roomTitle, seatChoices, sortieChoices, unlockChoices, walletText,
+  aircraftChoices, canEndSortie, crewReady, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionChoices,
+  phaseNames, planSummary, roomTitle, seatChoices, unlockChoices, walletText, type LobbyChoice,
 } from './lobby-text.ts';
 
 export interface DesktopLobbyActions {
@@ -15,7 +18,17 @@ export interface DesktopLobbyActions {
   refresh(): void;
 }
 
-/** The desktop home page and room lobby in `index.html`. */
+/** Replaces a select's options only when they change, so an open dropdown is not disturbed. */
+function fillSelect(select: HTMLSelectElement, choices: readonly LobbyChoice<string>[], value: string) {
+  const current = [...select.options].map((option) => `${option.value}=${option.text}`).join('|');
+  const next = choices.map(({ id, label }) => `${id}=${label}`).join('|');
+  if (current !== next) {
+    select.replaceChildren(...choices.map(({ id, label }) => new Option(label, id)));
+  }
+  select.value = value;
+}
+
+/** The desktop home page, briefing and room lobby in `index.html`. */
 export class DesktopLobby {
   /** Showing Join game rather than Create game. */
   joining = false;
@@ -28,24 +41,20 @@ export class DesktopLobby {
     this.session = session;
     this.options = options;
     this.actions = actions;
-    this.bindNavigation();
-    this.bindProgression();
-    this.bindSandbox();
+    this.bindHome();
+    this.bindBriefing();
     this.bindRoom();
   }
 
-  private bindNavigation() {
+  private bindHome() {
+    const { session, options } = this;
     const showCreate = element<HTMLButtonElement>('show-create');
     const showJoin = element<HTMLButtonElement>('show-join');
     showCreate.onclick = () => this.setJoining(false);
     showJoin.onclick = () => this.setJoining(true);
     showCreate.disabled = showJoin.disabled = false;
     const listing = element<HTMLInputElement>('list-game');
-    listing.onchange = () => this.options.update({ listed: listing.checked });
-  }
-
-  private bindProgression() {
-    const { session } = this;
+    listing.onchange = () => options.update({ listed: listing.checked });
     element('create-profile').onclick = () => session.openProfile();
     element<HTMLFormElement>('restore-profile').onsubmit = (event) => {
       event.preventDefault();
@@ -53,29 +62,8 @@ export class DesktopLobby {
       session.openProfile(field.value.toLowerCase());
       field.value = '';
     };
-    for (const button of element('arcade-sorties').querySelectorAll('button')) {
-      button.onclick = () => session.createSortie(button.dataset.sortie as Sortie, this.options.value.listed);
-    }
-  }
-
-  private bindSandbox() {
-    const { options } = this;
-    const layout = element<HTMLSelectElement>('layout');
-    const activity = element<HTMLSelectElement>('activity');
-    const intensity = element<HTMLSelectElement>('intensity');
-    const assistedCrew = element<HTMLInputElement>('assisted-crew');
-    layout.onchange = () => options.update(withLayout(options.value, layout.value as Layout));
-    activity.onchange = () => options.update({ activity: activity.value as Activity });
-    intensity.onchange = () => options.update({ intensity: intensity.value as DefenseIntensity });
-    assistedCrew.onchange = () => options.update({ assistedCrew: assistedCrew.checked });
-    element<HTMLFormElement>('create').onsubmit = (event) => {
-      event.preventDefault();
-      this.session.createSandbox(options.value);
-    };
-  }
-
-  private bindRoom() {
-    const { session } = this;
+    element('create-arcade').onclick = () => session.create('arcade', options.value.listed);
+    element('create-sandbox').onclick = () => session.create('sandbox', options.value.listed);
     const code = element<HTMLInputElement>('room-code');
     code.oninput = () => { session.inviteCode = code.value; };
     element<HTMLFormElement>('join').onsubmit = (event) => {
@@ -83,6 +71,41 @@ export class DesktopLobby {
       session.inviteCode = code.value;
       session.join(code.value.toUpperCase());
     };
+  }
+
+  /** The host's plan form. Each change sends the whole plan, adjusted so every choice still fits. */
+  private bindBriefing() {
+    const { session } = this;
+    const change = (edit: (plan: FlightPlan, owned: Unlock[]) => FlightPlan) => {
+      const snapshot = session.snapshot;
+      if (!snapshot || !session.hosting) return;
+      session.setPlan(edit(snapshot.plan, session.profile?.owned ?? []));
+    };
+    const select = (id: string) => element<HTMLSelectElement>(id);
+    select('mission').onchange = () => change((plan, owned) =>
+      withMission(plan, select('mission').value as Activity | Sortie, session.snapshot!.mode, owned));
+    for (const [slot, id] of [[0, 'aircraft-1'], [1, 'aircraft-2']] as const) {
+      select(id).onchange = () => change((plan, owned) => {
+        const value = select(id).value;
+        return withAircraft(plan, slot, value === 'none' ? null : value as Archetype, session.snapshot!.mode, owned);
+      });
+    }
+    select('intensity').onchange = () => change((plan) => ({ ...plan, intensity: select('intensity').value as DefenseIntensity }));
+    const assisted = element<HTMLInputElement>('assisted-crew');
+    assisted.onchange = () => change((plan) => {
+      const { assistedCrew: _, ...rest } = plan;
+      return assisted.checked ? { ...rest, assistedCrew: true } : rest;
+    });
+    element<HTMLFormElement>('plan').onsubmit = (event) => event.preventDefault();
+  }
+
+  private bindRoom() {
+    const { session } = this;
+    element('ready').onclick = () => session.setReady(!session.reservation?.ready);
+    element('launch').onclick = () => session.launch();
+    element('retry').onclick = () => session.restart();
+    element('to-briefing').onclick = () => session.openBriefing();
+    element('end-mission').onclick = () => session.endSortie();
     element('copy').onclick = () => this.actions.copyInvite();
     element('leave').onclick = () => session.leave();
   }
@@ -112,62 +135,45 @@ export class DesktopLobby {
     element('show-join').setAttribute('aria-pressed', String(joining));
     element('room').hidden = !joined;
     for (const button of element('room-entry').querySelectorAll('button')) button.disabled = !enabled;
+    element<HTMLInputElement>('list-game').checked = this.options.value.listed;
     const code = element<HTMLInputElement>('room-code');
     if (code.value !== session.inviteCode) code.value = session.inviteCode;
-    this.renderOptions();
-    this.renderProgression();
+    this.renderArcade();
     this.renderDirectory();
     this.renderRoom();
   }
 
-  private renderOptions() {
-    const options = this.options.value;
-    element<HTMLInputElement>('list-game').checked = options.listed;
-    element<HTMLSelectElement>('layout').value = options.layout;
-    const activity = element<HTMLSelectElement>('activity');
-    for (const option of activity.options) option.disabled = !supportsActivity(options.layout, option.value as Activity);
-    activity.value = options.activity;
-    const intensity = element<HTMLSelectElement>('intensity');
-    intensity.value = options.intensity;
-    element('intensity-label').hidden = intensity.hidden = !showsIntensity(options);
-    element('assisted-crew-row').hidden = !offersAssistedCrew(options);
-    element<HTMLInputElement>('assisted-crew').checked = options.assistedCrew;
-  }
-
-  private renderProgression() {
+  private renderArcade() {
     const { session } = this;
     const { snapshot, profile, online } = session;
     const joined = Boolean(session.code);
-    element('arcade').hidden = joined ? Boolean(snapshot && !snapshot.sortie) : this.joining;
+    element('arcade').hidden = joined ? snapshot?.mode !== 'arcade' : this.joining;
     element('create-profile').hidden = Boolean(profile);
     element<HTMLButtonElement>('create-profile').disabled = !online;
+    const createArcade = element<HTMLButtonElement>('create-arcade');
+    createArcade.hidden = !profile || joined;
+    createArcade.disabled = !online || session.requestPending;
     element<HTMLFormElement>('restore-profile').querySelector('button')!.disabled = !online;
     element('profile-details').hidden = joined && Boolean(profile);
     element('recovery-label').hidden = !profile;
     element<HTMLInputElement>('recovery-code').value = session.recoveryCode;
     element('arcade-wallet').textContent = walletText(profile);
-    element('arcade-sorties').hidden = !profile || joined;
-    const sorties = new Map(sortieChoices(session).map((choice) => [choice.id, choice]));
-    for (const button of element('arcade-sorties').querySelectorAll('button')) {
-      const choice = sorties.get(button.dataset.sortie as Sortie);
-      button.hidden = !choice;
-      button.disabled = !choice?.enabled;
-    }
-    element('hangar').hidden = !profile || Boolean(session.seat.seat);
+    // Buy unlocks from the home page or the briefing, not mid-flight.
+    element('hangar').hidden = !profile || Boolean(session.seat.seat) || (joined && snapshot?.phase !== 'briefing');
     const store = element('unlocks');
     for (const choice of unlockChoices(session)) {
       let button = store.querySelector<HTMLButtonElement>(`button[data-unlock="${choice.id}"]`);
       if (!button) {
         button = document.createElement('button');
         button.dataset.unlock = choice.id;
-        button.onclick = () => session.purchase(choice.id as Unlock);
+        button.onclick = () => session.purchase(choice.id);
         store.append(button);
       }
       button.textContent = choice.label;
       button.disabled = !choice.enabled;
     }
-    element('lobby-earnings').hidden = !snapshot?.sortie;
     const summary = earningsSummary(snapshot, session.earnings);
+    element('lobby-earnings').hidden = summary === undefined;
     if (summary !== undefined) element('lobby-earnings').textContent = summary;
     const progress = element('progress-message');
     progress.hidden = session.progressMessage === null;
@@ -194,19 +200,67 @@ export class DesktopLobby {
   }
 
   private renderRoom() {
-    const { snapshot, profile } = this.session;
+    const { session } = this;
+    const { snapshot, profile, playerId } = session;
     if (!snapshot) return;
+    const { plan, phase } = snapshot;
+    const briefing = phase === 'briefing';
+    const hosting = session.hosting;
     element('room-title').textContent = roomTitle(snapshot);
-    for (const choice of seatChoices(snapshot, profile)) {
+    element('room-phase').textContent = briefing
+      ? (hosting ? 'Briefing · Choose the mission and aircraft, take a seat, then launch when everyone is ready.' :
+        'Briefing · The host chooses the mission. Take a seat and select Ready.')
+      : `${phaseNames[phase]} · Choose a seat to join the flight.`;
+    element('briefing').hidden = !briefing;
+    element('briefing-summary').textContent = planSummary(plan);
+    element('plan').hidden = !hosting;
+    if (hosting && briefing) this.renderPlanForm();
+
+    const seats = seatChoices(snapshot, profile, playerId);
+    for (const choice of seats) {
       let button = this.seatButtons.get(choice.id);
       if (!button) {
         button = document.createElement('button');
         this.seatButtons.set(choice.id, button);
-        element('seats').append(button);
-        button.onclick = () => this.session.claim(choice.id);
+        button.onclick = () => session.claim(choice.id);
       }
       button.textContent = choice.label;
       button.disabled = !choice.enabled;
     }
+    // Seats follow the plan, so drop buttons for seats that no longer exist.
+    for (const [id, button] of this.seatButtons) {
+      if (!seats.some((choice) => choice.id === id)) {
+        button.remove();
+        this.seatButtons.delete(id);
+      }
+    }
+    element('seats').replaceChildren(...seats.map(({ id }) => this.seatButtons.get(id)!));
+
+    const reservation = session.reservation;
+    const ready = element<HTMLButtonElement>('ready');
+    ready.hidden = !briefing || !reservation;
+    ready.textContent = reservation?.ready ? 'Ready ✓' : 'Ready';
+    ready.setAttribute('aria-pressed', String(Boolean(reservation?.ready)));
+    const launch = element<HTMLButtonElement>('launch');
+    launch.hidden = !briefing || !hosting;
+    launch.disabled = !crewReady(snapshot);
+    element('retry').hidden = !hosting || briefing || !snapshot.strike;
+    element('to-briefing').hidden = !hosting || briefing;
+    element('end-mission').hidden = !canEndSortie(session);
+  }
+
+  private renderPlanForm() {
+    const { session } = this;
+    const { plan } = session.snapshot!;
+    fillSelect(element('mission'), missionChoices(session), plan.sortie ?? plan.mission);
+    fillSelect(element('aircraft-1'), aircraftChoices(session, 0), plan.aircraft[0]);
+    const second = aircraftChoices(session, 1);
+    element('aircraft-2-label').hidden = element('aircraft-2').hidden = !second.length;
+    if (second.length) fillSelect(element('aircraft-2'), second, plan.aircraft[1] ?? 'none');
+    const intensity = Boolean(mission(plan.mission).intensity);
+    element('intensity-label').hidden = element('intensity').hidden = !intensity;
+    if (plan.intensity) element<HTMLSelectElement>('intensity').value = plan.intensity;
+    element('assisted-crew-row').hidden = !plan.aircraft.some(crewedAircraft);
+    element<HTMLInputElement>('assisted-crew').checked = Boolean(plan.assistedCrew);
   }
 }

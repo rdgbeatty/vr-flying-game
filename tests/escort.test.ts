@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
+import { plan } from './rooms.ts';
+import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import type { CrewAction } from '../src/shared/weapons.ts';
 import { convoyEnd, convoyStart, escortDuration } from '../src/shared/missions/escort.ts';
@@ -10,17 +12,17 @@ import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol
 import { tracerSpeed } from '../src/shared/weapons.ts';
 
 function escort() {
-  const room = new Room('0011223344', 'fortress');
+  const room = flyingRoom('0011223344', 'fortress');
   const snapshot = () => room.snapshot();
   const craft = () => snapshot().aircraft[0];
   const strike = () => snapshot().strike!;
-  const send = (id: string, request: Parameters<Room['handle']>[1]) => room.handle(id, request, room.tick * STEP * 1000);
+  const send = (id: string, request: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, request, room.tick * STEP * 1000);
   room.join('pilot');
   room.join('gunner');
-  send('gunner', { v, type: 'claim', seat: 'fortress/observer' });
+  send('gunner', { v, type: 'claim', seat: 'blue/observer' });
   let seq = 0;
   let previous: (Vec3 | undefined)[] = [];
-  const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'fortress/pilot' });
+  const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'blue/pilot' });
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) {
       previous = strike().targets.map((entry) => entry.position);
@@ -134,11 +136,10 @@ test('port turret and burst cannon protect the convoy while the pilot follows an
   assert.equal(craft().headingHold, false);
 });
 
-test('Fortress room activity validates layout combinations', () => {
-  const read = (layout: string, activity?: string) => readClientMessage(JSON.stringify({ v, type: 'create', layout, activity }));
-  assert.deepEqual(read('fortress'), { v, type: 'create', layout: 'fortress', activity: 'escort' });
-  assert.ok(read('fortress', 'escort'));
-  assert.ok(read('fortress', 'crew'), 'the gunship has a gunner station');
-  assert.ok(read('shared', 'escort'), 'any armed aircraft can escort');
-  assert.equal(read('fortress', 'defense'), null, 'the gunship has no bomb mount for the payload');
+test('the gunship can fly any mission its stations support', () => {
+  const problem = (preset: Parameters<typeof plan>[0], activity: Parameters<typeof plan>[1]) => planProblem(plan(preset, activity), 'sandbox');
+  assert.equal(problem('fortress', 'escort'), undefined);
+  assert.equal(problem('fortress', 'crew'), undefined, 'the gunship has a gunner station');
+  assert.equal(problem('shared', 'escort'), undefined, 'any armed aircraft can escort');
+  assert.match(problem('fortress', 'defense')!, /needs a bomb mount/);
 });

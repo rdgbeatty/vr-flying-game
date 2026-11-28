@@ -1,8 +1,8 @@
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 
-const room = new Room('0123456789', 'separate', 'strike');
+const room = flyingRoom('0123456789', 'separate', 'strike');
 const pilots = ['blue', 'orange'];
 for (const pilot of pilots) {
   room.join(pilot);

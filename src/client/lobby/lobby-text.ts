@@ -1,11 +1,13 @@
-import { aircraftDefinitions } from '../../shared/aircraft.ts';
-import { layouts, type Layout } from '../../shared/layouts.ts';
-import { sortieCatalog } from '../../shared/missions/catalog.ts';
+import { aircraftDefinitions, type Archetype } from '../../shared/aircraft.ts';
+import { mission, sortieCatalog } from '../../shared/missions/catalog.ts';
+import {
+  aircraftOptions, aircraftSlots, ownedSorties, slotNames, type FlightPlan,
+} from '../../shared/missions/plan.ts';
 import { emptyEarnings, sorties, unlocks, type Profile, type Sortie, type Unlock } from '../../shared/progression.ts';
-import type { GameListing, Snapshot } from '../../shared/protocol.ts';
-import type { Activity } from '../../shared/strike.ts';
+import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
+import { activities, type Activity } from '../../shared/strike.ts';
 import type { ClientSession, Earnings } from '../session.ts';
-import { activityLabels } from '../settings.ts';
+import { intensityLabels } from '../settings.ts';
 
 /** A lobby button shared by the desktop page and the VR menu. */
 export interface LobbyChoice<T extends string> {
@@ -16,19 +18,29 @@ export interface LobbyChoice<T extends string> {
 
 export const sortieNames = Object.fromEntries(sorties.map((id) => [id, sortieCatalog[id].label])) as Record<Sortie, string>;
 
-export const activityTitle = (layout: Layout, activity: Activity, sortie?: Sortie) =>
-  sortie ? sortieNames[sortie] : activity === 'flight' ? layouts[layout].label : activityLabels[activity];
+/** The sortie name in arcade, or the mission name in sandbox. */
+export const planTitle = ({ mission: id, sortie }: FlightPlan) => sortie ? sortieNames[sortie] : mission(id).label;
+
+export const aircraftSummary = ({ aircraft }: FlightPlan) =>
+  aircraft.map((archetype) => aircraftDefinitions[archetype].name).join(' + ');
+
+/** The plan in one line, for players who are not choosing it. */
+export function planSummary(plan: FlightPlan) {
+  return [planTitle(plan), aircraftSummary(plan), plan.intensity && `${intensityLabels[plan.intensity]} drones`,
+    plan.assistedCrew && 'Assisted Crew'].filter(Boolean).join(' · ');
+}
+
+export const phaseNames: Record<RoomPhase, string> = { briefing: 'Briefing', flying: 'In flight', debrief: 'Debrief' };
 
 export const gameName = (code: string) => `Game ${code.slice(-4)}`;
-
-export const gameLabel = (game: GameListing) =>
-  `${activityTitle(game.layout, game.activity, game.sortie)} · ${gameName(game.code)} · ${game.players}/2` +
-  (game.players >= 2 ? ' · Full' : '');
-
 export const gameFull = (game: GameListing) => game.players >= 2;
 
-export function roomTitle({ layout, players, strike, sortie, listed, code }: Snapshot) {
-  return `${activityTitle(layout, strike?.activity ?? 'flight', sortie?.id)} · ${listed ? gameName(code) : code} · ${players}/2 players`;
+export const gameLabel = (game: GameListing) =>
+  `${planTitle(game.plan)} · ${gameName(game.code)} · ${game.players}/2` +
+  (game.phase === 'briefing' ? '' : ` · ${phaseNames[game.phase]}`) + (gameFull(game) ? ' · Full' : '');
+
+export function roomTitle({ plan, players, listed, code }: Snapshot) {
+  return `${planTitle(plan)} · ${listed ? gameName(code) : code} · ${players}/2 players`;
 }
 
 export const walletText = (profile?: Profile) => profile ? `Balance · ${profile.balance} credits` :
@@ -46,24 +58,55 @@ export function gameDirectoryStatus({ online, requestPending, games }: ClientSes
 /** The notice, or a pending progression message, for the VR menu's detail line. */
 export const statusText = ({ notice, progressMessage }: ClientSession) => notice || progressMessage || '';
 
-export function seatChoices(snapshot: Snapshot, profile?: Profile): LobbyChoice<string>[] {
-  return snapshot.seats.map((seat) => {
-    const aircraft = snapshot.aircraft.find((entry) => entry.id === seat.aircraftId)!;
-    const station = aircraftDefinitions[aircraft.archetype].stations.find((entry) => entry.role === seat.role)!;
-    const color = snapshot.layout === 'separate' ? (aircraft.id === 'blue' ? 'Blue · ' : 'Orange · ') : '';
-    const name = aircraft.crew && station.role === 'observer' ? 'Gunner' : station.label;
+/** Seats with their crew position, who holds them and, in the briefing, who is ready. */
+export function seatChoices(snapshot: Snapshot, profile: Profile | undefined, playerId: string | undefined): LobbyChoice<string>[] {
+  const { plan, seats, mode, phase } = snapshot;
+  return seats.map((seat) => {
+    const slot = aircraftSlots.indexOf(seat.aircraftId as typeof aircraftSlots[number]);
+    const definition = aircraftDefinitions[plan.aircraft[slot] ?? plan.aircraft[0]];
+    const station = definition.stations.find((entry) => entry.role === seat.role)!;
+    const prefix = plan.aircraft.length > 1 ? `${slotNames[aircraftSlots[slot]]} · ` : '';
+    const name = definition.gunner && station.role === 'observer' && plan.mission !== 'flight' ? 'Gunner' : station.label;
+    const holder = seat.occupant === playerId ? ' · Your seat' : seat.occupant ? ' · Occupied' : '';
+    const ready = phase === 'briefing' && seat.ready ? ' · Ready' : '';
     return {
       id: seat.id,
-      label: color + name + (seat.occupant ? ' · Occupied' : ''),
-      enabled: !seat.occupant && !(snapshot.sortie && !profile),
+      label: prefix + name + holder + ready,
+      enabled: !seat.occupant && !(mode === 'arcade' && !profile),
     };
   });
 }
 
-/** Sorties this profile owns. The starter sortie is always available. */
+/** Whether every player has a seat and is ready, so the host can launch. */
+export function crewReady({ seats, players }: Snapshot) {
+  return players > 0 && seats.filter((seat) => seat.occupant && seat.ready).length === players;
+}
+
+const ownedUnlocks = ({ profile }: ClientSession): Unlock[] => profile?.owned ?? [];
+
+/** Missions the host can choose: owned sorties in arcade, every mission in sandbox. */
+export function missionChoices(session: ClientSession): LobbyChoice<Activity | Sortie>[] {
+  const mode = session.snapshot?.mode ?? 'sandbox';
+  if (mode === 'arcade') {
+    return ownedSorties(ownedUnlocks(session)).map((id) => ({ id, label: sortieNames[id], enabled: true }));
+  }
+  return activities.map((id) => ({ id, label: mission(id).label, enabled: true }));
+}
+
+/** Aircraft for one crew position. The second position can be left empty when the mission allows two aircraft. */
+export function aircraftChoices(session: ClientSession, slot: number): LobbyChoice<Archetype | 'none'>[] {
+  const snapshot = session.snapshot;
+  if (!snapshot) return [];
+  const { plan, mode } = snapshot;
+  if (slot >= mission(plan.mission).maxAircraft) return [];
+  const options = aircraftOptions(plan, mode, ownedUnlocks(session))
+    .map((id) => ({ id, label: aircraftDefinitions[id].name, enabled: true }));
+  return slot === 0 ? options : [{ id: 'none' as const, label: 'None', enabled: true }, ...options];
+}
+
+/** Arcade sorties the profile owns, for the home page. */
 export function sortieChoices({ profile, online, requestPending }: ClientSession): LobbyChoice<Sortie>[] {
-  return sorties.filter((sortie) => sortie === 'starter' || profile?.owned.includes(sortie))
-    .map((sortie) => ({ id: sortie, label: sortieNames[sortie], enabled: online && !requestPending }));
+  return ownedSorties(profile?.owned ?? []).map((id) => ({ id, label: sortieNames[id], enabled: online && !requestPending }));
 }
 
 export function unlockChoices({ profile, online }: ClientSession): LobbyChoice<Unlock>[] {
@@ -78,16 +121,15 @@ export function unlockChoices({ profile, online }: ClientSession): LobbyChoice<U
   });
 }
 
-/** The personal debrief for a scored sortie, or undefined outside one. */
+/** The personal debrief for an arcade run, or undefined outside one. */
 export function earningsSummary(snapshot: Snapshot | undefined, earnings: Earnings | undefined) {
-  if (!snapshot?.sortie || !snapshot.strike) return undefined;
+  if (snapshot?.mode !== 'arcade' || !snapshot.strike) return undefined;
   const earned = earnings?.room === snapshot.code && earnings.run === snapshot.strike.run ? earnings.earnings : emptyEarnings();
-  const outcome = snapshot.strike.complete ? 'Mission complete' : snapshot.sortie.ended ? 'Sortie ended' : 'Saved rewards';
+  const outcome = snapshot.strike.complete ? 'Mission complete' : snapshot.phase === 'debrief' ? 'Sortie ended' : 'Saved rewards';
   return `${outcome} · Targets +${earned.targets} · Objectives +${earned.objectives} · Completion +${earned.completion}`;
 }
 
-/** The room host may end a scored sortie that is still running. */
-export const canEndSortie = ({ snapshot, playerId }: ClientSession) =>
-  Boolean(snapshot?.sortie && snapshot.strike && snapshot.strike.owner === playerId && !snapshot.sortie.ended);
+/** The host may end a mission that is still flying. */
+export const canEndSortie = ({ snapshot, hosting }: ClientSession) => Boolean(hosting && snapshot?.strike && snapshot.phase === 'flying');
 
-export const isHost = ({ snapshot, playerId }: ClientSession) => Boolean(snapshot?.strike && snapshot.strike.owner === playerId);
+export const isHost = ({ hosting }: ClientSession) => hosting;

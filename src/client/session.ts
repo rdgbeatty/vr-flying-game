@@ -1,9 +1,8 @@
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
 import type { ClientMessage, GameListing, ServerMessage, Snapshot } from '../shared/protocol.ts';
-import type { Profile, Sortie, Unlock } from '../shared/progression.ts';
+import type { Profile, Unlock } from '../shared/progression.ts';
+import type { FlightPlan, RoomMode } from '../shared/missions/plan.ts';
 import { deriveSeat, unseated, type SeatContext } from './seat-context.ts';
-import { mission } from '../shared/missions/catalog.ts';
-import type { LobbyOptions } from './settings.ts';
 
 /** A client message before the connection adds the protocol version. */
 export type OutgoingMessage<T = ClientMessage> = T extends ClientMessage ? Omit<T, 'v'> : never;
@@ -146,7 +145,8 @@ export class ClientSession {
         break;
       case 'error':
         this.requestPending = false;
-        this.notice = message.message;
+        this.notice = message.message === 'Invalid message or protocol version.'
+          ? 'The game and server are on different versions. Reload this page and try again.' : message.message;
         this.events.rejected();
         break;
       default:
@@ -162,9 +162,7 @@ export class ClientSession {
     this.snapshot = snapshot;
     this.seat = deriveSeat(snapshot, this.playerId, this.profile);
     this.events.snapshot(previous, before);
-    if (!previous || previous.players !== snapshot.players || previous.strike?.run !== snapshot.strike?.run ||
-      previous.sortie?.ended !== snapshot.sortie?.ended ||
-      snapshot.seats.some((seat, index) => previous.seats[index].occupant !== seat.occupant)) this.events.changed();
+    if (!previous || lobbyChanged(previous, snapshot)) this.events.changed();
   }
 
   private clearRoom() {
@@ -192,20 +190,25 @@ export class ClientSession {
 
   purchase(unlock: Unlock) { this.send({ type: 'purchase', unlock }); }
 
-  createSortie(sortie: Sortie, listed: boolean) {
-    if (!this.profile || this.code || this.requestPending) return;
-    this.request({ type: 'create-sortie', sortie, ...(listed ? { listed: true as const } : {}) });
+  /** Creates an Arcade or Sandbox room, which opens in the briefing. */
+  create(mode: RoomMode, listed: boolean) {
+    if (!this.online || this.code || this.requestPending) return;
+    if (mode === 'arcade' && !this.profile) return;
+    this.request({ type: 'create', mode, ...(listed ? { listed: true as const } : {}) });
   }
 
-  createSandbox({ layout, activity, intensity, assistedCrew, listed }: LobbyOptions) {
-    if (!this.online || this.requestPending) return;
-    this.request({
-      type: 'create', layout, activity,
-      ...(listed ? { listed: true as const } : {}),
-      ...(layout !== 'separate' && assistedCrew ? { assistedCrew: true as const } : {}),
-      ...(mission(activity).intensity ? { intensity } : {}),
-    });
-  }
+  /** The host's new plan. Other players see it in the next snapshot. */
+  setPlan(plan: FlightPlan) { this.send({ type: 'plan', plan }); }
+  setReady(ready: boolean) { this.send({ type: 'ready', ready }); }
+  launch() { this.send({ type: 'launch' }); }
+  /** The host returns everyone to the briefing. */
+  openBriefing() { this.send({ type: 'briefing' }); }
+
+  /** The local player is the room host. */
+  get hosting() { return Boolean(this.snapshot && this.snapshot.host === this.playerId); }
+
+  /** The local player's seat in the briefing, if chosen. */
+  get reservation() { return this.snapshot?.seats.find((seat) => seat.occupant === this.playerId); }
 
   /** Joins by invite code, or from the listed-game directory when `listed` is set. */
   join(code: string, listed = false) {
@@ -233,4 +236,19 @@ export class ClientSession {
     this.send(message);
     this.events.changed();
   }
+}
+
+/** Whether anything the lobby shows changed between snapshots. */
+function lobbyChanged(previous: Snapshot, next: Snapshot) {
+  if (previous.players !== next.players || previous.phase !== next.phase || previous.host !== next.host ||
+    previous.strike?.run !== next.strike?.run || previous.strike?.complete !== next.strike?.complete ||
+    previous.seats.length !== next.seats.length) return true;
+  const a = previous.plan;
+  const b = next.plan;
+  if (a.mission !== b.mission || a.sortie !== b.sortie || a.intensity !== b.intensity || a.assistedCrew !== b.assistedCrew ||
+    a.aircraft.length !== b.aircraft.length || a.aircraft.some((archetype, index) => archetype !== b.aircraft[index])) return true;
+  return next.seats.some((seat, index) => {
+    const before = previous.seats[index];
+    return before.id !== seat.id || before.occupant !== seat.occupant || before.ready !== seat.ready;
+  });
 }

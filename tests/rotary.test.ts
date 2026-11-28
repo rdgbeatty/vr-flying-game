@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
+import { plan } from './rooms.ts';
+import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
 const hoverSpawn = { id: 'hover', archetype: 'helicopter' as const, position: spawnPoints('flight', ['helicopter'])[0], heading: 0 };
@@ -40,17 +42,17 @@ test('rotary hold brakes a moving helicopter and supports turning or translating
 });
 
 function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
-  const room = new Room('ABCDEF0123', 'rotary', activity);
+  const room = flyingRoom('ABCDEF0123', 'rotary', activity);
   const snapshot = () => room.snapshot();
   const craft = () => snapshot().aircraft[0];
   const strike = () => snapshot().strike!;
   const clock = () => room.tick * STEP * 1000;
   let seq = 0;
-  const send = (id: string, request: Parameters<Room['handle']>[1]) => room.handle(id, request, clock());
+  const send = (id: string, request: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, request, clock());
   room.join('pilot');
   room.join('gunner');
-  send('pilot', { v, type: 'claim', seat: 'hover/pilot' });
-  send('gunner', { v, type: 'claim', seat: 'hover/observer' });
+  send('pilot', { v, type: 'claim', seat: 'blue/pilot' });
+  send('gunner', { v, type: 'claim', seat: 'blue/observer' });
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) room.step(clock() + STEP * 1000);
   };
@@ -137,7 +139,7 @@ test('rotary flight practice brakes on stale input, parks on disconnect and rese
   assert.equal(craft().rotaryHold, undefined);
   assert.equal(craft().throttle, 0.5);
   room.join('replacement');
-  send('replacement', { v, type: 'claim', seat: 'hover/pilot' });
+  send('replacement', { v, type: 'claim', seat: 'blue/pilot' });
   step(30);
   assert.deepEqual(craft().position, parked);
   send('replacement', { v, type: 'reset' });
@@ -146,7 +148,6 @@ test('rotary flight practice brakes on stale input, parks on disconnect and rese
 });
 
 test('helicopter strike accepts any armed aircraft', () => {
-  const create = (layout: string) => readClientMessage(JSON.stringify({ v, type: 'create', layout, activity: 'rotor-strike' }));
-  assert.ok(create('rotary'));
-  assert.ok(create('shared'));
+  assert.equal(planProblem(plan('rotary', 'rotor-strike'), 'sandbox'), undefined);
+  assert.equal(planProblem(plan('shared', 'rotor-strike'), 'sandbox'), undefined);
 });

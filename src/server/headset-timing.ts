@@ -1,5 +1,4 @@
 import type { SeatRole } from '../shared/aircraft.ts';
-import type { Layout } from '../shared/layouts.ts';
 import type { HeadsetReport } from '../shared/protocol.ts';
 import type { Activity } from '../shared/strike.ts';
 
@@ -7,7 +6,8 @@ export const HEADSET_REPORT_MIN_INTERVAL_MS = 8000;
 
 export interface HeadsetContext {
   headset: string;
-  layout: Layout;
+  /** The plan's aircraft, joined with +. */
+  aircraft: string;
   mission: Activity;
   seat: SeatRole;
   players: number;

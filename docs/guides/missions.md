@@ -4,16 +4,16 @@ How to start and play each mode. For keys and controller mappings shared by ever
 
 ## Arcade progression playtest
 
-1. Open **Create game** and select **Create flight profile → Training strike**. Your partner selects your game under **Join game** and creates their own flight profile. Each of you claims a trainer.
+1. Open **Create game**, create a flight profile and select **Start arcade game**. The briefing starts on **Training strike**. Your partner joins and creates their own flight profile. Claim a trainer each, select **Ready**, then launch as host.
 2. Fly toward the two marked robots. On desktop hold **Space** to fire. On Quest, choose **Enter VR**, grip the stick and squeeze its trigger to fire. Each seated player earns 10 credits per destroyed target. Clearing both adds 20 for the objective and 20 for completing the mission, for 60 per player. **End sortie for crew** keeps the credits already saved.
-3. Return to **Lobby** to see the breakdown and spend credits. Each player can spend 40 credits on **Arcade payload** for their trainer, **Tandem trainer** for a shared crew sortie, or **Second Shift** for a four-target strike. **Leave room** to launch the next activity. A tandem room owner can invite a guest to either seat, and solo **Assisted Crew** is available there.
+3. Return to **Lobby** to see saved earnings. The host selects **Back to briefing** to open mission selection and purchases. Each player can spend 40 credits on **Arcade payload** for their trainer, **Tandem trainer** for a shared crew sortie, or **Second Shift** for a four-target strike. The host can pick a newly unlocked mission and launch again on the same invite. The host’s tandem unlock lets a guest use either seat, and a solo host can enable **Assisted Crew**.
 4. Use **Flight profile and recovery** to find your private code. The browser remembers the profile. To use the same profile on another browser, enter the code under **Restore a profile from another browser**. Keep it private because it grants access to the wallet. Local profiles and hosted profiles are saved separately.
 
 On Quest, select **Enter VR** on the home page. Use either controller’s thumbstick to highlight a menu item and trigger to select it. You can create or restore a profile, enter a room code, choose a sortie or seat, and spend credits from this menu. **Sandbox practice** offers the previous aircraft and activities for unscored practice. Local servers default to `.iwsdk/profiles/flight.sqlite`. Use `npm run preview -- --profiles-db /path/to/flight.sqlite` for an isolated local playtest.
 
 ## Strike Squadron
 
-Choose **Separate planes** and **Strike mission**, then create the room and share the invite. Take the blue and orange pilot seats. Each aircraft starts lined up with a row of two range robots. Destroy all four for a shared score of 500 points. Gold diamonds mark live targets, bars show their health, and a green sight flash confirms your hits. The bomb's landing ring turns green when a live target is in its game blast zone.
+Start a Sandbox game and choose **Strike mission** with two trainers in the briefing. Take the blue and orange pilot seats, ready up, and launch. Each aircraft starts lined up with a row of two range robots. Destroy all four for a shared score of 500 points. Gold diamonds mark live targets, bars show their health, and a green sight flash confirms your hits. The bomb's landing ring turns green when a live target is in its game blast zone.
 
 | Action | Tracked Quest Touch controllers | Desktop | Standard-mapped gamepad |
 | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ On headsets, try one pilot on the gun while the other drops a bomb. Compare the 
 
 ## Attack Crew
 
-Choose **Sandbox practice → Shared plane → Crew training**, create a room, and share the invite. The arcade **Tandem trainer** unlock also opens this station. Take **Pilot** and **Gunner**. Both players share a 500-point objective across four range robots.
+Start a Sandbox game and choose **Crew training** with one **Tandem trainer** in the briefing. The Arcade **Tandem trainer** unlock also opens this station. Take **Pilot** and **Gunner**, ready up, and launch. Both players share a 500-point objective across four range robots.
 
 | Action | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ On two headsets or a headset and desktop, verify that the pilot can steer and fi
 
 ## Portside Gunship
 
-Choose **Portside Gunship → Convoy escort**, create a room, and invite a second player. Take **Pilot** and **Gunner**. The convoy starts moving when the pilot takes the seat. Give the gunner a view to port, the left side of the aircraft. Gold diamonds mark moving scouts and the teal rectangle marks the three friendly haulers. Both cockpits show convoy progress, health, and score.
+In the Sandbox briefing, choose **Convoy escort** with one **Portside Gunship**. Take **Pilot** and **Gunner**, ready up, and launch. Give the gunner a view to port, the left side of the aircraft. Gold diamonds mark moving scouts and the teal rectangle marks the three friendly haulers. Both cockpits show convoy progress, health, and score.
 
 | Role | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ On headsets, check that the gunner begins facing out the left side and can turn 
 
 ## Bomber Defense
 
-Choose **Lantern Bomber → Bombing sortie** and set **Drone intensity** to Relaxed, Standard, or Hard before creating the room. Invite a second player and take **Pilot** and **Gunner**. Taking the pilot seat starts the sortie. If the gunner needs time to put on a headset, have them take their seat first.
+In the Sandbox briefing, choose **Bombing sortie** and **Lantern Bomber**, then set **Drone intensity** to Relaxed, Standard, or Hard. Take **Pilot** and **Gunner**. The host can launch after both players select **Ready**.
 
 - **Pilot.** Fly through the checkpoint, follow the cyan marker to the payload gate, then release when it turns green and the panel says **Drop payload now**. Use **B**, the desktop **Drop payload** button, **A/X** on the stick controller, or the cockpit **Bomb** switch. After the payload arrives, fly through the exit gate. Heading Hold remains available.
 - **Gunner.** The rear station faces backward. On desktop, aim with the mouse and fire with Space. In VR, grip the amber lever to aim and squeeze its trigger to fire. Use **G** or the cockpit **Weapon** switch to alternate the rapid-fire turret and the burst cannon. Look around independently of the aim grip.
@@ -73,7 +73,7 @@ On headsets, check the rear view during a turn. Have the pilot release the paylo
 
 ## Helicopter strike
 
-Choose **Helicopter → Helicopter strike**, create a room, and share the invite. Take the **Pilot** and **Gunner** seats in the Kestrel. Start in a low hover outside the range and destroy the four marked robots for 500 shared points. **Helicopter → Flight practice** keeps the same handling and hold controls for solo practice.
+In the Sandbox briefing, choose **Helicopter strike** with one **Kestrel helicopter**. Take **Pilot** and **Gunner**, ready up, and launch. Start in a low hover outside the range and destroy the four marked robots for 500 shared points. Choose **Flight practice** with the same aircraft to practice the hold controls solo.
 
 | Pilot action | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aircraftDefinitions, archetypes } from '../src/shared/aircraft.ts';
-import { layoutAircraft, layouts } from '../src/shared/layouts.ts';
+import { presets } from './rooms.ts';
 import {
   missionAccepts, missionBlocker, missions, missionTargets, sortieCatalog, spawnPoints, startingRounds,
 } from '../src/shared/missions/catalog.ts';
@@ -22,16 +22,15 @@ test('missions state requirements, not aircraft', () => {
   }
 });
 
-test('the original crew presets keep their missions and spawn points', () => {
+test('the original crews keep their missions and spawn points', () => {
   for (const [layout, activity] of [['separate', 'strike'], ['shared', 'crew'], ['fortress', 'escort'], ['bomber', 'defense'],
     ['bomber', 'endless'], ['rotary', 'rotor-strike']] as const) {
-    assert.ok(missionAccepts(activity, layoutAircraft(layout)), `${layout} ${activity}`);
+    assert.ok(missionAccepts(activity, presets[layout]), `${layout} ${activity}`);
   }
   assert.deepEqual(spawnPoints('strike', ['trainer', 'trainer']), [[-81, 43, 55], [-45, 43, 55]]);
   assert.deepEqual(spawnPoints('flight', ['trainer', 'trainer']), [[-8, 282, 195], [8, 286, 195]]);
   assert.deepEqual(spawnPoints('flight', ['helicopter']), [[0, 94, 120]]);
   assert.deepEqual(spawnPoints('escort', ['fortress']), [[-75, 62, 145]]);
-  assert.equal(Object.keys(layouts).length, 5);
 });
 
 test('loadouts, targets and weapons come from their catalogs', () => {

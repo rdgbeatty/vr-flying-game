@@ -1,8 +1,8 @@
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 
-const room = new Room('0123456789', 'separate');
+const room = flyingRoom('0123456789', 'separate');
 const left = { ...neutralFlight(0.52), roll: -0.48, pitch: 0.20 };
 const right = { ...neutralFlight(0.51), roll: 0.48, pitch: 0.20 };
 for (const pilot of ['blue', 'orange']) {

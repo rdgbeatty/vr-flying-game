@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
+import { plan } from './rooms.ts';
+import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/missions/defense.ts';
 import { STEP } from '../src/shared/flight.ts';
@@ -9,16 +11,16 @@ import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol
 import { tracerSpeed } from '../src/shared/weapons.ts';
 
 function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense') {
-  const room = new Room('ABCD123456', 'bomber', activity, intensity);
+  const room = flyingRoom('ABCD123456', 'bomber', activity, intensity);
   const strike = () => room.snapshot().strike!;
   const ship = () => room.snapshot().aircraft[0];
   let seq = 0;
   let previous: (Vec3 | undefined)[] = [];
   const time = () => room.tick * STEP * 1000;
-  const send = (id: string, message: Parameters<Room['handle']>[1]) => room.handle(id, message, time());
-  const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'lantern/pilot' });
+  const send = (id: string, message: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, message, time());
+  const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'blue/pilot' });
   for (const id of ['pilot', 'gunner']) room.join(id);
-  send('gunner', { v, type: 'claim', seat: 'lantern/observer' });
+  send('gunner', { v, type: 'claim', seat: 'blue/observer' });
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) {
       previous = strike().targets.map((entry) => entry.position);
@@ -134,11 +136,9 @@ test('an undefended sortie fails, pauses on pilot departure, and retries with th
 });
 
 test('sortie intensity is validated and affects unopposed damage', () => {
-  const create = (layout: string, intensity: string) =>
-    readClientMessage(JSON.stringify({ v, type: 'create', layout, intensity }));
-  assert.ok(create('bomber', 'relaxed'));
-  assert.equal(create('bomber', 'unknown'), null);
-  assert.equal(create('fortress', 'hard'), null);
+  assert.equal(planProblem(plan('bomber', 'defense', 'relaxed'), 'sandbox'), undefined);
+  assert.equal(readPlan({ ...plan('bomber', 'defense'), intensity: 'unknown' }), null);
+  assert.equal(planProblem({ ...plan('fortress', 'escort'), intensity: 'hard' }, 'sandbox'), 'That mission has no drone intensity.');
   const relaxed = sortie('relaxed');
   const hard = sortie('hard');
   for (const scenario of [relaxed, hard]) { scenario.claimPilot(); scenario.step(180); }

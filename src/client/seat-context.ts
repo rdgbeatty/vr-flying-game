@@ -49,19 +49,21 @@ export const unseated: SeatContext = Object.freeze({ capabilities: noCapabilitie
 
 export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | undefined, profile: Profile | undefined): SeatContext {
   if (!snapshot) return unseated;
-  const seat = snapshot.seats.find((entry) => entry.occupant === playerId);
-  const host = Boolean(snapshot.strike && snapshot.strike.owner === playerId);
-  const payloadLocked = Boolean(snapshot.sortie && !profile?.owned.includes('payload'));
-  if (!seat) return { capabilities: { ...noCapabilities, payloadLocked, host } };
-  const alternateSeat = snapshot.assistedCrew
+  const chosen = snapshot.seats.find((entry) => entry.occupant === playerId);
+  const host = snapshot.host === playerId;
+  const payloadLocked = Boolean(snapshot.mode === 'arcade' && !profile?.owned.includes('payload'));
+  const flight = chosen && snapshot.aircraft.find((craft) => craft.id === chosen.aircraftId);
+  // A seat chosen in the briefing has no aircraft yet. The player stays in the lobby until launch.
+  if (!chosen || !flight) return { capabilities: { ...noCapabilities, payloadLocked, host } };
+  const seat = chosen;
+  const alternateSeat = snapshot.plan.assistedCrew
     ? snapshot.seats.find((other) => other.aircraftId === seat.aircraftId && other.id !== seat.id)
     : undefined;
-  const flight = snapshot.aircraft.find((craft) => craft.id === seat.aircraftId);
-  const definition: AircraftDefinition | undefined = flight ? aircraftDefinitions[flight.archetype] : undefined;
-  const station = definition?.stations.find((entry) => entry.role === seat.role);
+  const definition: AircraftDefinition = aircraftDefinitions[flight.archetype];
+  const station = definition.stations.find((entry) => entry.role === seat.role);
   const role = seat.role;
-  const armedAircraft = Boolean(flight?.weapons && role === 'pilot' && (!snapshot.strike || armsPilots(snapshot.strike.activity)));
-  const gunner = Boolean(flight?.crew && role === 'observer');
+  const armedAircraft = Boolean(flight.weapons && role === 'pilot' && (!snapshot.strike || armsPilots(snapshot.strike.activity)));
+  const gunner = Boolean(flight.crew && role === 'observer');
   return {
     seat, alternateSeat, flight, definition, station,
     capabilities: {
@@ -69,12 +71,12 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       flies: station?.input === 'flight',
       armedAircraft,
       payloadLocked,
-      crewPilot: Boolean(flight?.crew && role === 'pilot'),
+      crewPilot: Boolean(flight.crew && role === 'pilot'),
       payloadPilot: Boolean(armedAircraft && snapshot.strike?.defense),
-      rotaryPilot: definition?.model === 'rotary-wing' && role === 'pilot',
+      rotaryPilot: definition.model === 'rotary-wing' && role === 'pilot',
       gunner,
-      poweredNose: role === 'observer' && definition?.gunner?.station === 'powered-nose',
-      scopeAvailable: gunner && Boolean(definition?.gunner?.scope),
+      poweredNose: role === 'observer' && definition.gunner?.station === 'powered-nose',
+      scopeAvailable: gunner && Boolean(definition.gunner?.scope),
       host,
     },
   };

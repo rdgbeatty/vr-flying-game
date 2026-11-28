@@ -17,6 +17,8 @@ form label { grid-column: 1 / -1; }
 button, input, select { font: inherit; }
 button, select, input[type=text], input:not([type]) { min-height: 38px; padding: 5px 9px; border: 1px solid #648492; border-radius: 6px; color: inherit; background: #1f4150; }
 button { cursor: pointer; }
+button.primary { border-color: #a1e7d3; background: #2b6b5e; font-weight: 600; }
+#plan select { min-width: 0; }
 button:hover:enabled { background: #325d6a; }
 button:disabled { opacity: .6; cursor: default; }
 .row, #seats { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -24,7 +26,7 @@ button:disabled { opacity: .6; cursor: default; }
 #room-code { text-transform: uppercase; }
 #vr-status, #status:empty { display: none; }
 #vr-status:not(:empty) { display: block; font-size: .85rem; }
-#arcade-sorties, #arcade-flight, #sandbox { margin-top: 8px; }
+#arcade-flight, #sandbox, #crew-actions, #briefing { margin-top: 8px; }
 #game-actions, #game-visibility, #game-directory details { margin-top: 10px; }
 #game-visibility { display: block; }
 #game-actions button[aria-pressed="true"] { background: #325d6a; border-color: #a1e7d3; }

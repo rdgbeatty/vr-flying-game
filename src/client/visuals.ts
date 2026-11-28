@@ -1,8 +1,8 @@
 import {
   Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type World,
 } from '@iwsdk/core';
-import { aircraftDefinitions, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
-import { layouts } from '../shared/layouts.ts';
+import { aircraftDefinitions, archetypes, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
+import { aircraftSlots } from '../shared/missions/plan.ts';
 import { clamp, SIM_HZ } from '../shared/flight.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { box } from '../scene-assets/geometry.ts';
@@ -124,14 +124,17 @@ class AircraftView {
   }
 }
 
+/** The view for an aircraft in a snapshot: one per crew position and aircraft type. */
+export const viewKey = (aircraft: { id: string; archetype: Archetype }) => `${aircraft.id}:${aircraft.archetype}`;
+
 export async function createAircraftViews(world: World) {
-  // A second aircraft of the same type in a crew uses the next livery.
-  const entries = Object.values(layouts).flatMap((layout) => layout.aircraft.map((entry, livery) => ({ ...entry, livery })));
+  // Any aircraft can fill any crew position, and each position wears its own livery when the type has several.
+  const entries = aircraftSlots.flatMap((id, livery) => archetypes.map((archetype) => ({ id, archetype, livery })));
   const views = await Promise.all(entries.map(async (spawn) => {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
     const exterior = await world.assets.instantiate<Group>(definition.liveries[spawn.livery % definition.liveries.length]);
     const turret = definition.gunner ? await world.assets.instantiate<Group>(definition.gunner.turret) : undefined;
-    return [spawn.id, new AircraftView(world, spawn, exterior, turret)] as const;
+    return [viewKey(spawn), new AircraftView(world, spawn, exterior, turret)] as const;
   }));
   return new Map(views);
 }

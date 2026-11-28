@@ -1,17 +1,21 @@
 import type { World } from '@iwsdk/core';
-import { layouts, supportsActivity } from '../../shared/layouts.ts';
+import type { Archetype } from '../../shared/aircraft.ts';
+import { mission } from '../../shared/missions/catalog.ts';
+import { crewedAircraft, withAircraft, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
+import type { Sortie, Unlock } from '../../shared/progression.ts';
+import type { Activity } from '../../shared/strike.ts';
 import { ImmersiveMenu, type MenuRow } from '../immersive-menu.ts';
 import type { ClientSession } from '../session.ts';
 import {
-  activityLabels, activityOrder, intensityLabels, intensityOrder, layoutOrder, nextOf, offersAssistedCrew, showsIntensity,
-  sliders, stepSlider, vrRefreshRates, vrResolutions, withLayout, type CockpitSettings, type LobbyOptions, type Store,
+  intensityLabels, intensityOrder, nextOf, sliders, stepSlider, vrRefreshRates, vrResolutions,
+  type CockpitSettings, type LobbyOptions, type Store,
 } from '../settings.ts';
 import {
-  canEndSortie, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, isHost, roomTitle, seatChoices, sortieChoices,
-  statusText, unlockChoices, walletText,
+  aircraftChoices, canEndSortie, crewReady, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionChoices,
+  phaseNames, planSummary, roomTitle, seatChoices, statusText, unlockChoices, walletText, type LobbyChoice,
 } from './lobby-text.ts';
 
-export type MenuPage = 'home' | 'games' | 'join' | 'restore' | 'create' | 'hangar' | 'sandbox' | 'comfort';
+export type MenuPage = 'home' | 'games' | 'join' | 'restore' | 'create' | 'hangar' | 'comfort';
 
 export interface ImmersiveLobbyActions {
   copyInvite(): void;
@@ -23,7 +27,7 @@ export interface ImmersiveLobbyActions {
 
 const hexDigits = '0123456789ABCDEF';
 
-/** The thumbstick-and-trigger lobby menu shown in VR while the player has no seat. */
+/** The thumbstick-and-trigger lobby menu shown in VR while the player has no seat aboard an aircraft. */
 export class ImmersiveLobby {
   page: MenuPage = 'home';
   private typedCode = '';
@@ -106,18 +110,15 @@ export class ImmersiveLobby {
           action(choice.label, choice.enabled ? () => this.session.purchase(choice.id) : undefined);
         }
         break;
-      case 'sandbox':
-        title = 'Sandbox practice';
-        this.sandboxRows(rows);
-        break;
       case 'comfort':
         title = 'Controls and comfort';
         this.comfortRows(rows);
         break;
-      case 'home':
+      case 'home': {
+        const snapshot = this.session.snapshot;
         if (this.session.code) {
-          title = 'Room lobby';
-          detail = status || (this.session.snapshot ? roomTitle(this.session.snapshot) : this.session.code);
+          title = snapshot ? `${phaseNames[snapshot.phase]} · ${roomTitle(snapshot)}` : 'Room lobby';
+          detail = status || (snapshot ? planSummary(snapshot.plan) : this.session.code);
           this.roomRows(rows);
         } else if (this.connected) {
           action('Create game', () => { this.session.setNotice(''); this.open('create'); });
@@ -126,6 +127,7 @@ export class ImmersiveLobby {
         action('Controls and comfort', () => this.open('comfort'));
         action('Exit VR', () => this.actions.exitVR());
         break;
+      }
     }
     this.menu.set(title, detail, rows);
   }
@@ -175,41 +177,21 @@ export class ImmersiveLobby {
     rows.push({ label: `Visibility · ${listed ? 'Listed' : 'Invite only'}`, run: () => this.options.update({ listed: !listed }) });
   }
 
+  /** Arcade comes first. Sandbox stays available for testing but earns nothing. */
   private createRows(rows: MenuRow[]) {
     const { session } = this;
+    const { listed } = this.options.value;
     rows.push({ label: 'Back', run: () => this.open('home') });
-    this.visibilityRow(rows);
     if (!session.profile) {
       rows.push({ label: 'Create flight profile', run: session.online ? () => session.openProfile() : undefined });
       rows.push({ label: 'Restore flight profile', run: () => { this.typedCode = ''; this.open('restore'); } });
     } else {
-      for (const choice of sortieChoices(session)) {
-        rows.push({ label: choice.label,
-          run: choice.enabled ? () => session.createSortie(choice.id, this.options.value.listed) : undefined });
-      }
+      rows.push({ label: 'Start arcade game', run: this.connected ? () => session.create('arcade', listed) : undefined });
       rows.push({ label: `Spend credits · ${session.profile.balance} available`, run: () => this.open('hangar') });
     }
-    rows.push({ label: 'Sandbox practice', run: () => this.open('sandbox') });
-  }
-
-  private sandboxRows(rows: MenuRow[]) {
-    const { options } = this;
-    const value = options.value;
-    rows.push({ label: 'Back', run: () => this.open('create') });
-    rows.push({ label: `Aircraft · ${layouts[value.layout].label}`,
-      run: () => options.update(withLayout(value, nextOf(layoutOrder, value.layout))) });
-    rows.push({ label: `Activity · ${activityLabels[value.activity]}`,
-      run: () => options.update({ activity: nextOf(activityOrder, value.activity, (entry) => supportsActivity(value.layout, entry)) }) });
-    if (showsIntensity(value)) {
-      rows.push({ label: `Drone intensity · ${intensityLabels[value.intensity]}`,
-        run: () => options.update({ intensity: nextOf(intensityOrder, value.intensity) }) });
-    }
-    if (offersAssistedCrew(value)) {
-      rows.push({ label: `Assisted Crew · ${value.assistedCrew ? 'On' : 'Off'}`,
-        run: () => options.update({ assistedCrew: !value.assistedCrew }) });
-    }
     this.visibilityRow(rows);
-    if (this.connected) rows.push({ label: 'Start sandbox', run: () => this.session.createSandbox(options.value) });
+    rows.push({ label: 'Sandbox practice · testing, no credits',
+      run: this.connected ? () => session.create('sandbox', listed) : undefined });
   }
 
   private comfortRows(rows: MenuRow[]) {
@@ -234,24 +216,70 @@ export class ImmersiveLobby {
     }
   }
 
+  /** The host cycles each plan choice; every change sends a whole plan that still fits. */
+  private planRows(rows: MenuRow[]) {
+    const { session } = this;
+    const snapshot = session.snapshot!;
+    const { plan, mode } = snapshot;
+    const owned: Unlock[] = session.profile?.owned ?? [];
+    const cycle = <T extends string>(label: string, choices: readonly LobbyChoice<T>[], current: T, apply: (next: T) => FlightPlan) => {
+      const selected = choices.find(({ id }) => id === current);
+      rows.push({ label: `${label} · ${selected?.label ?? 'None'}`, run: choices.length > 1 ? () => {
+        const ids = choices.map(({ id }) => id);
+        session.setPlan(apply(nextOf(ids, current)));
+      } : undefined });
+    };
+    cycle<Activity | Sortie>('Mission', missionChoices(session), plan.sortie ?? plan.mission,
+      (next) => withMission(plan, next, mode, owned));
+    cycle<Archetype | 'none'>('Aircraft', aircraftChoices(session, 0), plan.aircraft[0],
+      (next) => withAircraft(plan, 0, next as Archetype, mode, owned));
+    const second = aircraftChoices(session, 1);
+    if (second.length) {
+      cycle<Archetype | 'none'>('Second aircraft', second, plan.aircraft[1] ?? 'none',
+        (next) => withAircraft(plan, 1, next === 'none' ? null : next, mode, owned));
+    }
+    if (mission(plan.mission).intensity) {
+      rows.push({ label: `Drone intensity · ${intensityLabels[plan.intensity ?? 'standard']}`,
+        run: () => session.setPlan({ ...plan, intensity: nextOf(intensityOrder, plan.intensity ?? 'standard') }) });
+    }
+    if (plan.aircraft.some(crewedAircraft)) {
+      rows.push({ label: `Assisted Crew · ${plan.assistedCrew ? 'On' : 'Off'}`, run: () => {
+        const { assistedCrew: _, ...rest } = plan;
+        session.setPlan(plan.assistedCrew ? rest : { ...rest, assistedCrew: true });
+      } });
+    }
+  }
+
   private roomRows(rows: MenuRow[]) {
     const { session } = this;
-    const { snapshot, profile } = session;
-    if (snapshot) {
-      for (const choice of seatChoices(snapshot, profile)) {
-        rows.push({ label: choice.label, run: choice.enabled ? () => session.claim(choice.id) : undefined });
-      }
+    const { snapshot, profile, playerId } = session;
+    if (!snapshot) return;
+    const briefing = snapshot.phase === 'briefing';
+    const hosting = session.hosting;
+    if (briefing && hosting) this.planRows(rows);
+    for (const choice of seatChoices(snapshot, profile, playerId)) {
+      rows.push({ label: choice.label, run: choice.enabled ? () => session.claim(choice.id) : undefined });
     }
-    if (snapshot?.sortie) {
+    const reservation = session.reservation;
+    if (briefing && reservation) {
+      rows.push({ label: reservation.ready ? 'Ready ✓ · Select to wait' : 'Ready', run: () => session.setReady(!reservation.ready) });
+    }
+    if (briefing && hosting) {
+      rows.push({ label: crewReady(snapshot) ? 'Launch' : 'Launch · Waiting for every player to be ready',
+        run: crewReady(snapshot) ? () => session.launch() : undefined });
+    }
+    if (snapshot.mode === 'arcade') {
       if (!profile) rows.push({ label: 'Create flight profile', run: session.online ? () => session.openProfile() : undefined });
-      else rows.push({ label: `Spend credits · ${profile.balance} available`, run: () => this.open('hangar') });
-      if (session.earnings) rows.push({ label: earningsSummary(snapshot, session.earnings) ?? '' });
+      else if (briefing) rows.push({ label: `Spend credits · ${profile.balance} available`, run: () => this.open('hangar') });
+      const summary = earningsSummary(snapshot, session.earnings);
+      if (summary && session.earnings) rows.push({ label: summary });
     }
-    if (isHost(session)) {
-      rows.push({ label: 'Retry sortie', run: () => session.restart() });
-      if (canEndSortie(session)) rows.push({ label: 'End sortie for crew', run: () => session.endSortie() });
+    if (hosting && !briefing) {
+      if (snapshot.strike) rows.push({ label: 'Retry', run: () => session.restart() });
+      if (canEndSortie(session)) rows.push({ label: 'End mission for crew', run: () => session.endSortie() });
+      rows.push({ label: 'Back to briefing', run: () => session.openBriefing() });
     }
-    rows.push({ label: snapshot?.listed ? 'Copy invite link' : `Copy invite · ${session.code}`, run: () => this.actions.copyInvite() });
+    rows.push({ label: snapshot.listed ? 'Copy invite link' : `Copy invite · ${session.code}`, run: () => this.actions.copyInvite() });
     rows.push({ label: 'Leave room', run: () => session.leave() });
   }
 }

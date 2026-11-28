@@ -16,6 +16,8 @@ import { PROTOCOL_VERSION as v, SOCKET_PATH } from '../src/shared/protocol.ts';
 import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/protocol.ts';
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { trainerAim } from './trainer-aim.ts';
+import { plan } from './rooms.ts';
+import { fromSortie, type FlightPlan } from '../src/shared/missions/plan.ts';
 
 type ServerMessageType = ServerMessage["type"];
 async function connect(url: string, origin?: string) {
@@ -46,11 +48,29 @@ async function connect(url: string, origin?: string) {
   };
 }
 
+type Client = Awaited<ReturnType<typeof connect>>;
+
+/**
+ * Creates a room, sets its plan, seats the host as the first pilot and launches, as the briefing does.
+ * Players who join afterwards board their seats directly.
+ */
+async function launchRoom(host: Client, { mode = 'sandbox', plan: chosen, listed = false }:
+  { mode?: 'arcade' | 'sandbox'; plan?: FlightPlan; listed?: boolean } = {}) {
+  const since = host.received();
+  host.send('create', { mode, ...(listed ? { listed: true } : {}) });
+  const welcome = await host.wait('welcome', () => true, since);
+  if (chosen) host.send('plan', { plan: chosen });
+  host.send('claim', { seat: 'blue/pilot' });
+  host.send('ready', { ready: true });
+  host.send('launch');
+  await host.wait('snapshot', (snapshot) => snapshot.code === welcome.code && snapshot.phase === 'flying', since);
+  return welcome;
+}
+
 async function verifyGameDirectory(url: string, origin: string | undefined, after: (cleanup: () => void) => void) {
   const [host, guest, watcher] = await Promise.all([connect(url, origin), connect(url, origin), connect(url, origin)]);
   after(() => { for (const client of [host, guest, watcher]) client.socket.terminate(); });
-  host.send('create', { layout: 'shared' });
-  const hidden = (await host.wait('welcome')).code;
+  const hidden = (await launchRoom(host, { plan: plan('shared') })).code;
   guest.send('watch-games', { watching: true });
   assert.ok(!(await guest.wait('games')).games.some((game) => game.code === hidden));
   guest.send('join-game', { code: hidden });
@@ -64,18 +84,50 @@ async function verifyGameDirectory(url: string, origin: string | undefined, afte
   guest.send('watch-games', { watching: true });
   watcher.send('watch-games', { watching: true });
 
-  host.send('create', { layout: 'shared', activity: 'crew', listed: true });
-  const { code } = await host.wait('welcome', (reply) => reply.code !== hidden);
-  const listing = await guest.wait('games', (reply) => reply.games.some((game) => game.code === code));
-  assert.deepEqual(listing.games.find((game) => game.code === code), { code, layout: 'shared', activity: 'crew', players: 1 });
+  const { code } = await launchRoom(host, { plan: plan('shared', 'crew'), listed: true });
+  const listing = await guest.wait('games', (reply) => reply.games.some((game) => game.code === code && game.phase === 'flying'));
+  assert.deepEqual(listing.games.find((game) => game.code === code),
+    { code, mode: 'sandbox', phase: 'flying', plan: plan('shared', 'crew'), players: 1 });
   guest.send('join-game', { code });
   await guest.wait('welcome', (reply) => reply.code === code);
-  host.send('claim', { seat: 'tandem/pilot' });
-  guest.send('claim', { seat: 'tandem/observer' });
+  host.send('claim', { seat: 'blue/pilot' });
+  guest.send('claim', { seat: 'blue/observer' });
   await guest.wait('snapshot', (snapshot) => snapshot.code === code && snapshot.seats.every((seat) => seat.occupant));
   await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code && game.players === 2));
   watcher.send('join-game', { code });
   await watcher.wait('error', (reply) => /already has two/.test(reply.message));
+
+  const firstRun = await host.wait('snapshot', (state) => state.code === code && state.strike?.activity === 'crew');
+  host.send('end-sortie', { run: firstRun.strike!.run });
+  await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code && game.phase === 'debrief'));
+  host.send('briefing');
+  const nextPlan: FlightPlan = { mission: 'strike', aircraft: ['trainer', 'helicopter'] };
+  host.send('plan', { plan: nextPlan });
+  await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code &&
+    game.phase === 'briefing' && game.plan.mission === nextPlan.mission));
+  const briefing = await guest.wait('snapshot', (state) => state.code === code && state.phase === 'briefing' &&
+    state.plan.mission === nextPlan.mission);
+  assert.equal(briefing.aircraft.length, 0);
+  assert.equal(briefing.seats[1].occupant, null);
+  host.send('ready', { ready: true });
+  host.send('launch');
+  await host.wait('error', (reply) => /ready/.test(reply.message));
+  guest.send('claim', { seat: 'orange/pilot' });
+  guest.send('ready', { ready: true });
+  await host.wait('snapshot', (state) => state.code === code && state.seats.filter((seat) => seat.ready).length === 2);
+  host.send('launch');
+  const secondRun = await guest.wait('snapshot', (state) => state.code === code && state.phase === 'flying' &&
+    state.strike?.activity === nextPlan.mission);
+  assert.ok(secondRun.tick > firstRun.tick);
+  assert.equal(secondRun.strike!.run, firstRun.strike!.run + 1);
+  assert.equal(secondRun.strike!.score, 0);
+  assert.ok(secondRun.strike!.targets.every((target) => target.health > 0));
+  assert.deepEqual(secondRun.aircraft.map((aircraft) => aircraft.archetype), nextPlan.aircraft);
+  assert.equal(secondRun.aircraft[0].generation, firstRun.aircraft[0].generation + 1);
+  const beforeStaleInput = guest.received();
+  host.send('flight', { seq: 0, generation: firstRun.aircraft[0].generation, command: neutralFlight(0) });
+  const afterStaleInput = await guest.wait('snapshot', (state) => state.tick > secondRun.tick + 3, beforeStaleInput);
+  assert.equal(afterStaleInput.aircraft[0].throttle, secondRun.aircraft[0].throttle);
 
   const beforeClose = watcher.received();
   guest.socket.close();
@@ -99,18 +151,17 @@ if (workerSocket) {
     t.after(() => pilot.socket.terminate());
     const observer = await connect(workerSocket, origin);
     t.after(() => observer.socket.terminate());
-    pilot.send('create', { layout: 'shared' });
-    const welcome = await pilot.wait('welcome');
+    const welcome = await launchRoom(pilot, { plan: plan('shared') });
     assert.equal(welcome.headsetLogging, true);
     observer.send('join', { code: welcome.code });
     const second = await observer.wait('welcome');
-    pilot.send('claim', { seat: 'tandem/pilot' });
-    observer.send('claim', { seat: 'tandem/observer' });
+    pilot.send('claim', { seat: 'blue/pilot' });
+    observer.send('claim', { seat: 'blue/observer' });
     await observer.wait('snapshot', (snapshot) =>
       snapshot.seats[0].occupant === welcome.playerId && snapshot.seats[1].occupant === second.playerId);
     pilot.send('flight', { seq: 0, generation: 0, command: { ...neutralFlight(0.7), roll: -1 } });
-    const banked = await observer.wait('snapshot', (snapshot) =>
-      Math.abs(bankAngle(snapshot.aircraft[0].orientation)) > 0.04);
+    const banked = await observer.wait('snapshot', ({ aircraft: [tandem] }) =>
+      !!tandem && Math.abs(bankAngle(tandem.orientation)) > 0.04);
     assert.deepEqual(await pilot.wait('snapshot', (snapshot) => snapshot.tick === banked.tick), banked);
 
     const report: HeadsetReport = {
@@ -141,10 +192,13 @@ if (workerSocket) {
     wingman.send('profile-open');
     const identity = await pilot.wait('profile', (message) => !!message.code);
     assert.notEqual((await wingman.wait('profile')).code, identity.code);
-    pilot.send('create-sortie', { sortie: 'tandem' });
+    pilot.send('create', { mode: 'arcade' });
+    await pilot.wait('welcome');
+    pilot.send('plan', { plan: fromSortie('tandem') });
     await pilot.wait('error', (message) => /unlock/i.test(message.message));
-    pilot.send('create-sortie', { sortie: 'starter' });
-    const { code } = await pilot.wait('welcome');
+    pilot.send('leave');
+    await pilot.wait('left');
+    const { code } = await launchRoom(pilot, { mode: 'arcade' });
     wingman.send('join', { code });
     await wingman.wait('welcome');
     pilot.send('claim', { seat: 'blue/pilot' });
@@ -171,12 +225,14 @@ if (workerSocket) {
     restored.send('profile-open', { code: identity.code });
     const saved = await restored.wait('profile');
     assert.deepEqual(saved.profile, { balance: 20, owned: ['tandem'] });
-    restored.send('create-sortie', { sortie: 'tandem' });
+    restored.send('create', { mode: 'arcade' });
+    await restored.wait('welcome');
+    restored.send('plan', { plan: fromSortie('tandem') });
     wingman.send('profile-open');
     await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
     wingman.send('join', { code: (await restored.wait('welcome')).code });
     await wingman.wait('welcome', (message) => message.code !== code);
-    wingman.send('claim', { seat: 'tandem/observer' });
+    wingman.send('claim', { seat: 'blue/observer' });
     await restored.wait('snapshot', (message) => message.seats.some(({ role, occupant }) => role === 'observer' && !!occupant));
   });
 }
@@ -208,8 +264,7 @@ test('Pages and same-host clients can share a room through the configured socket
 
   const hostPlayer = await connect(url, origin);
   const guest = await connect(url, `http://${host}`);
-  hostPlayer.send('create', { layout: 'shared' });
-  const welcome = await hostPlayer.wait('welcome');
+  const welcome = await launchRoom(hostPlayer, { plan: plan('shared') });
   guest.send('join', { code: welcome.code });
   const joined = await guest.wait('welcome');
   assert.equal(joined.code, welcome.code);
@@ -254,8 +309,7 @@ test('headset reports are local, rate limited, and attributed to independent sea
   const url = `ws://127.0.0.1:${address.port}${SOCKET_PATH}`;
   const pilot = await connect(url);
   const gunner = await connect(url);
-  pilot.send('create', { layout: 'fortress', activity: 'escort' });
-  const welcome = await pilot.wait('welcome');
+  const welcome = await launchRoom(pilot, { plan: plan('fortress', 'escort') });
   assert.equal(welcome.headsetLogging, true);
   gunner.send('join', { code: welcome.code });
   const guest = await gunner.wait('welcome');
@@ -264,8 +318,8 @@ test('headset reports are local, rate limited, and attributed to independent sea
     refreshHz: 72, renderScale: 0.82, rttMs: 10,
   };
   pilot.send('headset-timing', { report });
-  pilot.send('claim', { seat: 'fortress/pilot' });
-  gunner.send('claim', { seat: 'fortress/observer' });
+  pilot.send('claim', { seat: 'blue/pilot' });
+  gunner.send('claim', { seat: 'blue/observer' });
   await gunner.wait('snapshot', (entry) => entry.seats[0].occupant === welcome.playerId && entry.seats[1].occupant === guest.playerId);
   gunner.send('headset-timing', { report: { ...report, slowFrames: 800 } });
   await gunner.wait('error');
@@ -304,22 +358,21 @@ test('two WebSocket clients share authoritative aircraft state through reset and
   const pilot = await connect(url);
   const observer = await connect(url);
   const third = await connect(url);
-  pilot.send('create', { layout: 'shared' });
-  const welcome = await pilot.wait('welcome');
+  const welcome = await launchRoom(pilot, { plan: plan('shared') });
   observer.send('join', { code: welcome.code });
   const second = await observer.wait('welcome');
   third.send('join', { code: welcome.code });
   assert.match((await third.wait('error')).message, /two players/);
-  pilot.send('claim', { seat: 'tandem/pilot' });
+  pilot.send('claim', { seat: 'blue/pilot' });
   await pilot.wait('snapshot', (entry) => entry.seats[0].occupant === welcome.playerId);
-  observer.send('claim', { seat: 'tandem/pilot' });
+  observer.send('claim', { seat: 'blue/pilot' });
   assert.match((await observer.wait('error')).message, /occupied/);
-  observer.send('claim', { seat: 'tandem/observer' });
+  observer.send('claim', { seat: 'blue/observer' });
   await observer.wait('snapshot', (entry) => entry.seats[1].occupant === second.playerId);
 
   pilot.send('flight', { seq: 0, generation: 0, command: { ...neutralFlight(0.7), roll: -1 } });
   observer.send('aim', { seq: 0, generation: 0, command: { yaw: 0.6, pitch: -0.5 } });
-  const moved = (entry: Snapshot) => bankAngle(entry.aircraft[0].orientation) > 0.08 && entry.aircraft[0].aim.yaw > 0.5;
+  const moved = ({ aircraft: [tandem] }: Snapshot) => !!tandem && bankAngle(tandem.orientation) > 0.08 && tandem.aim.yaw > 0.5;
   const pilotView = await pilot.wait('snapshot', moved);
   assert.deepEqual(await observer.wait('snapshot', (entry) => entry.tick === pilotView.tick), pilotView);
 
@@ -329,9 +382,9 @@ test('two WebSocket clients share authoritative aircraft state through reset and
   await observer.wait('snapshot', (entry) => entry.players === 1 && entry.seats[0].occupant === null);
   third.send('join', { code: welcome.code });
   const rejoined = await third.wait('welcome');
-  third.send('claim', { seat: 'tandem/pilot' });
+  third.send('claim', { seat: 'blue/pilot' });
   const final = await observer.wait('snapshot', (entry) => entry.seats[0].occupant === rejoined.playerId);
-  assert.deepEqual(final.aircraft.map((aircraft) => aircraft.id), ['tandem']);
+  assert.deepEqual(final.aircraft.map((aircraft) => aircraft.id), ['blue']);
   assert.equal(final.aircraft[0].generation, 1);
   assert.ok(Math.abs(bankAngle(final.aircraft[0].orientation)) < 1e-9);
 });
@@ -347,24 +400,24 @@ test('crew WebSocket routes weapon actions to the owning seat only', { timeout: 
   const url = `ws://127.0.0.1:${address.port}${SOCKET_PATH}`;
   const pilot = await connect(url);
   const gunner = await connect(url);
-  pilot.send('create', { layout: 'shared', activity: 'crew' });
+  await launchRoom(pilot, { plan: plan('shared', 'crew') });
   const leader = await pilot.wait('welcome');
   gunner.send('join', { code: leader.code });
   const follower = await gunner.wait('welcome');
-  pilot.send('claim', { seat: 'tandem/pilot' });
-  gunner.send('claim', { seat: 'tandem/observer' });
+  pilot.send('claim', { seat: 'blue/pilot' });
+  gunner.send('claim', { seat: 'blue/observer' });
   await gunner.wait('snapshot', (state) =>
     state.seats[0].occupant === leader.playerId && state.seats[1].occupant === follower.playerId);
   pilot.send('crew', { seq: 1, generation: 0, action: 'cycle' });
   pilot.send('aim', { seq: 2, generation: 0, fire: true, command: { yaw: 0.9, pitch: 0 } });
   pilot.send('crew', { seq: 3, generation: 0, action: 'hold' });
-  const held = await gunner.wait('snapshot', (state) => Boolean(state.aircraft[0].headingHold));
+  const held = await gunner.wait('snapshot', (state) => Boolean(state.aircraft[0]?.headingHold));
   assert.equal(held.aircraft[0].crew?.weapon, 'turret');
   assert.equal(held.aircraft[0].aim.yaw, 0);
   gunner.send('reset');
   gunner.send('flight', { seq: 1, generation: 0, command: neutralFlight(1), weapons: { gun: true, assist: true } });
   gunner.send('crew', { seq: 2, generation: 0, action: 'cycle' });
-  const selected = await pilot.wait('snapshot', (state) => state.aircraft[0].crew?.weapon === 'pulse');
+  const selected = await pilot.wait('snapshot', (state) => state.aircraft[0]?.crew?.weapon === 'pulse');
   assert.equal(selected.aircraft[0].generation, 0);
   assert.equal(selected.aircraft[0].weapons?.gun, 80);
   assert.ok(selected.aircraft[0].throttle < 0.5);

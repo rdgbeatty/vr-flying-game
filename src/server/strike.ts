@@ -104,8 +104,9 @@ export class StrikeRange {
   run = 0;
 
   constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard',
-    creditTarget?: (id: string, completed: boolean) => void, targetCount?: number) {
+    creditTarget?: (id: string, completed: boolean) => void, targetCount?: number, run = 0) {
     this.activity = activity;
+    this.run = run;
     this.definition = mission(activity);
     this.creditTarget = creditTarget;
     this.objective = createObjective(this.definition, intensity);
@@ -129,8 +130,9 @@ export class StrikeRange {
     };
   }
 
-  restart() {
-    this.run++;
+  /** Starts the next run; `run` numbers it when the room keeps its own count. */
+  restart(run = this.run + 1) {
+    this.run = run;
     this.score = 0;
     this.complete = false;
     this.aborted = false;

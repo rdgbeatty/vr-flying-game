@@ -14,7 +14,7 @@ import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
 import { defaultCockpitSettings, defaultLobbyOptions, Store } from './settings.ts';
 import { createStrikeView, type StrikeView } from './strike-view.ts';
-import { createAircraftViews } from './visuals.ts';
+import { createAircraftViews, viewKey } from './visuals.ts';
 
 const SEND_MS = 1000 / 30;
 const DISPLAY_MS = 125;
@@ -277,8 +277,12 @@ class FlightGame {
     const gap = snapshot.tick - (previous?.tick ?? snapshot.tick);
     this.handoff.refresh();
     this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, snapshot.aircraft[0]?.crew?.designation);
+    // Hide aircraft from an earlier plan or run.
+    for (const [key, view] of this.views) {
+      if (view.root.visible && !snapshot.aircraft.some((craft) => viewKey(craft) === key)) view.clear();
+    }
     for (const craft of snapshot.aircraft) {
-      const view = this.views.get(craft.id)!;
+      const view = this.views.get(viewKey(craft))!;
       if (gap || !previous || craft.generation !== previous.aircraft.find((entry) => entry.id === craft.id)?.generation) {
         view.receive(craft, snapshot.tick, now);
       }
@@ -347,7 +351,7 @@ class FlightGame {
     }
 
     const pilot = capabilities.flies;
-    const craft = this.views.get(flight.id)!;
+    const craft = this.views.get(viewKey(flight))!;
     this.rig.seatIn(craft.root, station);
     this.cockpit.root.position.copy(this.rig.position);
     this.cockpit.root.quaternion.copy(this.rig.orientation);

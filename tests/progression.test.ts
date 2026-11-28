@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
@@ -39,7 +39,7 @@ test('a profile keeps partial rewards, and duplicate payouts and purchases are i
 
 test('only seated profiles earn target rewards, and an ended run cannot award delayed completions', () => {
   const awards: Award[] = [];
-  const room = new Room('ARCADE', 'separate', 'strike', 'standard', false, 'starter', (_run, award) => awards.push(award));
+  const room = flyingRoom('ARCADE', 'separate', 'strike', 'standard', false, 'starter', (_run, award) => awards.push(award));
   room.join('first');
   room.join('second');
   assert.match(room.handle('first', { v, type: 'claim', seat: 'blue:pilot' }, 0) ?? '', /profile/);
@@ -62,7 +62,7 @@ test('only seated profiles earn target rewards, and an ended run cannot award de
   assert.match(room.handle('second', { v, type: 'end-sortie', run: 0 }, 0) ?? '', /host/);
   room.handle('first', { v, type: 'end-sortie', run: 0 }, 0);
   room.step(13_200);
-  assert.equal(room.snapshot().sortie?.ended, true);
+  assert.equal(room.snapshot().phase, 'debrief');
   assert.equal(room.snapshot().strike?.complete, false);
   assert.equal(awards.length, 1);
 });

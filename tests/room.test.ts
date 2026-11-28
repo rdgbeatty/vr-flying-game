@@ -3,20 +3,20 @@ import { test } from 'node:test';
 import { neutralFlight, INPUT_TIMEOUT_MS, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { bankAngle } from '../src/shared/flight-math.ts';
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
 import { headingOf } from '../src/server/straight-level.ts';
 
 test('seat claims are exclusive, membership is limited, and role permissions are enforced', () => {
-  const room = new Room('0123456789', 'shared');
+  const room = flyingRoom('0123456789', 'shared');
   assert.equal(room.join('pilot'), true);
   assert.equal(room.join('observer'), true);
   assert.equal(room.join('third'), false);
   const initialThrottle = room.snapshot().aircraft[0].throttle;
-  const claim = { v, type: 'claim', seat: 'tandem/pilot' } as const;
+  const claim = { v, type: 'claim', seat: 'blue/pilot' } as const;
   assert.equal(room.handle('pilot', claim, 0), undefined);
   assert.match(room.handle('observer', claim, 0)!, /occupied/);
-  room.handle('observer', { ...claim, seat: 'tandem/observer' }, 0);
-  assert.match(room.handle('pilot', { ...claim, seat: 'tandem/observer' }, 0)!, /occupied/);
+  room.handle('observer', { ...claim, seat: 'blue/observer' }, 0);
+  assert.match(room.handle('pilot', { ...claim, seat: 'blue/observer' }, 0)!, /occupied/);
   room.handle('observer', { v, type: 'flight', seq: 1, generation: 0, command: { ...neutralFlight(1), roll: 1 } }, 0);
   room.handle('observer', { v, type: 'reset' }, 0);
   room.handle('observer', { v, type: 'assist' }, 0);
@@ -32,9 +32,9 @@ test('seat claims are exclusive, membership is limited, and role permissions are
 });
 
 test('late and stale input, reset, pilot departure and rejoin keep one aircraft in a safe state', () => {
-  const room = new Room('0123456789', 'shared');
+  const room = flyingRoom('0123456789', 'shared');
   room.join('pilot');
-  room.handle('pilot', { v, type: 'claim', seat: 'tandem/pilot' }, 0);
+  room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   const initialThrottle = room.snapshot().aircraft[0].throttle;
   const command = { ...neutralFlight(0.8), roll: 1, yaw: 1 };
   room.handle('pilot', { v, type: 'flight', seq: 2, generation: 0, command }, 0);
@@ -58,11 +58,11 @@ test('late and stale input, reset, pilot departure and rejoin keep one aircraft 
   room.step(3300);
   assert.deepEqual(room.snapshot().aircraft[0].position, reset.position);
   assert.deepEqual(room.snapshot().aircraft[0].velocity, reset.velocity);
-  assert.equal(room.seats.get('tandem/pilot')!.occupant, null);
+  assert.equal(room.seats.get('blue/pilot')!.occupant, null);
   room.join('new connection');
-  room.handle('new connection', { v, type: 'claim', seat: 'tandem/pilot' }, 3400);
+  room.handle('new connection', { v, type: 'claim', seat: 'blue/pilot' }, 3400);
   room.step(3433);
-  assert.deepEqual(room.snapshot().aircraft.map((entry) => entry.id), ['tandem']);
+  assert.deepEqual(room.snapshot().aircraft.map((entry) => entry.id), ['blue']);
   assert.ok(Math.abs(bankAngle(room.snapshot().aircraft[0].orientation)) < 1e-9);
 });
 
@@ -80,11 +80,11 @@ test('protocol validates layout, version, sequence and bounded inputs', () => {
 });
 
 test('a solo observer gets a straight flight pass and a takeover warning near the edge', () => {
-  const room = new Room('0123456789', 'fortress', 'escort', 'standard', true);
+  const room = flyingRoom('0123456789', 'fortress', 'escort', 'standard', true);
   room.join('solo');
-  room.handle('solo', { v, type: 'claim', seat: 'fortress/observer' }, 0);
+  room.handle('solo', { v, type: 'claim', seat: 'blue/observer' }, 0);
   const start = room.snapshot().aircraft[0];
-  assert.equal(room.snapshot().assistedCrew, true);
+  assert.equal(room.snapshot().plan.assistedCrew, true);
   assert.equal(start.autopilot, 'active');
   assert.equal(room.snapshot().seats[0].occupant, null);
   const turretAmmo = start.crew!.ammo.turret;
@@ -109,9 +109,9 @@ test('a solo observer gets a straight flight pass and a takeover warning near th
 });
 
 test('assisted seat handoff is atomic and preserves a maneuvering bomber and its mission', () => {
-  const room = new Room('0123456789', 'bomber', 'endless', 'standard', true);
+  const room = flyingRoom('0123456789', 'bomber', 'endless', 'standard', true);
   room.join('solo');
-  room.handle('solo', { v, type: 'claim', seat: 'lantern/pilot' }, 0);
+  room.handle('solo', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   const { throttle } = room.snapshot().aircraft[0];
   for (let seq = 0; seq < 90; seq++) {
     const now = seq * STEP * 1000;
@@ -119,7 +119,7 @@ test('assisted seat handoff is atomic and preserves a maneuvering bomber and its
     room.step(now);
   }
   const before = room.snapshot();
-  const toGunner = { v, type: 'switch-seat', seq: 90, from: 'lantern/pilot', seat: 'lantern/observer' } as const;
+  const toGunner = { v, type: 'switch-seat', seq: 90, from: 'blue/pilot', seat: 'blue/observer' } as const;
   assert.equal(room.handle('solo', toGunner, 3000), undefined);
   const handoff = room.snapshot();
   assert.equal(handoff.seats[0].occupant, null);
@@ -135,10 +135,10 @@ test('assisted seat handoff is atomic and preserves a maneuvering bomber and its
   assert.ok(Math.abs(settled.position[1] - handoff.aircraft[0].position[1]) < 2);
 
   room.join('peer');
-  room.handle('peer', { v, type: 'claim', seat: 'lantern/pilot' }, 18_000);
+  room.handle('peer', { v, type: 'claim', seat: 'blue/pilot' }, 18_000);
   assert.equal(room.snapshot().aircraft[0].autopilot, undefined);
   assert.deepEqual(room.snapshot().aircraft[0].position, settled.position);
-  const toPilot = { ...toGunner, seq: 92, from: 'lantern/observer', seat: 'lantern/pilot' };
+  const toPilot = { ...toGunner, seq: 92, from: 'blue/observer', seat: 'blue/pilot' };
   assert.match(room.handle('solo', toPilot, 18_001)!, /occupied/);
   assert.equal(room.snapshot().seats[1].occupant, 'solo');
   room.leave('peer', 18_002);
@@ -150,9 +150,9 @@ test('assisted seat handoff is atomic and preserves a maneuvering bomber and its
 });
 
 test('assisted helicopter holds a hover and stops the assist when the observer leaves', () => {
-  const room = new Room('0123456789', 'rotary', 'rotor-strike', 'standard', true);
+  const room = flyingRoom('0123456789', 'rotary', 'rotor-strike', 'standard', true);
   room.join('solo');
-  room.handle('solo', { v, type: 'claim', seat: 'hover/observer' }, 0);
+  room.handle('solo', { v, type: 'claim', seat: 'blue/observer' }, 0);
   const start = room.snapshot().aircraft[0];
   for (let tick = 1; tick <= 300; tick++) room.step(tick * STEP * 1000);
   assert.equal(room.snapshot().aircraft[0].autopilot, 'active');
@@ -162,7 +162,7 @@ test('assisted helicopter holds a hover and stops the assist when the observer l
 });
 
 test('hard ground contact respawns only the affected fixed-wing aircraft', () => {
-  const room = new Room('0123456789', 'separate');
+  const room = flyingRoom('0123456789', 'separate');
   room.join('blue');
   room.join('orange');
   room.handle('blue', { v, type: 'claim', seat: 'blue/pilot' }, 0);

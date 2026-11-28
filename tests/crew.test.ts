@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
+import { plan } from './rooms.ts';
+import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import type { CrewAction } from '../src/shared/weapons.ts';
 const crewMounts = aircraftDefinitions.tandem.crewMounts;
@@ -11,14 +13,14 @@ import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets 
 import { loadCrew, StrikeRange } from '../src/server/strike.ts';
 
 function training() {
-  const room = new Room('ABCDE12345', 'shared', 'crew');
+  const room = flyingRoom('ABCDE12345', 'shared', 'crew');
   const state = () => room.snapshot().aircraft[0];
   const strike = () => room.snapshot().strike!;
   const time = () => room.tick * STEP * 1000;
-  const send = (id: string, message: Parameters<Room['handle']>[1]) => room.handle(id, message, time());
+  const send = (id: string, message: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, message, time());
   for (const [id, role] of [['pilot', 'pilot'], ['gunner', 'observer']]) {
     room.join(id);
-    send(id, { v, type: 'claim', seat: 'tandem/' + role });
+    send(id, { v, type: 'claim', seat: 'blue/' + role });
   }
   let seq = 0;
   const gunner = (action: CrewAction, generation = state().generation) =>
@@ -155,7 +157,7 @@ test('heading hold yields to the pilot and release, disconnect, and shared reset
   assert.equal(strike().score, 0);
 
   send('gunner', { v, type: 'release' });
-  send('gunner', { v, type: 'claim', seat: 'tandem/pilot' });
+  send('gunner', { v, type: 'claim', seat: 'blue/pilot' });
   send('gunner', { v, type: 'reset' });
   assert.equal(room.snapshot().aircraft.length, 1);
   assert.equal(state().generation, 1);
@@ -166,9 +168,9 @@ test('heading hold yields to the pilot and release, disconnect, and shared reset
 
 test('crew actions reject aircraft without a gunner, malformed requests and stale generations', () => {
   const read = (message: object): ClientMessage | null => readClientMessage(JSON.stringify({ v, ...message }));
-  assert.ok(read({ type: 'create', layout: 'shared', activity: 'crew' }));
-  assert.ok(read({ type: 'create', layout: 'rotary', activity: 'crew' }), 'the helicopter has a gunner station');
-  assert.equal(read({ type: 'create', layout: 'separate', activity: 'crew' }), null);
+  assert.equal(planProblem(plan('shared', 'crew'), 'sandbox'), undefined);
+  assert.equal(planProblem(plan('rotary', 'crew'), 'sandbox'), undefined, 'the helicopter has a gunner station');
+  assert.match(planProblem(plan('separate', 'crew'), 'sandbox')!, /needs a gunner station/);
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'pilot-reset' }), null);
   assert.equal(read({ type: 'aim', seq: 1, generation: 0, fire: 'yes', command: { pitch: 0, yaw: 0 } }), null);
   const { send, state, gunner, aim } = training();

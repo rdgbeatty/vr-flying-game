@@ -4,9 +4,9 @@ Playing on Quest 2 or Quest 3, the cockpit and frame-timing checks, and serving 
 
 ## Play on Quest 2 or Quest 3 over Wi-Fi
 
-Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter VR** on the home page and use the controller thumbstick to move through the menu and trigger to select. The host chooses **Create game → Sandbox practice → Start sandbox** with **Visibility · Listed** selected. The guest chooses **Join game** and selects the host’s game. Choose an available seat while seated and facing forward. To play privately, set **Visibility · Invite only** before starting and use an invite link or code.
+Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter VR** on the home page and use the controller thumbstick to move through the menu and trigger to select. The host selects **Create game**, leaves **Visibility · Listed** selected, then starts Arcade or selects **Sandbox practice · testing, no credits**. The guest selects **Join game** and chooses the host’s game. To play privately, set **Visibility · Invite only** before starting and use an invite link or code.
 
-For a quick two-headset check, take both pilot seats in **Separate planes** and bank in opposite directions. Watch for each other's plane and confirm one pilot's reset leaves the other flying. Then create a **Shared plane** room, have one player pilot and the other move the aim marker, and swap seats from the lobby. Try **Helicopter** at 50% collective, then climb, descend, yaw, and move laterally. Use the Quest system menu to leave immersive mode.
+In the briefing, the host chooses the mission and aircraft. Both players choose seats, select **Ready**, then the host selects **Launch**. In Sandbox, try **Flight practice** with two trainers and bank in opposite directions. Return to the lobby from the lap tablets, and have the host select **Back to briefing**. Switch to **Crew training** with one **Tandem trainer**, then ready up and launch again on the same invite. Swap pilot and gunner to check both stations. Repeat with a headset and a desktop player.
 
 ### Headset cockpit and performance checks
 

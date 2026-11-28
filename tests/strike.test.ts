@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Room } from '../src/server/room.ts';
+import { flyingRoom } from './rooms.ts';
+import { plan } from './rooms.ts';
+import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
@@ -11,7 +13,7 @@ import { StrikeRange, loadWeapons } from '../src/server/strike.ts';
 import { trainerAim } from './trainer-aim.ts';
 
 function setup(activity: 'strike' | 'range') {
-  const room = new Room('ABCDE12345', 'separate', activity);
+  const room = flyingRoom('ABCDE12345', 'separate', activity);
   for (const id of ['blue', 'orange']) {
     room.join(id);
     room.handle(id, { v, type: 'claim', seat: `${id}/pilot` }, 0);
@@ -139,9 +141,9 @@ test('a round through the marker misses, while a round through the hull hits aft
 
 test('combat messages validate action flags, sequence and compatible layouts', () => {
   const read = (message: object) => readClientMessage(JSON.stringify({ v, ...message }));
-  assert.ok(read({ type: 'create', layout: 'separate', activity: 'strike' }));
-  assert.ok(read({ type: 'create', layout: 'shared', activity: 'range' }));
-  assert.equal(read({ type: 'create', layout: 'separate', activity: 'endless' }), null);
+  assert.equal(planProblem(plan('separate', 'strike'), 'sandbox'), undefined);
+  assert.equal(planProblem(plan('shared', 'range'), 'sandbox'), undefined);
+  assert.match(planProblem(plan('separate', 'endless'), 'sandbox')!, /takes one aircraft/);
   assert.equal(read({ type: 'restart', seq: 0, run: -1 }), null);
   assert.equal(read({ type: 'drop', generation: 0, seq: 1.5 }), null);
   assert.equal(read({

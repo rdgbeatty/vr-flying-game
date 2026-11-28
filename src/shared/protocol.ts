@@ -1,25 +1,25 @@
 import type { Archetype, SeatRole } from './aircraft.ts';
-import { defaultActivity, layouts, supportsActivity, type Layout } from './layouts.ts';
 import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-state.ts';
 import { clamp } from './flight-math.ts';
 
 import { crewActions, type CrewAction, type CrewReadout } from './weapons.ts';
-import { defenseIntensities, type DefenseIntensity } from './missions/defense.ts';
-import { mission } from './missions/catalog.ts';
-import { activities } from './strike.ts';
-import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
-import { sorties, unlocks, type Profile, type Sortie, type SortieEarnings, type Unlock } from './progression.ts';
+import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/plan.ts';
+import type { StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
+import { unlocks, type Profile, type SortieEarnings, type Unlock } from './progression.ts';
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
 
+/** Briefing chooses the plan, flying runs the mission, and debrief shows the result until the host retries or re-briefs. */
+export type RoomPhase = 'briefing' | 'flying' | 'debrief';
+
 export interface GameListing {
   code: string;
-  activity: Activity;
-  layout: Layout;
-  sortie?: Sortie;
+  mode: RoomMode;
+  phase: RoomPhase;
+  plan: FlightPlan;
   players: number;
 }
 
@@ -39,10 +39,13 @@ export interface HeadsetReport extends HeadsetFrameReport {
 }
 
 export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
-  { type: 'create'; layout: Layout; activity?: Activity; intensity?: DefenseIntensity; assistedCrew?: true; listed?: true } |
+  { type: 'create'; mode: RoomMode; listed?: true } |
   { type: 'profile-open'; code?: string } |
   { type: 'purchase'; unlock: Unlock } |
-  { type: 'create-sortie'; sortie: Sortie; listed?: true } |
+  { type: 'plan'; plan: FlightPlan } |
+  { type: 'ready'; ready: boolean } |
+  { type: 'launch' } |
+  { type: 'briefing' } |
   { type: 'end-sortie'; run: number } |
   { type: 'join'; code: string } |
   { type: 'join-game'; code: string } |
@@ -81,18 +84,23 @@ export interface SeatSnapshot {
   id: string;
   aircraftId: string;
   role: SeatRole;
+  /** In briefing, the player who has chosen this seat. */
   occupant: string | null;
+  /** In briefing, the occupant is ready to launch. */
+  ready?: true;
 }
 
 export interface Snapshot {
   type: 'snapshot';
   tick: number;
   code: string;
-  layout: Layout;
-  assistedCrew?: true;
+  mode: RoomMode;
+  phase: RoomPhase;
+  /** The player who chooses the plan and can launch, retry or end a mission. */
+  host: string | null;
+  plan: FlightPlan;
   listed?: true;
   players: number;
-  sortie?: { id: Sortie; ended: boolean };
   seats: SeatSnapshot[];
   aircraft: AircraftSnapshot[];
   strike?: StrikeSnapshot;
@@ -146,25 +154,20 @@ export function readClientMessage(json: string): ClientMessage | null {
     case 'purchase':
       return typeof data.unlock === 'string' && Object.hasOwn(unlocks, data.unlock) ?
         { v, type: data.type, unlock: data.unlock as Unlock } : null;
-    case 'create-sortie':
-      return (data.listed === undefined || data.listed === true) && sorties.some((sortie) => sortie === data.sortie) ?
-        { v, type: data.type, sortie: data.sortie as Sortie, ...(data.listed ? { listed: true as const } : {}) } : null;
+    case 'plan': {
+      const plan = readPlan(data.plan);
+      return plan ? { v, type: data.type, plan } : null;
+    }
+    case 'ready':
+      return typeof data.ready === 'boolean' ? { v, type: data.type, ready: data.ready } : null;
+    case 'launch':
+    case 'briefing':
+      return { v, type: data.type };
     case 'end-sortie':
       return validSequence(data.run) ? { v, type: data.type, run: data.run } : null;
-    case 'create': {
-      if (data.listed !== undefined && data.listed !== true) return null;
-      if (typeof data.layout !== 'string' || !Object.hasOwn(layouts, data.layout)) return null;
-      const activity = data.activity ?? defaultActivity(data.layout as Layout);
-      if (!activities.some((entry) => entry === activity) || !supportsActivity(data.layout, activity as Activity)) return null;
-      if (data.assistedCrew !== undefined &&
-        (data.assistedCrew !== true || data.layout === 'separate')) return null;
-      if (data.intensity !== undefined && (!mission(activity as Activity).intensity ||
-        !defenseIntensities.some((entry) => entry === data.intensity))) return null;
-      return { v, type: data.type, layout: data.layout as Layout, activity: activity as Activity,
-        ...(data.listed ? { listed: true as const } : {}),
-        ...(data.assistedCrew === true ? { assistedCrew: true } : {}),
-        ...(data.intensity !== undefined ? { intensity: data.intensity as DefenseIntensity } : {}) };
-    }
+    case 'create':
+      return roomModes.some((mode) => mode === data.mode) && (data.listed === undefined || data.listed === true) ?
+        { v, type: data.type, mode: data.mode as RoomMode, ...(data.listed ? { listed: true as const } : {}) } : null;
     case 'join':
     case 'join-game':
       return typeof data.code === 'string' && ROOM_CODE.test(data.code) ?

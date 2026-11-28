@@ -4,7 +4,7 @@
 
 ## Status
 
-Delivery step 1 is complete: two profiles earn and keep credits from the starter sortie, buy unlocks, and recover a profile in another browser ([ADR 11](adr/11-personal-sortie-progression.md)). Step 2 is starting. Its first pass builds separate catalogs and moves rooms through briefing, flight and debrief, with the host choosing the mission and aircraft. Guest mission suggestions and lending a guest's unlocks come in the next pass.
+Delivery step 1 is complete. Two profiles earn and keep credits from the starter sortie, buy unlocks, and recover a profile in another browser. Step 2 now has separate catalogs and a briefing, flight, and debrief in the same room, with the host choosing the mission and aircraft. Guest suggestions and access through a guest’s unlocks come in the next pass. [Progression ADR](adr/11-personal-sortie-progression.md) · [Briefing ADR](adr/18-briefing-room-lifecycle.md)
 
 ## Owner decisions
 
@@ -34,7 +34,7 @@ Once an eligible shared aircraft is available, solo **Assisted Crew** follows th
 | Lantern Bomber | Checkpoint, payload, exit, defensive waves and hull loss | Pilot sees the next gate. Gunner sees the wave and hull. Endless defense stays available as a score challenge. |
 | Flight practice and range | Existing practice layouts, replenishing range targets and immediate retry | A new profile can always practice with the starter trainer. Open practice for additional aircraft, weapons and roles as they become available personally or through a crewmate. |
 
-Today the room constructor fixes the layout, builds its seats and aircraft, and creates the activity. The strike system already resolves target damage, convoy outcomes, bomber waves and per-run score. Restart can replay that activity. The host is the first connected player still in the room, and reconnecting grants a fresh player ID. Local Node and the hosted Cloudflare Worker use the same room implementation. The earlier modes have two-client regression evidence. Before tuning Phase 7, use a hosted headset sortie to confirm the baseline and record any input, connectivity or frame-timing issues separately. [Room](../src/server/room.ts) · [Strike system](../src/server/strike.ts) · [Activity compatibility](../src/shared/strike.ts) · [Room hosting decision](adr/10-cloudflare-room-server.md)
+The plan in the briefing defines the seats and aircraft for each attempt. The strike system resolves target damage, convoy outcomes, bomber waves and per-run score. The host is the first connected player still in the room, and reconnecting grants a fresh player ID. Local Node and the hosted Cloudflare Worker use the same room implementation. Before tuning Phase 7, use a hosted headset sortie to check input, connectivity and frame timing. [Room](../src/server/room.ts) · [Strike system](../src/server/strike.ts) · [Mission catalog](../src/shared/missions/catalog.ts) · [Room hosting decision](adr/10-cloudflare-room-server.md)
 
 ## Proposed progression for the first playtests
 
@@ -78,7 +78,7 @@ Start with the existing strike encounter on the island, two independent profiles
 
 ### 2. Prove that a guest can bring the next mission
 
-Introduce a small, typed catalog shared by lobby and server. Each mission declares its map, objective and wave behavior, compatible aircraft and loadouts, seats, success/failure conditions and reward values. Keep the existing damage, convoy and bomber handlers. Separate mission compatibility from unlock ownership. Today a fixed room layout creates every aircraft. Let each player nominate an aircraft for an independent slot, or create one aircraft with two stations from an accepted offer. Apply the same access checks to room creation, mission changes and Retry.
+Use the typed catalog shared by lobby and server for mission maps, objectives, compatible aircraft and loadouts, seats, and outcomes. Keep mission compatibility separate from unlock ownership. Extend the host’s briefing so each player can nominate an aircraft for an independent slot or offer a shared aircraft. Apply the same access checks to mission changes and Retry.
 
 Move the room through **Briefing → Flying → Debrief** while keeping its invite, connections and increasing tick. Scope seat claims, resets, inputs and delayed events to the current attempt. Clear old targets, projectiles, held inputs and aircraft views between attempts, including when the next mission reuses an aircraft ID. Give each player a personal lobby action and the host a separate action to end an active sortie for everyone.
 
@@ -86,7 +86,7 @@ Move the room through **Briefing → Flying → Debrief** while keeping its invi
 
 ### 3. Make the choices usable from a headset
 
-Offer briefing, mission suggestions, equipment offers, seat choice, readiness, controls and debrief in both the desktop lobby and a reachable seated headset menu. Today **Back to lobby** releases a seat and exits the immersive session. Give the lap tablet a path back to the in-headset briefing and retain an explicit exit to the browser. Keep each mission card short. Show who is sharing equipment next to the seat a player can actually choose.
+Build mission suggestions and equipment offers into the desktop and headset briefings. **Back to lobby** on the lap tablet releases a seat while keeping the headset session active. Retain the explicit **Exit VR** action. Keep each mission card short and show who is sharing equipment next to the available seat.
 
 Teach one newly available action at a time with short, skippable prompts based on the actual input bindings. For example, the first tandem gunner lesson introduces the aiming grip and trigger. Introduce designation when its weapon becomes available. Reading help releases that player’s active inputs so their partner can keep flying. Retain the existing fade for seat changes and a stable reference for the seated player.
 

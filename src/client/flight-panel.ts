@@ -78,7 +78,7 @@ export class FlightPanel {
     if (offer.label) switchSeat.textContent = offer.label;
 
     const snapshot = session.snapshot;
-    element('arcade-flight').hidden = !snapshot?.sortie;
+    element('arcade-flight').hidden = snapshot?.mode !== 'arcade';
     const summary = earningsSummary(snapshot, session.earnings);
     if (summary !== undefined) {
       element('flight-earnings').textContent = summary;

@@ -1,7 +1,4 @@
-import { defaultActivity, layouts, supportsActivity, type Layout } from '../shared/layouts.ts';
-import { mission } from '../shared/missions/catalog.ts';
 import { defenseIntensities, type DefenseIntensity } from '../shared/missions/defense.ts';
-import { activities, type Activity } from '../shared/strike.ts';
 
 type Listener<T> = (changed: ReadonlySet<keyof T>) => void;
 
@@ -79,34 +76,13 @@ export function nextOf<T>(list: readonly T[], current: T, allowed: (entry: T) =>
   return current;
 }
 
-/** Sandbox room choices and the listing choice shared by sandbox and arcade rooms. */
+/** Lobby choices kept in the browser between rooms. */
 export interface LobbyOptions {
-  layout: Layout;
-  activity: Activity;
-  intensity: DefenseIntensity;
-  assistedCrew: boolean;
-  /** Show the new game under Join game. */
+  /** Show new games under Join game. */
   listed: boolean;
 }
 
-export const defaultLobbyOptions: LobbyOptions = {
-  layout: 'separate', activity: 'flight', intensity: 'standard', assistedCrew: false, listed: true,
-};
+export const defaultLobbyOptions: LobbyOptions = { listed: true };
 
-export const layoutOrder = Object.keys(layouts) as Layout[];
-export const activityOrder = activities;
 export const intensityOrder = defenseIntensities;
-
-export const activityLabels = Object.fromEntries(activities.map((id) => [id, mission(id).label])) as Record<Activity, string>;
-
 export const intensityLabels: Record<DefenseIntensity, string> = { relaxed: 'Relaxed', standard: 'Standard', hard: 'Hard' };
-
-export { defaultActivity };
-
-/** Choosing a layout keeps the activity when that layout supports it. */
-export function withLayout(options: LobbyOptions, layout: Layout): Partial<LobbyOptions> {
-  return { layout, activity: supportsActivity(layout, options.activity) ? options.activity : defaultActivity(layout) };
-}
-
-export const showsIntensity = ({ activity }: LobbyOptions) => Boolean(mission(activity).intensity);
-export const offersAssistedCrew = ({ layout }: LobbyOptions) => layout !== 'separate';

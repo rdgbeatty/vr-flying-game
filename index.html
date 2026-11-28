@@ -16,11 +16,13 @@
           <button id="show-create" type="button" aria-pressed="true" disabled>Create game</button>
           <button id="show-join" type="button" aria-pressed="false" disabled>Join game</button>
         </div>
-        <label id="game-visibility"><input id="list-game" type="checkbox" checked> List this game under Join game</label>
         <div id="arcade">
           <h2>Arcade</h2>
           <p id="arcade-wallet">Start with a trainer and a fixed gun. Earn credits to choose your next unlock.</p>
-          <button id="create-profile" type="button" disabled>Create flight profile</button>
+          <div class="row">
+            <button id="create-profile" class="primary" type="button" disabled>Create flight profile</button>
+            <button id="create-arcade" class="primary" type="button" hidden>Start arcade game</button>
+          </div>
           <details id="profile-details">
             <summary>Flight profile and recovery</summary>
             <label id="recovery-label" hidden>Your private recovery code
@@ -32,11 +34,6 @@
               <button disabled>Restore profile</button>
             </form>
           </details>
-          <div id="arcade-sorties" class="row" hidden>
-            <button data-sortie="starter" type="button">Training strike</button>
-            <button data-sortie="second-shift" type="button" hidden>Second Shift</button>
-            <button data-sortie="tandem" type="button" hidden>Tandem crew sortie</button>
-          </div>
           <div id="hangar" hidden>
             <h2>Spend credits</h2>
             <div id="unlocks" class="row"></div>
@@ -44,38 +41,12 @@
           <p id="lobby-earnings" hidden></p>
           <p id="progress-message" role="status" hidden></p>
         </div>
+        <label id="game-visibility"><input id="list-game" type="checkbox" checked> List this game under Join game</label>
         <div id="room-entry">
           <details id="sandbox">
-          <summary>Sandbox practice</summary>
-          <form id="create">
-            <label for="layout">Aircraft layout</label>
-            <select id="layout" name="layout">
-              <option value="separate">Separate planes</option>
-              <option value="shared">Shared plane</option>
-              <option value="fortress">Portside Gunship</option>
-              <option value="bomber">Lantern Bomber</option>
-              <option value="rotary">Helicopter</option>
-            </select>
-            <label for="activity">Activity</label>
-            <select id="activity" name="activity">
-              <option value="flight">Flight practice</option>
-              <option value="strike">Strike mission</option>
-              <option value="range">Free play range</option>
-              <option value="crew">Crew training</option>
-              <option value="escort">Convoy escort</option>
-              <option value="defense">Bombing sortie</option>
-              <option value="endless">Endless defense</option>
-              <option value="rotor-strike">Helicopter strike</option>
-            </select>
-            <label id="intensity-label" for="intensity" hidden>Drone intensity</label>
-            <select id="intensity" name="intensity" hidden>
-              <option value="relaxed">Relaxed</option>
-              <option value="standard" selected>Standard</option>
-              <option value="hard">Hard</option>
-            </select>
-            <label id="assisted-crew-row" hidden><input id="assisted-crew" type="checkbox"> Assisted Crew</label>
-            <button disabled>Start sandbox</button>
-          </form>
+            <summary>Sandbox practice (testing, no credits)</summary>
+            <p>Fly any mission in any aircraft without saving progress. Arcade is the main game.</p>
+            <button id="create-sandbox" type="button" disabled>Start sandbox game</button>
           </details>
           <div id="game-directory" hidden>
             <p id="games-status" aria-live="polite"></p>
@@ -92,9 +63,35 @@
         </div>
         <div id="room" hidden>
           <p id="room-title"></p>
-          <div class="row"><button id="copy">Copy invite link</button><button id="leave">Leave room</button></div>
+          <p id="room-phase"></p>
+          <div id="briefing">
+            <p id="briefing-summary"></p>
+            <form id="plan">
+              <label for="mission">Mission</label>
+              <select id="mission"></select>
+              <label for="aircraft-1">Aircraft</label>
+              <select id="aircraft-1"></select>
+              <label id="aircraft-2-label" for="aircraft-2">Second aircraft</label>
+              <select id="aircraft-2"></select>
+              <label id="intensity-label" for="intensity">Drone intensity</label>
+              <select id="intensity">
+                <option value="relaxed">Relaxed</option>
+                <option value="standard" selected>Standard</option>
+                <option value="hard">Hard</option>
+              </select>
+              <label id="assisted-crew-row"><input id="assisted-crew" type="checkbox"> Assisted Crew</label>
+            </form>
+          </div>
           <h2>Choose a seat</h2>
           <div id="seats"></div>
+          <div id="crew-actions" class="row">
+            <button id="ready" type="button" aria-pressed="false">Ready</button>
+            <button id="launch" class="primary" type="button">Launch</button>
+            <button id="retry" type="button">Retry</button>
+            <button id="to-briefing" type="button">Back to briefing</button>
+            <button id="end-mission" type="button">End mission for crew</button>
+          </div>
+          <div class="row"><button id="copy">Copy invite link</button><button id="leave">Leave room</button></div>
         </div>
       </section>
       <section id="flight-panel" hidden aria-label="Flight controls">

@@ -1,6 +1,6 @@
 # Implementation status
 
-Phases 1–6 are complete and Phase 7 is in progress: the first arcade slice is playable and the catalog and room-lifecycle work is next. Same-room mission changes, larger maps and later aircraft remain in the [Phase 7 plan](docs/phase-7-plan.md). Each phase's verification record is in the [status history](docs/archive/implementation-status-2026-11-27.md). Decisions are in the ADRs under `docs/adr/`.
+Phases 1–6 are complete. Phase 7 has saved Arcade progression, separate catalogs and a host-led briefing that keeps the crew together between missions. Guest suggestions, shared unlocks, larger maps and later aircraft remain in the [Phase 7 plan](docs/phase-7-plan.md). Earlier verification is in the [status history](docs/archive/implementation-status-2026-11-27.md).
 
 Keep this file to open items. When a check passes, remove it and record the result in the matching ADR or commit message.
 
@@ -9,6 +9,7 @@ Keep this file to open items. When a check passes, remove it and record the resu
 Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. Emulation and desktop browsers cannot settle them.
 
 - **Client module split (ADR 15).** Use the VR lobby to create, join, change comfort settings and buy unlocks. Take a seat, hand off with Assisted Crew, and return to the lobby from the lap tablet. Confirm that menu choices match the desktop page after exiting VR.
+- **Briefing and relaunch (ADR 18).** Run one two-headset mission change, then repeat with a desktop guest. Check controller navigation, legibility, the launch transition, and whether both players can find the same mission and ready up after returning to the briefing. [Playtest steps](docs/guides/headset-playtest.md#play-on-quest-2-or-quest-3-over-wi-fi)
 - **Comfort and reach.** Check seated reach for the stick, throttle, aim grips, nose yoke handles, every cockpit switch and the lap tablet. Repeat with **Stick on left**. Check comfort when banking, climbing, hovering and translating, and during gunner views out the rear, port side and nose glazing.
 - **Readability.** Check instruments, mission and ammo displays, target and convoy markers, the port scope at each zoom, and the nose sight optics.
 - **Input interruptions.** Interrupt tracking, open the system menu, and release grip or trigger during sustained fire and during a seat handoff. Fire should stop and controls should not jump on regrab.
@@ -21,5 +22,4 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. Emulation a
 
 ## Known limits
 
-- The browser regression's bomber step fires one burst at a moving drone and occasionally misses under two software renderers. Rerun it before treating a miss as a regression.
 - The standard desktop gamepad mapping has not been tested with a physical controller.
