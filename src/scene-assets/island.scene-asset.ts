@@ -46,6 +46,16 @@ const pavementPaint = new MeshBasicMaterial({
 const white = material(0xe8dfc7);
 const rust = material(0xb75d45);
 const stone = material(0x49665c);
+const seaMaterial = makeSea();
+
+export function makeOcean(radius: number, z: number) {
+  const sea = new Mesh(new CircleGeometry(radius, 36), seaMaterial);
+  sea.name = 'Open water with swell and surface ripples';
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(0, -5, z);
+  sea.renderOrder = 2;
+  return sea;
+}
 
 export const island = new Group();
 island.name = 'Island airfield';
@@ -58,9 +68,7 @@ function disk(radius: number, y: number, color: MeshBasicMaterial, stretch = 1) 
   return mesh;
 }
 // Render the beach and sea after the opaque ground so covered pixels can fail the depth test.
-const sea = disk(5300, -5, makeSea());
-sea.name = 'Open water with swell and surface ripples';
-sea.renderOrder = 2;
+island.add(makeOcean(5300, islandCenterZ));
 disk(658, -1.8, sand, islandStretch).renderOrder = 1;
 island.add(makeGrass());
 island.add(makeAirfieldVegetation(), makeRunwayDetails(pavementPaint, white));

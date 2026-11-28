@@ -4,6 +4,7 @@ import { chromium, type Page } from 'playwright';
 import { bankAngle, orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { aircraftDefinitions, type AircraftDefinition } from '../src/shared/aircraft.ts';
 import { rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
+import { arcPracticeTargets } from '../src/shared/missions/outer-island.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 import { trainerAim } from './trainer-aim.ts';
@@ -129,14 +130,15 @@ const leave = async (page: Page) => {
   await button(page, 'Create game').click();
 };
 
-async function aimTrainers(targets: (() => number | undefined)[], finished: () => boolean, label: string) {
+async function aimTrainers(targets: (() => number | undefined)[], finished: () => boolean, label: string,
+  specs: readonly { position: Vec3 }[] = strikeTargets) {
   for (let attempt = 0; attempt < 120; attempt++) {
     if (finished()) return;
     await Promise.all(targets.map(async (target, i) => {
       const index = target();
       const craft = (i ? bTrace : aTrace).latest()?.aircraft[i];
       if (index !== undefined && craft) {
-        await pages[i].evaluate((command) => Reflect.set(window, 'trainerFlight', command), trainerAim(craft, strikeTargets[index].position));
+        await pages[i].evaluate((command) => Reflect.set(window, 'trainerFlight', command), trainerAim(craft, specs[index].position));
       }
     }));
     await delay(45);
@@ -643,9 +645,53 @@ try {
     assert.deepEqual(secondRun.aircraft.map((aircraft) => aircraft.generation),
       firstRun.aircraft.map((aircraft) => aircraft.generation + 1));
     for (const page of pages) assert.equal(page.url(), arcadeInvite);
+    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await button(a, 'Back to briefing').click();
+    await a.getByLabel('Mission', { exact: true }).selectOption('starter');
+    await b.locator('#briefing-summary').filter({ hasText: 'Training strike' }).waitFor();
+    await Promise.all([button(a, 'Blue · Pilot').click(), button(b, 'Orange · Pilot').click()]);
+    await launch(a, b);
+    await Promise.all(pages.map((page) => page.keyboard.down('Space')));
+    await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Training replay should earn another 60 credits');
+    for (const page of pages) {
+      await page.keyboard.up('Space');
+      await page.getByText('Mission complete · Targets +20 · Objectives +20 · Completion +20', { exact: true }).filter({ visible: true }).waitFor();
+      await button(page, 'Lobby').click();
+    }
+    await button(a, 'Back to briefing').click();
+    await button(a, 'Aircraft · Swift and Outer Island · 80').click();
+    await a.getByText('Balance · 0 credits', { exact: true }).waitFor();
+    await a.getByLabel('Mission', { exact: true }).selectOption('arc-practice');
+    await b.locator('#briefing-summary').filter({ hasText: 'Outer Island · Swift + Swift' }).waitFor();
+    await Promise.all([button(a, 'Blue · Pilot').click(), button(b, 'Orange · Pilot').click()]);
+    await launch(a, b);
+    await a.getByText('Arc repeater ∞ · Bomb 0', { exact: true }).waitFor();
+    const generation = craft(aTrace, 'blue')!.generation;
+    await a.keyboard.press('r');
+    await until('The practice reset should restore the Swift approach', () => craft(aTrace, 'blue')?.generation === generation + 1);
+    await a.keyboard.down('Space');
+    await aimTrainers([() => 0], () => bTrace.latest()?.strike?.targets[0].health === 0,
+      'The crew should see the Arc repeater break the shield target', arcPracticeTargets);
+    await a.keyboard.up('Space');
+    await a.getByText('Unscored practice', { exact: true }).filter({ visible: true }).waitFor();
+    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await button(a, 'Back to briefing').click();
+    await a.getByLabel('Mission', { exact: true }).selectOption('outer-strike');
+    await a.getByLabel('Armor difficulty').selectOption('hard');
+    await b.locator('#briefing-summary').filter({ hasText: 'Swift + Swift · Hard' }).waitFor();
+    await Promise.all([button(a, 'Blue · Pilot').click(), button(b, 'Orange · Pilot').click()]);
+    await launch(a, b);
+    await b.getByText('Targets 0/3 · Vault sealed · 0 pts', { exact: true }).waitFor();
+    assert.equal(bTrace.latest()?.strike?.activity, 'outer-strike');
+    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await button(a, 'Back to briefing').click();
+    await a.getByLabel('Mission', { exact: true }).selectOption('starter');
+    await b.locator('#briefing-summary').filter({ hasText: 'Starter Island · Trainer + Trainer' }).waitFor();
+    for (const page of pages) assert.equal(page.url(), arcadeInvite);
+    console.log('Outer Island: bought with earned credits, practiced the Arc repeater, changed armor difficulty, and returned to Starter Island on the same invite');
     await Promise.all(pages.map(leave));
     await a.reload();
-    await a.getByText('Balance · 20 credits').waitFor();
+    await a.getByText('Balance · 0 credits', { exact: true }).waitFor();
     await button(a, 'Missions · Second Shift · Owned').waitFor();
     await button(b, 'Start arcade game').click();
     await b.getByLabel('Mission', { exact: true }).selectOption('tandem');

@@ -1,5 +1,6 @@
 import { createSystem, Vector3, type Group, type World } from '@iwsdk/core';
 import { ROOM_CODE, type Snapshot } from '../shared/protocol.ts';
+import { mission } from '../shared/missions/catalog.ts';
 import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
@@ -25,13 +26,20 @@ const NOSE_REACH = 0.065;
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, helicopterCabin, gunnerStations, nose, yoke] = await Promise.all([
+  const [views, shell, range, helicopterCabin, gunnerStations, nose, yoke, outerIsland] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('helicopterCabin'), world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('poweredYoke'),
+    world.assets.instantiate<Group>('outerIsland'),
   ]);
   const cockpit = new CockpitView(world, shell, helicopterCabin, gunnerStations, nose, yoke);
-  const game = new FlightGame(world, surface, views, cockpit, range);
+  const starterIsland = world.scene.getObjectByName('Island airfield');
+  outerIsland.visible = false;
+  world.createTransformEntity(outerIsland);
+  const game = new FlightGame(world, surface, views, cockpit, range, (outer) => {
+    if (starterIsland) starterIsland.visible = !outer;
+    outerIsland.visible = outer;
+  });
   world.registerSystem(class FlightSystem extends createSystem({}) {
     update(dt: number) { game.update(Math.min(dt, 0.1)); }
   });
@@ -79,12 +87,15 @@ class FlightGame {
   private readonly views: AircraftViews;
   private readonly cockpit: CockpitView;
   private readonly range: StrikeView;
+  private readonly showOuterIsland: (visible: boolean) => void;
 
-  constructor(world: World, surface: HTMLElement, views: AircraftViews, cockpit: CockpitView, range: StrikeView) {
+  constructor(world: World, surface: HTMLElement, views: AircraftViews, cockpit: CockpitView, range: StrikeView,
+    showOuterIsland: (visible: boolean) => void) {
     this.world = world;
     this.views = views;
     this.cockpit = cockpit;
     this.range = range;
+    this.showOuterIsland = showOuterIsland;
     this.lessonMenu.root.position.set(0, -0.06, -0.84);
     this.lessonMenu.root.scale.setScalar(0.72);
     cockpit.root.add(this.lessonMenu.root);
@@ -331,6 +342,7 @@ class FlightGame {
     this.xr.timing.pause();
     this.handoff.reset();
     this.range.receive(undefined, 0, 0);
+    this.showOuterIsland(false);
     this.desktopLobby.clearSeats();
     this.cockpit.root.visible = false;
     for (const view of this.views.values()) view.clear();
@@ -343,6 +355,9 @@ class FlightGame {
     const { seat, flight, definition, capabilities } = this.session.seat;
     const now = performance.now();
     const gap = snapshot.tick - (previous?.tick ?? snapshot.tick);
+    if (snapshot.plan.mission !== previous?.plan.mission) {
+      this.showOuterIsland(mission(snapshot.plan.mission).map === 'outer-island');
+    }
     this.handoff.refresh();
     this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, snapshot.aircraft[0]?.crew?.designation);
     // Hide aircraft from an earlier plan or run.

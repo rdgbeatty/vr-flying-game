@@ -4,6 +4,7 @@ import { dot, orientationFromEuler, rotateVector, type Vec3 } from '../shared/fl
 import { STEP } from '../shared/flight.ts';
 import { mission, missionTargets, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../shared/missions/defense.ts';
+import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import type { StrikeActivity, StrikeEvent, StrikeSnapshot, WeaponReadout } from '../shared/strike.ts';
 import {
@@ -17,7 +18,7 @@ import { RangeObjective, TargetsObjective } from './objectives/targets.ts';
 type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; target?: string };
 type Projectile = {
   id: number; from: Vec3; direction: Vec3; distance: number; traveled: number;
-  aircraftId: string; damage: number; station?: 'observer';
+  aircraftId: string; damage: number; effect: 'gun' | 'arc' | 'burst'; station?: 'observer';
 };
 
 // Hit boxes around a target's position: ground robots have a hull and turret; drones have one box.
@@ -27,6 +28,10 @@ const turretLow: Vec3 = [-1.85, 3.3, -1.65];
 const turretHigh: Vec3 = [1.85, 5, 1.65];
 const droneLow: Vec3 = [-6.65, -0.97, -3.5];
 const droneHigh: Vec3 = [6.65, 1.16, 3.5];
+const armorLow: Vec3 = [-5.6, 0, -4];
+const armorHigh: Vec3 = [5.6, 6.2, 4];
+const bunkerLow: Vec3 = [-12, 0, -9];
+const bunkerHigh: Vec3 = [12, 8, 9];
 
 function collisionDistance(from: Vec3, direction: Vec3, center: Vec3, low: Vec3, high: Vec3, start: number, end: number) {
   for (let axis = 0; axis < 3; axis++) {
@@ -93,6 +98,8 @@ export class StrikeRange {
   private readonly events: StrikeEvent[] = [];
   private readonly host: ObjectiveHost;
   private readonly creditTarget?: (id: string, completed: boolean) => void;
+  private readonly creditObjective?: (id: string, completed: boolean) => void;
+  private readonly armor: number;
   /** Air targets are hit with drone boxes and marked where they fly. */
   private readonly airTargets: boolean;
   private nextId = 0;
@@ -104,11 +111,14 @@ export class StrikeRange {
   run = 0;
 
   constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard',
-    creditTarget?: (id: string, completed: boolean) => void, targetCount?: number, run = 0) {
+    creditTarget?: (id: string, completed: boolean) => void, targetCount?: number, run = 0,
+    creditObjective?: (id: string, completed: boolean) => void) {
     this.activity = activity;
     this.run = run;
     this.definition = mission(activity);
     this.creditTarget = creditTarget;
+    this.creditObjective = creditObjective;
+    this.armor = outerArmor[intensity];
     this.objective = createObjective(this.definition, intensity);
     this.airTargets = this.definition.markerHeight === undefined;
     this.targets = missionTargets(activity, targetCount).map((definition) => ({
@@ -119,6 +129,7 @@ export class StrikeRange {
       targets: this.targets,
       addScore: (points) => { this.score += points; },
       complete: () => { this.complete = true; },
+      ...(creditObjective ? { awardObjective: (id: string) => creditObjective(id, false) } : {}),
       fireAtLead: (from, damage) => this.fireAtLead(from, damage),
       clearDrops: () => { this.drops.length = 0; },
       holdDrops: () => {
@@ -180,7 +191,7 @@ export class StrikeRange {
     const from = mountPosition(pose, mount.position);
     const heading = rotateVector(pose.orientation, 0, 0, -1);
     if (kind === 'gun') {
-      this.fireGun(aircraftId, from, heading, mount.damage, tick);
+      this.fireGun(aircraftId, from, heading, mount.damage, tick, mount.id === 'arc-repeater' ? 'arc' : 'gun');
     } else {
       const id = this.event(tick, 'drop', aircraftId, from);
       this.drops.push({
@@ -253,12 +264,28 @@ export class StrikeRange {
   }
 
   private fireGun(aircraftId: string, from: Vec3, heading: Vec3, damage: number, tick: number,
-    effect: 'gun' | 'burst' = 'gun', station?: 'observer') {
+    effect: Projectile['effect'], station?: 'observer') {
     const range = station ? 480 : 360;
     const distance = heading[1] < 0 ? Math.max(0, Math.min(range, -from[1] / heading[1])) : range;
     if (!distance) return;
     const id = this.event(tick, effect, aircraftId, from, alongShot(from, heading, distance), station);
-    this.projectiles.push({ id, aircraftId, damage, station, from, direction: heading, distance, traveled: 0 });
+    this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction: heading, distance, traveled: 0 });
+  }
+
+  private targetCollision(target: Target, shot: Projectile, end: number) {
+    const { from, direction, traveled } = shot;
+    const position = target.position;
+    if (this.airTargets) return collisionDistance(from, direction, position, droneLow, droneHigh, traveled, end);
+    if (target.definition.kind === 'armored') return collisionDistance(from, direction, position, armorLow, armorHigh, traveled, end);
+    if (target.definition.kind === 'bunker') return collisionDistance(from, direction, position, bunkerLow, bunkerHigh, traveled, end);
+    return Math.min(collisionDistance(from, direction, position, hullLow, hullHigh, traveled, end),
+      collisionDistance(from, direction, position, turretLow, turretHigh, traveled, end));
+  }
+
+  private projectileDamage(target: Target, shot: Projectile) {
+    const { kind, health } = target.definition;
+    const shielded = kind === 'bunker' || (kind === 'armored' && shot.effect !== 'arc');
+    return shielded && armorUp(target.health, health) ? Math.max(1, Math.round(shot.damage * this.armor)) : shot.damage;
   }
 
   private stepProjectiles(tick: number) {
@@ -269,18 +296,15 @@ export class StrikeRange {
       let hit: Target | undefined;
       for (const target of this.targets) {
         if (!target.health || target.active === false) continue;
-        const { from, direction, traveled } = shot;
-        const bound = Math.min(end, distance);
-        const near = this.airTargets ? collisionDistance(from, direction, target.position, droneLow, droneHigh, traveled, bound) :
-          Math.min(collisionDistance(from, direction, target.position, hullLow, hullHigh, traveled, bound),
-            collisionDistance(from, direction, target.position, turretLow, turretHigh, traveled, bound));
+        const near = this.targetCollision(target, shot, Math.min(end, distance));
         if (near < distance) {
           hit = target;
           distance = near;
         }
       }
       if (hit) {
-        this.damage(hit, shot.damage, shot.aircraftId, tick, shot.station, alongShot(shot.from, shot.direction, distance), shot.id);
+        this.damage(hit, this.projectileDamage(hit, shot), shot.aircraftId, tick, shot.station,
+          alongShot(shot.from, shot.direction, distance), shot.id);
       }
       if (hit || end >= shot.distance) this.projectiles.splice(i, 1);
       else {
@@ -334,14 +358,17 @@ export class StrikeRange {
     this.score += target.definition.points;
     this.event(tick, 'destroyed', aircraftId, point, undefined, station, shot);
     this.objective.destroyed(this.host, target, tick);
-    this.creditTarget?.(target.definition.id, this.complete);
+    const { id } = target.definition;
+    this.creditTarget?.(this.definition.endless ? `${id}/${target.wave}` : id, this.complete);
   }
 
   /** Advances one tick. `lead` is the first aircraft, which defense missions protect. */
   step(tick: number, pilotPresent = true, lead?: FlightPose, leadId = '') {
     this.tick = tick;
     this.lead = lead ? { id: leadId, pose: lead } : undefined;
+    const complete = this.complete;
     this.objective.step(this.host, { tick, lead, pilotPresent, finished: this.finished });
+    if (!complete && this.complete) this.creditObjective?.('complete', true);
     if (!this.finished) this.stepProjectiles(tick);
     // The two guided styles have different flight times, so later launches can arrive first.
     for (let i = 0; i < this.drops.length;) {

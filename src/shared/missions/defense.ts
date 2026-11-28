@@ -13,6 +13,12 @@ export const defenseTuning = {
   hard: { interval: 37, damage: 12 },
 } satisfies Record<DefenseIntensity, { interval: number; damage: number }>;
 
+export const defenseIntensityHelp: Record<DefenseIntensity, string> = {
+  relaxed: 'Drones fire less often and do less damage',
+  standard: 'Drones fire at the standard rate and damage',
+  hard: 'Drones fire more often and do more damage',
+};
+
 export const defenseDrones = [
   { id: 'kite-1', position: defenseApproach, offset: [-34, 12, 118], health: 48, points: 100, spawnTick: 38, wave: 1 },
   { id: 'kite-2', position: defenseApproach, offset: [33, 9, 131], health: 54, points: 100, spawnTick: 78, wave: 1 },

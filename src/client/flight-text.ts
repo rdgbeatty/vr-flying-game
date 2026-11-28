@@ -1,6 +1,7 @@
 import { aircraftDefinitions, type AircraftDefinition, type Station } from '../shared/aircraft.ts';
-import { crewWeaponLabels } from '../shared/weapons.ts';
+import { crewWeaponLabels, weapons } from '../shared/weapons.ts';
 import { mission } from '../shared/missions/catalog.ts';
+import { armorUp, outerTargets } from '../shared/missions/outer-island.ts';
 import { KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
@@ -23,6 +24,10 @@ export function strikeProgress(strike: StrikeSnapshot) {
   }
   let destroyed = 0;
   for (const target of strike.targets) if (target.health === 0) destroyed++;
+  if (strike.activity === 'outer-strike' && !strike.complete) {
+    const health = strike.targets[2]?.health;
+    if (health) return `Targets ${destroyed}/${strike.targets.length} · Vault ${armorUp(health, outerTargets[2].health) ? 'sealed' : 'exposed'}`;
+  }
   return mission(strike.activity).objective === 'range' ? 'Free play' :
     strike.complete ? 'Strike complete' : `Targets ${destroyed}/${strike.targets.length}`;
 }
@@ -137,6 +142,11 @@ export function weaponStatus(strike: StrikeSnapshot, flight: AircraftSnapshot, s
   const confirmed = hit ? ' · Hit confirmed' : '';
   if (flight.crew) return crewArsenal(flight, seat.gunner, tick, pilotPresent) + confirmed;
   const { gun, bomb, bombReadyAt } = flight.weapons ?? { gun: 0, bomb: 0, bombReadyAt: 0 };
-  return `Gun ${gun ?? '∞'} · Bomb ${bomb ?? '∞'}` +
+  return `${pilotGunLabel(flight)} ${gun ?? '∞'} · Bomb ${bomb ?? '∞'}` +
     (confirmed || (bombReadyAt > tick ? ' · Bomb cooling' : dropReady ? ' · Drop now' : ''));
+}
+
+export function pilotGunLabel(flight: AircraftSnapshot) {
+  const mount = aircraftDefinitions[flight.archetype].weaponMounts?.gun;
+  return mount ? weapons[mount.id].label : 'Gun';
 }

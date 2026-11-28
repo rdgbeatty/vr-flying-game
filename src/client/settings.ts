@@ -1,4 +1,4 @@
-import { defenseIntensities, type DefenseIntensity } from '../shared/missions/defense.ts';
+import type { DefenseIntensity } from '../shared/missions/defense.ts';
 
 type Listener<T> = (changed: ReadonlySet<keyof T>) => void;
 
@@ -84,5 +84,4 @@ export interface LobbyOptions {
 
 export const defaultLobbyOptions: LobbyOptions = { listed: true };
 
-export const intensityOrder = defenseIntensities;
 export const intensityLabels: Record<DefenseIntensity, string> = { relaxed: 'Relaxed', standard: 'Standard', hard: 'Hard' };

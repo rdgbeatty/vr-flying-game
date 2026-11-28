@@ -1,17 +1,19 @@
 import { defineAssets } from '@iwsdk/core';
 import { cockpitShell } from './scene-assets/cockpit.scene-asset.ts';
 import { island } from './scene-assets/island.scene-asset.ts';
+import { outerIsland } from './scene-assets/outer-island.scene-asset.ts';
+import { armoredTarget, bunkerTarget } from './scene-assets/outer-targets.scene-asset.ts';
 import { rangeTarget } from './scene-assets/range-target.scene-asset.ts';
 import { crewTurret } from './scene-assets/crew-turret.scene-asset.ts';
 import { fortress, convoyTruck } from './scene-assets/fortress.scene-asset.ts';
 import { bomber, defenseDrone } from './scene-assets/bomber.scene-asset.ts';
 import { helicopter, helicopterCabin } from './scene-assets/helicopter.scene-asset.ts';
-import { bluePlane, orangePlane, tandemPlane } from './scene-assets/aircraft.scene-asset.ts';
+import { bluePlane, orangePlane, swiftPlane, tandemPlane } from './scene-assets/aircraft.scene-asset.ts';
 import { poweredNose, poweredNoseInterior, poweredYoke } from './scene-assets/powered-nose.scene-asset.ts';
 import { gunnerStations } from './scene-assets/gunner-stations.scene-asset.ts';
 
 export default defineAssets({
-  island, bluePlane, orangePlane, helicopter, cockpitShell, rangeTarget, crewTurret,
+  island, outerIsland, bluePlane, orangePlane, swiftPlane, helicopter, cockpitShell, rangeTarget, crewTurret,
   fortress, convoyTruck, bomber, defenseDrone, helicopterCabin, gunnerStations,
-  tandemPlane, poweredNose, poweredNoseInterior, poweredYoke,
+  tandemPlane, poweredNose, poweredNoseInterior, poweredYoke, armoredTarget, bunkerTarget,
 });

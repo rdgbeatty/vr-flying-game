@@ -7,11 +7,11 @@ import type { Activity } from '../../shared/strike.ts';
 import { ImmersiveMenu, type MenuRow } from '../immersive-menu.ts';
 import type { ClientSession } from '../session.ts';
 import {
-  intensityLabels, intensityOrder, nextOf, sliders, stepSlider, vrRefreshRates, vrResolutions,
+  nextOf, sliders, stepSlider, vrRefreshRates, vrResolutions,
   type CockpitSettings, type LobbyOptions, type Store,
 } from '../settings.ts';
 import {
-  aircraftChoices, canEndSortie, crewReady, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionChoices,
+  aircraftChoices, canEndSortie, crewReady, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionBrief, missionChoices,
   phaseNames, planSummary, roomTitle, seatChoices, statusText, unlockChoices, walletText, type LobbyChoice,
 } from './lobby-text.ts';
 
@@ -240,9 +240,10 @@ export class ImmersiveLobby {
       cycle<Archetype | 'none'>('Second aircraft', second, plan.aircraft[1] ?? 'none',
         (next) => withAircraft(plan, 1, next === 'none' ? null : next, mode, owned));
     }
-    if (mission(plan.mission).intensity) {
-      rows.push({ label: `Drone intensity · ${intensityLabels[plan.intensity ?? 'standard']}`,
-        run: () => session.setPlan({ ...plan, intensity: nextOf(intensityOrder, plan.intensity ?? 'standard') }) });
+    const difficulty = difficultyChoices(plan);
+    if (difficulty.length) {
+      cycle(mission(plan.mission).intensity === 'drones' ? 'Drone intensity' : 'Armor difficulty',
+        difficulty, plan.intensity ?? 'standard', (intensity) => ({ ...plan, intensity }));
     }
     if (plan.aircraft.some(crewedAircraft)) {
       rows.push({ label: `Assisted Crew · ${plan.assistedCrew ? 'On' : 'Off'}`, run: () => {
@@ -259,6 +260,9 @@ export class ImmersiveLobby {
     const briefing = snapshot.phase === 'briefing';
     const hosting = session.hosting;
     if (briefing && hosting) this.planRows(rows);
+    if (briefing) {
+      for (const label of missionBrief(snapshot.plan)) rows.push({ label });
+    }
     for (const choice of seatChoices(snapshot, profile, playerId)) {
       rows.push({ label: choice.label, run: choice.enabled ? () => session.claim(choice.id) : undefined });
     }

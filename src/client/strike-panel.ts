@@ -3,7 +3,7 @@ import {
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
-import { crewArsenal, defenseCue, strikeProgress } from './flight-text.ts';
+import { crewArsenal, defenseCue, pilotGunLabel, strikeProgress } from './flight-text.ts';
 
 export class StrikePanel {
   readonly root = new Group();
@@ -52,7 +52,7 @@ export class StrikePanel {
     const bottom = strike?.complete || lost ? 'HOST CAN RETRY' : hit ? 'HIT CONFIRMED' :
       strike?.defense && !gunner ? defenseCue(strike, drop).toUpperCase() :
       flight.crew ? crewArsenal(flight, gunner, tick, pilotPresent).toUpperCase() :
-        strike ? `GUN ${weapons?.gun ?? '∞'}   ·   BOMB ${weapons?.bomb ?? '∞'} ${state}` : 'STRAIGHT & LEVEL';
+        strike ? `${pilotGunLabel(flight).toUpperCase()} ${weapons?.gun ?? '∞'}   ·   BOMB ${weapons?.bomb ?? '∞'} ${state}` : 'STRAIGHT & LEVEL';
     const lit = Boolean(strike?.complete || lost || hit || drop || mark);
     if (top === this.first && bottom === this.second && lit === this.lit) return;
     this.first = top;

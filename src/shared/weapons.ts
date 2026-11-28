@@ -18,6 +18,7 @@ export interface WeaponDefinition {
 
 export const weapons = {
   'fixed-gun': { label: 'Gun', kind: 'gun', cooldown: 4, ammo: 80, damage: 12 },
+  'arc-repeater': { label: 'Arc repeater', kind: 'gun', cooldown: 6, ammo: 72, damage: 20 },
   'arcade-bomb': { label: 'Bomb', kind: 'bomb', cooldown: 38, ammo: 4, damage: 100 },
   'nose-turret': { label: 'Turret', kind: 'turret', cooldown: 5, ammo: 90, damage: 18 },
   'side-turret': { label: 'Turret', kind: 'turret', cooldown: 4, ammo: 100, damage: 15 },
@@ -42,14 +43,14 @@ export function bombPoint(from: Vec3, heading: Vec3): Vec3 {
 // Pilot stations fire a fixed gun and drop bombs.
 
 export type Weapon = 'gun' | 'bomb';
-export interface PilotMount { position: Vec3; cooldown: number; ammo: number; damage: number }
+export interface PilotMount { id: WeaponId; position: Vec3; cooldown: number; ammo: number; damage: number }
 export type PilotMounts = Record<Weapon, PilotMount>;
 
 /** Mounts a fixed gun and a bomb at aircraft-local positions. */
 export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): PilotMounts {
   const mount = ([id, position]: [WeaponId, Vec3]) => {
     const { cooldown, ammo, damage } = weapons[id];
-    return { position, cooldown, ammo, damage };
+    return { id, position, cooldown, ammo, damage };
   };
   return { gun: mount(gun), bomb: mount(bomb) };
 }

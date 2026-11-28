@@ -149,6 +149,15 @@ export const aircraftDefinitions = {
     bankLimit: radians(17), pitchLimit: radians(15),
     turnRate: 0.90, response: 3.5, speed: { max: 24, vertical: 13 },
   },
+  swift: {
+    ...trainer, name: 'Swift', liveries: ['swiftPlane'], bankLimit: radians(36),
+    weaponMounts: pilotMounts(['arc-repeater', [0, 0.12, -3.6]], ['arcade-bomb', [0, -0.24, -0.8]]),
+    aerodynamics: {
+      ...trainer.aerodynamics, mass: 1050, wingArea: 14, chord: 1.65, span: 8.5,
+      inertia: [1320, 2050, 1500], maxThrust: 4700, cruiseSpeed: 130 / KNOTS_PER_MPS,
+      parasiteDrag: 0.032,
+    },
+  },
 } satisfies Record<string, AircraftDefinition>;
 
 export type Archetype = keyof typeof aircraftDefinitions;

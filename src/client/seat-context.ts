@@ -51,7 +51,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   if (!snapshot) return unseated;
   const chosen = snapshot.seats.find((entry) => entry.occupant === playerId);
   const host = snapshot.host === playerId;
-  const payloadLocked = Boolean(snapshot.mode === 'arcade' && !profile?.owned.includes('payload'));
+  const payloadLocked = Boolean(snapshot.mode === 'arcade' && snapshot.plan.mission !== 'defense' && !profile?.owned.includes('payload'));
   const flight = chosen && snapshot.aircraft.find((craft) => craft.id === chosen.aircraftId);
   // A seat chosen in the briefing has no aircraft yet. The player stays in the lobby until launch.
   if (!chosen || !flight) return { capabilities: { ...noCapabilities, payloadLocked, host } };

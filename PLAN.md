@@ -1,6 +1,6 @@
 # PLAN.md — Cooperative VR Air Combat Sandbox
 
-**Status.** Phases 1–6 are complete. Phase 7 has saved Arcade progression, separate catalogs, and host-led mission changes within the same room. See the [Phase 7 plan](docs/phase-7-plan.md) for the remaining work. Phase 8 deployment is in place on GitHub Pages and Cloudflare Workers, with polish still open.
+**Status.** Phases 1–6 are complete. Phase 7 has saved Arcade progression, host-led mission changes within the same room, unlocks for the flagship sorties, and a second island with the Swift. See the [Phase 7 plan](docs/phase-7-plan.md) for the remaining work. Phase 8 deployment is in place on GitHub Pages and Cloudflare Workers, with polish still open.
 **Target:** Meta Quest 2 and Quest 3 (standalone WebXR), plus conventional desktop browsers  
 **Stack:** TypeScript, Meta Immersive Web SDK (IWSDK), Three.js, Vite, and a lightweight TypeScript multiplayer server  
 **Working title:** Cooperative Air Combat Sandbox (placeholder; no branding work yet)

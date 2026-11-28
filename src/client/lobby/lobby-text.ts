@@ -1,5 +1,8 @@
 import { aircraftDefinitions, type Archetype } from '../../shared/aircraft.ts';
+import { maps } from '../../shared/maps.ts';
 import { mission, sortieCatalog } from '../../shared/missions/catalog.ts';
+import { defenseIntensities, defenseIntensityHelp, type DefenseIntensity } from '../../shared/missions/defense.ts';
+import { outerArmorHelp } from '../../shared/missions/outer-island.ts';
 import {
   aircraftOptions, aircraftSlots, ownedSorties, slotNames, type FlightPlan,
 } from '../../shared/missions/plan.ts';
@@ -26,8 +29,24 @@ export const aircraftSummary = ({ aircraft }: FlightPlan) =>
 
 /** The plan in one line, for players who are not choosing it. */
 export function planSummary(plan: FlightPlan) {
-  return [planTitle(plan), aircraftSummary(plan), plan.intensity && `${intensityLabels[plan.intensity]} drones`,
+  const definition = mission(plan.mission);
+  return [planTitle(plan), maps[definition.map].label, aircraftSummary(plan), plan.intensity && intensityLabels[plan.intensity],
     plan.assistedCrew && 'Assisted Crew'].filter(Boolean).join(' · ');
+}
+
+export function difficultyChoices(plan: FlightPlan): LobbyChoice<DefenseIntensity>[] {
+  const intensity = mission(plan.mission).intensity;
+  if (!intensity) return [];
+  const help = intensity === 'armor' ? outerArmorHelp : defenseIntensityHelp;
+  return defenseIntensities.map((id) => ({ id, label: `${intensityLabels[id]} · ${help[id]}`, enabled: true }));
+}
+
+export function missionBrief(plan: FlightPlan): readonly string[] {
+  switch (plan.mission) {
+    case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Arc rounds bypass shields. Bombs bypass vault armor.'];
+    case 'arc-practice': return ['Fire the Arc repeater at the shield robots.', 'The robots respawn in three seconds.'];
+    default: return [];
+  }
 }
 
 export const phaseNames: Record<RoomPhase, string> = { briefing: 'Briefing', flying: 'In flight', debrief: 'Debrief' };
@@ -124,8 +143,11 @@ export function unlockChoices({ profile, online }: ClientSession): LobbyChoice<U
 /** The personal debrief for an arcade run, or undefined outside one. */
 export function earningsSummary(snapshot: Snapshot | undefined, earnings: Earnings | undefined) {
   if (snapshot?.mode !== 'arcade' || !snapshot.strike) return undefined;
+  if (mission(snapshot.plan.mission).objective === 'range') return 'Unscored practice';
   const earned = earnings?.room === snapshot.code && earnings.run === snapshot.strike.run ? earnings.earnings : emptyEarnings();
-  const outcome = snapshot.strike.complete ? 'Mission complete' : snapshot.phase === 'debrief' ? 'Sortie ended' : 'Saved rewards';
+  const { convoy, defense, complete } = snapshot.strike;
+  const outcome = complete ? 'Mission complete' : convoy?.failed ? 'Convoy lost' : defense?.stage === 'lost' ? 'Bomber lost' :
+    snapshot.phase === 'debrief' ? 'Sortie ended' : 'Saved rewards';
   return `${outcome} · Targets +${earned.targets} · Objectives +${earned.objectives} · Completion +${earned.completion}`;
 }
 

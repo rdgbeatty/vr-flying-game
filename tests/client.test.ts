@@ -250,13 +250,15 @@ test('lobby choices and labels match between desktop and VR', () => {
   assert.equal(gameLabel({ code, mode: 'arcade', phase: 'flying', plan: { mission: 'crew', sortie: 'tandem', aircraft: ['tandem'] }, players: 1 }),
     'Tandem crew sortie · Game 6789 · 1/2 · In flight');
   assert.equal(planSummary({ mission: 'defense', aircraft: ['bomber'], intensity: 'hard', assistedCrew: true }),
-    'Bombing sortie · Lantern Bomber · Hard drones · Assisted Crew');
+    'Bombing sortie · Starter Island · Lantern Bomber · Hard · Assisted Crew');
 
   const { client } = session();
   client.profile = { balance: 40, owned: ['tandem'] };
   assert.deepEqual(sortieChoices(client).map(({ id }) => id), ['starter', 'tandem']);
   assert.deepEqual(unlockChoices(client).map(({ label, enabled }) => [label, enabled]), [
     ['Weapons · Arcade payload · 40', true], ['Aircraft · Tandem trainer · Owned', false], ['Missions · Second Shift · 40', true],
+    ['Aircraft · Swift and Outer Island · 80', false], ['Aircraft · Kestrel helicopter · 80', false],
+    ['Aircraft · Portside Gunship · 100', false], ['Aircraft · Lantern Bomber · 100', false],
   ]);
 
   const arcade = new Room(code, { mode: 'arcade' });
@@ -278,8 +280,8 @@ test('the host can only choose what the mode and unlocks allow', () => {
   assert.deepEqual(tandem, { mission: 'crew', sortie: 'tandem', aircraft: ['tandem'], assistedCrew: true });
 
   client.snapshot = new Room(code, { mode: 'sandbox' }).snapshot();
-  assert.equal(missionChoices(client).length, 8);
-  assert.equal(aircraftChoices(client, 0).length, 5, 'sandbox offers every aircraft');
+  assert.equal(missionChoices(client).length, 10);
+  assert.equal(aircraftChoices(client, 0).length, 6, 'sandbox offers every aircraft');
   const defense = withMission(client.snapshot.plan, 'defense', 'sandbox', []);
   assert.deepEqual(defense, { mission: 'defense', aircraft: ['tandem'], intensity: 'standard' },
     'the first aircraft that can carry the payload and a gunner replaces the trainers');

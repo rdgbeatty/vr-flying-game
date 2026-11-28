@@ -6,6 +6,8 @@
 
 Delivery step 1 is complete. Two profiles earn and keep credits from the starter sortie, buy unlocks, and recover a profile in another browser. Step 2 now has separate catalogs and a briefing, flight, and debrief in the same room, with the host choosing the mission and aircraft. Guest suggestions and access through a guest’s unlocks come in the next pass. [Progression ADR](adr/11-personal-sortie-progression.md) · [Briefing ADR](adr/18-briefing-room-lifecycle.md)
 
+Step 4 adds the Swift, Outer Island strike, an unscored Arc repeater drill, and Arcade unlocks for the Kestrel, Portside Gunship and Lantern Bomber. Physical-headset timing and pacing remain playtest gates. [Outer Island ADR](adr/20-outer-island-expansion.md)
+
 ## Owner decisions
 
 1. **Save progression per player.** Destroyed targets and completed objectives earn credits. Completing the mission grants a separate bonus. Each player spends their balance on the branch they prefer and carries their remaining credits and unlocks across rooms and play sessions.

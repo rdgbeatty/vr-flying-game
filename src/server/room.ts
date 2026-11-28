@@ -133,8 +133,11 @@ export class Room {
     this.aircraft.clear();
     this.run++;
     this.earnings.clear();
-    this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, plan.intensity, this.creditTarget(),
-      plan.sortie && sortieDefinition(plan.sortie).targetCount, this.run);
+    const scored = this.award && this.definition.objective !== 'range';
+    this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, plan.intensity,
+      scored ? (id, completed) => this.credit(`target/${id}`, 10, completed) : undefined,
+      plan.sortie && sortieDefinition(plan.sortie).targetCount, this.run,
+      scored ? (id, completed) => this.credit(`objective/${id}`, 0, completed) : undefined);
     const positions = spawnPoints(plan.mission, plan.aircraft);
     for (const [index, archetype] of plan.aircraft.entries()) {
       const id = aircraftSlots[index];
@@ -155,15 +158,16 @@ export class Room {
     for (const aircraft of this.aircraft.values()) this.updateAutopilot(aircraft);
   }
 
-  private creditTarget() {
-    const award = this.award;
-    if (!award) return undefined;
-    return (id: string, completed: boolean) => {
-      const run = this.run;
-      const profiles = [...this.players.values()].flatMap((player) => player.profileId && player.seat ? [player.profileId] : []);
-      if (profiles.length) award(run, { id: `${this.roomId}/${run}/${id}`, profiles,
-        earnings: { targets: 10, objectives: completed ? 20 : 0, completion: completed ? 20 : 0 } });
-    };
+  private credit(id: string, targets: number, completed: boolean) {
+    const profiles = [...this.players.values()].flatMap((player) => player.profileId && player.seat ? [player.profileId] : []);
+    if (profiles.length) this.award?.(this.run, {
+      id: `${this.roomId}/${this.run}/${id}`, profiles,
+      earnings: { targets, objectives: completed || !targets ? 20 : 0, completion: completed ? 20 : 0 },
+    });
+  }
+
+  private payloadAvailable(player?: Player) {
+    return this.mode === 'sandbox' || this.definition.objective === 'defense' || Boolean(player?.payload);
   }
 
   /** Replays the current plan from the start. */
@@ -423,7 +427,7 @@ export class Room {
     if (station.input !== 'flight') return;
     switch (message.type) {
       case 'drop':
-        if (this.mode === 'arcade' && !player.payload) return;
+        if (!this.payloadAvailable(player)) return;
         if (message.generation === aircraft.generation && aircraft.weapons && aircraft.config.weaponMounts) {
           this.strike?.fire('bomb', aircraft.spawn.id, aircraft.state, aircraft.config.weaponMounts,
             aircraft.weapons, this.tick);
@@ -484,6 +488,7 @@ export class Room {
   step(now: number) {
     this.tick++;
     const { definition } = this;
+    const { bounds: { ceiling, radius }, runway } = maps[definition.map];
     const lead = this.lead;
     const followed = definition.followsLead ? lead : undefined;
     const pilotPresent = !definition.needsPilot || Boolean(lead && this.hasPilot(lead));
@@ -529,11 +534,10 @@ export class Room {
       // Lost input and Heading Hold use the existing stabilized flight mode.
       const preferredAssist = state.assist;
       if (!pilot?.flight || aircraft.hold !== null) state.assist = true;
-      const crashed = stepFlight(state, command, config, STEP);
+      const crashed = stepFlight(state, command, config, STEP, runway);
       state.assist = preferredAssist;
       if (safeCollective) state.throttle = leverSetting;
       const [x, y, z] = state.position;
-      const { ceiling, radius } = maps[definition.map].bounds;
       if (crashed || y < config.floor || y > ceiling || Math.hypot(x, z) > radius) {
         if (aircraft === followed) this.strike?.leadLost();
         this.reset(aircraft);
@@ -569,7 +573,7 @@ export class Room {
       aircraft: [...this.aircraft.values()].map((craft) => {
         const snapshot = aircraftSnapshot(craft, this.definition);
         const occupant = craft.pilot.occupant;
-        if (this.mode === 'arcade' && snapshot.weapons && !(occupant && this.players.get(occupant)?.payload)) snapshot.weapons.bomb = 0;
+        if (snapshot.weapons && !this.payloadAvailable(occupant ? this.players.get(occupant) : undefined)) snapshot.weapons.bomb = 0;
         return snapshot;
       }),
       ...(this.strike ? { strike: this.strike.snapshot(this.owner()) } : {}),

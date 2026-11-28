@@ -5,7 +5,7 @@ import type { Vec3 } from './flight-math.ts';
 
 // Mission and combat state shared by the server and client. Mission definitions are in missions/catalog.ts.
 
-export const activities = ['flight', 'strike', 'range', 'crew', 'escort', 'defense', 'endless', 'rotor-strike'] as const;
+export const activities = ['flight', 'strike', 'range', 'crew', 'escort', 'defense', 'endless', 'rotor-strike', 'outer-strike', 'arc-practice'] as const;
 export type Activity = typeof activities[number];
 export type StrikeActivity = Exclude<Activity, 'flight'>;
 
@@ -22,7 +22,7 @@ export interface WeaponReadout {
 export interface StrikeEvent {
   id: number;
   tick: number;
-  kind: 'gun' | 'burst' | 'drop' | 'impact' | 'hit' | 'destroyed' | 'incoming' | 'hull';
+  kind: 'gun' | 'arc' | 'burst' | 'drop' | 'impact' | 'hit' | 'destroyed' | 'incoming' | 'hull';
   position: Vec3;
   end?: Vec3;
   aircraftId: string;

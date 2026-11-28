@@ -4,7 +4,7 @@ import {
   type Vec3,
 } from './flight-math.ts';
 import type { FixedWingState, FlightCommand } from './flight-state.ts';
-import { checkRunwayContact, rollAlongRunway } from './runway.ts';
+import { airstrip, checkRunwayContact, rollAlongRunway, type Runway } from './runway.ts';
 
 const SEA_LEVEL_DENSITY = 1.225;
 const dynamicPressure = (speed: number) => 0.5 * SEA_LEVEL_DENSITY * speed ** 2;
@@ -112,10 +112,11 @@ function applyMoments(
 }
 
 /** Advance the fixed-wing model and return true when ground contact requires a reset. */
-export function fixedWing(state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition, dt: number): boolean {
+export function fixedWing(state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition, dt: number,
+  runway: Runway = airstrip): boolean {
   state.throttle = command.throttle;
   state.power += (command.throttle - state.power) * (1 - Math.exp(-2.3 * dt));
-  if (state.aero.onRunway) return rollAlongRunway(state, dt);
+  if (state.aero.onRunway) return rollAlongRunway(state, dt, runway);
 
   const config = definition.aerodynamics;
   const forward = rotateVector(state.orientation, 0, 0, -1);
@@ -159,5 +160,5 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   state.aero.stall = stallFraction >= 1 ? 'stalled' : stallFraction >= 0.84 ? 'approaching' : 'normal';
 
   applyMoments(state, command, definition, speed, alpha, beta, separation, Math.atan2(right[1], up[1]), dt);
-  return checkRunwayContact(state, definition);
+  return checkRunwayContact(state, definition, runway);
 }

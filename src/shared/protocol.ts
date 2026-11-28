@@ -7,7 +7,7 @@ import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/
 import type { StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
 import { unlocks, type Profile, type SortieEarnings, type Unlock } from './progression.ts';
 
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }

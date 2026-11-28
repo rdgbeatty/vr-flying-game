@@ -3,8 +3,10 @@ import type { Vec3 } from '../flight-math.ts';
 import type { MapId } from '../maps.ts';
 import type { Sortie } from '../progression.ts';
 import type { Activity } from '../strike.ts';
+import { weapons, type WeaponId } from '../weapons.ts';
 import { defenseApproach, defenseDrones } from './defense.ts';
 import { escortApproach, escortEnemies, escortRoute } from './escort.ts';
+import { arcPracticeTargets, outerTargets } from './outer-island.ts';
 import { crewApproach, rangeApproach, rangeMarkerHeight, rangeTargets } from './range.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.ts';
 
@@ -19,6 +21,7 @@ export interface MissionTarget {
   position: Vec3;
   health: number;
   points: number;
+  kind?: 'armored' | 'bunker';
 }
 
 /** Starting rounds for a pilot weapon: a full mount, none, unlimited, or an exact count. */
@@ -38,18 +41,21 @@ export interface MissionDefinition {
   route?: readonly Vec3[];
   maxAircraft: number;
   /** What every aircraft on the mission must carry. */
-  needs: { weapon?: true; gunner?: true; bomb?: true };
+  needs: { weapon?: true; gunner?: true; bomb?: true; pilotWeapon?: WeaponId };
   /** The mission and its shots pause while the lead aircraft has no pilot. */
   needsPilot?: true;
   /** Resetting the lead aircraft restarts the mission, because the objective follows it. */
   followsLead?: true;
-  /** Offers Relaxed, Standard and Hard drone intensity. */
-  intensity?: true;
+  /** The mission rule adjusted by Relaxed, Standard and Hard. */
+  intensity?: 'drones' | 'armor';
   /** Repeats waves for score and never completes. */
   endless?: true;
 }
 
 const rangeSpawn: MissionDefinition['spawn'] = { position: rangeApproach, heading: 0, spacing: [36, 0, 0] };
+const outerSpawn: MissionDefinition['spawn'] = {
+  position: [0, 65, 505], heading: 0, spacing: [40, 0, 0], rotaryPosition: [0, 48, 420],
+};
 
 export const missions = {
   flight: {
@@ -79,17 +85,26 @@ export const missions = {
   defense: {
     label: 'Bombing sortie', map: 'island', objective: 'defense', targets: defenseDrones,
     loadout: { gun: 'none', bomb: 1 }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 0] },
-    maxAircraft: 1, needs: { gunner: true, bomb: true }, needsPilot: true, followsLead: true, intensity: true,
+    maxAircraft: 1, needs: { gunner: true, bomb: true }, needsPilot: true, followsLead: true, intensity: 'drones',
   },
   endless: {
     label: 'Endless defense', map: 'island', objective: 'defense', targets: defenseDrones,
     loadout: { gun: 'none', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 0] },
-    maxAircraft: 1, needs: { gunner: true }, needsPilot: true, followsLead: true, intensity: true, endless: true,
+    maxAircraft: 1, needs: { gunner: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
   },
   'rotor-strike': {
     label: 'Helicopter strike', map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: rotorApproach, heading: 0, spacing: [24, 0, 0] },
     maxAircraft: 2, needs: { weapon: true },
+  },
+  'outer-strike': {
+    label: 'Outer Island strike', map: 'outer-island', objective: 'targets', targets: outerTargets, markerHeight: 54,
+    loadout: { gun: 'full', bomb: 'full' }, spawn: outerSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'armor',
+  },
+  'arc-practice': {
+    label: 'Arc repeater practice', map: 'outer-island', objective: 'range', targets: arcPracticeTargets, markerHeight: 54,
+    loadout: { gun: 'unlimited', bomb: 'none' }, spawn: { ...outerSpawn, position: [0, 44, 650] },
+    maxAircraft: 2, needs: { pilotWeapon: 'arc-repeater' },
   },
 } satisfies Record<Activity, MissionDefinition>;
 
@@ -98,10 +113,14 @@ export const mission = (id: Activity): MissionDefinition => missions[id];
 /** Why an aircraft cannot fly a mission, or undefined when it can. */
 export function missionBlocker(id: Activity, archetype: Archetype): string | undefined {
   const { needs } = mission(id);
-  const can = aircraftCapabilities(aircraftDefinitions[archetype]);
+  const aircraft = aircraftDefinitions[archetype];
+  const can = aircraftCapabilities(aircraft);
   if (needs.gunner && !can.gunner) return 'needs a gunner station';
   if (needs.bomb && !can.bombs) return 'needs a bomb mount';
   if (needs.weapon && !can.pilotGuns && !can.gunner) return 'needs a weapon';
+  if (needs.pilotWeapon && needs.pilotWeapon !== aircraft.weaponMounts?.gun.id && needs.pilotWeapon !== aircraft.weaponMounts?.bomb.id) {
+    return `needs the ${weapons[needs.pilotWeapon].label}`;
+  }
   return undefined;
 }
 
@@ -149,6 +168,12 @@ export const sortieCatalog = {
   starter: { label: 'Training strike', mission: 'strike', aircraft: ['trainer', 'trainer'], targetCount: 2 },
   'second-shift': { label: 'Second Shift', mission: 'strike', aircraft: ['trainer', 'trainer'] },
   tandem: { label: 'Tandem crew sortie', mission: 'crew', aircraft: ['tandem'], assistedCrew: true },
+  kestrel: { label: 'Kestrel crew sortie', mission: 'rotor-strike', aircraft: ['helicopter'], assistedCrew: true },
+  convoy: { label: 'Convoy escort', mission: 'escort', aircraft: ['fortress'], assistedCrew: true },
+  bomber: { label: 'Lantern bombing sortie', mission: 'defense', aircraft: ['bomber'], assistedCrew: true },
+  endless: { label: 'Endless defense', mission: 'endless', aircraft: ['bomber'], assistedCrew: true },
+  'outer-strike': { label: 'Outer Island strike', mission: 'outer-strike', aircraft: ['swift', 'swift'] },
+  'arc-practice': { label: 'Arc repeater practice · Unscored', mission: 'arc-practice', aircraft: ['swift', 'swift'] },
 } satisfies Record<Sortie, SortieDefinition>;
 
 export const sortieDefinition = (id: Sortie): SortieDefinition => sortieCatalog[id];

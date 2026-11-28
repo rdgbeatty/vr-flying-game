@@ -25,9 +25,14 @@ export interface FlightPlan {
 export const aircraftSlots = ['blue', 'orange'] as const;
 export const slotNames: Record<typeof aircraftSlots[number], string> = { blue: 'Blue', orange: 'Orange' };
 
-/** Aircraft available in arcade, and the unlock each needs (null when free). Others arrive with later unlocks. */
-export const arcadeAircraft: Partial<Record<Archetype, Unlock | null>> = { trainer: null, tandem: 'tandem' };
-export const sortieUnlocks: Record<Sortie, Unlock | null> = { starter: null, 'second-shift': 'second-shift', tandem: 'tandem' };
+/** The unlock an aircraft or sortie needs in Arcade (null when free). */
+export const arcadeAircraft: Record<Archetype, Unlock | null> = {
+  trainer: null, tandem: 'tandem', swift: 'swift', helicopter: 'kestrel', fortress: 'gunship', bomber: 'bomber',
+};
+export const sortieUnlocks: Record<Sortie, Unlock | null> = {
+  starter: null, 'second-shift': 'second-shift', tandem: 'tandem', kestrel: 'kestrel', convoy: 'gunship',
+  bomber: 'bomber', endless: 'bomber', 'outer-strike': 'swift', 'arc-practice': 'swift',
+};
 
 export const crewedAircraft = (archetype: Archetype) => aircraftDefinitions[archetype].stations.length > 1;
 
@@ -39,6 +44,7 @@ export function fromSortie(sortie: Sortie): FlightPlan {
   const definition = sortieDefinition(sortie);
   return {
     mission: definition.mission, sortie, aircraft: [...definition.aircraft],
+    ...(mission(definition.mission).intensity ? { intensity: 'standard' as const } : {}),
     ...(definition.assistedCrew ? { assistedCrew: true as const } : {}),
   };
 }
@@ -54,14 +60,16 @@ export function aircraftOptions(plan: FlightPlan, mode: RoomMode, owned: readonl
     (mode === 'sandbox' || owns(arcadeAircraft[archetype], owned)));
 }
 
-/** Changes the mission (or, in arcade, the sortie) and keeps every choice that still fits. */
+/** A new Arcade mission starts with the aircraft included in its unlock. Sandbox keeps compatible aircraft. */
 export function withMission(plan: FlightPlan, choice: Activity | Sortie, mode: RoomMode, owned: readonly Unlock[]): FlightPlan {
   const base: FlightPlan = mode === 'arcade' ? fromSortie(choice as Sortie) : { mission: choice as Activity, aircraft: [] };
   const options = aircraftOptions(base, mode, owned);
   const keep = plan.aircraft.filter((archetype) => options.includes(archetype));
-  const aircraft = (keep.length ? keep : base.aircraft.length ? base.aircraft : options.slice(0, 1))
-    .slice(0, mission(base.mission).maxAircraft);
-  return normalize({ ...base, aircraft, intensity: plan.intensity, assistedCrew: plan.assistedCrew ?? base.assistedCrew }, mode, owned);
+  const sameMission = base.mission === plan.mission;
+  const aircraft = mode === 'arcade' && !sameMission ? base.aircraft : keep;
+  const sameIntensity = mission(base.mission).intensity === mission(plan.mission).intensity;
+  return normalize({ ...base, aircraft, intensity: sameIntensity ? plan.intensity : base.intensity,
+    assistedCrew: plan.assistedCrew ?? base.assistedCrew }, mode, owned);
 }
 
 /** Sets one crew position's aircraft, or removes the second position with null. */
@@ -93,7 +101,6 @@ export function planProblem(plan: FlightPlan, mode: RoomMode, owned?: readonly U
     if (!plan.sortie) return 'Choose an arcade sortie.';
     if (plan.mission !== sortieCatalog[plan.sortie].mission) return 'That mission does not match the sortie.';
     if (owned && !owns(sortieUnlocks[plan.sortie], owned)) return 'Unlock this sortie in your hangar first.';
-    if (plan.aircraft.some((archetype) => arcadeAircraft[archetype] === undefined)) return 'That aircraft is not in the arcade yet.';
     if (owned && plan.aircraft.some((archetype) => !owns(arcadeAircraft[archetype], owned))) {
       return 'Unlock that aircraft in your hangar first.';
     }
@@ -105,7 +112,7 @@ export function planProblem(plan: FlightPlan, mode: RoomMode, owned?: readonly U
     if (blocker) return `${aircraftDefinitions[archetype].name} ${blocker} for ${definition.label}.`;
   }
   if (!missionAccepts(plan.mission, plan.aircraft)) return 'Choose an aircraft.';
-  if (plan.intensity && !definition.intensity) return 'That mission has no drone intensity.';
+  if (plan.intensity && !definition.intensity) return 'That mission has no difficulty setting.';
   if (plan.assistedCrew && !plan.aircraft.some(crewedAircraft)) return 'Assisted Crew needs an aircraft with two seats.';
   return undefined;
 }

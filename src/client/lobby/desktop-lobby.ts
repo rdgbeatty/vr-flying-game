@@ -8,7 +8,7 @@ import { element } from '../dom.ts';
 import type { ClientSession } from '../session.ts';
 import type { LobbyOptions, Store } from '../settings.ts';
 import {
-  aircraftChoices, canEndSortie, crewReady, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionChoices,
+  aircraftChoices, canEndSortie, crewReady, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionBrief, missionChoices,
   phaseNames, planSummary, roomTitle, seatChoices, unlockChoices, walletText, type LobbyChoice,
 } from './lobby-text.ts';
 
@@ -213,6 +213,9 @@ export class DesktopLobby {
       : `${phaseNames[phase]} · Choose a seat to join the flight.`;
     element('briefing').hidden = !briefing;
     element('briefing-summary').textContent = planSummary(plan);
+    const brief = missionBrief(plan).join(' ');
+    element('mission-brief').textContent = brief;
+    element('mission-brief').hidden = !brief;
     element('plan').hidden = !hosting;
     if (hosting && briefing) this.renderPlanForm();
 
@@ -257,9 +260,13 @@ export class DesktopLobby {
     const second = aircraftChoices(session, 1);
     element('aircraft-2-label').hidden = element('aircraft-2').hidden = !second.length;
     if (second.length) fillSelect(element('aircraft-2'), second, plan.aircraft[1] ?? 'none');
-    const intensity = Boolean(mission(plan.mission).intensity);
-    element('intensity-label').hidden = element('intensity').hidden = !intensity;
-    if (plan.intensity) element<HTMLSelectElement>('intensity').value = plan.intensity;
+    const difficulty = difficultyChoices(plan);
+    const intensityLabel = element('intensity-label');
+    intensityLabel.hidden = element('intensity').hidden = !difficulty.length;
+    if (difficulty.length) {
+      intensityLabel.textContent = mission(plan.mission).intensity === 'drones' ? 'Drone intensity' : 'Armor difficulty';
+      fillSelect(element('intensity'), difficulty, plan.intensity ?? 'standard');
+    }
     element('assisted-crew-row').hidden = !plan.aircraft.some(crewedAircraft);
     element<HTMLInputElement>('assisted-crew').checked = Boolean(plan.assistedCrew);
   }

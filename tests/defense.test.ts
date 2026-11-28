@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
-import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
+import { fromSortie, planProblem, readPlan } from '../src/shared/missions/plan.ts';
+import { Room } from '../src/server/room.ts';
+import type { Award } from '../src/server/profiles.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/missions/defense.ts';
 import { STEP } from '../src/shared/flight.ts';
@@ -10,8 +12,12 @@ import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/fli
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 
-function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense') {
-  const room = flyingRoom('ABCD123456', 'bomber', activity, intensity);
+function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense', awards?: Award[]) {
+  const room = awards ? new Room('ABCD123456', {
+    mode: 'arcade', plan: { ...fromSortie(activity === 'defense' ? 'bomber' : 'endless'), assistedCrew: undefined, intensity },
+    award: (_run, award) => awards.push(award),
+  }) : flyingRoom('ABCD123456', 'bomber', activity, intensity);
+  if (awards) room.begin();
   const strike = () => room.snapshot().strike!;
   const ship = () => room.snapshot().aircraft[0];
   let seq = 0;
@@ -19,7 +25,10 @@ function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 
   const time = () => room.tick * STEP * 1000;
   const send = (id: string, message: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, message, time());
   const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'blue/pilot' });
-  for (const id of ['pilot', 'gunner']) room.join(id);
+  for (const id of ['pilot', 'gunner']) {
+    room.join(id);
+    if (awards) room.setProfile(id, id, { balance: 0, owned: ['bomber'] });
+  }
   send('gunner', { v, type: 'claim', seat: 'blue/observer' });
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) {
@@ -51,7 +60,8 @@ function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 
 }
 
 test('rear gunner and pilot complete a two-wave bombing sortie with shared damage and a single payload', () => {
-  const { room, strike, ship, claimPilot, step, drop, command, aim } = sortie();
+  const awards: Award[] = [];
+  const { room, strike, ship, claimPilot, step, drop, command, aim } = sortie('standard', 'defense', awards);
   claimPilot();
   drop('pilot');
   assert.equal(ship().weapons!.bomb, 1);
@@ -99,6 +109,9 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
   assert.equal(strike().defense!.wave, 2);
   assert.equal(strike().complete, true);
   assert.equal(strike().score, 850);
+  assert.deepEqual(awards.map(({ earnings }) => earnings.completion), [0, 0, 0, 0, 20]);
+  assert.deepEqual(awards.at(-1)?.profiles, ['pilot', 'gunner']);
+  assert.equal(room.phase, 'debrief');
   step(150);
   assert.equal(strike().score, 850);
 });
@@ -138,7 +151,7 @@ test('an undefended sortie fails, pauses on pilot departure, and retries with th
 test('sortie intensity is validated and affects unopposed damage', () => {
   assert.equal(planProblem(plan('bomber', 'defense', 'relaxed'), 'sandbox'), undefined);
   assert.equal(readPlan({ ...plan('bomber', 'defense'), intensity: 'unknown' }), null);
-  assert.equal(planProblem({ ...plan('fortress', 'escort'), intensity: 'hard' }, 'sandbox'), 'That mission has no drone intensity.');
+  assert.equal(planProblem({ ...plan('fortress', 'escort'), intensity: 'hard' }, 'sandbox'), 'That mission has no difficulty setting.');
   const relaxed = sortie('relaxed');
   const hard = sortie('hard');
   for (const scenario of [relaxed, hard]) { scenario.claimPilot(); scenario.step(180); }
@@ -146,7 +159,8 @@ test('sortie intensity is validated and affects unopposed damage', () => {
 });
 
 test('endless defense repeats waves and replenishes gunner ammo while keeping the score', () => {
-  const { room, strike, ship, claimPilot, step, command, drop, aim } = sortie('relaxed', 'endless');
+  const awards: Award[] = [];
+  const { room, strike, ship, claimPilot, step, command, drop, aim } = sortie('relaxed', 'endless', awards);
   claimPilot();
   command('cycle');
   drop('pilot');
@@ -164,4 +178,8 @@ test('endless defense repeats waves and replenishes gunner ammo while keeping th
   assert.equal(strike().score, 700);
   assert.equal(strike().complete, false);
   assert.equal(ship().crew!.ammo.burst, 4);
+  assert.equal(awards.length, 9);
+  assert.equal(new Set(awards.map(({ id }) => id)).size, 9);
+  assert.equal(awards.filter(({ earnings }) => earnings.objectives === 20).length, 3);
+  assert.ok(awards.every(({ earnings }) => earnings.completion === 0));
 });

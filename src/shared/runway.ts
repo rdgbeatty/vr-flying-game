@@ -5,9 +5,10 @@ import type { FixedWingState } from './flight-state.ts';
 export const airstrip = {
   x: 0, z: -112, width: 36, length: 478, surface: 0.16, thickness: 0.12,
 };
+export type Runway = typeof airstrip;
 
 const edgeMargin = 2;
-const insideRunway = (x: number, z: number) =>
+const insideRunway = (x: number, z: number, airstrip: Runway) =>
   Math.abs(x - airstrip.x) <= airstrip.width / 2 - edgeMargin &&
   Math.abs(z - airstrip.z) <= airstrip.length / 2 - edgeMargin;
 
@@ -22,7 +23,7 @@ const normalContact = {
 };
 
 /** Return true for a contact that requires a respawn. */
-export function checkRunwayContact(state: FixedWingState, config: FixedWingDefinition): boolean {
+export function checkRunwayContact(state: FixedWingState, config: FixedWingDefinition, airstrip: Runway): boolean {
   const height = airstrip.surface + config.aerodynamics.gearHeight;
   if (state.position[1] > height) return false;
   const [x, , z] = state.position;
@@ -33,7 +34,7 @@ export function checkRunwayContact(state: FixedWingState, config: FixedWingDefin
   const heading = Math.atan2(-forward[0], -forward[2]);
   const bank = bankAngle(state.orientation);
   const contact = normalContact;
-  if (!insideRunway(x, z) || vy < -contact.maxSink || Math.abs(bank) > contact.maxBank ||
+  if (!insideRunway(x, z, airstrip) || vy < -contact.maxSink || Math.abs(bank) > contact.maxBank ||
     pitch < -contact.maxNoseDown || pitch > contact.maxNoseUp ||
     Math.abs(Math.cos(heading)) < Math.cos(contact.maxHeadingError)) return true;
 
@@ -56,7 +57,7 @@ function clearAirData(state: FixedWingState) {
   state.aero.stall = 'normal';
 }
 
-export function rollAlongRunway(state: FixedWingState, dt: number): boolean {
+export function rollAlongRunway(state: FixedWingState, dt: number, airstrip: Runway): boolean {
   const [vx, , vz] = state.velocity;
   const speed = Math.hypot(vx, vz);
   const next = Math.max(0, speed - (0.21 * GRAVITY + 0.0013 * speed ** 2) * dt);
@@ -74,5 +75,5 @@ export function rollAlongRunway(state: FixedWingState, dt: number): boolean {
     Math.asin(clamp(forward[1])) * damping, Math.atan2(-forward[0], -forward[2]),
     bankAngle(state.orientation) * damping,
   );
-  return !insideRunway(state.position[0], state.position[2]);
+  return !insideRunway(state.position[0], state.position[2], airstrip);
 }

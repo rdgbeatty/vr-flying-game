@@ -3,6 +3,7 @@ import { clamp, orientationFromEuler } from './flight-math.ts';
 import { rotaryWing } from './rotary-wing.ts';
 import { fixedWing, spawnFixedWing } from './fixed-wing.ts';
 import type { FlightCommand, FlightState } from './flight-state.ts';
+import type { Runway } from './runway.ts';
 
 export type { FlightCommand, FlightState } from './flight-state.ts';
 export { rotaryWing };
@@ -25,8 +26,8 @@ export function spawnFlight(spawn: Spawn, definition: AircraftDefinition): Fligh
 }
 
 /** Advance either airframe at the same fixed timestep. True requests a respawn. */
-export function stepFlight(state: FlightState, command: FlightCommand, config: AircraftDefinition, dt: number): boolean {
-  if (state.model === 'fixed-wing' && config.model === 'fixed-wing') return fixedWing(state, command, config, dt);
+export function stepFlight(state: FlightState, command: FlightCommand, config: AircraftDefinition, dt: number, runway?: Runway): boolean {
+  if (state.model === 'fixed-wing' && config.model === 'fixed-wing') return fixedWing(state, command, config, dt, runway);
   if (state.model === 'rotary-wing' && config.model === 'rotary-wing') {
     rotaryWing(state, command, config, dt);
     return false;

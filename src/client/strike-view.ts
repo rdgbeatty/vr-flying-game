@@ -5,6 +5,7 @@ import {
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp, rotateVector } from '../shared/flight-math.ts';
 import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
+import { armorUp } from '../shared/missions/outer-island.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeEvent, StrikeSnapshot } from '../shared/strike.ts';
 import { bombPoint, bombRadius, tracerSpeed } from '../shared/weapons.ts';
@@ -20,6 +21,7 @@ const burst = new IcosahedronGeometry(1, 1);
 const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
 const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
+const arcCyan = 0x80eaff;
 
 function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
@@ -50,10 +52,11 @@ class StrikeAudio {
     const sound = context.createOscillator();
     const level = context.createGain();
     const start = context.currentTime;
-    const length = kind === 'incoming' || kind === 'hull' ? 0.18 : kind === 'burst' ? 0.23 : kind === 'gun' ? 0.075 : kind === 'impact' ? 0.25 : 0.13;
-    const pitch = kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
+    const gun = kind === 'gun' || kind === 'arc';
+    const length = kind === 'incoming' || kind === 'hull' ? 0.18 : kind === 'burst' ? 0.23 : gun ? 0.075 : kind === 'impact' ? 0.25 : 0.13;
+    const pitch = kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'arc' ? 310 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
       kind === 'hit' ? 726 : kind === 'destroyed' ? 550 : 320;
-    sound.type = kind === 'hull' || kind === 'burst' ? 'square' : kind === 'gun' || kind === 'impact' ? 'triangle' : 'sine';
+    sound.type = kind === 'hull' || kind === 'burst' ? 'square' : gun || kind === 'impact' ? 'triangle' : 'sine';
     sound.frequency.setValueAtTime(pitch, start);
     sound.frequency.exponentialRampToValueAtTime(kind === 'destroyed' ? 820 : pitch * 0.52, start + length);
     level.gain.setValueAtTime(kind === 'hit' ? 0.045 : 0.085, start);
@@ -84,12 +87,14 @@ class StrikeAudio {
 }
 
 export async function createStrikeView(world: World) {
-  const [targets, trucks, drones] = await Promise.all([
+  const [targets, trucks, drones, armored, bunkers] = await Promise.all([
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('rangeTarget'))),
     Promise.all([0, 1, 2].map(() => world.assets.instantiate<Group>('convoyTruck'))),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('defenseDrone'))),
+    Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('armoredTarget'))),
+    Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('bunkerTarget'))),
   ]);
-  return new StrikeView(world, targets, trucks, drones);
+  return new StrikeView(world, targets, trucks, drones, armored, bunkers);
 }
 
 export class StrikeView {
@@ -113,7 +118,7 @@ export class StrikeView {
   hitUntil = 0;
   dropReady = false;
 
-  constructor(world: World, models: Group[], trucks: Group[], drones: Group[]) {
+  constructor(world: World, models: Group[], trucks: Group[], drones: Group[], armoredModels: Group[], bunkerModels: Group[]) {
     this.root.name = 'Strike training range';
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
@@ -138,10 +143,15 @@ export class StrikeView {
       wreck.scale.set(3.6, 1.3, 2.6);
       wreck.visible = false;
       const drone = drones[index];
+      const armored = armoredModels[index];
+      const bunker = bunkerModels[index];
+      const shield = armored.getObjectByName('Armor indicator')!;
+      const shell = bunker.getObjectByName('Armor indicator')!;
       drone.visible = false;
-      root.add(model, drone, diamond, track, health, stem, wreck);
+      root.add(model, drone, armored, bunker, diamond, track, health, stem, wreck);
       this.root.add(root);
-      return { root, model, drone, wreck, diamond, track, health, stem, from: new Vector3(), to: new Vector3() };
+      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, track, health, stem,
+        from: new Vector3(), to: new Vector3() };
     });
     for (const bomb of this.bombs) {
       bomb.visible = false;
@@ -191,6 +201,7 @@ export class StrikeView {
         continue;
       }
       const hp = info.health;
+      const intact = armorUp(hp, spec.health);
       target.root.name = `Range target ${info.id}`;
       target.to.set(...(info.position ?? spec.position));
       target.from.copy(fresh || newlyVisible ? target.to : target.root.position);
@@ -200,7 +211,11 @@ export class StrikeView {
       target.stem.position.y = (markHeight + 1) / 2;
       target.stem.scale.y = (markHeight - 9) / 38;
       target.diamond.visible = target.track.visible = target.health.visible = hp > 0;
-      target.model.visible = target.stem.visible = !air && hp > 0;
+      target.stem.visible = !air && hp > 0;
+      target.model.visible = !air && !spec.kind && hp > 0;
+      target.armored.visible = spec.kind === 'armored' && hp > 0;
+      target.bunker.visible = spec.kind === 'bunker' && hp > 0;
+      target.shield.visible = target.shell.visible = intact;
       target.drone.visible = air && hp > 0;
       target.wreck.visible = !air && hp === 0;
       if (air) {
@@ -208,10 +223,12 @@ export class StrikeView {
         if (this.direction.lengthSq() > 0.01) target.drone.rotation.y = Math.atan2(-this.direction.x, -this.direction.z);
       }
       target.health.scale.x = 7.4 * (hp / spec.health);
-      target.health.material.color.setHex(hp * 2 <= spec.health ? cueGold : cueReady);
+      target.health.material.color.setHex(intact ? (spec.kind === 'armored' ? arcCyan : cueReady) : cueGold);
       const marked = designation === info.id;
-      target.diamond.material.color.setHex(marked ? 0x80eaff : cueGold);
-      target.diamond.scale.set(marked ? 6.6 : 4.2, marked ? 6.6 : 4.2, 1);
+      target.diamond.material.color.setHex(marked || spec.kind === 'armored' && intact ? arcCyan : cueGold);
+      target.diamond.material.rotation = spec.kind ? 0 : Math.PI / 4;
+      const markerSize = marked ? 6.6 : 4.2;
+      target.diamond.scale.set(spec.kind === 'bunker' ? markerSize * 1.7 : markerSize, markerSize, 1);
     }
     const bombMount = flight && aircraftDefinitions[flight.archetype].weaponMounts?.bomb;
     if (!air && !snapshot.defense && bombMount && !observer && !snapshot.complete && flight?.weapons &&
@@ -245,20 +262,21 @@ export class StrikeView {
       effect.id = event.id;
       effect.tick = event.tick;
       effect.kind = event.kind;
-      effect.duration = event.kind === 'burst' ? 190 : event.kind === 'gun' ? 94 : event.kind === 'hit' ? 230 : 520;
+      const shot = event.kind === 'gun' || event.kind === 'arc' || event.kind === 'burst';
+      effect.duration = event.kind === 'burst' ? 190 : shot ? 94 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
       const { mesh } = effect;
       mesh.visible = true;
       mesh.position.set(...event.position);
-      if ((event.kind === 'gun' || event.kind === 'burst') && event.end) {
+      if (shot && event.end) {
         mesh.geometry = tracer;
-        mesh.material.color.setHex(event.kind === 'burst' ? 0x80eaff : cueGold);
+        mesh.material.color.setHex(event.kind === 'gun' ? cueGold : arcCyan);
         this.end.set(...event.end);
         effect.origin.copy(mesh.position);
         effect.direction.copy(this.end).sub(mesh.position);
         effect.distance = effect.direction.length();
         effect.direction.normalize();
-        const width = event.kind === 'burst' ? 4.4 : 1;
+        const width = event.kind === 'burst' ? 4.4 : event.kind === 'arc' ? 2.8 : 1;
         mesh.scale.set(width, 0, width);
         mesh.quaternion.setFromUnitVectors(up, effect.direction);
       } else {
@@ -311,7 +329,7 @@ export class StrikeView {
     }
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
-      if (effect.kind === 'gun' || effect.kind === 'burst') {
+      if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst') {
         const head = (tick - effect.tick) * tracerSpeed / 30;
         const tail = Math.max(0, head - (effect.kind === 'burst' ? 9 : 5));
         const front = Math.min(effect.distance, head);
