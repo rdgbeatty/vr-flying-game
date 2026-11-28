@@ -6,7 +6,7 @@ Playing on Quest 2 or Quest 3, the cockpit and frame-timing checks, and serving 
 
 Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter VR** on the home page and use the controller thumbstick to move through the menu and trigger to select. The host selects **Create game**, leaves **Visibility · Listed** selected, then starts Arcade or selects **Sandbox practice · testing, no credits**. The guest selects **Join game** and chooses the host’s game. To play privately, set **Visibility · Invite only** before starting and use an invite link or code.
 
-In the briefing, the host chooses the mission and aircraft. Both players choose seats, select **Ready**, then the host selects **Launch**. In Sandbox, try **Flight practice** with two trainers and bank in opposite directions. Return to the lobby from the lap tablets, and have the host select **Back to briefing**. Switch to **Crew training** with one **Tandem trainer**, then ready up and launch again on the same invite. Swap pilot and gunner to check both stations. Repeat with a headset and a desktop player.
+In the briefing, the host chooses the mission. The guest can suggest one and offer an aircraft they own. Both players choose seats, select **Ready**, then the host selects **Launch**. In Sandbox, try **Flight practice** with two trainers and bank in opposite directions. Return to the lobby from the lap tablets, and have the host select **Back to briefing**. Switch to **Crew training** with one **Tandem trainer**, then ready up and launch again on the same invite. Swap pilot and gunner to check both stations. Repeat with a headset and a desktop player.
 
 ### Headset cockpit and performance checks
 

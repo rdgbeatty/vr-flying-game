@@ -1,15 +1,16 @@
 import type { Archetype } from '../../shared/aircraft.ts';
 import { mission } from '../../shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../../shared/missions/defense.ts';
-import { crewedAircraft, withAircraft, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
-import type { Sortie, Unlock } from '../../shared/progression.ts';
+import { crewedAircraft, type FlightPlan } from '../../shared/missions/plan.ts';
+import type { Sortie } from '../../shared/progression.ts';
 import type { Activity } from '../../shared/strike.ts';
 import { element } from '../dom.ts';
 import type { ClientSession } from '../session.ts';
 import type { LobbyOptions, Store } from '../settings.ts';
 import {
-  aircraftChoices, canEndSortie, crewReady, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionBrief, missionChoices,
-  phaseNames, planSummary, roomTitle, seatChoices, unlockChoices, walletText, type LobbyChoice,
+  aircraftChoices, aircraftEditable, canEndSortie, crewReady, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull,
+  gameLabel, missionBrief, missionChoices, missionRequest, phaseNames, planSummary, roomTitle, seatChoices, selectedMission,
+  sharedSummary, suggestionText, unlockChoices, walletText, type LobbyChoice,
 } from './lobby-text.ts';
 
 export interface DesktopLobbyActions {
@@ -73,23 +74,36 @@ export class DesktopLobby {
     };
   }
 
-  /** The host's plan form. Each change sends the whole plan, adjusted so every choice still fits. */
+  /**
+   * The briefing form. The host's mission choice sends a whole plan; a guest's becomes a suggestion. Either player
+   * offers aircraft for the crew positions they may change.
+   */
   private bindBriefing() {
     const { session } = this;
-    const change = (edit: (plan: FlightPlan, owned: Unlock[]) => FlightPlan) => {
+    const change = (edit: (plan: FlightPlan) => FlightPlan) => {
       const snapshot = session.snapshot;
       if (!snapshot || !session.hosting) return;
-      session.setPlan(edit(snapshot.plan, session.profile?.owned ?? []));
+      session.setPlan(edit(snapshot.plan));
     };
     const select = (id: string) => element<HTMLSelectElement>(id);
-    select('mission').onchange = () => change((plan, owned) =>
-      withMission(plan, select('mission').value as Activity | Sortie, session.snapshot!.mode, owned));
+    select('mission').onchange = () => {
+      if (!session.snapshot) return;
+      const plan = missionRequest(session, select('mission').value as Activity | Sortie);
+      if (session.hosting) {
+        if (plan) session.setPlan(plan);
+      } else session.suggest(plan ?? null);
+    };
     for (const [slot, id] of [[0, 'aircraft-1'], [1, 'aircraft-2']] as const) {
-      select(id).onchange = () => change((plan, owned) => {
+      select(id).onchange = () => {
         const value = select(id).value;
-        return withAircraft(plan, slot, value === 'none' ? null : value as Archetype, session.snapshot!.mode, owned);
-      });
+        session.setAircraft(slot, value === 'none' ? null : value as Archetype);
+      };
     }
+    element('accept-suggestion').onclick = () => {
+      const suggestion = session.snapshot?.suggestion;
+      if (suggestion && session.hosting) session.setPlan(suggestion.plan);
+    };
+    element('withdraw-suggestion').onclick = () => session.suggest(null);
     select('intensity').onchange = () => change((plan) => ({ ...plan, intensity: select('intensity').value as DefenseIntensity }));
     const assisted = element<HTMLInputElement>('assisted-crew');
     assisted.onchange = () => change((plan) => {
@@ -209,15 +223,25 @@ export class DesktopLobby {
     element('room-title').textContent = roomTitle(snapshot);
     element('room-phase').textContent = briefing
       ? (hosting ? 'Briefing · Choose the mission and aircraft, take a seat, then launch when everyone is ready.' :
-        'Briefing · The host chooses the mission. Take a seat and select Ready.')
+        'Briefing · Suggest a mission or offer your aircraft. The host confirms the mission. Take a seat and select Ready.')
       : `${phaseNames[phase]} · Choose a seat to join the flight.`;
     element('briefing').hidden = !briefing;
     element('briefing-summary').textContent = planSummary(plan);
     const brief = missionBrief(plan).join(' ');
     element('mission-brief').textContent = brief;
     element('mission-brief').hidden = !brief;
-    element('plan').hidden = !hosting;
-    if (hosting && briefing) this.renderPlanForm();
+    const shared = sharedSummary(session);
+    element('shared-summary').hidden = !shared;
+    element('shared-summary').textContent = shared ?? '';
+    const suggestion = suggestionText(session);
+    element('suggestion').hidden = !suggestion;
+    element('suggestion-text').textContent = suggestion ?? '';
+    element('accept-suggestion').hidden = !hosting;
+    element('withdraw-suggestion').hidden = hosting;
+    const issue = element('plan-issue');
+    issue.hidden = !snapshot.issue || phase === 'flying';
+    issue.textContent = snapshot.issue ?? '';
+    if (briefing) this.renderPlanForm();
 
     const seats = seatChoices(snapshot, profile, playerId);
     for (const choice of seats) {
@@ -247,7 +271,9 @@ export class DesktopLobby {
     const launch = element<HTMLButtonElement>('launch');
     launch.hidden = !briefing || !hosting;
     launch.disabled = !crewReady(snapshot);
-    element('retry').hidden = !hosting || briefing || !snapshot.strike;
+    const retry = element<HTMLButtonElement>('retry');
+    retry.hidden = !hosting || briefing || !snapshot.strike;
+    retry.disabled = Boolean(snapshot.mode === 'arcade' && snapshot.issue);
     element('to-briefing').hidden = !hosting || briefing;
     element('end-mission').hidden = !canEndSortie(session);
   }
@@ -255,11 +281,17 @@ export class DesktopLobby {
   private renderPlanForm() {
     const { session } = this;
     const { plan } = session.snapshot!;
-    fillSelect(element('mission'), missionChoices(session), plan.sortie ?? plan.mission);
+    const hosting = session.hosting;
+    element('mission-label').textContent = hosting ? 'Mission' : 'Suggest a mission';
+    fillSelect(element('mission'), missionChoices(session), selectedMission(session)!);
     fillSelect(element('aircraft-1'), aircraftChoices(session, 0), plan.aircraft[0]);
+    element<HTMLSelectElement>('aircraft-1').disabled = !aircraftEditable(session, 0);
     const second = aircraftChoices(session, 1);
     element('aircraft-2-label').hidden = element('aircraft-2').hidden = !second.length;
     if (second.length) fillSelect(element('aircraft-2'), second, plan.aircraft[1] ?? 'none');
+    element<HTMLSelectElement>('aircraft-2').disabled = !aircraftEditable(session, 1);
+    element<HTMLSelectElement>('intensity').disabled = !hosting;
+    element<HTMLInputElement>('assisted-crew').disabled = !hosting;
     const difficulty = difficultyChoices(plan);
     const intensityLabel = element('intensity-label');
     intensityLabel.hidden = element('intensity').hidden = !difficulty.length;

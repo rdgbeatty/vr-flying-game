@@ -1,7 +1,8 @@
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
 import type { ClientMessage, GameListing, ServerMessage, Snapshot } from '../shared/protocol.ts';
 import type { Profile, Unlock } from '../shared/progression.ts';
-import type { FlightPlan, RoomMode } from '../shared/missions/plan.ts';
+import { samePlan, type FlightPlan, type RoomMode } from '../shared/missions/plan.ts';
+import type { Archetype } from '../shared/aircraft.ts';
 import { deriveSeat, unseated, type SeatContext } from './seat-context.ts';
 
 /** A client message before the connection adds the protocol version. */
@@ -199,6 +200,10 @@ export class ClientSession {
 
   /** The host's new plan. Other players see it in the next snapshot. */
   setPlan(plan: FlightPlan) { this.send({ type: 'plan', plan }); }
+  /** A guest proposes a plan for the host to accept, or withdraws it with null. */
+  suggest(plan: FlightPlan | null) { this.send({ type: 'suggest', plan }); }
+  /** Offers one of the player's aircraft for a crew position, or removes the second position with null. */
+  setAircraft(slot: number, archetype: Archetype | null) { this.send({ type: 'aircraft', slot, archetype }); }
   setReady(ready: boolean) { this.send({ type: 'ready', ready }); }
   launch() { this.send({ type: 'launch' }); }
   /** The host returns everyone to the briefing. */
@@ -247,6 +252,8 @@ function lobbyChanged(previous: Snapshot, next: Snapshot) {
   const b = next.plan;
   if (a.mission !== b.mission || a.sortie !== b.sortie || a.intensity !== b.intensity || a.assistedCrew !== b.assistedCrew ||
     a.aircraft.length !== b.aircraft.length || a.aircraft.some((archetype, index) => archetype !== b.aircraft[index])) return true;
+  if (previous.issue !== next.issue || previous.suggestion?.by !== next.suggestion?.by ||
+    (previous.suggestion && next.suggestion && !samePlan(previous.suggestion.plan, next.suggestion.plan))) return true;
   return next.seats.some((seat, index) => {
     const before = previous.seats[index];
     return before.id !== seat.id || before.occupant !== seat.occupant || before.ready !== seat.ready;

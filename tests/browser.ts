@@ -693,12 +693,20 @@ try {
     await a.reload();
     await a.getByText('Balance · 0 credits', { exact: true }).waitFor();
     await button(a, 'Missions · Second Shift · Owned').waitFor();
-    await button(b, 'Start arcade game').click();
-    await b.getByLabel('Mission', { exact: true }).selectOption('tandem');
+    // The host lacks the Tandem; the guest suggests the sortie they unlocked and the host accepts it.
+    await button(a, 'Start arcade game').click();
+    await a.locator('#briefing').waitFor();
+    await b.goto(a.url());
+    await b.getByText('2/2 players', { exact: false }).waitFor();
+    await b.getByLabel('Suggest a mission', { exact: true }).selectOption('tandem');
+    await b.getByText('Suggested to the host · Tandem crew sortie', { exact: true }).waitFor();
+    await a.locator('#suggestion-text').filter({ hasText: 'Your crewmate suggests Tandem crew sortie' }).waitFor();
+    await button(a, 'Accept suggestion').click();
     await b.locator('#briefing-summary').filter({ hasText: 'Tandem trainer' }).waitFor();
-    await a.goto(b.url());
+    await a.getByText('Shared by your crewmate · Tandem crew sortie · Tandem trainer', { exact: true }).waitFor();
+    assert.equal(await b.locator('#shared-summary').isVisible(), false, 'the owner sees no shared note');
     await Promise.all([button(b, 'Pilot').click(), button(a, 'Gunner').click()]);
-    await launch(b, a);
+    await launch(a, b);
     await a.getByText('Tandem trainer · Gunner', { exact: true }).waitFor();
     const lesson = a.locator('#gunner-lesson');
     await lesson.getByText('Aim the nose turret').waitFor();
@@ -728,7 +736,7 @@ try {
     await button(a, 'Gunner help').waitFor();
     assert.equal(await lesson.isVisible(), false);
     console.log('Tandem lesson: first-use prompts, held-input release, uninterrupted pilot, and persistence on rejoin');
-    console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and shared aircraft');
+    console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and a guest-suggested shared aircraft');
     await Promise.all(pages.map(leave));
   }
   assert.deepEqual(errors, []);

@@ -1,8 +1,10 @@
 import { aircraftDefinitions, seatId } from '../shared/aircraft.ts';
-import type { AircraftDefinition, Spawn } from '../shared/aircraft.ts';
+import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
 import { maps } from '../shared/maps.ts';
 import { mission, sortieDefinition, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
-import { aircraftSlots, defaultPlan, planProblem, samePlan, type FlightPlan, type RoomMode } from '../shared/missions/plan.ts';
+import {
+  aircraftSlots, crewedAircraft, crewUnlocks, defaultPlan, ownsAircraft, planProblem, samePlan, type FlightPlan, type RoomMode,
+} from '../shared/missions/plan.ts';
 import { INPUT_TIMEOUT_MS, neutralFlight, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
 import type { FlightCommand, FlightState } from '../shared/flight-state.ts';
 import type { AimCommand, AircraftSnapshot, ClientMessage, RoomPhase, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
@@ -13,12 +15,14 @@ import type { CrewReadout } from '../shared/weapons.ts';
 import { clamp, orientationFromEuler } from '../shared/flight-math.ts';
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
-import { emptyEarnings, type Profile, type SortieEarnings } from '../shared/progression.ts';
+import { emptyEarnings, type Profile, type SortieEarnings, type Unlock } from '../shared/progression.ts';
 import type { Award } from './profiles.ts';
 
 interface Player {
   profileId?: string;
   payload?: boolean;
+  /** The profile's unlocks. In arcade the crew may fly anything one of its players has unlocked. */
+  owned: readonly Unlock[];
   /** The chosen seat. In briefing it is a reservation; while flying the player is aboard. */
   seat: SeatSnapshot | null;
   ready: boolean;
@@ -88,6 +92,8 @@ export class Room {
   listed: boolean;
   phase: RoomPhase = 'briefing';
   plan: FlightPlan;
+  /** A guest's proposed plan, waiting for the host. */
+  private suggestion?: { by: string; plan: FlightPlan };
   private definition: MissionDefinition;
   private strike?: StrikeRange;
   /** Each launch and retry is a new run, starting at 0. Reward ids include it so no event is paid twice. */
@@ -126,9 +132,29 @@ export class Room {
     }
   }
 
+  /** Replaces the plan. Seats are rebuilt and readiness clears. A new mission settles any suggestion. */
+  private setPlan(plan: FlightPlan) {
+    if (samePlan(plan, this.plan)) return;
+    if (!sameMission(plan, this.plan)) this.suggestion = undefined;
+    this.plan = plan;
+    this.definition = mission(plan.mission);
+    this.buildSeats();
+  }
+
+  /** Every unlock held by a player in the room. */
+  private crewOwned() {
+    return crewUnlocks([...this.players.values()].map((player) => player.owned));
+  }
+
+  /** Why this crew cannot fly the plan, such as the only player who unlocked it having left. */
+  private accessProblem() {
+    return this.mode === 'arcade' ? planProblem(this.plan, 'arcade', this.crewOwned()) : undefined;
+  }
+
   /** Starts a run of the plan: spawns the aircraft and the mission, and boards every seated player. */
   begin() {
     const { plan } = this;
+    this.suggestion = undefined;
     this.definition = mission(plan.mission);
     this.aircraft.clear();
     this.run++;
@@ -194,7 +220,7 @@ export class Room {
 
   join(id: string): boolean {
     if (this.players.size >= 2 || this.players.has(id)) return false;
-    this.players.set(id, { seat: null, ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false });
+    this.players.set(id, { owned: [], seat: null, ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false });
     this.emptySince = null;
     return true;
   }
@@ -203,6 +229,7 @@ export class Room {
     const player = this.players.get(id);
     if (!player || [...this.players.values()].some((other) => other !== player && other.profileId === profileId)) return false;
     player.profileId = profileId;
+    player.owned = [...profile.owned];
     player.payload = profile.owned.includes('payload');
     return true;
   }
@@ -228,6 +255,7 @@ export class Room {
     if (!player) return;
     this.release(player);
     this.players.delete(id);
+    if (this.suggestion?.by === id) this.suggestion = undefined;
     if (!this.players.size) this.emptySince = now;
   }
 
@@ -318,17 +346,31 @@ export class Room {
       this.occupy(id, player, seat);
       return;
     }
-    if (message.type === 'plan') {
-      if (!host) return 'Only the host chooses the mission.';
+    const arcade = this.mode === 'arcade';
+    if (message.type === 'plan' || message.type === 'suggest' || message.type === 'aircraft') {
       if (this.phase !== 'briefing') return 'Return to the briefing to change the mission.';
-      const problem = planProblem(message.plan, this.mode);
+      if (arcade && !player.profileId) return 'Open a flight profile first.';
+    }
+    if (message.type === 'plan') {
+      if (!host) return 'Only the host chooses the mission. Suggest one instead.';
+      const problem = planProblem(message.plan, this.mode, arcade ? this.crewOwned() : undefined);
       if (problem) return problem;
-      if (samePlan(message.plan, this.plan)) return;
-      this.plan = message.plan;
-      this.definition = mission(this.plan.mission);
-      this.buildSeats();
+      this.setPlan(message.plan);
       return;
     }
+    if (message.type === 'suggest') {
+      if (host) return 'The host chooses the mission directly.';
+      if (!message.plan) {
+        if (this.suggestion?.by === id) this.suggestion = undefined;
+        return;
+      }
+      const problem = planProblem(message.plan, this.mode, arcade ? this.crewOwned() : undefined);
+      if (problem) return problem;
+      if (sameMission(message.plan, this.plan)) return 'That mission is already chosen.';
+      this.suggestion = { by: id, plan: message.plan };
+      return;
+    }
+    if (message.type === 'aircraft') return this.offerAircraft(id, player, host, message.slot, message.archetype);
     if (message.type === 'ready') {
       if (this.phase !== 'briefing') return;
       if (!player.seat) return 'Choose a seat first.';
@@ -339,6 +381,8 @@ export class Room {
       if (!host) return 'Only the host can launch.';
       if (this.phase !== 'briefing') return;
       if ([...this.players.values()].some(({ seat, ready }) => !seat || !ready)) return 'Every player needs a seat and to be ready.';
+      const problem = this.accessProblem();
+      if (problem) return problem;
       this.begin();
       return;
     }
@@ -368,6 +412,9 @@ export class Room {
     if (message.type === 'restart') {
       if (!this.strike || message.run !== this.strike.run) return;
       if (!host) return 'Only the room host can restart the range.';
+      // A launched sortie keeps its aircraft if a crewmate leaves, but a new attempt needs the crew's own unlocks.
+      const problem = this.accessProblem();
+      if (problem) return problem;
       this.retry();
       return;
     }
@@ -455,6 +502,35 @@ export class Room {
         aircraft.state.assist = !aircraft.state.assist;
         break;
     }
+  }
+
+  /**
+   * A player puts one of their own aircraft in a crew position. The host may change any position; a guest may
+   * change one where the host has no seat. Everyone sees the change and readiness clears.
+   */
+  private offerAircraft(id: string, player: Player, host: boolean, slot: number, archetype: Archetype | null): string | undefined {
+    const aircraft = [...this.plan.aircraft];
+    if (slot > aircraft.length || slot >= this.definition.maxAircraft) return 'That crew position is unavailable.';
+    const aircraftId = aircraftSlots[slot];
+    if (!host && [...this.seats.values()].some((seat) => seat.aircraftId === aircraftId && seat.occupant && seat.occupant !== id)) {
+      return 'Your crewmate has a seat aboard that aircraft.';
+    }
+    if (archetype === null) {
+      if (slot === 0 || slot !== aircraft.length - 1) return 'Every mission needs an aircraft.';
+      aircraft.length = slot;
+    } else {
+      if (aircraft[slot] === archetype) return;
+      if (this.mode === 'arcade' && !ownsAircraft(archetype, player.owned)) {
+        return `Unlock the ${aircraftDefinitions[archetype].name} in your hangar to offer it.`;
+      }
+      aircraft[slot] = archetype;
+    }
+    const { assistedCrew: _, ...rest } = this.plan;
+    const plan: FlightPlan = this.plan.assistedCrew && aircraft.some(crewedAircraft) ? { ...rest, aircraft, assistedCrew: true } :
+      { ...rest, aircraft };
+    const problem = planProblem(plan, this.mode, this.mode === 'arcade' ? this.crewOwned() : undefined);
+    if (problem) return problem;
+    this.setPlan(plan);
   }
 
   private reset(aircraft: Aircraft) {
@@ -563,9 +639,13 @@ export class Room {
 
   snapshot(): Snapshot {
     const briefing = this.phase === 'briefing';
+    const issue = this.phase !== 'flying' ? this.accessProblem() : undefined;
+    const { suggestion } = this;
     return {
       type: 'snapshot', code: this.code, tick: this.tick, mode: this.mode, phase: this.phase, host: this.owner(),
       plan: { ...this.plan, aircraft: [...this.plan.aircraft] }, players: this.players.size,
+      ...(briefing && suggestion ? { suggestion: { by: suggestion.by, plan: { ...suggestion.plan, aircraft: [...suggestion.plan.aircraft] } } } : {}),
+      ...(issue ? { issue } : {}),
       ...(this.listed ? { listed: true as const } : {}),
       seats: [...this.seats.values()].map((seat) => ({
         ...seat, ...(briefing && seat.occupant && this.players.get(seat.occupant)?.ready ? { ready: true as const } : {}),
@@ -580,3 +660,6 @@ export class Room {
     };
   }
 }
+
+/** Whether two plans fly the same mission and sortie. */
+const sameMission = (a: FlightPlan, b: FlightPlan) => a.mission === b.mission && a.sortie === b.sortie;

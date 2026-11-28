@@ -18,6 +18,8 @@ import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { trainerAim } from './trainer-aim.ts';
 import { plan } from './rooms.ts';
 import { fromSortie, type FlightPlan } from '../src/shared/missions/plan.ts';
+import { openLocalProfiles } from '../src/server/local-profiles.ts';
+import { profileId } from '../src/server/profiles.ts';
 
 type ServerMessageType = ServerMessage["type"];
 async function connect(url: string, origin?: string) {
@@ -234,8 +236,79 @@ if (workerSocket) {
     await wingman.wait('welcome', (message) => message.code !== code);
     wingman.send('claim', { seat: 'blue/observer' });
     await restored.wait('snapshot', (message) => message.seats.some(({ role, occupant }) => role === 'observer' && !!occupant));
+
+    // Reverse the roles: the new player hosts and accepts the veteran guest's tandem sortie.
+    for (const client of [restored, wingman]) {
+      client.send('leave');
+      await client.wait('left');
+    }
+    const since = wingman.received();
+    wingman.send('create', { mode: 'arcade' });
+    const reversed = await wingman.wait('welcome', () => true, since);
+    restored.send('join', { code: reversed.code });
+    await restored.wait('welcome', (message) => message.code === reversed.code);
+    restored.send('suggest', { plan: fromSortie('tandem') });
+    const suggested = await wingman.wait('snapshot', (message) => message.code === reversed.code &&
+      message.suggestion?.plan.sortie === 'tandem', since);
+    wingman.send('plan', { plan: suggested.suggestion!.plan });
+    await restored.wait('snapshot', (message) => message.code === reversed.code && message.plan.sortie === 'tandem' && !message.issue);
   });
 }
+
+test('a new host flies a veteran guest\'s gunship sortie and needs its owner for the next attempt', { timeout: 15_000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'flight-guest-unlocks-'));
+  const store = openLocalProfiles(join(dir, 'save.sqlite'));
+  const veteranCode = 'c'.repeat(64);
+  const veteranId = await profileId(veteranCode);
+  store.profiles.create(veteranId);
+  store.profiles.award([{ id: 'seed', profiles: [veteranId], earnings: { targets: 100, objectives: 0, completion: 0 } }]);
+  store.profiles.purchase(veteranId, 'gunship');
+  const server = createServer();
+  const flight = attachFlightServer(server, undefined, undefined, store.profiles);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = `ws://127.0.0.1:${address.port}${SOCKET_PATH}`;
+  const [host, guest] = await Promise.all([connect(url), connect(url)]);
+  t.after(async () => {
+    for (const client of [host, guest]) client.socket.terminate();
+    flight.close();
+    server.close();
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  host.send('profile-open');
+  guest.send('profile-open', { code: veteranCode });
+  await host.wait('profile');
+  assert.deepEqual((await guest.wait('profile')).profile.owned, ['gunship']);
+  host.send('create', { mode: 'arcade' });
+  const { code } = await host.wait('welcome');
+  const convoy = fromSortie('convoy');
+  host.send('plan', { plan: convoy });
+  await host.wait('error', (reply) => /No one in this crew has unlocked Convoy escort/.test(reply.message));
+  guest.send('join', { code });
+  await guest.wait('welcome');
+  guest.send('suggest', { plan: convoy });
+  await host.wait('snapshot', (snapshot) => snapshot.suggestion?.plan.sortie === 'convoy');
+  host.send('plan', { plan: convoy });
+  host.send('claim', { seat: 'blue/pilot' });
+  guest.send('claim', { seat: 'blue/observer' });
+  host.send('ready', { ready: true });
+  guest.send('ready', { ready: true });
+  await host.wait('snapshot', (snapshot) => snapshot.plan.sortie === 'convoy' && snapshot.seats.every((seat) => seat.ready));
+  host.send('launch');
+  const flying = await guest.wait('snapshot', (snapshot) => snapshot.phase === 'flying');
+  assert.deepEqual(flying.aircraft.map(({ archetype }) => archetype), ['fortress']);
+
+  const beforeLeave = host.received();
+  guest.send('leave');
+  await host.wait('snapshot', (snapshot) => snapshot.players === 1 && snapshot.phase === 'flying', beforeLeave);
+  host.send('end-sortie', { run: flying.strike!.run });
+  await host.wait('snapshot', (snapshot) => snapshot.phase === 'debrief' && /Convoy escort/.test(snapshot.issue ?? ''));
+  host.send('restart', { seq: 1, run: flying.strike!.run });
+  await host.wait('error', (reply) => /Choose another mission/.test(reply.message), beforeLeave);
+});
 
 test('game discovery only lists opted-in active rooms and updates available seats', async (t) => {
   const server = createServer();

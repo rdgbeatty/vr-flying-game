@@ -4,9 +4,11 @@
 
 ## Status
 
-Delivery step 1 is complete. Two profiles earn and keep credits from the starter sortie, buy unlocks, and recover a profile in another browser. Step 2 now has separate catalogs and a briefing, flight, and debrief in the same room, with the host choosing the mission and aircraft. Guest suggestions and access through a guest’s unlocks come in the next pass. [Progression ADR](adr/11-personal-sortie-progression.md) · [Briefing ADR](adr/18-briefing-room-lifecycle.md)
+Delivery step 1 is complete. Two profiles earn and keep credits from the starter sortie, buy unlocks, and recover a profile in another browser. Step 2 now has separate catalogs and a briefing, flight, and debrief in the same room. A guest can suggest a mission the host confirms and offer their own aircraft. Either player can fly anything a crewmate has unlocked for that sortie. [Progression ADR](adr/11-personal-sortie-progression.md) · [Briefing ADR](adr/18-briefing-room-lifecycle.md) · [Shared unlocks ADR](adr/21-crew-shared-unlocks.md)
 
 Step 4 adds the Swift, Outer Island strike, an unscored Arc repeater drill, and Arcade unlocks for the Kestrel, Portside Gunship and Lantern Bomber. Physical-headset timing and pacing remain playtest gates. [Outer Island ADR](adr/20-outer-island-expansion.md)
+
+Owner decision 7 is still open in the catalog. Crew training, the bombing sortie and endless defense require a gunner station, so a solo player in a single-seater cannot fly them yet.
 
 ## Owner decisions
 
@@ -17,6 +19,7 @@ Step 4 adds the Swift, Outer Island strike, an unscored Arc repeater drill, and 
 4. **Keep aircraft, weapons, seats, maps and missions as separate systems.** Plan for more of each: larger maps beyond the introductory island, larger aircraft with more seats and seat types, and more weapons. Almost any aircraft should be able to fly almost any mission, with few exceptions.
 5. **Choose Arcade or Sandbox when creating a game, and steer players toward Arcade.** Sandbox practice stays available for this testing phase but bypasses progression and will likely be removed as the game matures.
 6. **Start step 2 with the room lifecycle and host choice.** The host chooses the mission and aircraft in a briefing, players take seats and ready up, and a debrief returns the crew to the briefing in the same room.
+7. **Let solo players fly every mission in their favorite aircraft.** A solo player can fly every mission in an aircraft they can fly alone, even a single-seater. Some aircraft are designed for a crew of two and do not need to be fully playable by one person.
 
 ## Two flights that should feel different
 
@@ -98,7 +101,7 @@ The Tandem trainer's first Arcade gunner lesson is implemented for desktop and h
 
 ### 4. Expand the maps, aircraft and missions in playable steps
 
-Bring each existing flagship and both Attack Crew airframes through the new briefing and debrief. Build the second map, faster single-seater and additional target classes as the first expansion, with one finite mission that exercises them together. Introduce new weapons through compatible mounts and a short practice encounter apiece. Keep launch requirements attainable with equipment available at the mission’s unlock tier. Give solo players an eligible route through the tiers alongside cooperative play.
+Bring each existing flagship and both Attack Crew airframes through the new briefing and debrief. Build the second map, faster single-seater and additional target classes as the first expansion, with one finite mission that exercises them together. Introduce new weapons through compatible mounts and a short practice encounter apiece. Keep launch requirements attainable with equipment available at the mission’s unlock tier. A solo player can fly every mission in an aircraft they can fly alone, including a single-seater. Crewed aircraft are built for two players and do not have to be fully playable alone; Assisted Crew is optional help for them.
 
 Carry forward the bomber’s Relaxed, Standard and Hard settings. Add difficulty choices per mission where their effects can be explained in one line. Each new sortie restores aircraft condition and reloads the crew. Keep the current pilot recovery controls and route full-sortie retries through a new attempt. Test whether players want dedicated landing or servicing challenges after measuring how long they spend between objectives.
 

@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flyingRoom, type Preset } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
-import { withAircraft, withMission } from '../src/shared/missions/plan.ts';
+import { fromSortie, withAircraft, withMission } from '../src/shared/missions/plan.ts';
 import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import { switchVisible } from '../src/client/cockpit-actions.ts';
 import { controlGuide, holdLabel, telemetry, weaponStatus } from '../src/client/flight-text.ts';
 import {
-  aircraftChoices, crewReady, earningsSummary, gameLabel, missionChoices, planSummary, roomTitle, seatChoices, sortieChoices,
-  unlockChoices,
+  aircraftChoices, aircraftEditable, crewReady, earningsSummary, gameLabel, missionChoices, missionRequest, planSummary, roomTitle,
+  seatChoices, selectedMission, sharedSummary, sortieChoices, suggestionText, unlockChoices,
 } from '../src/client/lobby/lobby-text.ts';
 import { deriveSeat, noSeatSwitch, seatSwitchOffer, unseated } from '../src/client/seat-context.ts';
 import { ClientSession, type OutgoingMessage, type SessionEvents } from '../src/client/session.ts';
@@ -286,6 +286,55 @@ test('the host can only choose what the mode and unlocks allow', () => {
   assert.deepEqual(defense, { mission: 'defense', aircraft: ['tandem'], intensity: 'standard' },
     'the first aircraft that can carry the payload and a gunner replaces the trainers');
   assert.deepEqual(withAircraft(client.snapshot.plan, 1, null, 'sandbox', []).aircraft, ['trainer']);
+});
+
+test('the briefing shows what a crewmate shares and lets a guest suggest and offer', () => {
+  const room = new Room(code, { mode: 'arcade' });
+  room.join('host');
+  room.join('guest');
+  room.setProfile('host', 'new', { balance: 0, owned: [] });
+  room.setProfile('guest', 'veteran', { balance: 0, owned: ['gunship', 'swift'] });
+  room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  const host = session().client;
+  host.playerId = 'host';
+  host.profile = { balance: 0, owned: [] };
+  const guest = session();
+  guest.client.playerId = 'guest';
+  guest.client.profile = { balance: 0, owned: ['gunship', 'swift'] };
+
+  host.snapshot = guest.client.snapshot = room.snapshot();
+  assert.deepEqual(missionChoices(guest.client).map(({ id }) => id), ['starter', 'convoy', 'outer-strike', 'arc-practice']);
+  assert.equal(missionRequest(guest.client, 'starter'), undefined, 'picking the current mission withdraws a suggestion');
+  const convoy = missionRequest(guest.client, 'convoy')!;
+  assert.deepEqual(convoy, fromSortie('convoy'));
+  guest.client.suggest(convoy);
+  assert.deepEqual(guest.sent.at(-1), { type: 'suggest', plan: convoy });
+  assert.equal(aircraftEditable(guest.client, 0), false, 'the host is seated aboard Blue');
+  assert.equal(aircraftEditable(guest.client, 1), true);
+  assert.deepEqual(aircraftChoices(guest.client, 1).map(({ id }) => id), ['none', 'trainer', 'fortress', 'swift']);
+
+  room.handle('guest', { v, type: 'suggest', plan: convoy }, 0);
+  host.snapshot = guest.client.snapshot = room.snapshot();
+  assert.equal(selectedMission(guest.client), 'convoy');
+  assert.equal(suggestionText(guest.client), 'Suggested to the host · Convoy escort');
+  assert.equal(suggestionText(host),
+    'Your crewmate suggests Convoy escort · Starter Island · Portside Gunship · Assisted Crew · Shared by your crewmate');
+  assert.deepEqual(missionChoices(host).map(({ id, label }) => [id, label]),
+    [['starter', 'Training strike'], ['convoy', 'Convoy escort · Shared by your crewmate']]);
+
+  room.handle('host', { v, type: 'plan', plan: convoy }, 0);
+  host.snapshot = guest.client.snapshot = room.snapshot();
+  assert.equal(sharedSummary(host), 'Shared by your crewmate · Convoy escort · Portside Gunship');
+  assert.equal(sharedSummary(guest.client), undefined);
+  assert.deepEqual(aircraftChoices(host, 0).map(({ label }) => label), ['Trainer', 'Portside Gunship · Shared by your crewmate']);
+  assert.equal(suggestionText(host), undefined);
+
+  room.leave('guest', 0);
+  host.snapshot = room.snapshot();
+  room.handle('host', { v, type: 'ready', ready: true }, 0);
+  host.snapshot = room.snapshot();
+  assert.match(host.snapshot.issue!, /unlocked Convoy escort/);
+  assert.equal(crewReady(host.snapshot), false, 'launch waits for a mission this crew can fly');
 });
 
 test('settings stores notify only on change and sliders wrap', () => {

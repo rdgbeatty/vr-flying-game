@@ -1,6 +1,5 @@
 import { STEP } from '../shared/flight.ts';
 import { PROTOCOL_VERSION, readClientMessage, type GameListing, type ServerMessage } from '../shared/protocol.ts';
-import { planProblem } from '../shared/missions/plan.ts';
 import { Room } from './room.ts';
 import { HEADSET_REPORT_MIN_INTERVAL_MS, type FlightDiagnostics } from './headset-timing.ts';
 import { profileId, type Award, type Profiles } from './profiles.ts';
@@ -255,27 +254,12 @@ export class RoomServer {
       this.pendingAwards.some((entry) => entry.room === room)) {
       return error('Wait for your earnings to save before starting another flight.');
     }
-    // Arcade plans are limited to the host's unlocks, checked when chosen and again at launch.
-    if (room.mode === 'arcade' && (message.type === 'plan' || message.type === 'launch')) {
-      const problem = this.arcadeProblem(connection, message.type === 'plan' ? message.plan : room.plan);
-      if (problem) return error(problem);
-    }
     const { phase, plan } = room;
     const problem = room.handle(playerId, message, now);
     if (problem) error(problem);
     else {
       if (room.listed && (room.phase !== phase || room.plan !== plan)) this.publishGames();
       if (message.type === 'restart') this.sendEarnings(connection, room);
-    }
-  }
-
-  private arcadeProblem(connection: Connection, plan: Parameters<typeof planProblem>[0]) {
-    if (!connection.profile || !this.profiles) return 'Open a flight profile first.';
-    try {
-      const profile = this.profiles.get(connection.profile);
-      return profile ? planProblem(plan, 'arcade', profile.owned) : 'Open a flight profile first.';
-    } catch {
-      return 'Flight profiles are unavailable. Try again shortly.';
     }
   }
 

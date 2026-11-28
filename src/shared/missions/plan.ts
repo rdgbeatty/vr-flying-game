@@ -51,6 +51,24 @@ export function fromSortie(sortie: Sortie): FlightPlan {
 
 const owns = (unlock: Unlock | null | undefined, owned: readonly Unlock[]) => unlock === null || Boolean(unlock && owned.includes(unlock));
 
+/** Whether this unlock list includes the aircraft. */
+export const ownsAircraft = (archetype: Archetype, owned: readonly Unlock[]) => owns(arcadeAircraft[archetype], owned);
+/** Whether this unlock list includes the sortie. */
+export const ownsSortie = (sortie: Sortie, owned: readonly Unlock[]) => owns(sortieUnlocks[sortie], owned);
+
+/** A crew can fly anything one of its players has unlocked. Each player's permanent unlocks stay their own. */
+export function crewUnlocks(lists: Iterable<readonly Unlock[]>): Unlock[] {
+  const crew = new Set<Unlock>();
+  for (const owned of lists) for (const unlock of owned) crew.add(unlock);
+  return [...crew];
+}
+
+/** The unlocks a plan relies on: its sortie and each aircraft. */
+export function planUnlocks(plan: FlightPlan): Unlock[] {
+  const needed = [plan.sortie && sortieUnlocks[plan.sortie], ...plan.aircraft.map((archetype) => arcadeAircraft[archetype])];
+  return crewUnlocks([needed.filter((unlock): unlock is Unlock => Boolean(unlock))]);
+}
+
 /** Sorties a profile can fly in arcade. */
 export const ownedSorties = (owned: readonly Unlock[]) => sorties.filter((sortie) => owns(sortieUnlocks[sortie], owned));
 
@@ -95,14 +113,20 @@ export function normalize(plan: FlightPlan, mode: RoomMode, owned: readonly Unlo
   };
 }
 
-/** Why the room cannot fly this plan, or undefined. `owned` is checked for arcade rooms. */
+/**
+ * Why the room cannot fly this plan, or undefined. In arcade, `owned` is the crew's unlocks: a sortie or aircraft
+ * is available when any player in the room has unlocked it.
+ */
 export function planProblem(plan: FlightPlan, mode: RoomMode, owned?: readonly Unlock[]): string | undefined {
   if (mode === 'arcade') {
     if (!plan.sortie) return 'Choose an arcade sortie.';
     if (plan.mission !== sortieCatalog[plan.sortie].mission) return 'That mission does not match the sortie.';
-    if (owned && !owns(sortieUnlocks[plan.sortie], owned)) return 'Unlock this sortie in your hangar first.';
-    if (owned && plan.aircraft.some((archetype) => !owns(arcadeAircraft[archetype], owned))) {
-      return 'Unlock that aircraft in your hangar first.';
+    if (owned && !owns(sortieUnlocks[plan.sortie], owned)) {
+      return `No one in this crew has unlocked ${sortieCatalog[plan.sortie].label}. Choose another mission.`;
+    }
+    const locked = owned && plan.aircraft.find((archetype) => !owns(arcadeAircraft[archetype], owned));
+    if (locked) {
+      return `No one in this crew has unlocked the ${aircraftDefinitions[locked].name}. Choose another aircraft.`;
     }
   } else if (plan.sortie) return 'Sandbox games are unscored.';
   const definition = mission(plan.mission);

@@ -67,8 +67,15 @@
           <div id="briefing">
             <p id="briefing-summary"></p>
             <p id="mission-brief" hidden></p>
+            <p id="shared-summary" hidden></p>
+            <div id="suggestion" class="row" hidden>
+              <span id="suggestion-text"></span>
+              <button id="accept-suggestion" type="button">Accept suggestion</button>
+              <button id="withdraw-suggestion" type="button">Withdraw</button>
+            </div>
+            <p id="plan-issue" role="status" hidden></p>
             <form id="plan">
-              <label for="mission">Mission</label>
+              <label id="mission-label" for="mission">Mission</label>
               <select id="mission"></select>
               <label for="aircraft-1">Aircraft</label>
               <select id="aircraft-1"></select>

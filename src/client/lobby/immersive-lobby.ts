@@ -1,8 +1,8 @@
 import type { World } from '@iwsdk/core';
 import type { Archetype } from '../../shared/aircraft.ts';
 import { mission } from '../../shared/missions/catalog.ts';
-import { crewedAircraft, withAircraft, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
-import type { Sortie, Unlock } from '../../shared/progression.ts';
+import { crewedAircraft } from '../../shared/missions/plan.ts';
+import type { Sortie } from '../../shared/progression.ts';
 import type { Activity } from '../../shared/strike.ts';
 import { ImmersiveMenu, type MenuRow } from '../immersive-menu.ts';
 import type { ClientSession } from '../session.ts';
@@ -11,8 +11,9 @@ import {
   type CockpitSettings, type LobbyOptions, type Store,
 } from '../settings.ts';
 import {
-  aircraftChoices, canEndSortie, crewReady, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel, missionBrief, missionChoices,
-  phaseNames, planSummary, roomTitle, seatChoices, statusText, unlockChoices, walletText, type LobbyChoice,
+  aircraftChoices, aircraftEditable, canEndSortie, crewReady, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull,
+  gameLabel, missionBrief, missionChoices, missionRequest, phaseNames, planSummary, roomTitle, seatChoices, selectedMission,
+  sharedSummary, statusText, suggestionText, unlockChoices, walletText, type LobbyChoice,
 } from './lobby-text.ts';
 
 export type MenuPage = 'home' | 'games' | 'join' | 'restore' | 'create' | 'hangar' | 'comfort';
@@ -218,39 +219,54 @@ export class ImmersiveLobby {
     }
   }
 
-  /** The host cycles each plan choice; every change sends a whole plan that still fits. */
+  /**
+   * Each plan choice cycles. The host's mission choice sends a whole plan and a guest's becomes a suggestion.
+   * Either player offers aircraft for the crew positions they may change; only the host sets difficulty and Assisted Crew.
+   */
   private planRows(rows: MenuRow[]) {
     const { session } = this;
     const snapshot = session.snapshot!;
-    const { plan, mode } = snapshot;
-    const owned: Unlock[] = session.profile?.owned ?? [];
-    const cycle = <T extends string>(label: string, choices: readonly LobbyChoice<T>[], current: T, apply: (next: T) => FlightPlan) => {
+    const { plan } = snapshot;
+    const hosting = session.hosting;
+    const cycle = <T extends string>(label: string, choices: readonly LobbyChoice<T>[], current: T, apply?: (next: T) => void) => {
       const selected = choices.find(({ id }) => id === current);
-      rows.push({ label: `${label} · ${selected?.label ?? 'None'}`, run: choices.length > 1 ? () => {
-        const ids = choices.map(({ id }) => id);
-        session.setPlan(apply(nextOf(ids, current)));
+      rows.push({ label: `${label} · ${selected?.label ?? 'None'}`, run: apply && choices.length > 1 ? () => {
+        apply(nextOf(choices.map(({ id }) => id), current));
       } : undefined });
     };
-    cycle<Activity | Sortie>('Mission', missionChoices(session), plan.sortie ?? plan.mission,
-      (next) => withMission(plan, next, mode, owned));
-    cycle<Archetype | 'none'>('Aircraft', aircraftChoices(session, 0), plan.aircraft[0],
-      (next) => withAircraft(plan, 0, next as Archetype, mode, owned));
-    const second = aircraftChoices(session, 1);
-    if (second.length) {
-      cycle<Archetype | 'none'>('Second aircraft', second, plan.aircraft[1] ?? 'none',
-        (next) => withAircraft(plan, 1, next === 'none' ? null : next, mode, owned));
+    cycle<Activity | Sortie>(hosting ? 'Mission' : 'Suggest mission', missionChoices(session), selectedMission(session)!, (next) => {
+      const request = missionRequest(session, next);
+      if (hosting) {
+        if (request) session.setPlan(request);
+      } else session.suggest(request ?? null);
+    });
+    const suggestion = suggestionText(session);
+    if (suggestion && snapshot.suggestion) {
+      const proposed = snapshot.suggestion.plan;
+      rows.push(hosting ? { label: `Accept · ${suggestion}`, run: () => session.setPlan(proposed) } :
+        { label: `${suggestion} · Select to withdraw`, run: () => session.suggest(null) });
+    }
+    const slots = [['Aircraft', 0], ['Second aircraft', 1]] as const;
+    for (const [label, slot] of slots) {
+      const choices = aircraftChoices(session, slot);
+      if (!choices.length) continue;
+      cycle<Archetype | 'none'>(label, choices, plan.aircraft[slot] ?? 'none', aircraftEditable(session, slot) ?
+        (next) => session.setAircraft(slot, next === 'none' ? null : next) : undefined);
     }
     const difficulty = difficultyChoices(plan);
     if (difficulty.length) {
       cycle(mission(plan.mission).intensity === 'drones' ? 'Drone intensity' : 'Armor difficulty',
-        difficulty, plan.intensity ?? 'standard', (intensity) => ({ ...plan, intensity }));
+        difficulty, plan.intensity ?? 'standard', hosting ? (intensity) => session.setPlan({ ...plan, intensity }) : undefined);
     }
     if (plan.aircraft.some(crewedAircraft)) {
-      rows.push({ label: `Assisted Crew · ${plan.assistedCrew ? 'On' : 'Off'}`, run: () => {
+      rows.push({ label: `Assisted Crew · ${plan.assistedCrew ? 'On' : 'Off'}`, run: hosting ? () => {
         const { assistedCrew: _, ...rest } = plan;
         session.setPlan(plan.assistedCrew ? rest : { ...rest, assistedCrew: true });
-      } });
+      } : undefined });
     }
+    const shared = sharedSummary(session);
+    if (shared) rows.push({ label: shared });
+    if (snapshot.issue) rows.push({ label: snapshot.issue });
   }
 
   private roomRows(rows: MenuRow[]) {
@@ -259,7 +275,7 @@ export class ImmersiveLobby {
     if (!snapshot) return;
     const briefing = snapshot.phase === 'briefing';
     const hosting = session.hosting;
-    if (briefing && hosting) this.planRows(rows);
+    if (briefing) this.planRows(rows);
     if (briefing) {
       for (const label of missionBrief(snapshot.plan)) rows.push({ label });
     }
@@ -271,7 +287,8 @@ export class ImmersiveLobby {
       rows.push({ label: reservation.ready ? 'Ready ✓ · Select to wait' : 'Ready', run: () => session.setReady(!reservation.ready) });
     }
     if (briefing && hosting) {
-      rows.push({ label: crewReady(snapshot) ? 'Launch' : 'Launch · Waiting for every player to be ready',
+      rows.push({ label: crewReady(snapshot) ? 'Launch' : snapshot.issue ? 'Launch · Choose a mission this crew can fly' :
+        'Launch · Waiting for every player to be ready',
         run: crewReady(snapshot) ? () => session.launch() : undefined });
     }
     if (snapshot.mode === 'arcade') {
@@ -281,7 +298,10 @@ export class ImmersiveLobby {
       if (summary && session.earnings) rows.push({ label: summary });
     }
     if (hosting && !briefing) {
-      if (snapshot.strike) rows.push({ label: 'Retry', run: () => session.restart() });
+      if (snapshot.strike) {
+        rows.push(snapshot.mode === 'arcade' && snapshot.issue ? { label: `Retry · ${snapshot.issue}` } :
+          { label: 'Retry', run: () => session.restart() });
+      }
       if (canEndSortie(session)) rows.push({ label: 'End mission for crew', run: () => session.endSortie() });
       rows.push({ label: 'Back to briefing', run: () => session.openBriefing() });
     }
