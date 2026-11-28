@@ -34,7 +34,7 @@ Once an eligible shared aircraft is available, solo **Assisted Crew** follows th
 | Experience | Carry into Phase 7 | Present to the crew |
 | --- | --- | --- |
 | Strike Squadron | Two independent trainers, four shared ground targets, existing team score | Each pilot can choose a different target. Both see the remaining count. |
-| Attack Crew | Tandem trainer and Kestrel helicopter variants, with independent pilot and gunner controls | Choose the airframe before taking seats. The briefing explains each station’s contribution. |
+| Attack Crew | Bulwark and Kestrel helicopter variants, with independent pilot and gunner controls | Choose the airframe before taking seats. The briefing explains each station’s contribution. |
 | Portside Gunship | Moving convoy, side station and shared escort outcome | Pilot sees convoy progress. Gunner sees the friendly marker and approaching scouts. |
 | Lantern Bomber | Checkpoint, payload, exit, defensive waves and hull loss | Pilot sees the next gate. Gunner sees the wave and hull. Endless defense stays available as a score challenge. |
 | Flight practice and range | Existing practice layouts, replenishing range targets and immediate retry | A new profile can always practice with the starter trainer. Open practice for additional aircraft, weapons and roles as they become available personally or through a crewmate. |
@@ -43,12 +43,12 @@ The plan in the briefing defines the seats and aircraft for each attempt. The st
 
 ## Proposed progression for the first playtests
 
-Use one spendable balance, **credits**, with visible purchase prices. The first playtest pays 60 credits for a completed Training strike and offers three 40-credit choices: the Arcade payload weapon, the Tandem trainer and its crew sortie, or the four-target Second Shift mission. The remaining balance carries over to the next purchase. Prices and the content order are playtest values. A veteran’s invitation can introduce advanced content earlier at the beginner’s discretion.
+Use one spendable balance, **credits**, with visible purchase prices. The first playtest pays 60 credits for a completed Training strike and offers three 40-credit choices: the Arcade payload weapon, the Bulwark and its crew sortie, or the four-target Second Shift mission. The remaining balance carries over to the next purchase. Prices and the content order are playtest values. A veteran’s invitation can introduce advanced content earlier at the beginner’s discretion.
 
 | Step | What the player learns | Content to test |
 | --- | --- | --- |
 | First flight | Fly, aim and identify one objective | Starter island, trainer, fixed gun, unarmored practice robots and a single target group. Show one upcoming unlock. |
-| First unlocks | Coordinate with a partner or use a second weapon | Introduce the tandem trainer and its gunner seat early. Unlock a second target group and a simple arcade payload in separate steps so the crew learns one thing per sortie. |
+| First unlocks | Coordinate with a partner or use a second weapon | Introduce the Bulwark and its gunner seat early. Unlock a second target group and a simple arcade payload in separate steps so the crew learns one thing per sortie. |
 | More speed and space | Manage a faster approach and choose between objectives | Add one faster fictional single-seater and a second, larger map with separated landmarks. Introduce armored robots with a distinct silhouette, shield indicator and different arcade hit response. Trial a fictional stun pulse that briefly pauses a moving robot. |
 | Specialist sorties | Share responsibilities across several objectives | Introduce the Kestrel, Portside Gunship and Lantern Bomber through their respective missions. Add a marked fictional bunker/structure objective with visible stages. Teach a new weapon, moving escort or defensive wave individually before combining them. |
 
@@ -93,9 +93,9 @@ Move the room through **Briefing → Flying → Debrief** while keeping its invi
 
 Build mission suggestions and equipment offers into the desktop and headset briefings. **Back to lobby** on the lap tablet releases a seat while keeping the headset session active. Retain the explicit **Exit VR** action. Keep each mission card short and show who is sharing equipment next to the available seat.
 
-Teach one newly available action at a time with short, skippable prompts based on the actual input bindings. For example, the first Tandem gunner lesson introduces the powered yoke and trigger. Introduce designation when its weapon becomes available. Reading help releases that player’s active inputs so their partner can keep flying. Retain the existing fade for seat changes and a stable reference for the seated player.
+Teach one newly available action at a time with short, skippable prompts based on the actual input bindings. For example, the first Bulwark gunner lesson introduces the powered yoke and trigger. Introduce designation when its weapon becomes available. Reading help releases that player’s active inputs so their partner can keep flying. Retain the existing fade for seat changes and a stable reference for the seated player.
 
-The Tandem trainer's first Arcade gunner lesson is implemented for desktop and headset controls. A gunner can skip it or reopen it from the flight panel or cockpit. [Lesson ADR](adr/19-tandem-gunner-lesson.md)
+The Bulwark's first Arcade gunner lesson is implemented for desktop and headset controls. A gunner can skip it or reopen it from the flight panel or cockpit. [Lesson ADR](adr/19-tandem-gunner-lesson.md)
 
 **Playtest gate.** A new player can launch the starter sortie, see why they earned points, and join a veteran’s shared aircraft without coaching. Ask them which aircraft they could fly alone tomorrow. Repeat with host and guest roles reversed on desktop and in an active immersive session.
 
@@ -122,4 +122,4 @@ Carry forward the bomber’s Relaxed, Standard and Hard settings. Add difficulty
 ## Details still open for playtesting
 
 - **Co-op reward tuning.** Start with full credit for both participating stations and a separate completion bonus. Compare time to first unlock for a solo pilot, two independent pilots and a gunner flying with an experienced friend. Adjust values after those sessions.
-- **Content order and shared loadouts.** Trial the tandem as the first crew unlock and one faster single-seater on the larger map. Review weapon families, whether a gunner can bring their own unlocked weapon to a friend’s aircraft, and which advanced experience earns its place next.
+- **Content order and shared loadouts.** Trial the Bulwark as the first crew unlock and one faster single-seater on the larger map. Review weapon families, whether a gunner can bring their own unlocked weapon to a friend’s aircraft, and which advanced experience earns its place next.

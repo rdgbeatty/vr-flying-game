@@ -28,10 +28,10 @@ export const aircraftSlots = ['blue', 'orange'] as const;
 
 /** The unlock an aircraft or sortie needs in Arcade (null when free). */
 export const arcadeAircraft: Record<Archetype, Unlock | null> = {
-  trainer: null, tandem: 'tandem', swift: 'swift', helicopter: 'kestrel', fortress: 'gunship', bomber: 'bomber',
+  trainer: null, bulwark: 'bulwark', swift: 'swift', helicopter: 'kestrel', fortress: 'gunship', bomber: 'bomber',
 };
 export const sortieUnlocks: Record<Sortie, Unlock | null> = {
-  starter: null, 'second-shift': 'second-shift', tandem: 'tandem', kestrel: 'kestrel', convoy: 'gunship',
+  starter: null, 'second-shift': 'second-shift', bulwark: 'bulwark', kestrel: 'kestrel', convoy: 'gunship',
   bomber: 'bomber', endless: 'bomber', 'outer-strike': 'swift', 'arc-practice': 'swift',
 };
 

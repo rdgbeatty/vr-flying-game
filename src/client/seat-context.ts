@@ -22,7 +22,7 @@ export interface SeatCapabilities {
   readonly rotaryPilot: boolean;
   /** The observer seat of an aircraft with crew weapons. */
   readonly gunner: boolean;
-  /** The observer seat of a powered turret slewed with the two-handed yoke: the Tandem nose or the Lantern ball. */
+  /** The observer seat of a powered turret slewed with the two-handed yoke: the Bulwark nose or the Lantern ball. */
   readonly poweredTurret: boolean;
   /** A gunner with the Portside Gunship scope. */
   readonly scopeAvailable: boolean;

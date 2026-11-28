@@ -19,7 +19,7 @@ import { weapons } from '../src/shared/weapons.ts';
 test('missions state requirements, not aircraft', () => {
   assert.equal(missionBlocker('crew', 'trainer'), 'needs a gunner station');
   assert.equal(missionBlocker('defense', 'fortress'), 'needs a bomb mount');
-  assert.equal(missionBlocker('defense', 'tandem'), undefined);
+  assert.equal(missionBlocker('defense', 'bulwark'), undefined);
   assert.ok(missionAccepts('strike', ['helicopter', 'bomber']), 'different aircraft can fly together');
   assert.equal(missionBlocker('arc-practice', 'trainer'), 'needs the Arc repeater');
   assert.ok(missionAccepts('arc-practice', ['swift']));
@@ -51,9 +51,9 @@ test('loadouts, targets and weapons come from their catalogs', () => {
   assert.equal(startingRounds(1, 4), 1);
   assert.equal(missionTargets('strike', sortieCatalog.starter.targetCount).length, 2);
   assert.deepEqual(missions.crew.targets.map(({ health }) => health), [48, 48, 120, 120]);
-  const tandem = aircraftDefinitions.tandem.crewMounts;
-  assert.deepEqual(tandem.order, ['turret', 'pulse', 'glide']);
-  assert.equal(tandem.pulse?.travelTicks, weapons.pulse.travelTicks);
+  const bulwark = aircraftDefinitions.bulwark.crewMounts;
+  assert.deepEqual(bulwark.order, ['turret', 'pulse', 'glide']);
+  assert.equal(bulwark.pulse?.travelTicks, weapons.pulse.travelTicks);
   assert.deepEqual(aircraftDefinitions.fortress.crewMounts.order, ['turret', 'burst']);
   assert.equal(aircraftDefinitions.bomber.weaponMounts?.gun.ammo, weapons['fixed-gun'].ammo);
 });

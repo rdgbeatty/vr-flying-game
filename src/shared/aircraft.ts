@@ -147,8 +147,8 @@ const trainer: FixedWingDefinition = {
 
 export const aircraftDefinitions = {
   trainer,
-  tandem: {
-    ...trainer, name: 'Tandem trainer', liveries: ['tandemPlane'], stations: [
+  bulwark: {
+    ...trainer, name: 'Bulwark', liveries: ['bulwarkPlane'], stations: [
       { ...pilot, eye: [0, 1.12, -0.73] },
       { ...observer, eye: [0, 0.80, -2.84] },
     ], crewMounts: noseGunner,
