@@ -163,8 +163,8 @@ if (workerSocket) {
     await observer.wait('snapshot', (snapshot) =>
       snapshot.seats[0].occupant === welcome.playerId && snapshot.seats[1].occupant === second.playerId);
     pilot.send('flight', { seq: 0, generation: 0, command: { ...neutralFlight(0.7), roll: -1 } });
-    const banked = await observer.wait('snapshot', ({ aircraft: [tandem] }) =>
-      !!tandem && Math.abs(bankAngle(tandem.orientation)) > 0.04);
+    const banked = await observer.wait('snapshot', ({ aircraft: [bulwark] }) =>
+      !!bulwark && Math.abs(bankAngle(bulwark.orientation)) > 0.04);
     assert.deepEqual(await pilot.wait('snapshot', (snapshot) => snapshot.tick === banked.tick), banked);
 
     const report: HeadsetReport = {
@@ -183,7 +183,7 @@ if (workerSocket) {
     await rejoin.wait('snapshot', (snapshot) => snapshot.seats[1].occupant === null && snapshot.players === 2);
   });
 
-  test('the Worker persists separate arcade wallets and accepts a guest in an unlocked tandem', { timeout: 20_000 }, async (t) => {
+  test('the Worker persists separate arcade wallets and accepts a guest in an unlocked bulwark', { timeout: 20_000 }, async (t) => {
     const joinWorker = async () => {
       const client = await connect(workerSocket, 'https://flight.ryanbeatty.net');
       t.after(() => client.socket.terminate());
@@ -197,7 +197,7 @@ if (workerSocket) {
     assert.notEqual((await wingman.wait('profile')).code, identity.code);
     pilot.send('create', { mode: 'arcade' });
     await pilot.wait('welcome');
-    pilot.send('plan', { plan: fromSortie('tandem') });
+    pilot.send('plan', { plan: fromSortie('bulwark') });
     await pilot.wait('error', (message) => /unlock/i.test(message.message));
     pilot.send('leave');
     await pilot.wait('left');
@@ -221,16 +221,16 @@ if (workerSocket) {
       client.send('leave');
       await client.wait('left');
     }
-    pilot.send('purchase', { unlock: 'tandem' });
-    pilot.send('purchase', { unlock: 'tandem' });
-    await pilot.wait('profile', ({ profile }) => profile.owned.includes('tandem'));
+    pilot.send('purchase', { unlock: 'bulwark' });
+    pilot.send('purchase', { unlock: 'bulwark' });
+    await pilot.wait('profile', ({ profile }) => profile.owned.includes('bulwark'));
     const restored = await joinWorker();
     restored.send('profile-open', { code: identity.code });
     const saved = await restored.wait('profile');
-    assert.deepEqual(saved.profile, { balance: 20, owned: ['tandem'] });
+    assert.deepEqual(saved.profile, { balance: 20, owned: ['bulwark'] });
     restored.send('create', { mode: 'arcade' });
     await restored.wait('welcome');
-    restored.send('plan', { plan: fromSortie('tandem') });
+    restored.send('plan', { plan: fromSortie('bulwark') });
     wingman.send('profile-open');
     await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
     wingman.send('join', { code: (await restored.wait('welcome')).code });
@@ -238,7 +238,7 @@ if (workerSocket) {
     wingman.send('claim', { seat: 'blue/observer' });
     await restored.wait('snapshot', (message) => message.seats.some(({ role, occupant }) => role === 'observer' && !!occupant));
 
-    // Reverse the roles: the new player hosts and accepts the veteran guest's tandem sortie.
+    // Reverse the roles: the new player hosts and accepts the veteran guest's bulwark sortie.
     for (const client of [restored, wingman]) {
       client.send('leave');
       await client.wait('left');
@@ -248,11 +248,11 @@ if (workerSocket) {
     const reversed = await wingman.wait('welcome', () => true, since);
     restored.send('join', { code: reversed.code });
     await restored.wait('welcome', (message) => message.code === reversed.code);
-    restored.send('suggest', { plan: fromSortie('tandem') });
+    restored.send('suggest', { plan: fromSortie('bulwark') });
     const suggested = await wingman.wait('snapshot', (message) => message.code === reversed.code &&
-      message.suggestion?.plan.sortie === 'tandem', since);
+      message.suggestion?.plan.sortie === 'bulwark', since);
     wingman.send('plan', { plan: suggested.suggestion!.plan });
-    await restored.wait('snapshot', (message) => message.code === reversed.code && message.plan.sortie === 'tandem' && !message.issue);
+    await restored.wait('snapshot', (message) => message.code === reversed.code && message.plan.sortie === 'bulwark' && !message.issue);
   });
 }
 
@@ -446,7 +446,7 @@ test('two WebSocket clients share authoritative aircraft state through reset and
 
   pilot.send('flight', { seq: 0, generation: 0, command: { ...neutralFlight(0.7), roll: -1 } });
   observer.send('aim', { seq: 0, generation: 0, command: { yaw: 0.6, pitch: -0.5 } });
-  const moved = ({ aircraft: [tandem] }: Snapshot) => !!tandem && bankAngle(tandem.orientation) > 0.08 && tandem.aim.yaw > 0.5;
+  const moved = ({ aircraft: [bulwark] }: Snapshot) => !!bulwark && bankAngle(bulwark.orientation) > 0.08 && bulwark.aim.yaw > 0.5;
   const pilotView = await pilot.wait('snapshot', moved);
   assert.deepEqual(await observer.wait('snapshot', (entry) => entry.tick === pilotView.tick), pilotView);
 

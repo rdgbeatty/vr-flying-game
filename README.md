@@ -1,6 +1,6 @@
 # Flight Sandbox
 
-A two-player flight game for desktop and immersive WebXR sessions. Fly separate trainers, share a tandem trainer, escort a convoy, defend a bomber, or crew a helicopter on a low-speed strike. Games can be listed for easy joining or kept invite-only.
+A two-player flight game for desktop and immersive WebXR sessions. Fly separate trainers, share a Bulwark, escort a convoy, defend a bomber, or crew a helicopter on a low-speed strike. Games can be listed for easy joining or kept invite-only.
 
 ## Run locally on desktop
 

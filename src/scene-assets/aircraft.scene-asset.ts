@@ -35,8 +35,8 @@ function plane(paint: MeshBasicMaterial) {
 export const bluePlane = plane(blue);
 export const orangePlane = plane(orange);
 
-export const tandemPlane = new Group();
-tandemPlane.name = 'Tandem light attack aircraft';
+export const bulwarkPlane = new Group();
+bulwarkPlane.name = 'Bulwark light attack aircraft';
 const olive = new MeshLambertMaterial({ color: 0x657261 });
 const underside = new MeshLambertMaterial({ color: 0x66706d });
 const fittings = new MeshLambertMaterial({ color: 0x343c39 });
@@ -50,7 +50,7 @@ const body = new Mesh(new LatheGeometry([
 ], 24).rotateX(Math.PI / 2), olive);
 body.name = 'Tapered fuselage';
 body.scale.y = 0.80;
-tandemPlane.add(body);
+bulwarkPlane.add(body);
 
 function tangentShape(points: [number, number][]) {
   const shape = new Shape();
@@ -85,14 +85,14 @@ const wing = new Mesh(new ExtrudeGeometry(tangentShape([
 ]), { depth: 0.12, bevelSize: 0.09, bevelThickness: 0.04, bevelSegments: 1 }).rotateX(-Math.PI / 2), olive);
 wing.name = 'Tapered wing';
 wing.position.y = -0.27;
-tandemPlane.add(wing);
+bulwarkPlane.add(wing);
 
 function streamlined(name: string, scale: [number, number, number], position: [number, number, number], material = olive) {
   const piece = new Mesh(rounded, material);
   piece.name = name;
   piece.scale.set(...scale);
   piece.position.set(...position);
-  tandemPlane.add(piece);
+  bulwarkPlane.add(piece);
 }
 
 streamlined('Raised cockpit canopy', [0.60, 0.45, 1.06], [0, 0.73, -0.65], cockpitGlass);
@@ -109,5 +109,5 @@ for (const x of [-2.02, 2.02]) {
   const disc = new Mesh(propeller, propellerFade);
   disc.name = 'Propeller disc';
   disc.position.set(x, -0.16, -2.09);
-  tandemPlane.add(disc);
+  bulwarkPlane.add(disc);
 }

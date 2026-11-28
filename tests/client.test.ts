@@ -46,11 +46,11 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 
-  const tandem = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
-  assert.equal(tandem.gunner, true);
-  assert.equal(tandem.poweredTurret, true);
-  assert.equal(tandem.flies, false);
-  assert.equal(tandem.host, false);
+  const bulwark = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
+  assert.equal(bulwark.gunner, true);
+  assert.equal(bulwark.poweredTurret, true);
+  assert.equal(bulwark.flies, false);
+  assert.equal(bulwark.host, false);
 
   const gunship = deriveSeat(seated('fortress', 'escort', { a: 'blue/observer' }), 'a', undefined).capabilities;
   assert.equal(gunship.scopeAvailable, true);
@@ -233,7 +233,7 @@ test('a briefing seats the crew itself, trades seats aboard a two-seater, and la
   assert.match(room.handle('guest', { v, type: 'claim', seat: 'blue/pilot' }, 0)!, /own aircraft/);
   assert.match(room.handle('guest', { v, type: 'plan', plan: { mission: 'strike', aircraft: ['trainer'] } }, 0)!, /host/);
   assert.match(room.handle('host', { v, type: 'plan', plan: { mission: 'crew', aircraft: ['trainer'] } }, 0)!, /gunner station/);
-  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'crew', aircraft: ['tandem'] } }, 0), undefined);
+  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'crew', aircraft: ['bulwark'] } }, 0), undefined);
   assert.deepEqual(occupants(room), [['blue/pilot', 'host'], ['blue/observer', 'guest']], 'a two-seater carries both players');
   assert.equal(room.handle('guest', { v, type: 'claim', seat: 'blue/pilot' }, 0), undefined);
   assert.deepEqual(occupants(room), [['blue/pilot', 'guest'], ['blue/observer', 'host']], 'crewmates trade seats');
@@ -244,7 +244,7 @@ test('a briefing seats the crew itself, trades seats aboard a two-seater, and la
   assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
   const flying = room.snapshot();
   assert.equal(flying.phase, 'flying');
-  assert.deepEqual(flying.aircraft.map(({ id, archetype }) => [id, archetype]), [['blue', 'tandem']]);
+  assert.deepEqual(flying.aircraft.map(({ id, archetype }) => [id, archetype]), [['blue', 'bulwark']]);
   assert.equal(deriveSeat(flying, 'host', undefined).capabilities.gunner, true);
   assert.equal(flying.strike?.run, 0);
 
@@ -286,16 +286,16 @@ test('lobby labels match between desktop and VR', () => {
   assert.equal(roomTitle({ ...snapshot, listed: true }), 'Crew training · Game 6789 · 1/2 players');
   const plan = { mission: 'flight' as const, aircraft: ['trainer' as const, 'trainer' as const] };
   assert.equal(gameLabel({ code, mode: 'sandbox', phase: 'briefing', plan, players: 2 }), 'Flight practice · Game 6789 · 2/2 · Full');
-  assert.equal(gameLabel({ code, mode: 'arcade', phase: 'flying', plan: { mission: 'crew', sortie: 'tandem', aircraft: ['tandem'] }, players: 1 }),
-    'Tandem crew sortie · Game 6789 · 1/2 · In flight');
+  assert.equal(gameLabel({ code, mode: 'arcade', phase: 'flying', plan: { mission: 'crew', sortie: 'bulwark', aircraft: ['bulwark'] }, players: 1 }),
+    'Bulwark crew sortie · Game 6789 · 1/2 · In flight');
   assert.equal(planSummary({ mission: 'defense', aircraft: ['bomber'], intensity: 'hard' }),
     'Bombing sortie · Starter Island · Lantern Bomber · Hard');
 
   const { client } = session();
-  client.profile = { balance: 40, owned: ['tandem'] };
-  assert.deepEqual(sortieChoices(client).map(({ id }) => id), ['starter', 'tandem']);
+  client.profile = { balance: 40, owned: ['bulwark'] };
+  assert.deepEqual(sortieChoices(client).map(({ id }) => id), ['starter', 'bulwark']);
   assert.deepEqual(unlockChoices(client).map(({ label, enabled }) => [label, enabled]), [
-    ['Weapons · Arcade payload · 40', true], ['Aircraft · Tandem trainer · Owned', false], ['Missions · Second Shift · 40', true],
+    ['Weapons · Arcade payload · 40', true], ['Aircraft · Bulwark · Owned', false], ['Missions · Second Shift · 40', true],
     ['Aircraft · Swift and Outer Island · 80', false], ['Aircraft · Kestrel helicopter · 80', false],
     ['Aircraft · Portside Gunship · 100', false], ['Aircraft · Lantern Bomber · 100', false],
   ]);
@@ -345,8 +345,8 @@ test('VR settings toggle riding the turret and levelling the horizon separately'
 test('the host picks a mission, then any compatible aircraft, then a seat', () => {
   const room = new Room(code, { mode: 'arcade' });
   room.join('host');
-  room.setProfile('host', 'p', { balance: 0, owned: ['tandem'] });
-  const { menu, view, sent } = lobby(room, 'host', ['tandem']);
+  room.setProfile('host', 'p', { balance: 0, owned: ['bulwark'] });
+  const { menu, view, sent } = lobby(room, 'host', ['bulwark']);
   const hub = view();
   assert.deepEqual(tiles(hub).map(({ id }) => id), ['mission', 'aircraft', 'launch', 'hangar', 'settings', 'invite', 'leave']);
   assert.ok(tile(hub, 'launch')!.run, 'a solo host just launches');
@@ -354,12 +354,12 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
   menu.open('mission');
   let page = view();
   assert.equal(tile(page, 'starter')!.selected, true);
-  assert.ok(tile(page, 'tandem')!.run);
-  assert.equal(tile(page, 'tandem')!.badge, 'Suggested · Tandem trainer');
+  assert.ok(tile(page, 'bulwark')!.run);
+  assert.equal(tile(page, 'bulwark')!.badge, 'Suggested · Bulwark');
   assert.equal(tile(page, 'second-shift')!.run, undefined);
   assert.equal(tile(page, 'second-shift')!.detail, 'Hangar · Second Shift · 40 credits', 'locked missions show their price');
-  tile(page, 'tandem')!.run!();
-  assert.deepEqual(sent.at(-1), { type: 'plan', plan: fromSortie('tandem') }, 'a mission preselects its suggested aircraft');
+  tile(page, 'bulwark')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'plan', plan: fromSortie('bulwark') }, 'a mission preselects its suggested aircraft');
   assert.equal(menu.page, 'home');
 
   menu.open('aircraft');
@@ -367,13 +367,13 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
   assert.deepEqual(page.sections.map(({ heading }) => heading),
     ['Two-seaters · fly together', 'Single-seaters · each player flies their own']);
   assert.equal(tile(page, 'trainer')!.selected, true);
-  assert.equal(tile(page, 'tandem')!.detail, 'Pilot and gunner');
+  assert.equal(tile(page, 'bulwark')!.detail, 'Pilot and gunner');
   assert.equal(tile(page, 'bomber')!.detail, 'Hangar · 100 credits');
   assert.equal(tile(page, 'bomber')!.run, undefined);
-  assert.equal(tile(page, 'tandem')!.image, 'tandem', 'aircraft tiles carry a picture');
-  tile(page, 'tandem')!.run!();
-  assert.deepEqual(sent.at(-1), { type: 'aircraft', archetype: 'tandem' });
-  room.handle('host', { v, type: 'aircraft', archetype: 'tandem' }, 0);
+  assert.equal(tile(page, 'bulwark')!.image, 'bulwark', 'aircraft tiles carry a picture');
+  tile(page, 'bulwark')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'aircraft', archetype: 'bulwark' });
+  room.handle('host', { v, type: 'aircraft', archetype: 'bulwark' }, 0);
 
   assert.equal(tile(view(), 'seat')!.label, 'Pilot');
   menu.open('seat');
@@ -385,12 +385,12 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
   room.handle('host', { v, type: 'claim', seat: 'blue/observer' }, 0);
   assert.equal(tile(view(), 'seat')!.detail, 'The autopilot flies an empty pilot seat');
 
-  assert.deepEqual(withMission({ mission: 'strike', sortie: 'starter', aircraft: ['tandem'] }, 'second-shift', 'arcade', ['tandem']).aircraft,
+  assert.deepEqual(withMission({ mission: 'strike', sortie: 'starter', aircraft: ['bulwark'] }, 'second-shift', 'arcade', ['bulwark']).aircraft,
     ['trainer'], 'the suggested aircraft is preselected');
-  assert.deepEqual(withMission({ mission: 'strike', sortie: 'starter', aircraft: ['tandem'] }, 'outer-strike', 'arcade', ['tandem']).aircraft,
-    ['tandem'], 'the current aircraft stays when the suggestion is locked');
+  assert.deepEqual(withMission({ mission: 'strike', sortie: 'starter', aircraft: ['bulwark'] }, 'outer-strike', 'arcade', ['bulwark']).aircraft,
+    ['bulwark'], 'the current aircraft stays when the suggestion is locked');
   assert.deepEqual(withMission({ mission: 'flight', aircraft: ['trainer'] }, 'defense', 'sandbox', []),
-    { mission: 'defense', aircraft: ['tandem'], intensity: 'standard' }, 'a compatible aircraft replaces one the mission cannot use');
+    { mission: 'defense', aircraft: ['bulwark'], intensity: 'standard' }, 'a compatible aircraft replaces one the mission cannot use');
 });
 
 test('a guest suggests a mission, brings their own single-seater, and shares a two-seater', () => {
@@ -442,7 +442,7 @@ test('a guest suggests a mission, brings their own single-seater, and shares a t
   const hangar = host.view();
   assert.equal(tile(hangar, 'fortress')!.detail, 'Shared by your crewmate', 'the host can choose a crewmate\'s two-seater');
   assert.equal(tile(hangar, 'swift')!.detail, 'Shared by your crewmate');
-  assert.equal(tile(hangar, 'tandem')!.run, undefined);
+  assert.equal(tile(hangar, 'bulwark')!.run, undefined);
 
   room.leave('guest', 0);
   const alone = room.snapshot();

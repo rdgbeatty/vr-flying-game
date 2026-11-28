@@ -5,7 +5,7 @@ import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, fireBlocked, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
 import type { CrewAction } from '../src/shared/weapons.ts';
-const crewMounts = aircraftDefinitions.tandem.crewMounts;
+const crewMounts = aircraftDefinitions.bulwark.crewMounts;
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
@@ -32,7 +32,7 @@ function training() {
   };
   const aim = (index: number, fire = false) => {
     const { orientation, position, generation } = state();
-    const mount = aircraftDefinitions.tandem.aimMount;
+    const mount = aircraftDefinitions.bulwark.aimMount;
     const offset = rotateVector(orientation, ...mount.position);
     const point = strikeTargets[index].position;
     const delta: Vec3 = [point[0] - position[0] - offset[0], targetMarkerHeight - position[1] - offset[1],
@@ -46,15 +46,15 @@ function training() {
   return { room, state, strike, send, gunner, pilot, aim, step, next: () => ++seq };
 }
 
-test('the tandem turret fires traveling rounds from alternating moving muzzles', () => {
+test('the bulwark turret fires traveling rounds from alternating moving muzzles', () => {
   const range = new StrikeRange('crew');
-  const mount = aircraftDefinitions.tandem.aimMount;
+  const mount = aircraftDefinitions.bulwark.aimMount;
   const crew = loadCrew(crewMounts);
   const pose = { position: [0, 40, 0] as Vec3, velocity: [0, 0, 0] as Vec3,
     orientation: [0, 0, 0, 1] as [number, number, number, number], throttle: 0.5, assist: true };
-  range.fireCrew('tandem', pose, mount, { yaw: 0, pitch: 0 }, crewMounts, crew, 0, true);
-  range.fireCrew('tandem', pose, mount, { yaw: 0, pitch: 0 }, crewMounts, crew, crewMounts.turret.cooldown, true);
-  range.fireCrew('tandem', pose, mount, { yaw: 0.28, pitch: 0.15 }, crewMounts, crew, 2 * crewMounts.turret.cooldown, true);
+  range.fireCrew('bulwark', pose, mount, { yaw: 0, pitch: 0 }, crewMounts, crew, 0, true);
+  range.fireCrew('bulwark', pose, mount, { yaw: 0, pitch: 0 }, crewMounts, crew, crewMounts.turret.cooldown, true);
+  range.fireCrew('bulwark', pose, mount, { yaw: 0.28, pitch: 0.15 }, crewMounts, crew, 2 * crewMounts.turret.cooldown, true);
   const [right, left, slewed] = range.snapshot(null).events;
   assert.deepEqual(right.position, [mount.muzzleOffset, 40 + mount.position[1], mount.position[2] - mount.muzzle]);
   assert.equal(left.position[0], -mount.muzzleOffset);
@@ -64,7 +64,7 @@ test('the tandem turret fires traveling rounds from alternating moving muzzles',
   assert.ok(slewed.end![1] > slewed.position[1]);
 });
 
-test('one tandem pilot and gunner fire independently with seat-authorized commands', () => {
+test('one bulwark pilot and gunner fire independently with seat-authorized commands', () => {
   const { state, strike, send, gunner, pilot, aim, step, next } = training();
   send('pilot', { v, type: 'crew', seq: next(), generation: 0, action: 'cycle' });
   send('pilot', { v, type: 'crew', seq: next(), generation: 0, action: 'mark' });
@@ -203,8 +203,8 @@ test('the Lantern ball turns all the way round and its guns stay quiet while the
   assert.ok(shot.end![2] < shot.position[2] && shot.end![1] < shot.position[1], 'fires forward and down');
 });
 
-test('the Tandem nose has wider chin travel with more depression than elevation', () => {
-  const mount = aircraftDefinitions.tandem.aimMount;
+test('the Bulwark nose has wider chin travel with more depression than elevation', () => {
+  const mount = aircraftDefinitions.bulwark.aimMount;
   assert.ok(Math.abs(aimYaw(mount, 1) - radians(80)) < 1e-9);
   assert.ok(Math.abs(aimPitch(mount, 1) - radians(30)) < 1e-9 && Math.abs(aimPitch(mount, -1) + radians(55)) < 1e-9);
   assert.equal(yawCommand(mount, Math.PI), 1, 'a limited turret clamps instead of wrapping');

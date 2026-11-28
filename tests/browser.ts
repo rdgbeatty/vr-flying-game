@@ -195,7 +195,7 @@ try {
   await launch(a, b);
   await a.keyboard.down('a');
   await b.mouse.move(812, 330);
-  const tandem = await until<AircraftSnapshot>('Pilot banking and observer aiming should coexist', () => {
+  const bulwark = await until<AircraftSnapshot>('Pilot banking and observer aiming should coexist', () => {
     const state = craft(bTrace, 'blue');
     return state && bank(state) > 0.1 && Math.abs(state.aim.yaw) > 0.15 ? state : undefined;
   });
@@ -204,7 +204,7 @@ try {
   await b.mouse.up({ button: 'right' });
   await b.keyboard.press('r');
   await delay(350);
-  assert.deepEqual(craft(aTrace, 'blue')?.aim, tandem.aim);
+  assert.deepEqual(craft(aTrace, 'blue')?.aim, bulwark.aim);
   assert.equal(craft(aTrace, 'blue')?.generation, 0);
   assert.ok(bank(craft(aTrace, 'blue')) > 0.1);
   await a.keyboard.up('a');
@@ -385,8 +385,8 @@ try {
   await button(b, 'Lobby').click();
   await button(a, 'Take the gunner seat').click();
   await button(b, 'Take the pilot seat').click();
-  await a.getByText('Tandem trainer · Gunner', { exact: true }).waitFor();
-  await b.getByText('Tandem trainer · Pilot', { exact: true }).waitFor();
+  await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
+  await b.getByText('Bulwark · Pilot', { exact: true }).waitFor();
   assert.equal(bTrace.latest()?.aircraft.length, 1);
   console.log('Crew: concurrent pilot and turret fire, heading hold override, shared marking, pulse and glide hits, completion and seat swap');
   await leave(a);
@@ -626,7 +626,7 @@ try {
       await page.locator('#lobby-back').click();
     };
     await buy(a, 'second-shift', '20');
-    await buy(b, 'tandem', '20');
+    await buy(b, 'bulwark', '20');
     const chooseMission = async (mission: string, title: string) => {
       await tile(a, 'mission').click();
       await tile(a, mission).click();
@@ -694,28 +694,28 @@ try {
     await tile(a, 'hangar').click();
     await a.locator('[data-tile="second-shift"][aria-current="true"]').waitFor();
     await a.locator('#lobby-back').click();
-    // The host lacks the Tandem; the guest suggests the sortie they unlocked and the host accepts it.
+    // The host lacks the Bulwark; the guest suggests the sortie they unlocked and the host accepts it.
     await button(a, 'Start game').click();
     await tile(a, 'mission').waitFor();
     await b.goto(a.url());
     await b.getByText('2/2 players', { exact: false }).first().waitFor();
     await tile(b, 'mission').click();
-    await tile(b, 'tandem').click();
-    await b.getByText('Suggested to the host · Tandem crew sortie', { exact: true }).waitFor();
-    await a.getByText('Your crewmate suggests Tandem crew sortie', { exact: false }).waitFor();
+    await tile(b, 'bulwark').click();
+    await b.getByText('Suggested to the host · Bulwark crew sortie', { exact: true }).waitFor();
+    await a.getByText('Your crewmate suggests Bulwark crew sortie', { exact: false }).waitFor();
     await button(a, 'Accept suggestion').click();
-    await b.locator('#title').filter({ hasText: 'Tandem crew sortie' }).waitFor();
-    await a.getByText('Shared by your crewmate · Tandem crew sortie · Tandem trainer', { exact: true }).waitFor();
+    await b.locator('#title').filter({ hasText: 'Bulwark crew sortie' }).waitFor();
+    await a.getByText('Shared by your crewmate · Bulwark crew sortie · Bulwark', { exact: true }).waitFor();
     assert.equal(await b.getByText('Shared by your crewmate', { exact: false }).count(), 0, 'the owner sees no shared note');
     await until('Both players should be seated aboard the shared two-seater', () =>
-      bTrace.latest()?.plan.aircraft.join() === 'tandem' && bTrace.latest()?.seats.every((seat) => seat.occupant));
+      bTrace.latest()?.plan.aircraft.join() === 'bulwark' && bTrace.latest()?.seats.every((seat) => seat.occupant));
     // The host trades seats to try the gunner lesson.
     await tile(a, 'seat').click();
     await tile(a, 'blue/observer').click();
     await until('The crew should trade seats', () => aTrace.latest()?.seats.find((seat) => seat.role === 'observer')?.occupant ===
       aTrace.latest()?.host);
     await launch(a, b);
-    await a.getByText('Tandem trainer · Gunner', { exact: true }).waitFor();
+    await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
     const lesson = a.locator('#gunner-lesson');
     await lesson.getByText('Aim the turret').waitFor();
     assert.equal(await b.locator('#gunner-lesson').isVisible(), false);
@@ -743,7 +743,7 @@ try {
     await button(a, 'Take the gunner seat').click();
     await button(a, 'Gunner help').waitFor();
     assert.equal(await lesson.isVisible(), false);
-    console.log('Tandem lesson: first-use prompts, held-input release, uninterrupted pilot, and persistence on rejoin');
+    console.log('Bulwark lesson: first-use prompts, held-input release, uninterrupted pilot, and persistence on rejoin');
     console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and a guest-suggested shared aircraft');
     await Promise.all(pages.map(leave));
   }

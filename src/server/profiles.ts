@@ -27,7 +27,12 @@ export class Profiles {
 
   get(id: string): Profile | undefined {
     const [row] = this.db.exec('SELECT balance, owned FROM profiles WHERE id = ?', id);
-    return row ? { balance: Number(row.balance), owned: JSON.parse(String(row.owned)) as Unlock[] } : undefined;
+    if (!row) return undefined;
+    const owned: unknown[] = JSON.parse(String(row.owned));
+    return {
+      balance: Number(row.balance),
+      owned: owned.filter((value): value is Unlock => typeof value === 'string' && Object.hasOwn(unlocks, value)),
+    };
   }
 
   purchase(id: string, unlock: Unlock): Profile | undefined {

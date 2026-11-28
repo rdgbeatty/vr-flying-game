@@ -29,7 +29,7 @@ test('seat claims are exclusive, membership is limited, and role permissions are
   assert.equal(aircraft.assist, true);
   assert.ok(Math.abs(bankAngle(aircraft.orientation)) < 1e-9);
   assert.equal(aircraft.throttle, initialThrottle);
-  const mount = aircraftDefinitions.tandem.aimMount;
+  const mount = aircraftDefinitions.bulwark.aimMount;
   assert.deepEqual(aircraft.aim, { yaw: aimYaw(mount, 1), pitch: aimPitch(mount, 0.5) });
 });
 

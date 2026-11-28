@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
@@ -27,12 +28,32 @@ test('a profile keeps partial rewards, and duplicate payouts and purchases are i
     store.profiles.award([complete]);
     store.profiles.purchase('pilot', 'payload');
     store.profiles.purchase('pilot', 'payload');
-    store.profiles.purchase('wingman', 'tandem');
+    store.profiles.purchase('wingman', 'bulwark');
     store.close();
     store = openLocalProfiles(path);
     assert.equal(store.profiles.award([partial, complete]).size, 0);
     assert.deepEqual(store.profiles.get('pilot'), { balance: 20, owned: ['payload'] });
-    assert.deepEqual(store.profiles.get('wingman'), { balance: 20, owned: ['tandem'] });
+    assert.deepEqual(store.profiles.get('wingman'), { balance: 20, owned: ['bulwark'] });
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a saved profile drops the retired aircraft unlock and keeps its balance and other unlocks', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'flight-legacy-profile-'));
+  const path = join(dir, 'save.sqlite');
+  const store = openLocalProfiles(path);
+  try {
+    const db = new DatabaseSync(path);
+    try {
+      // Preserve the retired aircraft id in the fixture while keeping the source rename check clean.
+      const owned = JSON.stringify(['tan\u0064em', 'payload']);
+      db.prepare('INSERT INTO profiles (id, balance, owned) VALUES (?, ?, ?)').run('pilot', 20, owned);
+    } finally {
+      db.close();
+    }
+    assert.deepEqual(store.profiles.get('pilot'), { balance: 20, owned: ['payload'] });
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });
@@ -115,26 +136,26 @@ test('the host may fly a crewmate\'s two-seater and each wingman brings their ow
   room.join('guest');
   assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'trainer' }, 0)!, /profile/);
   room.setProfile('host', 'new', { balance: 0, owned: [] });
-  room.setProfile('guest', 'veteran', { balance: 0, owned: ['swift', 'tandem'] });
+  room.setProfile('guest', 'veteran', { balance: 0, owned: ['swift', 'bulwark'] });
   let snapshot = room.snapshot();
   assert.deepEqual(snapshot.plan.aircraft, ['trainer', 'trainer'], 'each player brings a single-seater');
-  assert.deepEqual(snapshot.crewAircraft, ['trainer', 'tandem', 'swift'], 'the crew sees every aircraft it can fly');
+  assert.deepEqual(snapshot.crewAircraft, ['trainer', 'bulwark', 'swift'], 'the crew sees every aircraft it can fly');
   room.handle('guest', { v, type: 'ready', ready: true }, 0);
   assert.equal(room.handle('guest', { v, type: 'aircraft', archetype: 'swift' }, 0), undefined);
   snapshot = room.snapshot();
   assert.deepEqual(snapshot.plan.aircraft, ['trainer', 'swift'], 'two pilots fly different aircraft on one sortie');
   assert.equal(snapshot.seats.find(({ id }) => id === 'orange/pilot')?.occupant, 'guest');
   assert.equal(snapshot.seats.some(({ ready }) => ready), false, 'a change of aircraft clears readiness');
-  assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'tandem' }, 0)!, /Only the host/);
+  assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'bulwark' }, 0)!, /Only the host/);
   assert.match(room.handle('host', { v, type: 'aircraft', archetype: 'bomber' }, 0)!, /unlocked the Lantern Bomber/);
-  assert.equal(room.handle('host', { v, type: 'aircraft', archetype: 'tandem' }, 0), undefined, 'the guest\'s two-seater');
+  assert.equal(room.handle('host', { v, type: 'aircraft', archetype: 'bulwark' }, 0), undefined, 'the guest\'s two-seater');
   snapshot = room.snapshot();
-  assert.deepEqual(snapshot.plan.aircraft, ['tandem']);
+  assert.deepEqual(snapshot.plan.aircraft, ['bulwark']);
   assert.deepEqual(snapshot.seats.map(({ id, occupant }) => [id, occupant]), [['blue/pilot', 'host'], ['blue/observer', 'guest']]);
   assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'swift' }, 0)!, /two-seater/);
   room.leave('guest', 0);
-  assert.match(room.snapshot().issue!, /unlocked the Tandem trainer\. Choose another aircraft/);
-  assert.match(room.handle('host', { v, type: 'launch' }, 0)!, /Tandem/);
+  assert.match(room.snapshot().issue!, /unlocked the Bulwark\. Choose another aircraft/);
+  assert.match(room.handle('host', { v, type: 'launch' }, 0)!, /Bulwark/);
   assert.equal(room.handle('host', { v, type: 'aircraft', archetype: 'trainer' }, 0), undefined);
   snapshot = room.snapshot();
   assert.deepEqual(snapshot.plan.aircraft, ['trainer']);

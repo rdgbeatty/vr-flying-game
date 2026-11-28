@@ -22,7 +22,7 @@ Scan left to right for airspeed, attitude with heading, and altitude in feet. Th
 
 ## Fixed-wing flight
 
-The trainer and tandem trainer spawn trimmed at about **85 kt** in still air. Power adds thrust. A pull-up trades airspeed for height, and a push-over trades height for airspeed. Airspeed is shown in knots. **Diagnostics** adds angle of attack (AoA), load factor, and vertical speed.
+The trainer and Bulwark spawn trimmed at about **85 kt** in still air. Power adds thrust. A pull-up trades airspeed for height, and a push-over trades height for airspeed. Airspeed is shown in knots. **Diagnostics** adds angle of attack (AoA), load factor, and vertical speed.
 
 - **Assist** is the default. It targets up to about 30° of bank, levels the wings when you release roll input, and helps coordinate turns. Press **F** or the green cockpit button to enter **Direct**. In Direct, hold **A** or **D** or move the grabbed stick sideways to roll through inverted. Releasing the stick centers the controls and the roll rate damps out.
 - Lower the throttle to idle and center the stick to try the power-off glide. From trimmed cruise, the nose lowers and the trainer settles near **65 kt** with roughly a **9:1** glide ratio. The stall cue responds to wing angle of attack, so you can stall above the roughly **45 kt** level-flight stall speed by pulling hard.

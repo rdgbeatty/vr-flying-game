@@ -170,7 +170,7 @@ export interface SortieDefinition {
 export const sortieCatalog = {
   starter: { label: 'Training strike', mission: 'strike', suggested: 'trainer', targetCount: 2 },
   'second-shift': { label: 'Second Shift', mission: 'strike', suggested: 'trainer' },
-  tandem: { label: 'Tandem crew sortie', mission: 'crew', suggested: 'tandem' },
+  bulwark: { label: 'Bulwark crew sortie', mission: 'crew', suggested: 'bulwark' },
   kestrel: { label: 'Kestrel crew sortie', mission: 'rotor-strike', suggested: 'helicopter' },
   convoy: { label: 'Convoy escort', mission: 'escort', suggested: 'fortress' },
   bomber: { label: 'Lantern bombing sortie', mission: 'defense', suggested: 'bomber' },

@@ -10,7 +10,7 @@ import { Room } from '../src/server/room.ts';
 /** Crews the mode tests fly. Aircraft are always `blue` then `orange`, so seats are `blue/pilot`, `blue/observer` and so on. */
 export const presets = {
   separate: ['trainer', 'trainer'],
-  shared: ['tandem'],
+  shared: ['bulwark'],
   fortress: ['fortress'],
   bomber: ['bomber'],
   rotary: ['helicopter'],
