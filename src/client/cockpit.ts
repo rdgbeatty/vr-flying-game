@@ -10,6 +10,7 @@ import { cockpitSwitches, switchVisible, type CockpitAction, type CockpitSwitch,
 import { controlLocations, switchLocation } from './cockpit-layout.ts';
 import type { CockpitSettings } from './settings.ts';
 import { GunnerScope } from './gunner-scope.ts';
+import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import { StrikePanel } from './strike-panel.ts';
 
@@ -31,12 +32,27 @@ const capGeometry = new CylinderGeometry(0.029, 0.030, 0.019, 18);
 const bezelGeometry = new CylinderGeometry(0.040, 0.042, 0.014, 20);
 const handGeometry = new SphereGeometry(0.037, 12, 8);
 const noseReady = new MeshBasicMaterial({ color: 0xb5c984 });
-/** Names of the interiors in `scene-assets/gunner-stations.scene-asset.ts`. The powered nose has its own model. */
+/** Names of the interiors in `scene-assets/gunner-stations.scene-asset.ts`. Powered turrets have their own models. */
 const gunnerInteriors: Record<GunnerStation, string | undefined> = {
-  'ball-turret': 'Ball turret', 'port-window': 'Port gunship station', 'helicopter-glazing': 'Helicopter glazing',
+  'ball-turret': undefined, 'port-window': 'Port gunship station', 'helicopter-glazing': 'Helicopter glazing',
   'powered-nose': undefined,
 };
 const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
+const reticle = new MeshBasicMaterial({ color: 0xdcd3af });
+
+/** The moving parts of a powered turret interior in `scene-assets/powered-nose.scene-asset.ts`. */
+class TurretInterior {
+  readonly gimbal;
+  readonly cage;
+  readonly lamp;
+  readonly reticle;
+  constructor(readonly root: Group) {
+    this.gimbal = root.getObjectByName('Local nose gimbal')!;
+    this.cage = root.getObjectByName('Moving lower cage')!;
+    this.lamp = root.getObjectByName('Readiness lamp') as Mesh;
+    this.reticle = root.getObjectByName('Sight reticle') as Mesh;
+  }
+}
 
 const legends: Record<CockpitSwitch, string> = {
   recenter: 'CENTER', assist: 'ASSIST', reset: 'RESET', drop: 'BOMB', restart: 'RETRY',
@@ -199,24 +215,22 @@ export class CockpitView {
   readonly scope = new GunnerScope(this.root);
   private readonly tablet = new LobbyTablet(this.root);
   private readonly cowling;
-  private readonly noseGimbal;
-  private readonly noseCage;
+  private readonly turrets: Record<'powered-nose' | 'ball-turret', TurretInterior>;
+  private turret?: TurretInterior;
   private readonly leftGrip;
   private readonly rightGrip;
-  private readonly noseLamp;
   private pressed?: { action: CockpitAction; until: number };
 
   constructor(world: World, private shell: Group, private helicopterCabin: Group, private gunnerStations: Group,
-    private nose: Group, private yoke: Group) {
+    nose: Group, ball: Group, private yoke: Group) {
     this.root.name = 'Local cockpit';
     this.root.visible = false;
     this.helicopterCabin.visible = false;
-    this.root.add(shell, helicopterCabin, gunnerStations, nose, yoke, this.left, this.right);
-    this.noseGimbal = nose.getObjectByName('Local nose gimbal')!;
-    this.noseCage = nose.getObjectByName('Moving lower cage')!;
+    this.root.add(shell, helicopterCabin, gunnerStations, nose, ball, yoke, this.left, this.right);
+    this.turrets = { 'powered-nose': new TurretInterior(nose), 'ball-turret': new TurretInterior(ball) };
+    nose.visible = ball.visible = false;
     this.leftGrip = yoke.getObjectByName('Nose left grip') as Mesh;
     this.rightGrip = yoke.getObjectByName('Nose right grip') as Mesh;
-    this.noseLamp = nose.getObjectByName('Readiness lamp') as Mesh;
     this.cowling = shell.getObjectByName('Fixed-wing cowling')!;
     this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
     this.left.name = 'Left grip proxy';
@@ -229,11 +243,25 @@ export class CockpitView {
     this.pressed = { action, until: performance.now() + 280 };
   }
 
-  pointNose(offset: Vector3, yaw: number, pitch: number) {
-    this.noseGimbal.position.copy(offset);
-    this.noseGimbal.rotation.set(pitch, -yaw, 0, 'YXZ');
-    // The lower carriage shows movement while the upper glazing and seat anchor stay steady.
-    this.noseCage.rotation.set(pitch * 0.20, -yaw * 0.24, 0, 'YXZ');
+  /**
+   * Poses the guns in the powered turret interior. When the gunner rides the turret, the whole interior
+   * already turns with it, so the guns stay ahead of the seat. Otherwise the seat stays with the airframe
+   * and the guns swing on the turret pivot.
+   */
+  pointTurret(offset: Vector3, yaw: number, pitch: number, riding: boolean, blocked: boolean, atStop: boolean) {
+    const turret = this.turret;
+    if (!turret) return;
+    turret.gimbal.position.copy(offset);
+    if (riding) {
+      turret.gimbal.rotation.set(0, 0, 0);
+      turret.cage.rotation.set(0, 0, 0);
+    } else {
+      turret.gimbal.rotation.set(pitch, -yaw, 0, 'YXZ');
+      // The lower carriage shows movement while the upper glazing and seat anchor stay steady.
+      turret.cage.rotation.set(pitch * 0.20, -yaw * 0.24, 0, 'YXZ');
+    }
+    turret.reticle.material = blocked ? noseLimit : reticle;
+    turret.lamp.material = blocked || atStop ? noseLimit : noseReady;
   }
 
   render(input: CockpitInput, controls: SeatControls, settings: Readonly<CockpitSettings>, flight: AircraftSnapshot,
@@ -248,8 +276,16 @@ export class CockpitView {
     const definition = aircraftDefinitions[flight.archetype];
     this.helicopterCabin.visible = pilot && definition.model === 'rotary-wing';
     this.cowling.visible = Boolean(flight.aero);
-    this.nose.visible = this.yoke.visible = !pilot && seat.poweredNose;
-    this.gunnerStations.visible = !pilot && !seat.poweredNose;
+    const station = definition.gunner?.station;
+    const turret = !pilot && seat.poweredTurret && (station === 'powered-nose' || station === 'ball-turret')
+      ? this.turrets[station] : undefined;
+    if (turret !== this.turret) {
+      if (this.turret) this.turret.root.visible = false;
+      if (turret) turret.root.visible = true;
+      this.turret = turret;
+    }
+    this.yoke.visible = Boolean(turret);
+    this.gunnerStations.visible = !pilot && !seat.poweredTurret;
     const interior = definition.gunner ? gunnerInteriors[definition.gunner.station] : undefined;
     const interiors = this.gunnerStations.children;
     for (let i = 0; i < interiors.length; i++) interiors[i].visible = interiors[i].name === interior;
@@ -259,7 +295,7 @@ export class CockpitView {
       seatSwitch.tabletLabel, left.hover === 'switch-seat' || right.hover === 'switch-seat',
       seatSwitch.available, flight.autopilot);
     this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
-    this.aiming.assembly.visible = !pilot && !seat.poweredNose;
+    this.aiming.assembly.visible = !pilot && !seat.poweredTurret;
     this.stick.assembly.position.x = controlLocations.stick.x * side;
     this.throttle.assembly.position.x = controlLocations.throttle.x * side;
     this.aiming.assembly.position.x = controlLocations.aim.x * side;
@@ -286,9 +322,10 @@ export class CockpitView {
     this.left.position.copy(left.pose);
     this.right.position.copy(right.pose);
     if (this.yoke.visible) {
-      this.yoke.position.set(0, -0.36, -0.42 + input.noseReach);
-      this.yoke.rotation.set(-input.yoke.pitch * 0.32, -input.yoke.yaw * 0.35, 0, 'YXZ');
-      this.noseLamp.material = Math.max(Math.abs(input.aim.yaw), Math.abs(input.aim.pitch)) >= 0.98 ? noseLimit : noseReady;
+      // The column bends toward the push and lifts for elevation, so each grip follows its hand.
+      const { yaw, pitch } = input.yoke;
+      this.yoke.position.set(0, -0.36 - yokeGripHeight + pitch * 0.035, -0.42 + input.noseReach);
+      this.yoke.rotation.set(pitch * 0.15, 0, -yaw * 0.32);
       this.leftGrip.material = left.held === 'Aim Grip' ? active : left.hover === 'Aim Grip' ? highlight : rubber;
       this.rightGrip.material = right.held === 'Aim Grip' ? active : right.hover === 'Aim Grip' ? highlight : rubber;
       this.yoke.updateMatrix();

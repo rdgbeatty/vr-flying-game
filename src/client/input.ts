@@ -1,13 +1,16 @@
 import { InputComponent, Quaternion, Vector3, type World } from '@iwsdk/core';
 import { clamp, deadZone, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
-import type { AircraftDefinition } from '../shared/aircraft.ts';
+import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import { immersiveSwitches, switchVisible, type CockpitAction, type SeatControls, type SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip, switchLocation } from './cockpit-layout.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
 const SIDES = ['left', 'right'] as const;
+/** Powered turret slew rates at full yoke, in radians per second. */
+const TRAVERSE_RATE = 0.96;
+const ELEVATION_RATE = 0.70;
 type Control = 'Stick' | 'Throttle' | 'Aim Grip';
 
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
@@ -54,7 +57,12 @@ export class CockpitInput {
   chase = false;
   /** Powered-nose yoke offset in metres: 0 standard, positive near, negative far. */
   noseReach = 0;
+  /** The yoke's deflection in the gunner's view, -1 to 1: positive is right and up. */
   readonly yoke = { yaw: 0, pitch: 0 };
+  /** How hard the slew motor is working, 0 to 1. */
+  slew = 0;
+  /** Radians the gunner's view is rolled about its line of sight to keep the horizon level. */
+  viewRoll = 0;
   private yokeOwners = 0;
   private yokeSafe = false;
   scopeZoom = 1;
@@ -178,6 +186,7 @@ export class CockpitInput {
     this.yokeOwners = 0;
     this.yokeSafe = false;
     this.yoke.yaw = this.yoke.pitch = 0;
+    this.slew = 0;
     for (const side of SIDES) this.loseHand(this.hands[side]);
     this.neutral();
   }
@@ -256,7 +265,7 @@ export class CockpitInput {
     hand.thumbX = hand.thumbY = 0;
   }
 
-  xr(world: World, frame: XRFrame, reference: XRReferenceSpace, recenterOffset: Vector3, rigYaw: Quaternion, dt: number, mount: AircraftDefinition['aimMount']) {
+  xr(world: World, frame: XRFrame, reference: XRReferenceSpace, recenterOffset: Vector3, rigYaw: Quaternion, dt: number, mount: AimMount | undefined) {
     this.neutral();
     const seat = this.controls.capabilities;
     const { mirror, sensitivity } = this.settings.value;
@@ -289,10 +298,10 @@ export class CockpitInput {
       const location = control === 'Aim Grip' ? controlLocations.aim :
         control === 'Stick' ? controlLocations.stick : controlLocations.throttle;
       this.goal.copy(location);
-      if (seat.poweredNose && control === 'Aim Grip') noseGrip(side, this.noseReach, this.goal);
+      if (seat.poweredTurret && control === 'Aim Grip') noseGrip(side, this.noseReach, this.goal);
       else if (mirror) this.goal.x *= -1;
       if (control === 'Throttle') this.goal.z -= (this.flight.throttle - 0.5) * 0.22;
-      const grabRadius = seat.poweredNose ? 0.135 : 0.17;
+      const grabRadius = seat.poweredTurret ? 0.135 : 0.17;
       hand.hover = hand.pose.distanceToSquared(this.goal) < grabRadius ** 2 ? control : null;
       let switchNear: SwitchAction | undefined;
       let nearest = Infinity;
@@ -339,27 +348,27 @@ export class CockpitInput {
         // Integrate displacement since the last pose so regrabbing never jumps the lever.
         this.flight.throttle = clamp(this.flight.throttle + (hand.origin.z - hand.pose.z) * (seat.rotaryPilot ? 2.8 : 3.8), 0, 1);
         hand.origin.copy(hand.pose);
-      } else if (hand.held === 'Aim Grip' && !seat.poweredNose) {
+      } else if (hand.held === 'Aim Grip' && !seat.poweredTurret) {
         this.aim.yaw = clamp(hand.aimAtGrab.yaw + (hand.pose.x - hand.origin.x) * sensitivity / (0.20 * this.scopeZoom));
         this.aim.pitch = clamp(hand.aimAtGrab.pitch + (hand.pose.y - hand.origin.y) * sensitivity / (0.16 * this.scopeZoom));
         if (seat.gunner && hand.armed && trigger) {
           this.gun = true;
           if (pad.getButtonDown(InputComponent.Trigger)) this.action('launch');
         }
-      } else if (!pilot && !seat.poweredNose && mount && hand.armed && trigger && !switchNear) {
+      } else if (!pilot && !seat.poweredTurret && mount && hand.armed && trigger && !switchNear) {
         const ray = frame.getPose(source.targetRaySpace, reference);
         if (ray) {
           const q = ray.transform.orientation;
           this.rayRotation.set(q.x, q.y, q.z, q.w).premultiply(rigYaw);
           this.direction.set(0, 0, -1).applyQuaternion(this.rayRotation);
-          this.aim.yaw = clamp(Math.atan2(this.direction.x, -this.direction.z) * sensitivity / mount.yawLimit);
-          this.aim.pitch = clamp(Math.asin(this.direction.y) * sensitivity / mount.pitchLimit);
+          this.aim.yaw = yawCommand(mount, Math.atan2(this.direction.x, -this.direction.z) * sensitivity);
+          this.aim.pitch = pitchCommand(mount, Math.asin(this.direction.y) * sensitivity);
         }
       }
       if (seat.gunner && hand.armed &&
         (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('mark');
     }
-    if (seat.poweredNose) this.updatePoweredYoke(dt, seat.gunner, mirror, sensitivity);
+    if (seat.poweredTurret) this.updatePoweredYoke(dt, seat.gunner, mirror, sensitivity, mount);
     if (pilot) {
       const stick = this.hands[stickSide];
       const other = this.hands[stickSide === 'left' ? 'right' : 'left'];
@@ -372,7 +381,7 @@ export class CockpitInput {
     }
   }
 
-  private updatePoweredYoke(dt: number, gunner: boolean, mirror: boolean, sensitivity: number) {
+  private updatePoweredYoke(dt: number, gunner: boolean, mirror: boolean, sensitivity: number, mount: AimMount | undefined) {
     const { left, right } = this.hands;
     const leftHeld = left.held === 'Aim Grip';
     const rightHeld = right.held === 'Aim Grip';
@@ -389,22 +398,37 @@ export class CockpitInput {
     let yaw = stick.thumbX;
     let pitch = -stick.thumbY;
     if (owners) {
+      // Both hands push the grips the same way: sideways to traverse, up or back to elevate.
       const count = Number(leftHeld) + Number(rightHeld);
-      const leftDepth = leftHeld ? left.pose.z - left.origin.z : 0;
-      const rightDepth = rightHeld ? right.pose.z - right.origin.z : 0;
       const lateral = (leftHeld ? left.pose.x - left.origin.x : 0) + (rightHeld ? right.pose.x - right.origin.x : 0);
       const vertical = (leftHeld ? left.pose.y - left.origin.y : 0) + (rightHeld ? right.pose.y - right.origin.y : 0);
-      const twist = count === 2 ? (leftDepth - rightDepth) * 0.55 : 0;
-      yaw = deadZone((lateral / count + twist) * sensitivity / 0.075, 0.13);
-      pitch = deadZone((vertical + (leftDepth + rightDepth) * 0.65) / count * sensitivity / 0.075, 0.13);
+      const depth = (leftHeld ? left.pose.z - left.origin.z : 0) + (rightHeld ? right.pose.z - right.origin.z : 0);
+      yaw = deadZone(lateral / count * sensitivity / 0.075, 0.13);
+      pitch = deadZone((vertical + depth * 0.65) / count * sensitivity / 0.075, 0.13);
     } else {
       yaw *= sensitivity;
       pitch *= sensitivity;
     }
     this.yoke.yaw = clamp(yaw);
     this.yoke.pitch = clamp(pitch);
-    this.aim.yaw = clamp(this.aim.yaw + this.yoke.yaw * dt * 1.15);
-    this.aim.pitch = clamp(this.aim.pitch + this.yoke.pitch * dt * 1.3);
+    this.slew = 0;
+    if (mount) {
+      // The yoke moves in the gunner's view, which may be rolled level with the horizon.
+      // Rotate it into the turret's frame so the view follows the hands.
+      const cos = Math.cos(this.viewRoll);
+      const sin = Math.sin(this.viewRoll);
+      const traverse = cos * this.yoke.yaw - sin * this.yoke.pitch;
+      const elevate = sin * this.yoke.yaw + cos * this.yoke.pitch;
+      let nextYaw = this.aim.yaw + traverse * TRAVERSE_RATE * dt / mount.yawLimit;
+      if (mount.continuous) nextYaw -= 2 * Math.round(nextYaw / 2);
+      const nextPitch = clamp(this.aim.pitch + elevate * ELEVATION_RATE * dt / mount.pitchLimit);
+      nextYaw = clamp(nextYaw);
+      // The slew motor is quiet while the yoke pushes against a travel stop.
+      const moved = Math.max(nextYaw === this.aim.yaw ? 0 : Math.abs(traverse), nextPitch === this.aim.pitch ? 0 : Math.abs(elevate));
+      this.slew = Math.min(1, moved);
+      this.aim.yaw = nextYaw;
+      this.aim.pitch = nextPitch;
+    }
     // A grip transition or tracking loss must not turn an already-held trigger into a shot.
     if (!left.trigger && !right.trigger) this.yokeSafe = true;
     const leftFire = left.armed && (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));

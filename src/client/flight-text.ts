@@ -73,12 +73,12 @@ const holdAndFire = ' In VR, hold the stick and squeeze trigger.';
 
 export const gunnerLesson = [
   {
-    title: 'Aim the nose turret',
+    title: 'Aim the turret',
     desktop: 'Move the mouse over the flight view to aim.',
-    immersive: 'Hold either yoke handle and move it to aim.',
+    immersive: 'Hold either yoke handle and push it the way you want to turn. Your seat turns with the guns.',
   },
   {
-    title: 'Fire the nose turret',
+    title: 'Fire the turret',
     desktop: 'Hold Space to fire the cannon.',
     immersive: 'While holding the yoke, squeeze the trigger to fire.',
   },
@@ -108,8 +108,8 @@ export function controlGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, 
   if (!seat.gunner) {
     return 'Move mouse to aim · right-drag to look · C chase · V recenter. In VR, squeeze the amber grip or hold trigger to point.';
   }
-  const grip = seat.poweredNose
-    ? 'In VR, grip either or both yoke handles, move them to slew, and press trigger. You can also use the thumbstick.'
+  const grip = seat.poweredTurret
+    ? 'In VR, grip either or both yoke handles, push them the way you want to turn, and press trigger. You can also use the thumbstick.'
     : 'In VR, grab the amber grip to aim and fire. Use MARK and WEAPON on the panel.';
   return 'Mouse aims · T marks · G cycles weapons · Space fires. ' + grip +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');

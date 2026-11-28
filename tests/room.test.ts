@@ -5,6 +5,7 @@ import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol
 import { bankAngle } from '../src/shared/flight-math.ts';
 import { flyingRoom } from './rooms.ts';
 import { headingOf } from '../src/server/straight-level.ts';
+import { aimPitch, aimYaw, aircraftDefinitions } from '../src/shared/aircraft.ts';
 
 test('seat claims are exclusive, membership is limited, and role permissions are enforced', () => {
   const room = flyingRoom('0123456789', 'shared');
@@ -28,7 +29,8 @@ test('seat claims are exclusive, membership is limited, and role permissions are
   assert.equal(aircraft.assist, true);
   assert.ok(Math.abs(bankAngle(aircraft.orientation)) < 1e-9);
   assert.equal(aircraft.throttle, initialThrottle);
-  assert.deepEqual(aircraft.aim, { yaw: 1.05, pitch: 0.3 });
+  const mount = aircraftDefinitions.tandem.aimMount;
+  assert.deepEqual(aircraft.aim, { yaw: aimYaw(mount, 1), pitch: aimPitch(mount, 0.5) });
 });
 
 test('late and stale input, reset, pilot departure and rejoin keep one aircraft in a safe state', () => {

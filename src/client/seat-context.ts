@@ -1,4 +1,4 @@
-import { aircraftDefinitions, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
+import { aircraftDefinitions, poweredStation, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
 import type { AircraftSnapshot, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
 import type { Profile } from '../shared/progression.ts';
 import { armsPilots } from '../shared/missions/catalog.ts';
@@ -22,8 +22,8 @@ export interface SeatCapabilities {
   readonly rotaryPilot: boolean;
   /** The observer seat of an aircraft with crew weapons. */
   readonly gunner: boolean;
-  /** The observer seat of an aircraft with the powered nose turret. */
-  readonly poweredNose: boolean;
+  /** The observer seat of a powered turret slewed with the two-handed yoke: the Tandem nose or the Lantern ball. */
+  readonly poweredTurret: boolean;
   /** A gunner with the Portside Gunship scope. */
   readonly scopeAvailable: boolean;
   /** The room host, who may restart the mission. */
@@ -42,7 +42,7 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, poweredNose: false, scopeAvailable: false, host: false,
+  rotaryPilot: false, gunner: false, poweredTurret: false, scopeAvailable: false, host: false,
 });
 
 export const unseated: SeatContext = Object.freeze({ capabilities: noCapabilities });
@@ -75,7 +75,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       payloadPilot: Boolean(armedAircraft && snapshot.strike?.defense),
       rotaryPilot: definition.model === 'rotary-wing' && role === 'pilot',
       gunner,
-      poweredNose: role === 'observer' && definition.gunner?.station === 'powered-nose',
+      poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),
       scopeAvailable: gunner && Boolean(definition.gunner?.scope),
       host,
     },

@@ -40,23 +40,26 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, poweredNose: false, scopeAvailable: false, host: true,
+    rotaryPilot: false, gunner: false, poweredTurret: false, scopeAvailable: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 
   const tandem = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
   assert.equal(tandem.gunner, true);
-  assert.equal(tandem.poweredNose, true);
+  assert.equal(tandem.poweredTurret, true);
   assert.equal(tandem.flies, false);
   assert.equal(tandem.host, false);
 
   const gunship = deriveSeat(seated('fortress', 'escort', { a: 'blue/observer' }), 'a', undefined).capabilities;
   assert.equal(gunship.scopeAvailable, true);
-  assert.equal(gunship.poweredNose, false);
+  assert.equal(gunship.poweredTurret, false);
 
   const bomber = deriveSeat(seated('bomber', 'defense', { a: 'blue/pilot' }), 'a', undefined).capabilities;
   assert.equal(bomber.payloadPilot, true);
   assert.equal(bomber.crewPilot, true);
+  assert.equal(bomber.poweredTurret, false, 'the pilot does not get the gunner yoke');
+  const ball = deriveSeat(seated('bomber', 'defense', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
+  assert.equal(ball.poweredTurret, true, 'the Lantern ball gunner uses the powered yoke');
   const endless = deriveSeat(seated('bomber', 'endless', { a: 'blue/pilot' }), 'a', undefined).capabilities;
   assert.equal(endless.armedAircraft, false);
 

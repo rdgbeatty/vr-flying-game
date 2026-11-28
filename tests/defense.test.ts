@@ -5,7 +5,7 @@ import { plan } from './rooms.ts';
 import { fromSortie, planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { Room } from '../src/server/room.ts';
 import type { Award } from '../src/server/profiles.ts';
-import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
 import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/missions/defense.ts';
 import { STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
@@ -53,7 +53,7 @@ function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 
       drone[2] + (drone[2] - old[2]) * ticks - position[2] - offset[2]);
     const [u, h, d] = rotateVector(orientationFromEuler(0, -mount.heading, 0), ...body);
     send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
-      yaw: Math.atan2(u, -d) / mount.yawLimit, pitch: Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+      yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d))),
     } });
   };
   return { room, strike, ship, send, claimPilot, step, drop, command, aim, seq: () => ++seq };

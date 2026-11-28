@@ -1,6 +1,7 @@
 import { createSystem, Vector3, type Group, type World } from '@iwsdk/core';
 import { ROOM_CODE, type Snapshot } from '../shared/protocol.ts';
 import { mission } from '../shared/missions/catalog.ts';
+import { aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand } from '../shared/aircraft.ts';
 import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
@@ -26,13 +27,14 @@ const NOSE_REACH = 0.065;
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, helicopterCabin, gunnerStations, nose, yoke, outerIsland] = await Promise.all([
+  const [views, shell, range, helicopterCabin, gunnerStations, nose, ball, yoke, outerIsland] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('helicopterCabin'), world.assets.instantiate<Group>('gunnerStations'),
-    world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('poweredYoke'),
+    world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
+    world.assets.instantiate<Group>('poweredYoke'),
     world.assets.instantiate<Group>('outerIsland'),
   ]);
-  const cockpit = new CockpitView(world, shell, helicopterCabin, gunnerStations, nose, yoke);
+  const cockpit = new CockpitView(world, shell, helicopterCabin, gunnerStations, nose, ball, yoke);
   const starterIsland = world.scene.getObjectByName('Island airfield');
   outerIsland.visible = false;
   world.createTransformEntity(outerIsland);
@@ -273,7 +275,7 @@ class FlightGame {
         this.input.cycleScopeZoom();
         return this.panel.setZoom(this.input.scopeZoom);
       case 'reach': {
-        if (!capabilities.poweredNose) return;
+        if (!capabilities.poweredTurret) return;
         this.suspend();
         const reach = this.input.noseReach;
         this.input.noseReach = reach === 0 ? NOSE_REACH : reach > 0 ? -NOSE_REACH : 0;
@@ -380,8 +382,8 @@ class FlightGame {
       this.suspend();
       this.input.flight.throttle = flight.throttle;
       const mount = definition?.aimMount;
-      this.input.aim.yaw = mount ? flight.aim.yaw / mount.yawLimit : 0;
-      this.input.aim.pitch = mount ? flight.aim.pitch / mount.pitchLimit : 0;
+      this.input.aim.yaw = mount ? yawCommand(mount, flight.aim.yaw) : 0;
+      this.input.aim.pitch = mount ? pitchCommand(mount, flight.aim.pitch) : 0;
     }
   }
 
@@ -436,12 +438,18 @@ class FlightGame {
 
     const pilot = capabilities.flies;
     const craft = this.views.get(viewKey(flight))!;
+    const mount = definition.aimMount;
     this.rig.seatIn(craft.root, station);
+    // In VR a powered-turret gunner rides the turret, so the view turns with the guns.
+    const riding = immersive && capabilities.poweredTurret && mount !== undefined;
+    this.input.viewRoll = riding && mount
+      ? this.rig.rideTurret(aimYaw(mount, this.input.aim.yaw), aimPitch(mount, this.input.aim.pitch)) : 0;
     this.cockpit.root.position.copy(this.rig.position);
     this.cockpit.root.quaternion.copy(this.rig.orientation);
     this.cockpit.root.visible = immersive || !this.input.chase;
+    const ball = capabilities.poweredTurret && definition.gunner?.station === 'ball-turret' && this.cockpit.root.visible;
     for (const view of this.views.values()) {
-      view.showExterior(view !== craft || !this.cockpit.root.visible, view === craft && capabilities.gunner);
+      view.showExterior(view !== craft || !this.cockpit.root.visible, view === craft && capabilities.gunner, view === craft && ball);
     }
 
     const active = this.enabled();
@@ -451,18 +459,17 @@ class FlightGame {
     else this.rig.updateDesktop(this.input, dt, active, station, definition.aimMount);
     if (this.lessonMenu.root.visible) this.lessonMenu.update(this.world, this.xr.visible);
 
-    const mount = definition.aimMount;
-    if (!pilot && mount) craft.aim(this.input.aim.yaw * mount.yawLimit, this.input.aim.pitch * mount.pitchLimit);
+    const yaw = mount ? aimYaw(mount, this.input.aim.yaw) : 0;
+    const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
+    if (!pilot && mount) craft.aim(yaw, pitch);
     if (this.inputActive && now >= this.sendAt) this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner);
 
-    if (capabilities.poweredNose && mount) {
+    if (capabilities.poweredTurret && mount) {
       this.mountOffset.set(...mount.position).sub(this.eye.set(...station.eye));
-      this.cockpit.pointNose(this.mountOffset, this.input.aim.yaw * mount.yawLimit, this.input.aim.pitch * mount.pitchLimit);
-      const { aim, yoke } = this.input;
-      // The slew motor is silent while the yoke pushes against a traverse limit.
-      const yawing = aim.yaw * yoke.yaw > 0 && Math.abs(aim.yaw) === 1 ? 0 : yoke.yaw;
-      const pitching = aim.pitch * yoke.pitch > 0 && Math.abs(aim.pitch) === 1 ? 0 : yoke.pitch;
-      this.range.slewSound(active ? Math.max(Math.abs(yawing), Math.abs(pitching)) : 0);
+      const { aim } = this.input;
+      const atStop = (!mount.continuous && Math.abs(aim.yaw) >= 0.98) || Math.abs(aim.pitch) >= 0.98;
+      this.cockpit.pointTurret(this.mountOffset, yaw, pitch, riding, fireBlocked(mount, yaw, pitch), atStop);
+      this.range.slewSound(active ? this.input.slew : 0);
     }
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
       immersive, now, this.xr.timing, this.returningToLobby);
@@ -496,7 +503,7 @@ class FlightGame {
     const present = pilotPresent(snapshot, flight);
     const hit = now < this.range.hitUntil;
     this.cockpit.strike.update(snapshot.strike, flight, snapshot.tick, hit, this.range.dropReady, !capabilities.flies, present,
-      capabilities.poweredNose);
+      capabilities.poweredTurret);
     if (this.xr.active) return;
     this.panel.update(flight, present, hit, this.range.dropReady, this.input, this.xr.timing, this.connection.rtt);
   }

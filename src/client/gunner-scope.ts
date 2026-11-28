@@ -2,7 +2,7 @@ import {
   CanvasTexture, Euler, Group, LinearFilter, Mesh, MeshBasicMaterial,
   PlaneGeometry, Quaternion, SRGBColorSpace, Vector3,
 } from '@iwsdk/core';
-import type { AircraftDefinition } from '../shared/aircraft.ts';
+import { aimPitch, aimYaw, type AircraftDefinition } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 
@@ -44,7 +44,7 @@ export class GunnerScope {
     this.lastZoom = zoom;
     this.origin.set(...mount.position).applyQuaternion(attitude).add(position);
     this.inverse.copy(attitude).multiply(this.rotation.setFromAxisAngle(up, mount.heading ?? 0));
-    this.rotation.setFromEuler(this.angles.set(aim.pitch * mount.pitchLimit, -aim.yaw * mount.yawLimit, 0));
+    this.rotation.setFromEuler(this.angles.set(aimPitch(mount, aim.pitch), -aimYaw(mount, aim.yaw), 0));
     this.inverse.multiply(this.rotation).invert();
 
     const { ink } = this;

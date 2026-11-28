@@ -1,4 +1,4 @@
-import { aircraftDefinitions, seatId } from '../shared/aircraft.ts';
+import { aimPitch, aimYaw, aircraftDefinitions, seatId } from '../shared/aircraft.ts';
 import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
 import { maps } from '../shared/maps.ts';
 import { mission, sortieDefinition, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
@@ -460,10 +460,7 @@ export class Room {
     if (message.type === 'aim') {
       const mount = aircraft.config.aimMount;
       if (station.input === 'aim' && mount && message.generation === aircraft.generation) {
-        aircraft.aim = {
-          yaw: message.command.yaw * mount.yawLimit,
-          pitch: message.command.pitch * mount.pitchLimit,
-        };
+        aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         if (aircraft.crew && this.hasPilot(aircraft)) {
           if (!message.fire) player.turretArmed = true;
           player.turretUntil = message.fire && player.turretArmed ? now + INPUT_TIMEOUT_MS : 0;

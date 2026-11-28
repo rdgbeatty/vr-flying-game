@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshBasicMaterial, TorusGeometry } from '@iwsdk/core';
+import { Group, MeshBasicMaterial } from '@iwsdk/core';
 import { box } from './geometry.ts';
 
 const frame = new MeshBasicMaterial({ color: 0x394448 });
@@ -16,23 +16,6 @@ function station(name: string) {
   box(group, [0.97, 0.085, 0.27], consolePaint, [-0.09, -0.53, -0.55], 'Low control console');
   return group;
 }
-
-const bomber = station('Ball turret');
-const hoop = new TorusGeometry(0.98, 0.027, 6, 40);
-const windowRim = new Mesh(hoop, frame);
-windowRim.position.set(0, -0.04, -0.89);
-windowRim.scale.y = 0.91;
-windowRim.name = 'Curved turret window rim';
-bomber.add(windowRim);
-const sideHoop = new Mesh(hoop, trim);
-sideHoop.position.set(0, -0.04, -0.27);
-sideHoop.rotation.y = Math.PI / 2;
-sideHoop.scale.y = 0.91;
-// Offset the overhead rib so the forward sightline stays clear.
-sideHoop.position.x = 0.78;
-sideHoop.name = 'Offset turret cage brace';
-bomber.add(sideHoop);
-box(bomber, [1.45, 0.08, 1.04], frame, [0, -0.72, -0.12], 'Turret footwell');
 
 const gunship = station('Port gunship station');
 box(gunship, [2.15, 0.13, 0.32], frame, [0, 0.78, -0.80], 'Overhead window frame');

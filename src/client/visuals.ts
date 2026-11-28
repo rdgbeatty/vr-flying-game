@@ -1,7 +1,7 @@
 import {
   Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type World,
 } from '@iwsdk/core';
-import { aircraftDefinitions, archetypes, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
+import { aircraftDefinitions, archetypes, poweredStation, wrapAngle, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
 import { clamp, SIM_HZ } from '../shared/flight.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
@@ -31,11 +31,11 @@ class AircraftView {
   private marker?: Group;
   private swivel?: Group;
   private rotor?: Group;
-  private readonly poweredNose: boolean;
+  private readonly powered: boolean;
 
   constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
-    this.poweredNose = definition.gunner?.station === 'powered-nose';
+    this.powered = poweredStation(definition.gunner?.station);
     this.root.name = `Aircraft ${spawn.id}`;
     this.root.add(exterior);
     if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
@@ -99,17 +99,22 @@ class AircraftView {
     if (this.marker) {
       const from = a.state.aim;
       const to = b.state.aim;
-      this.aim(from.yaw + (to.yaw - from.yaw) * alpha, from.pitch + (to.pitch - from.pitch) * alpha);
+      // A full-circle turret can cross from +180° to -180°; turn the short way.
+      this.aim(from.yaw + wrapAngle(to.yaw - from.yaw) * alpha, from.pitch + (to.pitch - from.pitch) * alpha);
     }
   }
 
   showSight(visible: boolean) {
-    if (this.marker) this.marker.visible = visible && !this.poweredNose;
+    if (this.marker) this.marker.visible = visible && !this.powered;
   }
 
-  showExterior(visible: boolean, localGunner = false) {
-    this.exterior.visible = visible;
-    if (this.turret) this.turret.visible = this.poweredNose ? visible :
+  /**
+   * `localGunner` is set for the aircraft the local player crews as gunner. `ridingBall` shows a ball
+   * gunner their own airframe around them while hiding the turret their eye sits inside.
+   */
+  showExterior(visible: boolean, localGunner = false, ridingBall = false) {
+    this.exterior.visible = visible || ridingBall;
+    if (this.turret) this.turret.visible = ridingBall ? false : this.powered ? visible :
       (visible || localGunner) && Boolean(this.samples.at(-1)?.state.crew);
   }
 

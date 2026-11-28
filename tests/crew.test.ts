@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
-import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { aimPitch, aimYaw, aircraftDefinitions, fireBlocked, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
 import type { CrewAction } from '../src/shared/weapons.ts';
 const crewMounts = aircraftDefinitions.tandem.crewMounts;
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
-import { rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
+import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { loadCrew, StrikeRange } from '../src/server/strike.ts';
@@ -40,7 +40,7 @@ function training() {
     const [x, y, z, w] = orientation;
     const [u, h, d] = rotateVector([-x, -y, -z, w], ...delta);
     send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
-      yaw: Math.atan2(u, -d) / mount.yawLimit, pitch: Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+      yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d))),
     } });
   };
   return { room, state, strike, send, gunner, pilot, aim, step, next: () => ++seq };
@@ -178,4 +178,36 @@ test('crew actions reject aircraft without a gunner, malformed requests and stal
   send('pilot', { v, type: 'reset' });
   gunner('mark', 0);
   assert.equal(state().crew?.designation, null);
+});
+
+test('the Lantern ball turns all the way round and its guns stay quiet while the airframe is in the way', () => {
+  const mount = aircraftDefinitions.bomber.aimMount;
+  const mounts = aircraftDefinitions.bomber.crewMounts;
+  assert.equal(yawCommand(mount, Math.PI * 1.5), -0.5, 'yaw wraps past the tail');
+  assert.ok(Math.abs(aimPitch(mount, 1) - radians(10)) < 1e-9 && Math.abs(aimPitch(mount, -1) + Math.PI / 2) < 1e-9);
+  // Neutral yaw looks aft; yaw ±π looks over the nose, where the wing, nacelles and propellers are.
+  assert.equal(fireBlocked(mount, 0, radians(5)), false, 'level and aft is clear');
+  assert.equal(fireBlocked(mount, Math.PI, radians(5)), true, 'level and forward hits the propellers');
+  assert.equal(fireBlocked(mount, Math.PI, radians(-20)), false, 'below the nacelles is clear');
+  assert.equal(fireBlocked(mount, Math.PI / 2, 0), false, 'abeam the wing trailing edge is clear');
+
+  const range = new StrikeRange('crew');
+  const crew = loadCrew(mounts);
+  const pose = { position: [0, 80, 0] as Vec3, velocity: [0, 0, 0] as Vec3,
+    orientation: [0, 0, 0, 1] as [number, number, number, number], throttle: 0.5, assist: true };
+  range.fireCrew('bomber', pose, mount, { yaw: Math.PI, pitch: 0 }, mounts, crew, 0, true);
+  assert.equal(crew.ammo.turret, mounts.turret.ammo, 'a blocked burst spends no rounds');
+  assert.equal(range.snapshot(null).events.length, 0);
+  range.fireCrew('bomber', pose, mount, { yaw: Math.PI, pitch: radians(-30) }, mounts, crew, 0, true);
+  assert.equal(crew.ammo.turret, mounts.turret.ammo - 1);
+  const [shot] = range.snapshot(null).events;
+  assert.ok(shot.end![2] < shot.position[2] && shot.end![1] < shot.position[1], 'fires forward and down');
+});
+
+test('the Tandem nose has wider chin travel with more depression than elevation', () => {
+  const mount = aircraftDefinitions.tandem.aimMount;
+  assert.ok(Math.abs(aimYaw(mount, 1) - radians(80)) < 1e-9);
+  assert.ok(Math.abs(aimPitch(mount, 1) - radians(30)) < 1e-9 && Math.abs(aimPitch(mount, -1) + radians(55)) < 1e-9);
+  assert.equal(yawCommand(mount, Math.PI), 1, 'a limited turret clamps instead of wrapping');
+  assert.equal(pitchCommand(mount, 0), pitchCommand(mount, aimPitch(mount, pitchCommand(mount, 0))));
 });

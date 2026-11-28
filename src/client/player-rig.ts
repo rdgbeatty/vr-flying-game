@@ -1,5 +1,5 @@
 import { Euler, Quaternion, Vector3, type Object3D, type World } from '@iwsdk/core';
-import type { AircraftDefinition, Station } from '../shared/aircraft.ts';
+import { pitchCommand, yawCommand, type AircraftDefinition, type Station } from '../shared/aircraft.ts';
 import { clamp } from '../shared/flight-math.ts';
 import type { CockpitInput } from './input.ts';
 import type { CockpitSettings, Store } from './settings.ts';
@@ -7,6 +7,7 @@ import type { CockpitSettings, Store } from './settings.ts';
 type AimMount = AircraftDefinition['aimMount'];
 
 const vertical = new Vector3(0, 1, 0);
+const lineOfSight = new Vector3(0, 0, 1);
 const orbit = new Vector3(305, 225, 570);
 const lobbyEye = new Vector3(0, 1.55, 240.15);
 
@@ -27,6 +28,8 @@ export class PlayerRig {
   private readonly temp = new Vector3();
   private readonly direction = new Vector3();
   private readonly desktopRotation = new Euler(0, 0, 0, 'YXZ');
+  private readonly turretAngles = new Euler(0, 0, 0, 'YXZ');
+  private readonly turn = new Quaternion();
   private readonly world: World;
   private readonly surface: HTMLElement;
   private readonly settings: Store<CockpitSettings>;
@@ -42,6 +45,26 @@ export class PlayerRig {
     this.position.set(...station.eye).applyQuaternion(aircraft.quaternion).add(aircraft.position);
     this.yaw.setFromAxisAngle(vertical, station.heading);
     this.orientation.copy(aircraft.quaternion).multiply(this.yaw);
+  }
+
+  /**
+   * Turns the seat with a powered turret so the gunner rides it, pivoting at the eye. Call after `seatIn`;
+   * the station faces the turret's heading. Then rolls the view
+   * about its line of sight to keep the horizon level while the aircraft banks: the gunner steers the
+   * turret but not the aircraft, and unexpected roll is the motion most likely to cause sickness.
+   * The roll fades out looking steeply down, where there is no horizon, and in extreme attitudes.
+   * Returns the roll applied, in radians.
+   */
+  rideTurret(yaw: number, pitch: number) {
+    this.orientation.multiply(this.turn.setFromEuler(this.turretAngles.set(pitch, -yaw, 0)));
+    const right = this.temp.set(1, 0, 0).applyQuaternion(this.orientation).y;
+    const up = this.direction.set(0, 1, 0).applyQuaternion(this.orientation).y;
+    const level = Math.hypot(right, up);
+    const tilt = Math.atan2(right, up);
+    const weight = clamp((level - 0.3) / 0.4, 0, 1) * clamp((1.6 - Math.abs(tilt)) / 0.6, 0, 1);
+    const roll = -tilt * weight;
+    this.orientation.multiply(this.turn.setFromAxisAngle(lineOfSight, roll));
+    return roll;
   }
 
   /** The seated position in front of the immersive lobby menu. */
@@ -106,8 +129,8 @@ export class PlayerRig {
     this.direction.copy(this.temp).sub(camera.getWorldPosition(this.temp)).normalize()
       .applyQuaternion(this.inverseSeat.copy(this.orientation).invert());
     const { sensitivity } = this.settings.value;
-    input.aim.yaw = clamp(Math.atan2(this.direction.x, -this.direction.z) * sensitivity / mount.yawLimit);
-    input.aim.pitch = clamp(Math.asin(this.direction.y) * sensitivity / mount.pitchLimit);
+    input.aim.yaw = yawCommand(mount, Math.atan2(this.direction.x, -this.direction.z) * sensitivity);
+    input.aim.pitch = pitchCommand(mount, Math.asin(this.direction.y) * sensitivity);
     pointer.dirty = false;
   }
 }

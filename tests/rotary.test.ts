@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
-import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
 const hoverSpawn = { id: 'hover', archetype: 'helicopter' as const, position: spawnPoints('flight', ['helicopter'])[0], heading: 0 };
 import type { CrewAction } from '../src/shared/weapons.ts';
@@ -71,7 +71,7 @@ function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
     const [u, h, d] = rotateVector([-qx, -qy, -qz, qw],
       x - position[0] - offset[0], rotorMarkerHeight - position[1] - offset[1], z - position[2] - offset[2]);
     send('gunner', { v, type: 'aim', seq: ++seq, generation, command: {
-      yaw: Math.atan2(u, -d) / mount.yawLimit, pitch: Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+      yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d))),
     } });
   };
   return { room, craft, strike, step, action, aim, send, pilot, clock };

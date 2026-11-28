@@ -14,7 +14,7 @@ The fixed collar and moving shell follow the ERCO illustration. The grip photogr
 | D · Device validation | Quest 3 browser emulation covers views and interaction. Physical headset checks are listed below. |
 | E · Medium variant | Deferred. The station has separate exterior, interior and yoke assets. The next aircraft can reuse the input and room protocol with its own position offsets and presentation. |
 
-The first pass uses a steady seat and fixed upper glazing. This keeps the horizon and enclosure coherent without moving the player’s view as the turret slews. The lower frame moves through a reduced visual range so it stays clear of the eyes. The acrylic and sight use simple transparent materials. The existing trainer flight model still drives the twin-engine silhouette. Coupled seating, adjustable grip spacing, detailed landing gear art and a broader audio mix are candidates for the physical playtest follow-up.
+**Superseded in part by [ADR 22](adr/22-ride-the-turret.md):** in VR the gunner now rides the turret with a level horizon, the yoke bends toward the push instead of twisting, and the Lantern Bomber has a belly ball on the same controls. The first pass used a steady seat and fixed upper glazing. This keeps the horizon and enclosure coherent without moving the player’s view as the turret slews. The lower frame moves through a reduced visual range so it stays clear of the eyes. The acrylic and sight use simple transparent materials. The existing trainer flight model still drives the twin-engine silhouette. Coupled seating, adjustable grip spacing, detailed landing gear art and a broader audio mix are candidates for the physical playtest follow-up.
 
 ## Captures
 

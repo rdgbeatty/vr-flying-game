@@ -1,5 +1,5 @@
 import { crewMounts, pilotMounts, type CrewMounts, type PilotMounts } from './weapons.ts';
-import { KNOTS_PER_MPS, radians, type Vec3 } from './flight-math.ts';
+import { clamp, KNOTS_PER_MPS, radians, type Vec3 } from './flight-math.ts';
 
 // Aircraft: airframe, flight model, seats and weapon mounts. Missions and maps live elsewhere,
 // so any aircraft can fly any mission whose requirements it meets.
@@ -16,17 +16,57 @@ export interface Station {
   input: 'flight' | 'aim';
 }
 
+/** Bearings, relative to the aircraft nose and positive to the left, where the airframe stops the guns firing. */
+export interface FireBlock {
+  from: number;
+  to: number;
+  /** Firing is interrupted above this elevation in radians. */
+  above: number;
+}
+
+/**
+ * A gunner's turret. Aim commands are normalized: yaw `n` is `n * yawLimit` radians right of `heading`,
+ * and pitch `n` is `pitchCenter + n * pitchLimit` radians, so travel can be asymmetric.
+ */
 export interface AimMount {
   position: Vec3;
   yawLimit: number;
   pitchLimit: number;
+  pitchCenter?: number;
   heading?: number;
+  /** The turret turns all the way round, so yaw wraps from 1 to -1. */
+  continuous?: boolean;
+  blocked?: readonly FireBlock[];
   muzzle?: number;
   muzzleOffset?: number;
 }
 
+export const aimYaw = (mount: AimMount, command: number) => command * mount.yawLimit;
+export const aimPitch = (mount: AimMount, command: number) => (mount.pitchCenter ?? 0) + command * mount.pitchLimit;
+/** The normalized yaw command for a yaw angle in radians. */
+export function yawCommand(mount: AimMount, yaw: number) {
+  if (mount.continuous) yaw = wrapAngle(yaw);
+  return clamp(yaw / mount.yawLimit);
+}
+export const pitchCommand = (mount: AimMount, pitch: number) => clamp((pitch - (mount.pitchCenter ?? 0)) / mount.pitchLimit);
+export const wrapAngle = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
+
+/** Whether the airframe is in the line of fire at this aim, in radians. */
+export function fireBlocked(mount: AimMount, yaw: number, pitch: number) {
+  const blocked = mount.blocked;
+  if (!blocked) return false;
+  const bearing = wrapAngle((mount.heading ?? 0) - yaw);
+  for (let i = 0; i < blocked.length; i++) {
+    const block = blocked[i];
+    if (pitch > block.above && bearing >= block.from && bearing <= block.to) return true;
+  }
+  return false;
+}
+
 /** The gunner's cockpit interior. Each maps to a model in `client/cockpit.ts`. */
 export type GunnerStation = 'ball-turret' | 'port-window' | 'helicopter-glazing' | 'powered-nose';
+/** Stations where the gunner rides a powered turret and slews it with a two-handed yoke. */
+export const poweredStation = (station: GunnerStation | undefined) => station === 'ball-turret' || station === 'powered-nose';
 
 interface Airframe {
   name: string;
@@ -42,7 +82,7 @@ interface Airframe {
   gunner?: {
     station: GunnerStation;
     /** Exterior turret model asset id. */
-    turret: 'crewTurret' | 'poweredNose';
+    turret: 'crewTurret' | 'poweredNose' | 'bellyTurret';
     /** The direction the gunner faces, for pilot hints. */
     faces: 'forward' | 'port' | 'rear';
     /** A zoomable sensor scope at the gunner station. */
@@ -88,6 +128,8 @@ const observer: Station = {
   role: 'observer', label: 'Observer', eye: [0, 0.98, 0.9], heading: 0,
   desktopView: { yaw: 1.8, pitch: 0.85 }, input: 'aim',
 };
+/** The Lantern Bomber's ball turret pivot, which is also the gunner's eye. */
+const bellyBall: Vec3 = [0, -1.62, 2.4];
 const fixedGuns = pilotMounts(['fixed-gun', [0, 0.12, -2.9]], ['arcade-bomb', [0, -0.24, -0.8]]);
 const noseGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'glide-bomb' });
 const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
@@ -111,7 +153,11 @@ export const aircraftDefinitions = {
       { ...observer, eye: [0, 0.80, -2.84] },
     ], crewMounts: noseGunner,
     gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },
-    aimMount: { position: [0, 0.44, -3.20], yawLimit: 1.05, pitchLimit: 0.6, muzzle: 1.18, muzzleOffset: 0.51 },
+    // A chin-style nose ball: ±80° in azimuth, 30° up to 55° down. Everything aft of it is outside its travel.
+    aimMount: {
+      position: [0, 0.44, -3.20], yawLimit: radians(80), pitchCenter: radians(-12.5), pitchLimit: radians(42.5),
+      muzzle: 1.18, muzzleOffset: 0.51,
+    },
   },
   fortress: {
     ...trainer, name: 'Portside Gunship', liveries: ['fortress'], weaponMounts: undefined, crewMounts: sideGunner,
@@ -129,9 +175,15 @@ export const aircraftDefinitions = {
   bomber: {
     ...trainer, name: 'Lantern Bomber', liveries: ['bomber'], weaponMounts: fixedGuns, crewMounts: sideGunner,
     stations: [{ ...pilot, eye: [0, 1.32, -3.15] },
-      { ...observer, eye: [0, 0.78, 3.8], heading: Math.PI, desktopView: { yaw: 1.15, pitch: 0.70 } }],
-    gunner: { station: 'ball-turret', turret: 'crewTurret', faces: 'rear' },
-    aimMount: { position: [0, 0.37, 6.35], heading: Math.PI, yawLimit: 1.05, pitchLimit: 0.62 },
+      { ...observer, eye: [...bellyBall], heading: Math.PI, desktopView: { yaw: 3.1, pitch: 1.5 } }],
+    gunner: { station: 'ball-turret', turret: 'bellyTurret', faces: 'rear' },
+    // A belly ball aft of the wing. It turns all the way round and from 10° up to straight down.
+    // Ahead of the wing's trailing edge the belly, nacelles and propellers interrupt fire near level.
+    aimMount: {
+      position: [...bellyBall], heading: Math.PI, yawLimit: Math.PI, continuous: true,
+      pitchCenter: radians(-40), pitchLimit: radians(50), muzzle: 1.05, muzzleOffset: 0.2,
+      blocked: [{ from: radians(-80), to: radians(80), above: radians(-3) }],
+    },
     bankLimit: radians(24),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 3650, wingArea: 60, chord: 2.9, span: 24,

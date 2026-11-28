@@ -20,8 +20,8 @@ export function switchVisible({ capabilities: seat, seatSwitch }: SeatControls, 
     case 'lobby': return true;
     case 'switch-seat': return seatSwitch.available;
     case 'zoom': return seat.scopeAvailable;
-    case 'reach': return seat.poweredNose;
-    case 'gunner-help': return seat.gunner && seat.poweredNose;
+    case 'reach': return seat.poweredTurret;
+    case 'gunner-help': return seat.gunner && seat.poweredTurret;
     case 'drop': return seat.armedAircraft && !seat.payloadLocked && (!seat.crewPilot || seat.payloadPilot);
     case 'restart': return (seat.armedAircraft || seat.crewPilot || seat.gunner) && seat.host;
     case 'hold': return seat.crewPilot || seat.rotaryPilot;

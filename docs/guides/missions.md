@@ -33,7 +33,7 @@ Start a Sandbox game and choose **Crew training** with one **Tandem trainer** in
 | --- | --- | --- |
 | Pilot fires forward guns | Hold the cyan stick and squeeze its trigger. | Hold Space |
 | Pilot holds heading | Press the cockpit **Hold** switch. Use pitch, roll, or yaw to take over again. | H or **Heading Hold** |
-| Gunner aims | Squeeze either or both handles of the nose yoke. Move sideways to traverse and tilt fore or aft to change elevation. Release to hold the aim. With both grips free, use the right thumbstick, or the left with **Stick on left**. | Move the mouse over the flight view or use a gamepad stick. |
+| Gunner aims | Squeeze either or both handles of the turret yoke and push them the way you want to turn: sideways to traverse, up or back to raise the guns. The column bends after your hands, and in VR your seat turns with the ball. Release to hold the aim. With both grips free, use the right thumbstick, or the left with **Stick on left**. | Move the mouse over the flight view or use a gamepad stick. |
 | Gunner marks a target | Aim the sight at a diamond, then press A/X or touch the **Mark** switch with a free controller and squeeze its trigger. | T or **Mark target** |
 | Gunner selects a weapon | Touch the **Weapon** switch with a free controller and squeeze trigger. | G or **Cycle weapon** |
 | Gunner fires | Squeeze trigger on a hand holding the yoke, or on the thumbstick controller when aiming with the stick. Hold for turret fire. Each new trigger pull launches one guided shot. | Space |
@@ -64,12 +64,12 @@ On headsets, check that the gunner begins facing out the left side and can turn 
 In the Sandbox briefing, choose **Bombing sortie** and **Lantern Bomber**, then set **Drone intensity** to Relaxed, Standard, or Hard. Take **Pilot** and **Gunner**. The host can launch after both players select **Ready**.
 
 - **Pilot.** Fly through the checkpoint, follow the cyan marker to the payload gate, then release when it turns green and the panel says **Drop payload now**. Use **B**, the desktop **Drop payload** button, **A/X** on the stick controller, or the cockpit **Bomb** switch. After the payload arrives, fly through the exit gate. Heading Hold remains available.
-- **Gunner.** The rear station faces backward. On desktop, aim with the mouse and fire with Space. In VR, grip the amber lever to aim and squeeze its trigger to fire. Use **G** or the cockpit **Weapon** switch to alternate the rapid-fire turret and the burst cannon. Look around independently of the aim grip.
+- **Gunner.** The gunner rides a ball turret under the fuselage, aft of the wing. It turns all the way round and from 10° above level to straight down, starting toward the tail. On desktop, aim with the mouse and fire with Space. In VR, use the same two-handed yoke as the Tandem nose and squeeze a trigger to fire; your seat turns with the ball and the horizon stays level when the bomber banks. Ahead of the wing, near level, the belly, nacelles and propellers are in the way: the sight ring and panel lamp turn amber and the guns stop. Use **G** or the cockpit **Weapon** switch to alternate the rapid-fire turret and the burst cannon.
 - **Both players.** Defend the Lantern bomber through two waves. The displays show shared hull health and wave progress. Destroying drones, delivering the payload, and reaching the exit earn team points. The sortie stops when the hull reaches zero. The pilot can use **Reset** to retry, or the host can use **Retry** or **Restart range**. The sortie and in-flight shots pause while the pilot seat is empty.
 
 Choose **Endless defense** to stay airborne through repeating waves for score. The gunner gets fresh ammunition at each wave. Hull damage carries over, and the pilot must keep the aircraft inside the island flight area.
 
-On headsets, check the rear view during a turn. Have the pilot release the payload while the gunner tracks a drone, then compare hull health, score, and the outcome across both clients.
+On headsets, slew the ball slowly through a full circle and down, then check the view while the pilot banks. Have the pilot release the payload while the gunner tracks a drone, then compare hull health, score, and the outcome across both clients.
 
 ## Helicopter strike
 

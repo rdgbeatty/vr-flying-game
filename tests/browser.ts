@@ -518,7 +518,7 @@ try {
   const pilotLoss = await until('Both crew stations should see the same sortie loss', () => aTrace.atTick(lostSortie.tick));
   assert.deepEqual(pilotLoss.strike, lostSortie.strike);
   assert.equal(lostSortie.strike?.defense?.hull, 0);
-  console.log('Bomber: rear turret and burst, shared hull hits, pilot payload and exit, synchronized loss and retry');
+  console.log('Bomber: ball turret and burst, shared hull hits, pilot payload and exit, synchronized loss and retry');
 
   await leave(a);
   await leave(b);
@@ -709,10 +709,10 @@ try {
     await launch(a, b);
     await a.getByText('Tandem trainer · Gunner', { exact: true }).waitFor();
     const lesson = a.locator('#gunner-lesson');
-    await lesson.getByText('Aim the nose turret').waitFor();
+    await lesson.getByText('Aim the turret').waitFor();
     assert.equal(await b.locator('#gunner-lesson').isVisible(), false);
     await button(a, 'Next').click();
-    await lesson.getByText('Fire the nose turret').waitFor();
+    await lesson.getByText('Fire the turret').waitFor();
     await button(a, 'Resume controls').click();
     await a.keyboard.down('Space');
     const firing = await until('Gunner should fire after completing the lesson', () => {
@@ -720,7 +720,7 @@ try {
       return aim?.fire ? aim : undefined;
     });
     await button(a, 'Gunner help').click();
-    await lesson.getByText('Aim the nose turret').waitFor();
+    await lesson.getByText('Aim the turret').waitFor();
     const idle = await until('Opening help should release the gunner input', () => aTrace.lastIdle() > firing.seq && aTrace.lastIdle());
     const pilotSequence = bTrace.lastFlight()!.seq;
     await until('The pilot should keep flying while the gunner reads help', () => (bTrace.lastFlight()?.seq ?? 0) > pilotSequence + 2);

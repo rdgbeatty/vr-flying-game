@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
-import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
 import type { CrewAction } from '../src/shared/weapons.ts';
 import { convoyEnd, convoyStart, escortDuration } from '../src/shared/missions/escort.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
@@ -44,8 +44,8 @@ function escort() {
       2 - position[1] - offset[1], point[2] + (point[2] - old[2]) * ticks - position[2] - offset[2]);
     const [u, h, d] = rotateVector(orientationFromEuler(0, -mount.heading, 0), ...body);
     send('gunner', { v, type: 'aim', generation, seq: ++seq, fire, command: {
-      yaw: forward ? 1 : Math.atan2(u, -d) / mount.yawLimit,
-      pitch: forward ? 0 : Math.atan2(h, Math.hypot(u, d)) / mount.pitchLimit,
+      yaw: forward ? 1 : yawCommand(mount, Math.atan2(u, -d)),
+      pitch: forward ? 0 : pitchCommand(mount, Math.atan2(h, Math.hypot(u, d))),
     } });
   };
   return { room, snapshot, craft, strike, send, claimPilot, step, action, aim, seq: () => ++seq };
