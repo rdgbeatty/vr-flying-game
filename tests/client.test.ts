@@ -6,7 +6,7 @@ import { fromSortie, withMission } from '../src/shared/missions/plan.ts';
 import type { Unlock } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
-import { switchVisible } from '../src/client/cockpit-actions.ts';
+import { cockpitSwitches, switchVisible } from '../src/client/cockpit-actions.ts';
 import { controlGuide, holdLabel, telemetry, weaponStatus } from '../src/client/flight-text.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
@@ -90,8 +90,7 @@ test('cockpit switches match the seat', () => {
   assert.equal(switchVisible(controls(strike, 'a'), 'hold'), false);
   const crew = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
   assert.equal(switchVisible(controls(crew, 'a'), 'hold'), true);
-  assert.equal(switchVisible(controls(crew, 'a'), 'mark'), false);
-  assert.equal(switchVisible(controls(crew, 'b'), 'mark'), true);
+  assert.ok(!cockpitSwitches.some((action: string) => action === 'mark' || action === 'cycle'));
   assert.equal(switchVisible(controls(crew, 'b'), 'reach'), true);
   assert.equal(switchVisible(controls(crew, 'b'), 'assist'), false);
   assert.equal(switchVisible(controls(crew, 'b'), 'switch-seat'), false, 'no seat change without Assisted Crew');
@@ -469,7 +468,11 @@ test('flight text describes the seat', () => {
   assert.match(controlGuide(pilot.capabilities, pilot.flight, crew.strike), /H toggles Heading Hold/);
   assert.equal(holdLabel(pilot.capabilities, pilot.flight), 'Heading Hold');
   assert.match(telemetry(pilot.flight!, true, 0.5), /^\d+ m {2}· {2}\d+ kt {2}· {2}50% {2}· {2}Assist/);
-  assert.match(weaponStatus(crew.strike!, gunner.flight!, gunner.capabilities, crew.tick, true, true, false), /Turret \d+ · No mark · Hit confirmed/);
+  assert.match(weaponStatus(crew.strike!, gunner.flight!, gunner.capabilities, crew.tick, true, true, false), /Turret \d+ · Ready · Hit confirmed/);
+  const pulse = { ...gunner.flight!, crew: { ...gunner.flight!.crew!, weapon: 'pulse' as const } };
+  assert.match(weaponStatus(crew.strike!, pulse, gunner.capabilities, crew.tick, true, false, false), /Pulse 3 · No lock/);
+  pulse.crew.designation = 'west-1';
+  assert.match(weaponStatus(crew.strike!, pulse, gunner.capabilities, crew.tick, true, false, false), /Pulse 3 · Lock WEST-1/);
   const strike = seated('separate', 'strike', { a: 'blue/pilot' });
   const blue = deriveSeat(strike, 'a', undefined);
   assert.equal(weaponStatus(strike.strike!, blue.flight!, blue.capabilities, strike.tick, true, false, true), 'Gun 80 · Bomb 4 · Drop now');

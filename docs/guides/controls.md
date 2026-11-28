@@ -10,11 +10,15 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 | Throttle / collective | Squeeze the amber lever with the other hand. Move it toward the nose to increase power. The same hand's thumbstick up/down works too. | Shift/Ctrl, mouse wheel, or Alt + left-drag. | Right/left trigger or bumper |
 | Yaw | Other hand's thumbstick left/right. | Q/E | Right stick left/right |
 | Aim as observer | Squeeze the amber grip and move sideways/up/down, or hold the trigger and point with either controller. | Move the mouse over the flight view. | Left stick |
+| Cycle gunner weapons | A or X | G | Button 1 (B or Circle) |
+| Fire as gunner | Squeeze trigger while aiming with the grip or yoke. Hold for the turret. | Space | Button 0 (A or Cross) |
 | Look | Move your head. | Right-drag to look. C toggles chase view. | X or Square toggles chase view |
 | Recenter | B/Y, or reach for the center cyan button and press trigger. | V or **Recenter view** | Y or Triangle |
 | Assist / reset | Reach to the green left or red right dashboard button and press trigger. | F toggles assist. R resets your aircraft. | Both bumpers toggle assist. Start resets. |
 
 The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. Two VR gunner settings are on by default: the seat turns with a powered turret, and the view keeps the horizon level while the aircraft banks. Turn either off there or in the VR **Settings**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
+
+With **Pulse** or **Glide bomb** selected, aim near a target's marker. The lock box and tone confirm the lock. Squeeze the trigger to launch. If the readout says **No lock**, firing spends no ammunition.
 
 ## Cockpit instruments
 

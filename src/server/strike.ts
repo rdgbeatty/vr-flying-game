@@ -1,12 +1,12 @@
 import { fireBlocked, type AimMount } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
-import { dot, orientationFromEuler, rotateVector, type Vec3 } from '../shared/flight-math.ts';
+import { orientationFromEuler, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { STEP } from '../shared/flight.ts';
 import { mission, missionTargets, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../shared/missions/defense.ts';
 import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import type { StrikeActivity, StrikeEvent, StrikeSnapshot, WeaponReadout } from '../shared/strike.ts';
+import { airMarkerHeight, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout } from '../shared/strike.ts';
 import {
   bombPoint, bombRadius, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
 } from '../shared/weapons.ts';
@@ -14,6 +14,9 @@ import { DefenseObjective } from './objectives/defense.ts';
 import { EscortObjective } from './objectives/escort.ts';
 import type { Objective, ObjectiveHost, Target } from './objectives/objective.ts';
 import { RangeObjective, TargetsObjective } from './objectives/targets.ts';
+
+const acquireLock = Math.cos(radians(8));
+const releaseLock = Math.cos(radians(12));
 
 type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; target?: string };
 type Projectile = {
@@ -70,9 +73,10 @@ export function loadCrew(mounts: CrewMounts): CrewReadout {
   };
 }
 
-function mountPosition(pose: FlightPose, position: Vec3): Vec3 {
-  const offset = rotateVector(pose.orientation, ...position);
-  return [pose.position[0] + offset[0], pose.position[1] + offset[1], pose.position[2] + offset[2]];
+function mountPosition(pose: FlightPose, position: Vec3, out?: Vec3): Vec3 {
+  const offset = rotateVector(pose.orientation, ...position, out);
+  for (let axis = 0; axis < 3; axis++) offset[axis] += pose.position[axis];
+  return offset;
 }
 
 function createObjective(definition: MissionDefinition, intensity: DefenseIntensity): Objective {
@@ -89,6 +93,7 @@ function createObjective(definition: MissionDefinition, intensity: DefenseIntens
  * The mission's objective decides how targets move and when the run completes or fails.
  */
 export class StrikeRange {
+  private readonly ray = { from: [0, 0, 0] as Vec3, heading: [0, 0, 0] as Vec3 };
   readonly activity: StrikeActivity;
   private readonly definition: MissionDefinition;
   private readonly objective: Objective;
@@ -211,23 +216,23 @@ export class StrikeRange {
   }
 
   private aimRay(pose: FlightPose, mount: AimMount, aim: AimCommand) {
-    const local = rotateVector(orientationFromEuler(aim.pitch, (mount.heading ?? 0) - aim.yaw, 0), 0, 0, -1);
-    return { from: mountPosition(pose, mount.position), heading: rotateVector(pose.orientation, ...local) };
+    const yaw = (mount.heading ?? 0) - aim.yaw;
+    const horizontal = Math.cos(aim.pitch);
+    const { from, heading } = this.ray;
+    mountPosition(pose, mount.position, from);
+    rotateVector(pose.orientation, -Math.sin(yaw) * horizontal, Math.sin(aim.pitch), -Math.cos(yaw) * horizontal, heading);
+    return this.ray;
   }
 
-  mark(pose: FlightPose, mount: AimMount, aim: AimCommand, crew: CrewReadout) {
-    const { from, heading } = this.aimRay(pose, mount, aim);
-    crew.designation = this.markTarget(from, heading)?.definition.id ?? null;
+  updateLock(pose: FlightPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts, crew: CrewReadout) {
+    crew.designation = !this.finished && mounts[crew.weapon]?.kind === 'guided'
+      ? this.lockTarget(pose, mount, aim, crew.designation, true)?.definition.id ?? null : null;
   }
 
-  cycle(crew: CrewReadout, { order }: CrewMounts) {
+  cycle(crew: CrewReadout, mounts: CrewMounts) {
+    const { order } = mounts;
     crew.weapon = order[(order.indexOf(crew.weapon) + 1) % order.length];
-  }
-
-  clearDestroyedMark(crew: CrewReadout) {
-    if (crew.designation && !this.targets.some(({ definition, health }) => definition.id === crew.designation && health)) {
-      crew.designation = null;
-    }
+    if (mounts[crew.weapon]?.kind !== 'guided') crew.designation = null;
   }
 
   cancelCrewShots(aircraftId: string) {
@@ -252,10 +257,13 @@ export class StrikeRange {
       const local = rotateVector(orientationFromEuler(aim.pitch, (mount.heading ?? 0) - aim.yaw, 0), width, 0, 0);
       const barrel = rotateVector(pose.orientation, ...local);
       for (let axis = 0; axis < 3; axis++) muzzle[axis] += barrel[axis];
-      this.fireGun(aircraftId, muzzle, heading, config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer');
+      this.fireGun(aircraftId, muzzle, [...heading], config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer');
     } else {
-      const target = this.targets.find(({ definition, health }) => definition.id === crew.designation && health > 0);
-      if (!target) return;
+      const target = crew.designation && this.lockTarget(pose, mount, aim, crew.designation, false);
+      if (!target) {
+        crew.designation = null;
+        return;
+      }
       const from = mountPosition(pose, mount.position);
       const id = this.event(tick, 'drop', aircraftId, from, undefined, 'observer');
       this.drops.push({ id, from, to: this.aimPoint(target), start: tick, impact: tick + mounts[weapon]!.travelTicks,
@@ -321,23 +329,23 @@ export class StrikeRange {
     return [x, y + 2, z];
   }
 
-  private markTarget(from: Vec3, direction: Vec3) {
+  private lockTarget(pose: FlightPose, mount: AimMount, aim: AimCommand, held: string | null, acquire: boolean) {
+    const { from, heading } = this.aimRay(pose, mount, aim);
     let best: Target | undefined;
-    let bestError = Infinity;
+    let bestAlignment = acquireLock;
     const { markerHeight } = this.definition;
     for (const target of this.targets) {
-      if (!target.health || target.active === false) continue;
-      const point = this.aimPoint(target);
-      if (markerHeight !== undefined) point[1] = markerHeight;
-      const delta: Vec3 = [point[0] - from[0], point[1] - from[1], point[2] - from[2]];
-      const along = dot(delta, direction);
+      const retained = target.definition.id === held;
+      if ((!acquire && !retained) || !target.health || target.active === false) continue;
+      const [x, y, z] = target.position;
+      const dx = x - from[0], dy = (markerHeight ?? y + airMarkerHeight) - from[1], dz = z - from[2];
+      const along = dx * heading[0] + dy * heading[1] + dz * heading[2];
       if (along < 10 || along > 480) continue;
-      const offset = Math.sqrt(Math.max(0, dot(delta, delta) - along * along));
-      const tolerance = 9 + along * (this.airTargets ? 0.10 : 0.065);
-      const error = offset + along * 0.035;
-      if (offset <= tolerance && error < bestError) {
+      const alignment = along / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (retained && alignment >= releaseLock) return target;
+      if (acquire && alignment >= acquireLock && (!best || alignment > bestAlignment)) {
         best = target;
-        bestError = error;
+        bestAlignment = alignment;
       }
     }
     return best;

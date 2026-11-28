@@ -3,8 +3,10 @@ import {
   PlaneGeometry, Quaternion, SRGBColorSpace, Vector3,
 } from '@iwsdk/core';
 import { aimPitch, aimYaw, type AircraftDefinition } from '../shared/aircraft.ts';
-import type { AimCommand } from '../shared/protocol.ts';
-import type { StrikeSnapshot } from '../shared/strike.ts';
+import { mission } from '../shared/missions/catalog.ts';
+import type { AimCommand, AircraftSnapshot } from '../shared/protocol.ts';
+import { airMarkerHeight, type StrikeSnapshot } from '../shared/strike.ts';
+import { crewWeaponLabels } from '../shared/weapons.ts';
 
 const width = 384;
 const height = 216;
@@ -24,6 +26,8 @@ export class GunnerScope {
   private readonly angles = new Euler(0, 0, 0, 'YXZ');
   private nextUpdate = 0;
   private lastZoom = 0;
+  private lastDesignation?: string | null;
+  private lastWeapon?: NonNullable<AircraftSnapshot['crew']>['weapon'];
 
   constructor(parent: Group) {
     this.canvas.width = width;
@@ -38,8 +42,13 @@ export class GunnerScope {
   }
 
   update(now: number, mount: NonNullable<AircraftDefinition['aimMount']>, aim: AimCommand, zoom: number,
-    position: Vector3, attitude: Quaternion, strike: StrikeSnapshot | undefined, designation?: string | null) {
-    if (!this.screen.visible || (now < this.nextUpdate && zoom === this.lastZoom)) return;
+    position: Vector3, attitude: Quaternion, strike: StrikeSnapshot | undefined, crew: AircraftSnapshot['crew']) {
+    const designation = crew?.designation;
+    const weapon = crew?.weapon;
+    if (!this.screen.visible || (now < this.nextUpdate && zoom === this.lastZoom &&
+      designation === this.lastDesignation && weapon === this.lastWeapon)) return;
+    this.lastDesignation = designation;
+    this.lastWeapon = weapon;
     this.nextUpdate = now + 100;
     this.lastZoom = zoom;
     this.origin.set(...mount.position).applyQuaternion(attitude).add(position);
@@ -60,16 +69,25 @@ export class GunnerScope {
     }
     ink.stroke();
     const focal = 176 * zoom;
-    if (strike) for (const target of strike.targets) {
-      if (!target.position || target.active === false || !target.health) continue;
-      this.point.set(...target.position).sub(this.origin).applyQuaternion(this.inverse);
+    const definition = strike && mission(strike.activity);
+    if (strike && definition) for (let i = 0; i < strike.targets.length; i++) {
+      const target = strike.targets[i];
+      const position = target.position ?? definition.targets[i]?.position;
+      if (!position || target.active === false || !target.health) continue;
+      this.point.set(position[0], target.id === designation ? definition.markerHeight ?? position[1] + airMarkerHeight : position[1], position[2])
+        .sub(this.origin).applyQuaternion(this.inverse);
       const depth = -this.point.z;
       if (depth < 1) continue;
       const x = width / 2 + this.point.x / depth * focal;
       const y = height / 2 - this.point.y / depth * focal;
       if (x < 22 || x > width - 22 || y < 46 || y > height - 39) continue;
-      ink.strokeStyle = target.id === designation ? '#74eff2' : '#ffce78';
       ink.lineWidth = 3;
+      if (target.id === designation) {
+        ink.strokeStyle = '#74eff2';
+        ink.strokeRect(x - 11, y - 11, 22, 22);
+        continue;
+      }
+      ink.strokeStyle = '#ffce78';
       ink.beginPath();
       ink.moveTo(x, y - 9);
       ink.lineTo(x + 9, y);
@@ -88,7 +106,7 @@ export class GunnerScope {
     ink.stroke();
     ink.fillStyle = '#d9eee1';
     ink.font = 'bold 20px system-ui';
-    ink.fillText('PORT SCOPE', 12, 25);
+    ink.fillText(weapon ? crewWeaponLabels[weapon] : 'PORT SCOPE', 12, 25);
     ink.textAlign = 'right';
     ink.fillText(`${zoom}×`, width - 12, 25);
     ink.textAlign = 'left';

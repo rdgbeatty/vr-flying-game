@@ -96,7 +96,7 @@ export class FlightPanel {
     element('station').textContent = stationTitle(definition, station, capabilities);
     element('reset').hidden = element('assist').hidden = !capabilities.flies;
     element('strike-panel').hidden = !showsStrikePanel(capabilities);
-    for (const action of ['drop', 'mark', 'cycle', 'hold', 'zoom', 'reach'] as const) {
+    for (const action of ['drop', 'hold', 'zoom', 'reach'] as const) {
       element(action).hidden = !switchVisible(controls, action);
     }
     element('drop').textContent = dropLabel(capabilities);

@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, RingGeometry,
+  BufferGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial,
   Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
@@ -7,14 +7,13 @@ import { clamp, rotateVector } from '../shared/flight-math.ts';
 import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import type { StrikeEvent, StrikeSnapshot } from '../shared/strike.ts';
+import { airMarkerHeight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { bombPoint, bombRadius, tracerSpeed } from '../shared/weapons.ts';
+import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 
 /** Enough target slots for the mission with the most targets. */
 const targetSlots = Math.max(...Object.values(missions).map(({ targets }) => targets.length));
-/** Drones are marked just above themselves. */
-const airMarkerHeight = 8;
 const convoyMarkerHeight = 61;
 const tracer = new CylinderGeometry(0.15, 0.15, 1, 5);
 const burst = new IcosahedronGeometry(1, 1);
@@ -46,7 +45,7 @@ class StrikeAudio {
     window.addEventListener('keydown', enable);
   }
 
-  play(kind: StrikeEvent['kind']) {
+  play(kind: StrikeEvent['kind'] | 'lock' | 'unlock') {
     const context = this.context;
     if (context?.state !== 'running') return;
     const sound = context.createOscillator();
@@ -54,11 +53,11 @@ class StrikeAudio {
     const start = context.currentTime;
     const gun = kind === 'gun' || kind === 'arc';
     const length = kind === 'incoming' || kind === 'hull' ? 0.18 : kind === 'burst' ? 0.23 : gun ? 0.075 : kind === 'impact' ? 0.25 : 0.13;
-    const pitch = kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'arc' ? 310 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
+    const pitch = kind === 'lock' ? 760 : kind === 'unlock' ? 460 : kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'arc' ? 310 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
       kind === 'hit' ? 726 : kind === 'destroyed' ? 550 : 320;
     sound.type = kind === 'hull' || kind === 'burst' ? 'square' : gun || kind === 'impact' ? 'triangle' : 'sine';
     sound.frequency.setValueAtTime(pitch, start);
-    sound.frequency.exponentialRampToValueAtTime(kind === 'destroyed' ? 820 : pitch * 0.52, start + length);
+    sound.frequency.exponentialRampToValueAtTime(kind === 'lock' ? 1040 : kind === 'destroyed' ? 820 : pitch * 0.52, start + length);
     level.gain.setValueAtTime(kind === 'hit' ? 0.045 : 0.085, start);
     level.gain.exponentialRampToValueAtTime(0.001, start + length);
     sound.connect(level).connect(context.destination);
@@ -115,6 +114,7 @@ export class StrikeView {
   private tick = 0;
   private arrivedAt = 0;
   private lastEvent = 0;
+  private heardLock: string | null = null;
   hitUntil = 0;
   dropReady = false;
 
@@ -123,12 +123,17 @@ export class StrikeView {
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
     this.dropCue.visible = false;
+    const lockMaterial = new SpriteMaterial({ map: lockBoxTexture(), color: lockCyan, toneMapped: false });
     this.targets = models.map((model, index) => {
       const root = new Group();
       root.name = `Range target ${index + 1}`;
       const diamond = marker(4.2, 4.2, cueGold, Math.PI / 4);
       // Raise the markers into the windscreen during the default approach.
       diamond.name = 'Objective diamond';
+      const lockBox = new Sprite(lockMaterial);
+      lockBox.name = 'Target lock box';
+      lockBox.scale.set(13, 13, 1);
+      lockBox.visible = false;
       diamond.position.y = missions.strike.markerHeight;
       const track = marker(8, 1.25, 0x2c2d26);
       track.name = 'Target health track';
@@ -148,9 +153,9 @@ export class StrikeView {
       const shield = armored.getObjectByName('Armor indicator')!;
       const shell = bunker.getObjectByName('Armor indicator')!;
       drone.visible = false;
-      root.add(model, drone, armored, bunker, diamond, track, health, stem, wreck);
+      root.add(model, drone, armored, bunker, diamond, lockBox, track, health, stem, wreck);
       this.root.add(root);
-      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, track, health, stem,
+      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, lockBox, track, health, stem,
         from: new Vector3(), to: new Vector3() };
     });
     for (const bomb of this.bombs) {
@@ -169,6 +174,9 @@ export class StrikeView {
     this.root.visible = Boolean(snapshot);
     this.dropCue.visible = false;
     this.dropReady = false;
+    const audibleLock = snapshot && observer ? designation ?? null : null;
+    if (this.heardLock !== audibleLock && observer && snapshot) this.audio.play(audibleLock ? 'lock' : 'unlock');
+    this.heardLock = audibleLock;
     if (!snapshot) {
       this.snapshot = undefined;
       this.lastEvent = 0;
@@ -186,7 +194,7 @@ export class StrikeView {
     this.arrivedAt = now;
     const definition = mission(snapshot.activity);
     const air = definition.markerHeight === undefined;
-    const markHeight = definition.markerHeight ?? airMarkerHeight;
+    const markerHeight = definition.markerHeight ?? airMarkerHeight;
     this.defenseCue.receive(snapshot, fresh, flight, observer);
     this.convoy.receive(snapshot, fresh);
     this.dropReady = this.defenseCue.dropReady;
@@ -206,11 +214,11 @@ export class StrikeView {
       target.to.set(...(info.position ?? spec.position));
       target.from.copy(fresh || newlyVisible ? target.to : target.root.position);
       target.root.position.copy(target.from);
-      target.diamond.position.y = markHeight;
-      target.track.position.y = target.health.position.y = markHeight - 3.5;
-      target.stem.position.y = (markHeight + 1) / 2;
-      target.stem.scale.y = (markHeight - 9) / 38;
-      target.diamond.visible = target.track.visible = target.health.visible = hp > 0;
+      target.diamond.position.y = target.lockBox.position.y = markerHeight;
+      target.track.position.y = target.health.position.y = markerHeight - 3.5;
+      target.stem.position.y = (markerHeight + 1) / 2;
+      target.stem.scale.y = (markerHeight - 9) / 38;
+      target.track.visible = target.health.visible = hp > 0;
       target.stem.visible = !air && hp > 0;
       target.model.visible = !air && !spec.kind && hp > 0;
       target.armored.visible = spec.kind === 'armored' && hp > 0;
@@ -224,11 +232,11 @@ export class StrikeView {
       }
       target.health.scale.x = 7.4 * (hp / spec.health);
       target.health.material.color.setHex(intact ? (spec.kind === 'armored' ? arcCyan : cueReady) : cueGold);
-      const marked = designation === info.id;
-      target.diamond.material.color.setHex(marked || spec.kind === 'armored' && intact ? arcCyan : cueGold);
+      target.lockBox.visible = hp > 0 && designation === info.id;
+      target.diamond.visible = hp > 0 && !target.lockBox.visible;
+      target.diamond.material.color.setHex(spec.kind === 'armored' && intact ? arcCyan : cueGold);
       target.diamond.material.rotation = spec.kind ? 0 : Math.PI / 4;
-      const markerSize = marked ? 6.6 : 4.2;
-      target.diamond.scale.set(spec.kind === 'bunker' ? markerSize * 1.7 : markerSize, markerSize, 1);
+      target.diamond.scale.x = spec.kind === 'bunker' ? 7.14 : 4.2;
     }
     const bombMount = flight && aircraftDefinitions[flight.archetype].weaponMounts?.bomb;
     if (!air && !snapshot.defense && bombMount && !observer && !snapshot.complete && flight?.weapons &&

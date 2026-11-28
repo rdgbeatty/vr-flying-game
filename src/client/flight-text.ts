@@ -34,13 +34,15 @@ export function strikeProgress(strike: StrikeSnapshot) {
 
 export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: number, pilotPresent: boolean) {
   const crew = flight.crew!;
-  const marked = crew.designation?.toUpperCase() ?? (flight.route ? 'Ready' : 'No mark');
+  const guided = aircraftDefinitions[flight.archetype].crewMounts?.[crew.weapon]?.kind === 'guided';
+  const lock = crew.designation ? `Lock ${crew.designation.toUpperCase()}` : 'No lock';
   if (!gunner && flight.rotaryHold) {
     return `Gun ${flight.weapons?.gun ?? 0} · ${flight.rotaryHold === 'hover' ? 'Hover hold' : 'Alt hold'}`;
   }
   if (!gunner && flight.route) return `Route ${flight.headingHold ? 'on' : 'off'} · Leg ${flight.route.leg}/${flight.route.total}`;
-  if (!gunner) return `Gun ${flight.weapons?.gun ?? 0} · ${flight.headingHold ? 'Hold on' : marked}`;
-  const state = !pilotPresent ? 'Pilot away' : crew.readyAt[crew.weapon] > tick ? 'Cooling' : marked;
+  if (!gunner) return `Gun ${flight.weapons?.gun ?? 0} · ${flight.headingHold ? 'Hold on' : guided ? lock : 'Ready'}`;
+  const state = !pilotPresent ? 'Pilot away' : guided && !crew.designation ? lock :
+    crew.readyAt[crew.weapon] > tick ? 'Cooling' : guided ? lock : 'Ready';
   return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}`;
 }
 
@@ -79,8 +81,8 @@ export const gunnerLesson = [
   },
   {
     title: 'Fire the turret',
-    desktop: 'Hold Space to fire the cannon.',
-    immersive: 'While holding the yoke, squeeze the trigger to fire.',
+    desktop: 'Hold Space to fire the turret. Press G to cycle weapons. For Pulse or Glide bomb, aim until you see the lock box and hear the tone, then press Space.',
+    immersive: 'Squeeze the trigger to fire. Press A or X to cycle weapons. For Pulse or Glide bomb, aim until you see the lock box and hear the tone, then squeeze the trigger.',
   },
 ] as const;
 
@@ -110,8 +112,11 @@ export function controlGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, 
   }
   const grip = seat.poweredTurret
     ? 'In VR, grip either or both yoke handles, push them the way you want to turn, and press trigger. You can also use the thumbstick.'
-    : 'In VR, grab the amber grip to aim and fire. Use MARK and WEAPON on the panel.';
-  return 'Mouse aims · T marks · G cycles weapons · Space fires. ' + grip +
+    : 'In VR, grab the amber grip to aim and squeeze the trigger to fire.';
+  const mounts = flight && aircraftDefinitions[flight.archetype].crewMounts;
+  const lockHint = mounts?.order.some((slot) => mounts[slot]?.kind === 'guided')
+    ? ' Guide the sight onto a target and wait for the lock box and tone before launching Pulse or Glide bomb.' : '';
+  return 'Mouse aims · G cycles weapons · Space fires. ' + grip + ' Press A or X in VR to cycle weapons.' + lockHint +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
 }
 

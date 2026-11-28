@@ -16,7 +16,7 @@ type Control = 'Stick' | 'Throttle' | 'Aim Grip';
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
 const actions = new Map<string, CockpitAction>([['KeyR', 'reset'], ['KeyF', 'assist'],
-  ['KeyV', 'recenter'], ['KeyC', 'view'], ['KeyB', 'drop'], ['KeyM', 'restart'], ['KeyT', 'mark'], ['KeyG', 'cycle'],
+  ['KeyV', 'recenter'], ['KeyC', 'view'], ['KeyB', 'drop'], ['KeyM', 'restart'], ['KeyG', 'cycle'],
   ['KeyH', 'hold'], ['KeyZ', 'zoom']]);
 
 interface Hand {
@@ -243,7 +243,7 @@ export class CockpitInput {
     }
     if (seat.armedAircraft || seat.gunner) {
       this.gun = !seat.payloadPilot && (k.has('Space') || use(0));
-      if (use(1) && !this.padBomb) this.action(seat.gunner ? 'mark' : 'drop');
+      if (use(1) && !this.padBomb) this.action(seat.gunner ? 'cycle' : 'drop');
       if (seat.gunner && use(0) && !this.padFire) this.action('launch');
     }
     this.padBomb = use(1);
@@ -366,7 +366,7 @@ export class CockpitInput {
         }
       }
       if (seat.gunner && hand.armed &&
-        (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('mark');
+        (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('cycle');
     }
     if (seat.poweredTurret) this.updatePoweredYoke(dt, seat.gunner, mirror, sensitivity, mount);
     if (pilot) {

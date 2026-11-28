@@ -77,7 +77,7 @@ function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
   return { room, craft, strike, step, action, aim, send, pilot, clock };
 }
 
-test('pilot movement and fixed guns coexist with target marking and both guided weapons on one helicopter', () => {
+test('pilot movement and fixed guns coexist with automatic locks and both guided weapons on one helicopter', () => {
   const { craft, strike, step, action, aim, pilot, send } = helicopterRoom();
   assert.deepEqual(craft().position, rotorApproach);
   action('gunner', 'hold');
@@ -88,7 +88,7 @@ test('pilot movement and fixed guns coexist with target marking and both guided 
   assert.equal(craft().rotaryHold, 'hover');
   action('gunner', 'cycle');
   aim(1);
-  action('gunner', 'mark');
+  step();
   assert.equal(craft().crew?.designation, 'ridge-2');
   action('gunner', 'launch');
   for (let i = 0; i < 30; i++) {
@@ -105,7 +105,7 @@ test('pilot movement and fixed guns coexist with target marking and both guided 
   action('gunner', 'cycle');
   for (const index of [0, 2, 3]) {
     aim(index);
-    action('gunner', 'mark');
+    step();
     assert.equal(craft().crew?.designation, rotorTargets[index].id);
     action('gunner', 'launch');
     step(75);

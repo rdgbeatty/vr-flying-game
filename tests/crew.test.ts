@@ -30,7 +30,7 @@ function training() {
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
   };
-  const aim = (index: number, fire = false) => {
+  const aim = (index: number, fire = false, pitchOffset = 0) => {
     const { orientation, position, generation } = state();
     const mount = aircraftDefinitions.tandem.aimMount;
     const offset = rotateVector(orientation, ...mount.position);
@@ -40,7 +40,7 @@ function training() {
     const [x, y, z, w] = orientation;
     const [u, h, d] = rotateVector([-x, -y, -z, w], ...delta);
     send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
-      yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d))),
+      yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d)) + pitchOffset),
     } });
   };
   return { room, state, strike, send, gunner, pilot, aim, step, next: () => ++seq };
@@ -67,7 +67,6 @@ test('the tandem turret fires traveling rounds from alternating moving muzzles',
 test('one tandem pilot and gunner fire independently with seat-authorized commands', () => {
   const { state, strike, send, gunner, pilot, aim, step, next } = training();
   send('pilot', { v, type: 'crew', seq: next(), generation: 0, action: 'cycle' });
-  send('pilot', { v, type: 'crew', seq: next(), generation: 0, action: 'mark' });
   gunner('hold');
   send('gunner', { v, type: 'reset' });
   send('gunner', { v, type: 'flight', seq: next(), generation: 0, command: neutralFlight(1) });
@@ -94,14 +93,51 @@ test('one tandem pilot and gunner fire independently with seat-authorized comman
   assert.ok(state().weapons!.gun! < 80);
 });
 
-test('mark is shared state and guided styles resolve by arrival time without double scoring', () => {
+test('Pulse acquires the nearest sight angle, retains it between cones and spends nothing without a lock', () => {
+  const { state, strike, gunner, aim, step } = training();
+  aim(1);
+  step();
+  assert.equal(state().crew?.designation, null, 'the turret never locks');
+  gunner('cycle');
+  step(3);
+  assert.equal(state().crew?.weapon, 'pulse');
+  assert.equal(state().crew?.designation, 'east-1');
+  aim(1, false, radians(10));
+  step();
+  assert.equal(state().crew?.designation, 'east-1', 'the release cone holds an acquired lock');
+  aim(1, false, radians(15));
+  step();
+  assert.equal(state().crew?.designation, null);
+  aim(1, false, radians(10));
+  step();
+  assert.equal(state().crew?.designation, null, 'the acquisition cone is narrower');
+  gunner('launch');
+  assert.equal(state().crew?.ammo.pulse, 3);
+  assert.equal(state().crew?.readyAt.pulse, 0);
+  assert.equal(strike().drops.length, 0);
+  aim(1);
+  step();
+  assert.equal(state().crew?.designation, 'east-1');
+  aim(1, false, radians(15));
+  gunner('launch');
+  assert.equal(state().crew?.ammo.pulse, 3, 'aim sent immediately before launch still releases a stale lock');
+  aim(1);
+  step();
+  gunner('cycle');
+  assert.equal(state().crew?.designation, 'east-1', 'a second guided weapon retains the lock');
+  gunner('cycle');
+  assert.equal(state().crew?.weapon, 'turret');
+  assert.equal(state().crew?.designation, null);
+});
+
+test('locks are shared state and guided styles resolve by arrival time without double scoring', () => {
   const { state, strike, gunner, aim, step } = training();
   gunner('cycle');
   gunner('launch');
   assert.equal(state().crew!.ammo.pulse, 3);
   gunner('cycle');
   aim(0);
-  gunner('mark');
+  step();
   assert.equal(state().crew?.designation, 'west-1');
   gunner('launch');
   gunner('launch');
@@ -113,14 +149,14 @@ test('mark is shared state and guided styles resolve by arrival time without dou
   gunner('cycle');
   gunner('cycle');
   aim(1);
-  gunner('mark');
+  step();
   assert.equal(state().crew?.designation, 'east-1');
   gunner('launch');
   assert.equal(strike().drops.length, 2);
   step(30);
   assert.equal(strike().targets[0].health, 48);
   assert.equal(strike().targets[1].health, 0);
-  assert.equal(state().crew!.designation, null);
+  assert.equal(state().crew!.designation, 'east-2', 'a destroyed target is released and the next eligible target can lock');
   step(48);
   assert.equal(strike().score, 200);
   assert.equal(strike().drops.length, 0);
@@ -145,7 +181,7 @@ test('heading hold yields to the pilot and release, disconnect, and shared reset
   assert.equal(state().crew!.ammo.turret, ammo);
   gunner('cycle');
   aim(1);
-  gunner('mark');
+  step();
   gunner('launch');
   assert.equal(strike().drops.length, 1);
   room.leave('pilot', 0);
@@ -171,11 +207,13 @@ test('crew actions reject aircraft without a gunner, malformed requests and stal
   assert.equal(planProblem(plan('rotary', 'crew'), 'sandbox'), undefined, 'the helicopter has a gunner station');
   assert.match(planProblem(plan('separate', 'crew'), 'sandbox')!, /needs a gunner station/);
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'pilot-reset' }), null);
+  assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'mark' }), null);
   assert.equal(read({ type: 'aim', seq: 1, generation: 0, fire: 'yes', command: { pitch: 0, yaw: 0 } }), null);
   const { send, state, gunner, aim } = training();
   aim(0);
   send('pilot', { v, type: 'reset' });
-  gunner('mark', 0);
+  gunner('cycle', 0);
+  assert.equal(state().crew?.weapon, 'turret');
   assert.equal(state().crew?.designation, null);
 });
 

@@ -18,16 +18,15 @@ export function orientationFromEuler(pitch: number, heading: number, bank: numbe
     cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz];
 }
 
-export function rotateVector(q: Orientation, x: number, y: number, z: number): Vec3 {
+export function rotateVector(q: Orientation, x: number, y: number, z: number, out: Vec3 = [0, 0, 0]): Vec3 {
   const [qx, qy, qz, w] = q;
   const tx = 2 * (qy * z - qz * y);
   const ty = 2 * (qz * x - qx * z);
   const tz = 2 * (qx * y - qy * x);
-  return [
-    x + w * tx + qy * tz - qz * ty,
-    y + w * ty + qz * tx - qx * tz,
-    z + w * tz + qx * ty - qy * tx,
-  ];
+  out[0] = x + w * tx + qy * tz - qz * ty;
+  out[1] = y + w * ty + qz * tx - qx * tz;
+  out[2] = z + w * tz + qx * ty - qy * tx;
+  return out;
 }
 
 export const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

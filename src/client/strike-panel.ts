@@ -39,21 +39,22 @@ export class StrikePanel {
     const takeControls = flight.autopilot === 'take-controls';
     this.root.visible = Boolean(flight.autopilot || strike && (weapons || flight.crew));
     if (!this.root.visible) return;
-    if (poweredTurret) this.display.position.set(-0.35, -0.48, -0.60);
+    if (poweredTurret) this.display.position.set(-0.34, -0.42, -0.81);
     else if (gunner) this.display.position.set(-0.32, -0.18, -0.78);
     else this.display.position.set(0, 0.28, -1.14);
     this.display.scale.setScalar(poweredTurret ? 0.74 : 1);
     this.reticle.visible = !gunner && Boolean(strike && weapons) && !strike?.defense;
     this.reticle.material.color.setHex(hit ? 0x9ff4c4 : 0xffdf99);
-    const mark = flight.crew?.designation;
-    const top = takeControls ? 'TAKE CONTROLS' : strike ? `${strikeProgress(strike).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
-    const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
+    const locked = flight.crew?.designation;
     const lost = strike?.convoy?.failed || strike?.defense?.stage === 'lost';
-    const bottom = strike?.complete || lost ? 'HOST CAN RETRY' : hit ? 'HIT CONFIRMED' :
+    const top = takeControls ? 'TAKE CONTROLS' : hit && gunner && !strike?.complete && !lost ? 'HIT CONFIRMED' :
+      strike ? `${strikeProgress(strike).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
+    const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
+    const bottom = strike?.complete || lost ? 'HOST CAN RETRY' : hit && !gunner ? 'HIT CONFIRMED' :
       strike?.defense && !gunner ? defenseCue(strike, drop).toUpperCase() :
       flight.crew ? crewArsenal(flight, gunner, tick, pilotPresent).toUpperCase() :
         strike ? `${pilotGunLabel(flight).toUpperCase()} ${weapons?.gun ?? '∞'}   ·   BOMB ${weapons?.bomb ?? '∞'} ${state}` : 'STRAIGHT & LEVEL';
-    const lit = Boolean(strike?.complete || lost || hit || drop || mark);
+    const lit = Boolean(strike?.complete || lost || hit || drop || locked);
     if (top === this.first && bottom === this.second && lit === this.lit) return;
     this.first = top;
     this.second = bottom;

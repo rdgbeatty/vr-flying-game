@@ -25,7 +25,7 @@ Start a practice game, choose **Strike mission** and a **Trainer**, and have the
 | Release bomb | Press A/X on the stick controller, or reach for the amber **Bomb** button and press trigger with a free hand. | B or **Drop bomb** | B or Circle |
 | Restart range | The room host reaches for the blue **Retry** button and presses trigger. | Host presses M or **Restart range** | Use the desktop button |
 
-Aircraft reset returns that aircraft to its approach and reloads it. A range restart returns both aircraft to their approaches and resets targets, ammo, and score. **Free play range** gives you unlimited ammo and respawns destroyed targets after three seconds. Gun rounds travel in the direction the barrel points. Aim at the vehicle beneath the diamond and lead moving targets. The diamond identifies an objective and can be selected with **Mark** for guided weapons.
+Aircraft reset returns that aircraft to its approach and reloads it. A range restart returns both aircraft to their approaches and resets targets, ammo, and score. **Free play range** gives you unlimited ammo and respawns destroyed targets after three seconds. Gun rounds travel in the direction the barrel points. Aim at the vehicle beneath the diamond and lead moving targets. For guided weapons, aim near the diamond to acquire a lock.
 
 On headsets, try one pilot on the gun while the other drops a bomb. Compare the shared target health and score, then restart from the host seat. Check that releasing grip, interrupting controller tracking, or opening the headset system menu stops sustained fire.
 
@@ -38,15 +38,14 @@ Start a practice game and choose **Crew training** with the **Tandem trainer**. 
 | Pilot fires forward guns | Hold the cyan stick and squeeze its trigger. | Hold Space |
 | Pilot holds heading | Press the cockpit **Hold** switch. Use pitch, roll, or yaw to take over again. | H or **Heading Hold** |
 | Gunner aims | Squeeze either or both handles of the turret yoke and push them the way you want to turn: sideways to traverse, up or back to raise the guns. The column bends after your hands, and in VR your seat turns with the ball. Release to hold the aim. With both grips free, use the right thumbstick, or the left with **Stick on left**. | Move the mouse over the flight view or use a gamepad stick. |
-| Gunner marks a target | Aim the sight at a diamond, then press A/X or touch the **Mark** switch with a free controller and squeeze its trigger. | T or **Mark target** |
-| Gunner selects a weapon | Touch the **Weapon** switch with a free controller and squeeze trigger. | G or **Cycle weapon** |
+| Gunner selects a weapon | Press A or X. | G |
 | Gunner fires | Squeeze trigger on a hand holding the yoke, or on the thumbstick controller when aiming with the stick. Hold for turret fire. Each new trigger pull launches one guided shot. | Space |
 
-The gunner cycles **Turret → Pulse → Glide bomb**. Gun rounds travel from the moving barrels. Aim at the robot below the floating diamond. Pulse and Glide bomb follow a marked game target. The marked diamond turns cyan for both players. **Reach** cycles through Standard, Near and Far. **Center** resets the seated view and preserves the gun’s aim. The pilot’s Heading Hold captures the current heading while the pilot manages power.
+The gunner cycles **Turret → Pulse → Glide bomb**. Gun rounds travel from the moving barrels. Aim at the robot below the floating diamond. With Pulse or Glide bomb selected, aim at the diamond and wait for the cyan lock box and tone before launching. Both players can see the lock box. **Reach** cycles through Standard, Near and Far. **Center** resets the seated view and preserves the gun’s aim. The pilot’s Heading Hold captures the current heading while the pilot manages power.
 
 For a fresh approach, the pilot can press **Reset** to return the tandem to its start and reload both stations. The host can use **Restart range** or the cockpit **Retry** switch to reset the entire mission. To swap, both players return to **Lobby** before taking the other seat. The aircraft parks and the turret stops firing while its pilot seat is empty. The gunner can still choose a weapon while waiting for a pilot.
 
-On two headsets or a headset and desktop, verify that the pilot can steer and fire while the gunner aims, marks and shoots. Check the view through the lower glazing, both grip reaches, one hand releasing mid-slew, and tracking loss while the trigger is held. Switch roles and repeat. [Nose station design and playtest evidence](../ww2-nose-gunner-implementation.md)
+On two headsets or a headset and desktop, verify that the pilot can steer and fire while the gunner aims, locks and shoots. Check the view through the lower glazing, both grip reaches, one hand releasing mid-slew, and tracking loss while the trigger is held. Switch roles and repeat. [Nose station design and playtest evidence](../ww2-nose-gunner-implementation.md)
 
 ## Portside Gunship
 
@@ -55,9 +54,9 @@ In a practice briefing, choose **Convoy escort** with the **Portside Gunship**. 
 | Role | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
 | Pilot | Fly with the stick and throttle. Press **Hold** for Route Assist. Move the stick or yaw control to take over. | Fly as usual. H or **Route Assist** toggles the circuit. Any manual pitch, roll, or yaw overrides it. |
-| Gunner | Grip the amber lever and move it. Press **Weapon** to switch. Squeeze the trigger on the grabbed lever to fire. | Aim with the mouse. G switches weapons and Space fires. |
+| Gunner | Grip the amber lever and move it. Press A or X to switch. Squeeze the trigger on the grabbed lever to fire. | Aim with the mouse. G switches weapons and Space fires. |
 
-The **Turret** is rapid fire. The **Burst cannon** has a thicker blue flash and a longer cooldown. Both use the side sight. Marking a scout turns its diamond cyan for both players. Route Assist adjusts heading and pitch along the circuit. The pilot manages power and can leave the circuit to give the gunner a better angle.
+The **Turret** is rapid fire. The **Burst cannon** has a thicker blue flash and a longer cooldown. Both use the side sight. Route Assist adjusts heading and pitch along the circuit. The pilot manages power and can leave the circuit to give the gunner a better angle.
 
 Protect the convoy until it reaches the destination. Nearby scouts drain convoy health. Destroyed scouts score points, and a surviving convoy earns a 150-point bonus for a maximum of 600 points. A lost convoy ends the run. Use **Retry** or **Restart range** as host to start over. The pilot's **Reset** moves the aircraft back to its initial approach and reloads the gunner's weapons. The convoy parks while the pilot seat is empty.
 
@@ -68,7 +67,7 @@ On headsets, check that the gunner begins facing out the left side and can turn 
 In a practice briefing, choose **Bombing sortie**, set **Drone intensity** to Relaxed, Standard, or Hard on the mission page, and choose the **Lantern Bomber**. Take **Pilot** and **Gunner**. The host can launch after both players select **Ready**.
 
 - **Pilot.** Fly through the checkpoint, follow the cyan marker to the payload gate, then release when it turns green and the panel says **Drop payload now**. Use **B**, the desktop **Drop payload** button, **A/X** on the stick controller, or the cockpit **Bomb** switch. After the payload arrives, fly through the exit gate. Heading Hold remains available.
-- **Gunner.** The gunner rides a ball turret under the fuselage, aft of the wing. It turns all the way round and from 10° above level to straight down, starting toward the tail. On desktop, aim with the mouse and fire with Space. In VR, use the same two-handed yoke as the Tandem nose and squeeze a trigger to fire; your seat turns with the ball and the horizon stays level when the bomber banks. Ahead of the wing, near level, the belly, nacelles and propellers are in the way: the sight ring and panel lamp turn amber and the guns stop. Use **G** or the cockpit **Weapon** switch to alternate the rapid-fire turret and the burst cannon.
+- **Gunner.** The gunner rides a ball turret under the fuselage, aft of the wing. It turns all the way round and from 10° above level to straight down, starting toward the tail. On desktop, aim with the mouse and fire with Space. In VR, use the same two-handed yoke as the Tandem nose and squeeze a trigger to fire; your seat turns with the ball and the horizon stays level when the bomber banks. Ahead of the wing, near level, the belly, nacelles and propellers are in the way: the sight ring and panel lamp turn amber and the guns stop. Use **G** on desktop or **A/X** in VR to alternate the rapid-fire turret and the burst cannon.
 - **Both players.** Defend the Lantern bomber through two waves. The displays show shared hull health and wave progress. Destroying drones, delivering the payload, and reaching the exit earn team points. The sortie stops when the hull reaches zero. The pilot can use **Reset** to retry, or the host can use **Retry** or **Restart range**. The sortie and in-flight shots pause while the pilot seat is empty.
 
 Choose **Endless defense** to stay airborne through repeating waves for score. The gunner gets fresh ammunition at each wave. Hull damage carries over, and the pilot must keep the aircraft inside the island flight area.
@@ -88,9 +87,9 @@ In a practice briefing, choose **Helicopter strike** with the **Kestrel helicopt
 
 **50% collective** holds altitude in a level hover. Release the cyclic in Assist to level and slow down. Hover Hold brakes and returns the helicopter to the captured position. Cyclic input changes Hover Hold to Altitude Hold so you can translate at the captured height. Yaw can turn the helicopter in place. Moving the collective beyond its dead band returns vertical control to the pilot. **F** or **Assist** toggles Direct mode for pilots who want to manage tilt themselves.
 
-The gunner uses the amber aim grip or mouse independently of the pilot. Use **T** or **Mark** to mark a robot, then **G** or **Weapon** to select **Turret**, **Pulse**, or **Glide bomb**. Space or the trigger on the grabbed grip fires. Pulse and Glide bomb require a live mark. The pilot can reset the helicopter to the approach and reload both stations. The host can use **Restart range** or **Retry** to restore the targets and score.
+The gunner uses the amber aim grip or mouse independently of the pilot. Use **G** on desktop or **A/X** in VR to select **Turret**, **Pulse**, or **Glide bomb**. Space or the trigger on the grabbed grip fires. With Pulse or Glide bomb selected, aim at a target marker and wait for the lock box and tone before firing. The pilot can reset the helicopter to the approach and reload both stations. The host can use **Restart range** or **Retry** to restore the targets and score.
 
-On headsets, check that the pilot can engage Hold, turn in place, translate at the captured altitude, and override with collective. Fly a strike while the gunner marks and launches. Repeat with roles swapped and try disconnecting a pilot during a climb.
+On headsets, check that the pilot can engage Hold, turn in place, translate at the captured altitude, and override with collective. Fly a strike while the gunner locks and launches. Repeat with roles swapped and try disconnecting a pilot during a climb.
 
 ## Assisted Crew
 

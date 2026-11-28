@@ -306,14 +306,13 @@ class FlightGame {
         this.input.chase = !this.input.chase;
         this.input.recenter();
         return;
-      case 'mark':
       case 'cycle':
       case 'launch':
       case 'hold': {
         const allowed = action === 'hold' ? capabilities.crewPilot || capabilities.rotaryPilot : capabilities.gunner;
         if (!this.enabled() || !flight || !allowed) return;
         const generation = flight.generation;
-        if (action === 'mark' || action === 'launch') {
+        if (action === 'launch') {
           if (!this.xr.active) this.rig.aimAtPointer(this.input, definition?.aimMount);
           this.session.send({ type: 'aim', seq: this.session.nextSequence(), generation, command: this.input.aim, fire: this.input.gun });
         }
@@ -376,7 +375,7 @@ class FlightGame {
       this.showOuterIsland(mission(snapshot.plan.mission).map === 'outer-island');
     }
     this.handoff.refresh();
-    this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, snapshot.aircraft[0]?.crew?.designation);
+    this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation);
     // Hide aircraft from an earlier plan or run.
     for (const [key, view] of this.views) {
       if (view.root.visible && !snapshot.aircraft.some((craft) => viewKey(craft) === key)) view.clear();
@@ -493,7 +492,7 @@ class FlightGame {
       immersive, now, this.xr.timing, this.returningToLobby);
     if (capabilities.scopeAvailable && mount) {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,
-        craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew?.designation);
+        craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew);
     }
     if (!immersive) this.panel.cursor(!pilot && active, this.input.pointer);
     if (now >= this.refreshAt) {
