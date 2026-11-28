@@ -40,6 +40,7 @@ test('the original crews keep their missions and spawn points', () => {
   assert.deepEqual(spawnPoints('strike', ['trainer', 'trainer']), [[-81, 43, 55], [-45, 43, 55]]);
   assert.deepEqual(spawnPoints('flight', ['trainer', 'trainer']), [[-8, 282, 195], [8, 286, 195]]);
   assert.deepEqual(spawnPoints('flight', ['helicopter']), [[0, 94, 120]]);
+  assert.deepEqual(spawnPoints('strike', ['trainer']), [[-81, 43, 55]], 'a lead alone keeps its formation slot');
   assert.deepEqual(spawnPoints('escort', ['fortress']), [[-75, 62, 145]]);
 });
 

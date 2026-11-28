@@ -133,6 +133,8 @@ test('rotary flight practice brakes on stale input, parks on disconnect and rese
   step(10);
   assert.equal(craft().rotaryHold, 'hover');
   const parked = craft().position;
+  // With the gunner aboard the autopilot would fly on; an empty helicopter parks.
+  send('gunner', { v, type: 'release' });
   room.leave('pilot', clock());
   step(90);
   assert.deepEqual(craft().position, parked);

@@ -12,9 +12,11 @@ import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/fli
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 
-function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense', awards?: Award[]) {
+/** A gunner aboard without a pilot gets the autopilot, so tests of an empty aircraft leave the gunner seat empty too. */
+function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense', awards?: Award[],
+  gunnerAboard = true) {
   const room = awards ? new Room('ABCD123456', {
-    mode: 'arcade', plan: { ...fromSortie(activity === 'defense' ? 'bomber' : 'endless'), assistedCrew: undefined, intensity },
+    mode: 'arcade', plan: { ...fromSortie(activity === 'defense' ? 'bomber' : 'endless'), intensity },
     award: (_run, award) => awards.push(award),
   }) : flyingRoom('ABCD123456', 'bomber', activity, intensity);
   if (awards) room.begin();
@@ -29,7 +31,7 @@ function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 
     room.join(id);
     if (awards) room.setProfile(id, id, { balance: 0, owned: ['bomber'] });
   }
-  send('gunner', { v, type: 'claim', seat: 'blue/observer' });
+  if (gunnerAboard) send('gunner', { v, type: 'claim', seat: 'blue/observer' });
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) {
       previous = strike().targets.map((entry) => entry.position);
@@ -117,7 +119,7 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
 });
 
 test('an undefended sortie fails, pauses on pilot departure, and retries with the chosen intensity', () => {
-  const { room, strike, ship, send, claimPilot, step, seq } = sortie('hard');
+  const { room, strike, ship, send, claimPilot, step, seq } = sortie('hard', 'defense', undefined, false);
   step(100);
   assert.equal(strike().defense!.wave, 0);
   assert.equal(strike().defense!.stage, 'checkpoint');

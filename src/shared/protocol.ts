@@ -3,11 +3,11 @@ import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-sta
 import { clamp } from './flight-math.ts';
 
 import { crewActions, type CrewAction, type CrewReadout } from './weapons.ts';
-import { aircraftSlots, readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/plan.ts';
+import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/plan.ts';
 import type { StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
 import { unlocks, type Profile, type SortieEarnings, type Unlock } from './progression.ts';
 
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -45,8 +45,11 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'plan'; plan: FlightPlan } |
   /** A guest proposes a mission for the host to accept; null withdraws it. */
   { type: 'suggest'; plan: FlightPlan | null } |
-  /** A player offers one of their aircraft for a crew position, or removes the second position with null. */
-  { type: 'aircraft'; slot: number; archetype: Archetype | null } |
+  /**
+   * A player chooses the aircraft they fly. The host's choice leads the crew; a two-seater carries both players.
+   * A guest chooses their own single-seater when the host flies one.
+   */
+  { type: 'aircraft'; archetype: Archetype } |
   { type: 'ready'; ready: boolean } |
   { type: 'launch' } |
   { type: 'briefing' } |
@@ -107,6 +110,8 @@ export interface Snapshot {
   suggestion?: { by: string; plan: FlightPlan };
   /** In briefing, why this crew cannot launch the plan, such as the player who unlocked it having left. */
   issue?: string;
+  /** In an Arcade briefing, the aircraft someone in the crew has unlocked, so the host can choose a crewmate's two-seater. */
+  crewAircraft?: Archetype[];
   listed?: true;
   players: number;
   seats: SeatSnapshot[];
@@ -172,9 +177,8 @@ export function readClientMessage(json: string): ClientMessage | null {
       return plan ? { v, type: data.type, plan } : null;
     }
     case 'aircraft':
-      return validSequence(data.slot) && data.slot < aircraftSlots.length &&
-        (data.archetype === null || archetypes.some((archetype) => archetype === data.archetype)) ?
-        { v, type: data.type, slot: data.slot, archetype: data.archetype as Archetype | null } : null;
+      return archetypes.some((archetype) => archetype === data.archetype) ?
+        { v, type: data.type, archetype: data.archetype as Archetype } : null;
     case 'ready':
       return typeof data.ready === 'boolean' ? { v, type: data.type, ready: data.ready } : null;
     case 'launch':

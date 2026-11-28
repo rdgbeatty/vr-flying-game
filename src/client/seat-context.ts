@@ -56,9 +56,8 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   // A seat chosen in the briefing has no aircraft yet. The player stays in the lobby until launch.
   if (!chosen || !flight) return { capabilities: { ...noCapabilities, payloadLocked, host } };
   const seat = chosen;
-  const alternateSeat = snapshot.plan.assistedCrew
-    ? snapshot.seats.find((other) => other.aircraftId === seat.aircraftId && other.id !== seat.id)
-    : undefined;
+  // The autopilot covers an empty pilot seat, so a crew can always trade seats aboard a two-seater.
+  const alternateSeat = snapshot.seats.find((other) => other.aircraftId === seat.aircraftId && other.id !== seat.id);
   const definition: AircraftDefinition = aircraftDefinitions[flight.archetype];
   const station = definition.stations.find((entry) => entry.role === seat.role);
   const role = seat.role;

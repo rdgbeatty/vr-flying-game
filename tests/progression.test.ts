@@ -41,7 +41,7 @@ test('a profile keeps partial rewards, and duplicate payouts and purchases are i
 
 test('only seated profiles earn target rewards, and an ended run cannot award delayed completions', () => {
   const awards: Award[] = [];
-  const room = flyingRoom('ARCADE', 'separate', 'strike', 'standard', false, 'starter', (_run, award) => awards.push(award));
+  const room = flyingRoom('ARCADE', 'separate', 'strike', 'standard', 'starter', (_run, award) => awards.push(award));
   room.join('first');
   room.join('second');
   assert.match(room.handle('first', { v, type: 'claim', seat: 'blue:pilot' }, 0) ?? '', /profile/);
@@ -109,38 +109,40 @@ test('a guest suggests their unlocked convoy, the host accepts, and a new attemp
   assert.equal(room.snapshot().issue, undefined);
 });
 
-test('each player offers their own aircraft for a crew position they may change', () => {
+test('the host may fly a crewmate\'s two-seater and each wingman brings their own single-seater', () => {
   const room = new Room('ABC1234567', { mode: 'arcade' });
   room.join('host');
   room.join('guest');
-  assert.match(room.handle('guest', { v, type: 'aircraft', slot: 1, archetype: 'trainer' }, 0)!, /profile/);
+  assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'trainer' }, 0)!, /profile/);
   room.setProfile('host', 'new', { balance: 0, owned: [] });
-  room.setProfile('guest', 'veteran', { balance: 0, owned: ['swift'] });
-  room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
-  room.handle('guest', { v, type: 'claim', seat: 'orange/pilot' }, 0);
-  room.handle('guest', { v, type: 'ready', ready: true }, 0);
-  assert.equal(room.handle('guest', { v, type: 'aircraft', slot: 1, archetype: 'swift' }, 0), undefined);
+  room.setProfile('guest', 'veteran', { balance: 0, owned: ['swift', 'tandem'] });
   let snapshot = room.snapshot();
+  assert.deepEqual(snapshot.plan.aircraft, ['trainer', 'trainer'], 'each player brings a single-seater');
+  assert.deepEqual(snapshot.crewAircraft, ['trainer', 'tandem', 'swift'], 'the crew sees every aircraft it can fly');
+  room.handle('guest', { v, type: 'ready', ready: true }, 0);
+  assert.equal(room.handle('guest', { v, type: 'aircraft', archetype: 'swift' }, 0), undefined);
+  snapshot = room.snapshot();
   assert.deepEqual(snapshot.plan.aircraft, ['trainer', 'swift'], 'two pilots fly different aircraft on one sortie');
   assert.equal(snapshot.seats.find(({ id }) => id === 'orange/pilot')?.occupant, 'guest');
   assert.equal(snapshot.seats.some(({ ready }) => ready), false, 'a change of aircraft clears readiness');
-  assert.match(room.handle('guest', { v, type: 'aircraft', slot: 0, archetype: 'swift' }, 0)!, /crewmate has a seat/);
-  assert.match(room.handle('host', { v, type: 'aircraft', slot: 0, archetype: 'swift' }, 0)!, /Unlock the Swift/);
-  assert.match(room.handle('host', { v, type: 'aircraft', slot: 0, archetype: null }, 0)!, /needs an aircraft/);
-  assert.match(room.handle('host', { v, type: 'aircraft', slot: 2, archetype: 'trainer' }, 0)!, /unavailable/);
-  room.handle('host', { v, type: 'ready', ready: true }, 0);
-  room.handle('guest', { v, type: 'ready', ready: true }, 0);
+  assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'tandem' }, 0)!, /Only the host/);
+  assert.match(room.handle('host', { v, type: 'aircraft', archetype: 'bomber' }, 0)!, /unlocked the Lantern Bomber/);
+  assert.equal(room.handle('host', { v, type: 'aircraft', archetype: 'tandem' }, 0), undefined, 'the guest\'s two-seater');
+  snapshot = room.snapshot();
+  assert.deepEqual(snapshot.plan.aircraft, ['tandem']);
+  assert.deepEqual(snapshot.seats.map(({ id, occupant }) => [id, occupant]), [['blue/pilot', 'host'], ['blue/observer', 'guest']]);
+  assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'swift' }, 0)!, /two-seater/);
   room.leave('guest', 0);
-  assert.match(room.snapshot().issue!, /unlocked the Swift\. Choose another aircraft/);
-  assert.match(room.handle('host', { v, type: 'launch' }, 0)!, /Swift/);
-  assert.equal(room.handle('host', { v, type: 'aircraft', slot: 1, archetype: null }, 0), undefined);
+  assert.match(room.snapshot().issue!, /unlocked the Tandem trainer\. Choose another aircraft/);
+  assert.match(room.handle('host', { v, type: 'launch' }, 0)!, /Tandem/);
+  assert.equal(room.handle('host', { v, type: 'aircraft', archetype: 'trainer' }, 0), undefined);
   snapshot = room.snapshot();
   assert.deepEqual(snapshot.plan.aircraft, ['trainer']);
   assert.equal(snapshot.issue, undefined);
 
   const parse = (body: object) => readClientMessage(JSON.stringify({ v, ...body }));
-  assert.equal(parse({ type: 'aircraft', slot: 2, archetype: 'trainer' }), null);
-  assert.equal(parse({ type: 'aircraft', slot: 0, archetype: 'jet' }), null);
+  assert.deepEqual(parse({ type: 'aircraft', archetype: 'swift' }), { v, type: 'aircraft', archetype: 'swift' });
+  assert.equal(parse({ type: 'aircraft', archetype: 'jet' }), null);
   assert.deepEqual(parse({ type: 'suggest', plan: null }), { v, type: 'suggest', plan: null });
   assert.equal(parse({ type: 'suggest', plan: { mission: 'strike' } }), null);
 });

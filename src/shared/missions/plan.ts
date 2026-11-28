@@ -4,9 +4,10 @@ import { activities, type Activity } from '../strike.ts';
 import { defenseIntensities, type DefenseIntensity } from './defense.ts';
 import { mission, missionAccepts, missionBlocker, sortieCatalog, sortieDefinition } from './catalog.ts';
 
-// A flight plan is what the host chooses in the briefing: the mission and the aircraft for each crew position.
+// A flight plan is what the host chooses in the briefing: the mission and the aircraft the crew flies.
+// A crew of two either shares one two-seater (pilot and gunner) or flies two single-seaters as wingmen.
 
-/** Arcade rooms fly scored sorties from the player's unlocks. Sandbox rooms fly anything, unscored. */
+/** Arcade rooms fly scored sorties from the crew's unlocks. Sandbox rooms fly anything, unscored, and exist for tests. */
 export type RoomMode = 'arcade' | 'sandbox';
 export const roomModes = ['arcade', 'sandbox'] as const;
 
@@ -14,16 +15,16 @@ export interface FlightPlan {
   mission: Activity;
   /** The scored sortie. Arcade plans always have one; sandbox plans never do. */
   sortie?: Sortie;
-  /** One aircraft per crew position, in order. */
+  /**
+   * The host's aircraft first. A two-seater carries the whole crew and flies alone; with a single-seater, each
+   * further player brings their own single-seater. An autopilot flies a two-seater whose pilot seat is empty.
+   */
   aircraft: Archetype[];
   intensity?: DefenseIntensity;
-  /** An autopilot flies when a crewed aircraft's pilot seat is empty. */
-  assistedCrew?: true;
 }
 
-/** Ids of the crew positions. The first aircraft leads missions that follow an aircraft. */
+/** Internal ids of the aircraft in a plan, in order. Players never see them. */
 export const aircraftSlots = ['blue', 'orange'] as const;
-export const slotNames: Record<typeof aircraftSlots[number], string> = { blue: 'Blue', orange: 'Orange' };
 
 /** The unlock an aircraft or sortie needs in Arcade (null when free). */
 export const arcadeAircraft: Record<Archetype, Unlock | null> = {
@@ -34,20 +35,26 @@ export const sortieUnlocks: Record<Sortie, Unlock | null> = {
   bomber: 'bomber', endless: 'bomber', 'outer-strike': 'swift', 'arc-practice': 'swift',
 };
 
+/** An aircraft with a pilot seat and a gunner seat. */
 export const crewedAircraft = (archetype: Archetype) => aircraftDefinitions[archetype].stations.length > 1;
+/** The crew shares one two-seater rather than flying single-seaters side by side. */
+export const sharedCrew = (plan: FlightPlan) => plan.aircraft.length > 0 && crewedAircraft(plan.aircraft[0]);
 
 export function defaultPlan(mode: RoomMode): FlightPlan {
-  return mode === 'arcade' ? fromSortie('starter') : { mission: 'flight', aircraft: ['trainer', 'trainer'] };
+  return mode === 'arcade' ? fromSortie('starter') : { mission: 'flight', aircraft: ['trainer'] };
 }
 
 export function fromSortie(sortie: Sortie): FlightPlan {
   const definition = sortieDefinition(sortie);
   return {
-    mission: definition.mission, sortie, aircraft: [...definition.aircraft],
+    mission: definition.mission, sortie, aircraft: [definition.suggested],
     ...(mission(definition.mission).intensity ? { intensity: 'standard' as const } : {}),
-    ...(definition.assistedCrew ? { assistedCrew: true as const } : {}),
   };
 }
+
+/** The aircraft a mission choice suggests, if any. Sandbox missions suggest none. */
+export const suggestedAircraft = (choice: Activity | Sortie): Archetype | undefined =>
+  sorties.some((sortie) => sortie === choice) ? sortieDefinition(choice as Sortie).suggested : undefined;
 
 const owns = (unlock: Unlock | null | undefined, owned: readonly Unlock[]) => unlock === null || Boolean(unlock && owned.includes(unlock));
 
@@ -72,44 +79,40 @@ export function planUnlocks(plan: FlightPlan): Unlock[] {
 /** Sorties a profile can fly in arcade. */
 export const ownedSorties = (owned: readonly Unlock[]) => sorties.filter((sortie) => owns(sortieUnlocks[sortie], owned));
 
-/** Aircraft a position can take for this plan's mission, given the mode and the host's unlocks. */
+/** Aircraft that can fly this plan's mission and, in Arcade, that these unlocks include. */
 export function aircraftOptions(plan: FlightPlan, mode: RoomMode, owned: readonly Unlock[]): Archetype[] {
   return archetypes.filter((archetype) => !missionBlocker(plan.mission, archetype) &&
     (mode === 'sandbox' || owns(arcadeAircraft[archetype], owned)));
 }
 
-/** A new Arcade mission starts with the aircraft included in its unlock. Sandbox keeps compatible aircraft. */
+/**
+ * A new mission preselects its suggested aircraft when the crew has it. Otherwise it keeps the current aircraft if
+ * the mission accepts it, then another of the same kind (two-seater or single-seater), then anything compatible.
+ */
 export function withMission(plan: FlightPlan, choice: Activity | Sortie, mode: RoomMode, owned: readonly Unlock[]): FlightPlan {
   const base: FlightPlan = mode === 'arcade' ? fromSortie(choice as Sortie) : { mission: choice as Activity, aircraft: [] };
   const options = aircraftOptions(base, mode, owned);
-  const keep = plan.aircraft.filter((archetype) => options.includes(archetype));
-  const sameMission = base.mission === plan.mission;
-  const aircraft = mode === 'arcade' && !sameMission ? base.aircraft : keep;
+  const current = plan.aircraft[0];
+  const suggested = suggestedAircraft(choice);
+  const lead = suggested && options.includes(suggested) ? suggested : current && options.includes(current) ? current :
+    options.find((archetype) => current && crewedAircraft(archetype) === crewedAircraft(current)) ?? options[0];
   const sameIntensity = mission(base.mission).intensity === mission(plan.mission).intensity;
-  return normalize({ ...base, aircraft, intensity: sameIntensity ? plan.intensity : base.intensity,
-    assistedCrew: plan.assistedCrew ?? base.assistedCrew }, mode, owned);
+  return normalize({ ...base, aircraft: lead ? [lead] : [], intensity: sameIntensity ? plan.intensity : base.intensity },
+    mode, owned);
 }
 
-/** Sets one crew position's aircraft, or removes the second position with null. */
-export function withAircraft(plan: FlightPlan, slot: number, archetype: Archetype | null, mode: RoomMode,
-  owned: readonly Unlock[]): FlightPlan {
-  const aircraft = [...plan.aircraft];
-  if (archetype) aircraft[slot] = archetype;
-  else if (slot > 0) aircraft.length = slot;
-  return normalize({ ...plan, aircraft }, mode, owned);
-}
-
-/** Drops options the mission or aircraft cannot use. */
+/** Drops options the mission or aircraft cannot use. A two-seater flies alone. */
 export function normalize(plan: FlightPlan, mode: RoomMode, owned: readonly Unlock[]): FlightPlan {
   const definition = mission(plan.mission);
   const options = aircraftOptions(plan, mode, owned);
-  const aircraft = plan.aircraft.filter((archetype) => options.includes(archetype)).slice(0, definition.maxAircraft);
+  let aircraft = plan.aircraft.filter((archetype) => options.includes(archetype)).slice(0, definition.maxAircraft);
   if (!aircraft.length && options.length) aircraft.push(options[0]);
+  if (aircraft.length && crewedAircraft(aircraft[0])) aircraft = [aircraft[0]];
+  else aircraft = aircraft.filter((archetype) => !crewedAircraft(archetype));
   return {
     mission: plan.mission, aircraft,
     ...(plan.sortie ? { sortie: plan.sortie } : {}),
     ...(definition.intensity ? { intensity: plan.intensity ?? 'standard' } : {}),
-    ...(plan.assistedCrew && aircraft.some(crewedAircraft) ? { assistedCrew: true as const } : {}),
   };
 }
 
@@ -131,13 +134,13 @@ export function planProblem(plan: FlightPlan, mode: RoomMode, owned?: readonly U
   } else if (plan.sortie) return 'Sandbox games are unscored.';
   const definition = mission(plan.mission);
   if (plan.aircraft.length > definition.maxAircraft) return `${definition.label} takes one aircraft.`;
+  if (plan.aircraft.length > 1 && plan.aircraft.some(crewedAircraft)) return 'A two-seater carries the whole crew.';
   for (const archetype of plan.aircraft) {
     const blocker = missionBlocker(plan.mission, archetype);
     if (blocker) return `${aircraftDefinitions[archetype].name} ${blocker} for ${definition.label}.`;
   }
   if (!missionAccepts(plan.mission, plan.aircraft)) return 'Choose an aircraft.';
   if (plan.intensity && !definition.intensity) return 'That mission has no difficulty setting.';
-  if (plan.assistedCrew && !plan.aircraft.some(crewedAircraft)) return 'Assisted Crew needs an aircraft with two seats.';
   return undefined;
 }
 
@@ -150,15 +153,13 @@ export function readPlan(value: unknown): FlightPlan | null {
   if (!Array.isArray(data.aircraft) || data.aircraft.length < 1 || data.aircraft.length > aircraftSlots.length ||
     !data.aircraft.every((entry) => archetypes.some((archetype) => archetype === entry))) return null;
   if (data.intensity !== undefined && !defenseIntensities.some((entry) => entry === data.intensity)) return null;
-  if (data.assistedCrew !== undefined && data.assistedCrew !== true) return null;
   return {
     mission: data.mission as Activity, aircraft: [...data.aircraft] as Archetype[],
     ...(data.sortie ? { sortie: data.sortie as Sortie } : {}),
     ...(data.intensity ? { intensity: data.intensity as DefenseIntensity } : {}),
-    ...(data.assistedCrew ? { assistedCrew: true as const } : {}),
   };
 }
 
 export const samePlan = (a: FlightPlan, b: FlightPlan) =>
-  a.mission === b.mission && a.sortie === b.sortie && a.intensity === b.intensity && a.assistedCrew === b.assistedCrew &&
+  a.mission === b.mission && a.sortie === b.sortie && a.intensity === b.intensity &&
   a.aircraft.length === b.aircraft.length && a.aircraft.every((archetype, index) => archetype === b.aircraft[index]);

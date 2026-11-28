@@ -18,25 +18,48 @@ button, input, select { font: inherit; }
 button, select, input[type=text], input:not([type]) { min-height: 38px; padding: 5px 9px; border: 1px solid #648492; border-radius: 6px; color: inherit; background: #1f4150; }
 button { cursor: pointer; }
 button.primary { border-color: #a1e7d3; background: #2b6b5e; font-weight: 600; }
-#plan select { min-width: 0; }
 button:hover:enabled { background: #325d6a; }
 button:disabled { opacity: .6; cursor: default; }
-.row, #seats { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 #station { margin-right: auto; }
-#room-code { text-transform: uppercase; }
+#arcade-flight { margin-top: 8px; }
 #vr-status, #status:empty { display: none; }
 #vr-status:not(:empty) { display: block; font-size: .85rem; }
-#arcade-flight, #sandbox, #crew-actions, #briefing { margin-top: 8px; }
 #gunner-lesson { margin-top: 8px; padding: 0 12px 12px; border: 1px solid #648492; border-radius: 6px; }
-#game-actions, #game-visibility, #game-directory details { margin-top: 10px; }
-#game-visibility { display: block; }
-#game-actions button[aria-pressed="true"] { background: #325d6a; border-color: #a1e7d3; }
-#games button { width: 100%; text-align: left; }
-#hangar button { text-align: left; }
 #recovery-code { width: 100%; }
 details { padding: 5px 0; }
 summary { cursor: pointer; }
 details label { display: block; margin: 8px 0 1px; }
 pre { white-space: pre-wrap; margin: 6px 0; font-size: .82rem; }
 #aim-cursor { position: absolute; color: #ffe592; font-size: 32px; z-index: 1; pointer-events: none; transform: translate(-50%, -50%); text-shadow: 0 1px 4px #152030; }
+/* The lobby: the same tiles the VR panel draws, on a 12-column grid. */
+main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
+.lobby-head { display: flex; align-items: center; gap: 10px; }
+.lobby-head h1 { margin: 0 auto 0 0; }
+#lobby-detail { color: #b8d8dc; }
+#lobby-notes p { margin: 4px 0; font-size: .92rem; }
+#code-input { text-transform: uppercase; }
+#code-entry[data-kind="restore"] #code-input { text-transform: none; }
+.tile-section h2 { margin: 16px 0 6px; font-size: .85rem; letter-spacing: .06em; text-transform: uppercase; color: #b8d8dc; }
+.tiles { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 64px;
+  padding: 12px; text-align: left; border-radius: 10px; background: #214956; }
+.tile-hero { grid-column: span 6; min-height: 112px; justify-content: flex-end; }
+.tile-hero .tile-label { font-size: 1.35rem; }
+.tile-card, .tile-tile { grid-column: span 4; }
+.tile-small { grid-column: span 3; min-height: 54px; padding: 9px 11px; }
+.tile-wide { grid-column: span 12; }
+.tile img { width: 100%; height: 92px; object-fit: contain; }
+.tile-detail { font-size: .85rem; color: #b8d8dc; }
+.tile-badge { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 999px; font-size: .72rem;
+  font-weight: 600; color: #ffd479; background: #0e1f27; }
+.tile:not(:has(img)) .tile-badge { position: static; margin-bottom: 2px; }
+.tile.chosen, .tile.chosen:hover:enabled { border-color: #a1e7d3; background: #a1e7d3; color: #112c35; }
+.tile.chosen .tile-detail { color: #23434d; }
+.tile.primary:not(.chosen) { background: #2b6b5e; }
+.tile:disabled { opacity: .55; }
+@media (max-width: 560px) {
+  .tile-hero, .tile-card, .tile-tile { grid-column: span 12; }
+  .tile-small { grid-column: span 6; }
+}
 [hidden] { display: none !important; }

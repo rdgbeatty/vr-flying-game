@@ -1,11 +1,10 @@
-import { aircraftDefinitions, type Archetype } from '../../shared/aircraft.ts';
+import { aircraftDefinitions } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
 import { mission, sortieCatalog } from '../../shared/missions/catalog.ts';
 import { defenseIntensities, defenseIntensityHelp, type DefenseIntensity } from '../../shared/missions/defense.ts';
 import { outerArmorHelp } from '../../shared/missions/outer-island.ts';
 import {
-  aircraftOptions, aircraftSlots, crewUnlocks, ownedSorties, ownsAircraft, ownsSortie, planUnlocks, slotNames, withMission,
-  type FlightPlan,
+  crewUnlocks, ownedSorties, ownsAircraft, ownsSortie, planUnlocks, sharedCrew, withMission, type FlightPlan,
 } from '../../shared/missions/plan.ts';
 import { emptyEarnings, sorties, unlocks, type Profile, type Sortie, type Unlock } from '../../shared/progression.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
@@ -32,7 +31,7 @@ export const aircraftSummary = ({ aircraft }: FlightPlan) =>
 export function planSummary(plan: FlightPlan) {
   const definition = mission(plan.mission);
   return [planTitle(plan), maps[definition.map].label, aircraftSummary(plan), plan.intensity && intensityLabels[plan.intensity],
-    plan.assistedCrew && 'Assisted Crew'].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' · ');
 }
 
 export function difficultyChoices(plan: FlightPlan): LobbyChoice<DefenseIntensity>[] {
@@ -49,6 +48,22 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
     default: return [];
   }
 }
+
+const goals: Record<Activity, string> = {
+  flight: 'Free flight, no targets',
+  strike: 'Destroy the marked ground targets',
+  range: 'Unlimited practice on the range',
+  crew: 'Pilot and gunner clear the range together',
+  escort: 'Protect the convoy along its route',
+  defense: 'Bomb the target while the gunner holds off drones',
+  endless: 'Hold off drone waves for score',
+  'rotor-strike': 'Hover and strike the valley targets',
+  'outer-strike': 'Clear the scout, shield robot and vault',
+  'arc-practice': 'Arc repeater against respawning robots',
+};
+
+/** The mission's goal in one short line, for its tile. */
+export const missionGoal = (id: Activity) => goals[id];
 
 export const phaseNames: Record<RoomPhase, string> = { briefing: 'Briefing', flying: 'In flight', debrief: 'Debrief' };
 
@@ -78,28 +93,13 @@ export function gameDirectoryStatus({ online, requestPending, games }: ClientSes
 /** The notice, or a pending progression message, for the VR menu's detail line. */
 export const statusText = ({ notice, progressMessage }: ClientSession) => notice || progressMessage || '';
 
-/** Seats with their crew position, who holds them and, in the briefing, who is ready. */
-export function seatChoices(snapshot: Snapshot, profile: Profile | undefined, playerId: string | undefined): LobbyChoice<string>[] {
-  const { plan, seats, mode, phase } = snapshot;
-  return seats.map((seat) => {
-    const slot = aircraftSlots.indexOf(seat.aircraftId as typeof aircraftSlots[number]);
-    const definition = aircraftDefinitions[plan.aircraft[slot] ?? plan.aircraft[0]];
-    const station = definition.stations.find((entry) => entry.role === seat.role)!;
-    const prefix = plan.aircraft.length > 1 ? `${slotNames[aircraftSlots[slot]]} · ` : '';
-    const name = definition.gunner && station.role === 'observer' && plan.mission !== 'flight' ? 'Gunner' : station.label;
-    const holder = seat.occupant === playerId ? ' · Your seat' : seat.occupant ? ' · Occupied' : '';
-    const ready = phase === 'briefing' && seat.ready ? ' · Ready' : '';
-    return {
-      id: seat.id,
-      label: prefix + name + holder + ready,
-      enabled: !seat.occupant && !(mode === 'arcade' && !profile),
-    };
-  });
-}
-
-/** Whether every player has a seat and is ready, and the crew can fly the plan, so the host can launch. */
-export function crewReady({ seats, players, issue }: Snapshot) {
-  return !issue && players > 0 && seats.filter((seat) => seat.occupant && seat.ready).length === players;
+/**
+ * Whether the host can launch: the crew can fly the plan, every player has a seat, and every player other than the
+ * host is ready. Launching is the host's own ready.
+ */
+export function crewReady({ seats, players, issue, host }: Snapshot, playerId = host) {
+  const seated = seats.filter((seat) => seat.occupant);
+  return !issue && players > 0 && seated.length === players && seated.every((seat) => seat.ready || seat.occupant === playerId);
 }
 
 const ownedUnlocks = ({ profile }: ClientSession): Unlock[] => profile?.owned ?? [];
@@ -126,26 +126,6 @@ export function selectedMission(session: ClientSession): Activity | Sortie | und
 }
 
 /**
- * Missions this player can choose or suggest: owned sorties in arcade, every mission in sandbox. A sortie the crew is
- * flying through a crewmate's unlock stays listed so both players see it.
- */
-export function missionChoices(session: ClientSession): LobbyChoice<Activity | Sortie>[] {
-  const mode = session.snapshot?.mode ?? 'sandbox';
-  if (mode === 'arcade') {
-    const owned = ownedUnlocks(session);
-    const choices: LobbyChoice<Activity | Sortie>[] = ownedSorties(owned).map((id) => ({ id, label: sortieNames[id], enabled: true }));
-    for (const plan of [session.snapshot?.plan, session.snapshot?.suggestion?.plan]) {
-      const sortie = plan?.sortie;
-      if (sortie && !ownsSortie(sortie, owned) && !choices.some(({ id }) => id === sortie)) {
-        choices.push({ id: sortie, label: sortieNames[sortie] + sharedSuffix, enabled: true });
-      }
-    }
-    return choices;
-  }
-  return activities.map((id) => ({ id, label: mission(id).label, enabled: true }));
-}
-
-/**
  * The plan to send when this player picks a mission. The host changes the plan; a guest suggests one built from
  * their own unlocks, or withdraws their suggestion by picking the current mission. Undefined means withdraw.
  */
@@ -156,42 +136,17 @@ export function missionRequest(session: ClientSession, choice: Activity | Sortie
   return withMission(plan, choice, mode, ownedUnlocks(session));
 }
 
-/** Whether this player may change a crew position's aircraft: the host always, a guest where the host has no seat. */
-export function aircraftEditable(session: ClientSession, slot: number) {
-  const { snapshot, playerId } = session;
-  if (!snapshot || snapshot.phase !== 'briefing') return false;
-  if (session.hosting) return true;
-  return !snapshot.seats.some((seat) => seat.aircraftId === aircraftSlots[slot] && seat.occupant && seat.occupant !== playerId);
-}
-
-/**
- * Aircraft for one crew position: this player's own compatible aircraft, plus the current one if a crewmate offered
- * it. The second position can be left empty when the mission allows two aircraft.
- */
-export function aircraftChoices(session: ClientSession, slot: number): LobbyChoice<Archetype | 'none'>[] {
-  const snapshot = session.snapshot;
-  if (!snapshot) return [];
-  const { plan, mode } = snapshot;
-  if (slot >= mission(plan.mission).maxAircraft) return [];
-  const owned = ownedUnlocks(session);
-  const options: LobbyChoice<Archetype | 'none'>[] = aircraftOptions(plan, mode, owned)
-    .map((id) => ({ id, label: aircraftDefinitions[id].name, enabled: true }));
-  const current = plan.aircraft[slot];
-  if (current && !options.some(({ id }) => id === current)) {
-    options.push({ id: current, label: aircraftDefinitions[current].name + sharedSuffix, enabled: true });
-  }
-  return slot === 0 ? options : [{ id: 'none' as const, label: 'None', enabled: true }, ...options];
-}
-
 /** What the crew is flying through a crewmate's unlocks, for the briefing. */
 export function sharedSummary(session: ClientSession): string | undefined {
   const { snapshot } = session;
   if (snapshot?.mode !== 'arcade') return undefined;
   const owned = ownedUnlocks(session);
   const { plan } = snapshot;
+  // The aircraft this player flies: the shared two-seater, the host's lead, or a guest's own single-seater.
+  const flown = sharedCrew(plan) || session.hosting ? plan.aircraft.slice(0, 1) : plan.aircraft.slice(1);
   const shared = [
     plan.sortie && !ownsSortie(plan.sortie, owned) ? sortieNames[plan.sortie] : undefined,
-    ...[...new Set(plan.aircraft)].filter((archetype) => !ownsAircraft(archetype, owned))
+    ...[...new Set(flown)].filter((archetype) => !ownsAircraft(archetype, owned))
       .map((archetype) => aircraftDefinitions[archetype].name),
   ].filter(Boolean);
   return shared.length ? `Shared by your crewmate · ${shared.join(' · ')}` : undefined;

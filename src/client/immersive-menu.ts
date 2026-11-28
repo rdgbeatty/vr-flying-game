@@ -1,128 +1,447 @@
 import { CanvasTexture, Group, InputComponent, LinearFilter, Mesh, MeshBasicMaterial,
-  PlaneGeometry, SRGBColorSpace, type World } from '@iwsdk/core';
+  PlaneGeometry, SRGBColorSpace, Vector3, type World } from '@iwsdk/core';
+import type { Archetype } from '../shared/aircraft.ts';
+import type { MenuTile, MenuView, TileSize } from './lobby/lobby-menu.ts';
 
+/** A plain list entry, drawn as a full-width tile. */
 export interface MenuRow {
   id?: string;
   label: string;
   run?: () => void;
 }
 
-const controllerSides = ['left', 'right'] as const;
+export interface MenuPanelSize {
+  /** Width in metres. */
+  width: number;
+  /** Canvas size in pixels; the panel's height follows the aspect ratio. */
+  pixels: readonly [number, number];
+  /** Draw over everything, for a panel inside a cockpit that objective markers must not cover. */
+  overlay?: boolean;
+}
 
+interface Rect { x: number; y: number; w: number; h: number }
+interface Placed extends Rect { tile: MenuTile; page: number }
+interface Heading { text: string; y: number; page: number }
+
+const controllerSides = ['left', 'right'] as const;
+const PAD = 28;
+const GAP = 14;
+const FOOTER = 50;
+const spans: Record<TileSize, number> = { hero: 6, card: 4, tile: 4, small: 3, wide: 12 };
+const heights: Record<TileSize, number> = { hero: 140, card: 150, tile: 122, small: 76, wide: 62 };
+const IMAGE_HEIGHT = 120;
+/** A fingertip this close in front of the panel highlights the tile under it. */
+const HOVER_DEPTH = 0.07;
+/** It must back this far away before it can press again. */
+const REARM_DEPTH = 0.025;
+
+const colors = {
+  panel: '#142b36', text: '#f6fff9', muted: '#b8d8dc', tile: '#214956', primary: '#2f7f68', disabled: '#192f38',
+  disabledText: '#7d979c', chosen: '#a1e7d3', chosenText: '#112c35', focus: '#ffd479', badge: '#0e1f27',
+};
+
+/**
+ * A canvas panel in the world that shows a lobby menu as tiles. Players press tiles by touching them with a
+ * fingertip or controller tip, or move a highlight with either thumbstick and select with A or X; B or Y goes back.
+ * The trigger does nothing here, so it can never fire a weapon or pick a tile by accident.
+ */
 export class ImmersiveMenu {
   readonly root = new Group();
   private readonly canvas = document.createElement('canvas');
   private readonly ink = this.canvas.getContext('2d')!;
   private readonly texture = new CanvasTexture(this.canvas);
-  private title = '';
-  private detail = '';
-  private rows: MenuRow[] = [];
-  private selected = 0;
+  private readonly face: Mesh;
+  private readonly width: number;
+  private readonly height: number;
+  private view: MenuView = { title: '', detail: '', notes: [], sections: [] };
+  private signature = '';
+  private placed: Placed[] = [];
+  private headings: Heading[] = [];
+  private pages = 1;
+  private page = 0;
+  private focus = '';
+  private backRect: Rect | null = null;
+  private prevRect: Rect | null = null;
+  private nextRect: Rect | null = null;
+  private images = new Map<Archetype, CanvasImageSource>();
   private stickHeld = true;
-  private triggerReady = false;
+  private buttonsReady = false;
+  private readonly armed = { left: false, right: false };
+  private readonly tip = new Vector3();
   private dirty = true;
 
-  constructor(name: string, private readonly rowsPerPage = 7) {
-    this.canvas.width = 640;
-    this.canvas.height = 140 + rowsPerPage * 50;
+  constructor(name: string, size: MenuPanelSize = { width: 0.64, pixels: [1024, 768] }) {
+    [this.canvas.width, this.canvas.height] = size.pixels;
+    this.width = size.width;
+    this.height = size.width * size.pixels[1] / size.pixels[0];
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.minFilter = LinearFilter;
     this.texture.generateMipmaps = false;
-    // Draw after objective sprites so their markers cannot cover a seated menu.
-    const face = new Mesh(new PlaneGeometry(0.88, 0.88 * this.canvas.height / this.canvas.width), new MeshBasicMaterial({
-      map: this.texture, toneMapped: false, transparent: true, depthTest: false, depthWrite: false,
+    // An overlay draws after objective sprites so their markers cannot cover a seated menu. Otherwise hands and
+    // controllers in front of the panel stay visible while they touch it.
+    const overlay = size.overlay ?? false;
+    this.face = new Mesh(new PlaneGeometry(this.width, this.height), new MeshBasicMaterial({
+      map: this.texture, toneMapped: false, transparent: overlay, depthTest: !overlay, depthWrite: !overlay,
     }));
-    face.renderOrder = 30;
+    if (overlay) this.face.renderOrder = 30;
     this.root.name = name;
     this.root.visible = false;
-    this.root.add(face);
+    this.root.add(this.face);
   }
 
+  /** Pictures for aircraft tiles. */
+  setImages(images: Map<Archetype, CanvasImageSource>) {
+    this.images = images;
+    this.dirty = true;
+  }
+
+  /** A simple list, such as the gunner lesson's buttons. */
   set(title: string, detail: string, rows: MenuRow[]) {
-    if (this.title !== title) this.selected = 0;
-    else {
-      const selected = this.rows[this.selected]?.id;
-      if (selected) this.selected = Math.max(0, rows.findIndex((row) => row.id === selected));
-    }
-    this.dirty ||= this.title !== title || this.detail !== detail || this.rows.length !== rows.length ||
-      rows.some((row, index) => row.id !== this.rows[index]?.id || row.label !== this.rows[index]?.label ||
-        Boolean(row.run) !== Boolean(this.rows[index]?.run));
-    this.title = title;
-    this.detail = detail;
-    this.rows = rows;
-    this.selected = Math.min(this.selected, Math.max(0, rows.length - 1));
+    this.show({ title, detail, notes: [], sections: [{
+      tiles: rows.map((row) => ({ id: row.id ?? row.label, label: row.label, size: 'wide', run: row.run })),
+    }] });
   }
 
+  show(view: MenuView) {
+    const signature = describe(view);
+    const sameTitle = view.title === this.view.title;
+    this.view = view;
+    if (signature === this.signature) return;
+    this.signature = signature;
+    this.layout();
+    const placed = this.placed;
+    if (!sameTitle || !placed.some(({ tile }) => tile.id === this.focus)) {
+      this.focus = (placed.find(({ tile }) => tile.primary && tile.run) ?? placed.find(({ tile }) => tile.run) ?? placed[0])?.tile.id ?? '';
+    }
+    this.page = Math.min(this.pages - 1, placed.find(({ tile }) => tile.id === this.focus)?.page ?? 0);
+    this.dirty = true;
+  }
+
+  /** Ignore buttons, sticks and fingers already pressed when the menu appears. */
   disarm() {
     this.stickHeld = true;
-    this.triggerReady = false;
+    this.buttonsReady = false;
+    this.armed.left = this.armed.right = false;
   }
 
   update(world: World, active: boolean) {
     if (!active) this.disarm();
-    else {
-      let vertical = 0;
-      let held = false;
-      let pressed = false;
-      let tracked = false;
-      for (const side of controllerSides) {
-        const pad = world.input.xr.gamepads[side];
-        if (!pad?.inputSource) continue;
-        tracked = true;
-        const y = pad.getAxesValues(InputComponent.Thumbstick)?.y ?? 0;
-        if (Math.abs(y) > Math.abs(vertical)) vertical = y;
-        held ||= pad.getButtonPressed(InputComponent.Trigger);
-        pressed ||= pad.getButtonDown(InputComponent.Trigger);
+    else this.sample(world);
+    if (this.dirty) this.draw();
+  }
+
+  private sample(world: World) {
+    let x = 0;
+    let y = 0;
+    let held = false;
+    let select = false;
+    let back = false;
+    for (const side of controllerSides) {
+      const pad = world.input.xr.gamepads[side];
+      this.poke(world, side, pad?.inputSource?.gamepad);
+      if (!pad?.inputSource) continue;
+      const axes = pad.getAxesValues(InputComponent.Thumbstick);
+      if (axes && Math.hypot(axes.x, axes.y) > Math.hypot(x, y)) {
+        x = axes.x;
+        y = axes.y;
       }
-      if (!tracked) this.disarm();
-      else {
-        if (Math.abs(vertical) < 0.28) this.stickHeld = false;
-        else if (!this.stickHeld && Math.abs(vertical) > 0.55 && this.rows.length) {
-          this.stickHeld = true;
-          this.selected = (this.selected + Math.sign(vertical) + this.rows.length) % this.rows.length;
-          this.dirty = true;
-        }
-        if (!held) this.triggerReady = true;
-        if (pressed && this.triggerReady) {
-          this.triggerReady = false;
-          this.rows[this.selected]?.run?.();
-        }
+      const a = side === 'right' ? InputComponent.A_Button : InputComponent.X_Button;
+      const b = side === 'right' ? InputComponent.B_Button : InputComponent.Y_Button;
+      held ||= pad.getButtonPressed(a) || pad.getButtonPressed(b);
+      select ||= pad.getButtonDown(a);
+      back ||= pad.getButtonDown(b);
+    }
+    if (Math.hypot(x, y) < 0.3) this.stickHeld = false;
+    else if (!this.stickHeld && Math.max(Math.abs(x), Math.abs(y)) > 0.6) {
+      this.stickHeld = true;
+      if (Math.abs(x) > Math.abs(y)) this.move(Math.sign(x), 0);
+      else this.move(0, Math.sign(y));
+    }
+    if (!held) this.buttonsReady = true;
+    if (this.buttonsReady && (select || back)) {
+      this.buttonsReady = false;
+      if (back) this.view.back?.();
+      else this.placed.find(({ tile }) => tile.id === this.focus)?.tile.run?.();
+    }
+  }
+
+  /** A fingertip or controller tip that crosses the panel's face presses what is under it. */
+  private poke(world: World, side: 'left' | 'right', gamepad?: Gamepad) {
+    const { tip, canvas } = this;
+    world.player.indexTipSpaces[side].getWorldPosition(tip);
+    this.face.worldToLocal(tip);
+    const u = (tip.x / this.width + 0.5) * canvas.width;
+    const v = (0.5 - tip.y / this.height) * canvas.height;
+    const inside = u >= 0 && u <= canvas.width && v >= 0 && v <= canvas.height;
+    if (!inside || tip.z > REARM_DEPTH) {
+      // Arm only from in front of the panel, so a hand coming round from behind cannot press.
+      this.armed[side] = inside && tip.z < 0.3;
+      if (inside && tip.z < HOVER_DEPTH) this.hover(u, v);
+      return;
+    }
+    if (tip.z < -0.06) {
+      this.armed[side] = false;
+      return;
+    }
+    this.hover(u, v);
+    if (!this.armed[side] || tip.z > 0.004) return;
+    this.armed[side] = false;
+    if (this.press(u, v)) {
+      type Haptic = { pulse?(value: number, ms: number): unknown };
+      (gamepad as (Gamepad & { hapticActuators?: Haptic[] }) | undefined)?.hapticActuators?.[0]?.pulse?.(0.45, 24);
+    }
+  }
+
+  private hover(u: number, v: number) {
+    const hit = this.hit(u, v);
+    if (hit && hit.tile.id !== this.focus) {
+      this.focus = hit.tile.id;
+      this.dirty = true;
+    }
+  }
+
+  private press(u: number, v: number) {
+    if (this.backRect && inRect(this.backRect, u, v)) {
+      this.view.back?.();
+      return true;
+    }
+    if (this.prevRect && inRect(this.prevRect, u, v)) return this.turn(-1);
+    if (this.nextRect && inRect(this.nextRect, u, v)) return this.turn(1);
+    const hit = this.hit(u, v);
+    if (!hit?.tile.run) return false;
+    hit.tile.run();
+    return true;
+  }
+
+  private hit(u: number, v: number) {
+    return this.placed.find((entry) => entry.page === this.page && inRect(entry, u, v));
+  }
+
+  private turn(step: number) {
+    const page = this.page + step;
+    if (page < 0 || page >= this.pages) return false;
+    this.page = page;
+    this.focus = this.placed.find((entry) => entry.page === page)?.tile.id ?? this.focus;
+    this.dirty = true;
+    return true;
+  }
+
+  /** Moves the highlight to the nearest tile in a stick direction, turning the page at the top or bottom. */
+  private move(dx: number, dy: number) {
+    const from = this.placed.find(({ tile }) => tile.id === this.focus);
+    if (!from) return;
+    const cx = from.x + from.w / 2;
+    const cy = from.y + from.h / 2;
+    let best: Placed | undefined;
+    let score = Infinity;
+    for (const entry of this.placed) {
+      if (entry === from || entry.page !== from.page) continue;
+      const ex = entry.x + entry.w / 2 - cx;
+      // Pushing the stick forward reports negative y, which is up on the canvas too.
+      const ey = entry.y + entry.h / 2 - cy;
+      const along = ex * dx + ey * dy;
+      if (along <= 4) continue;
+      const value = along + Math.abs(dx ? ey : ex) * 2.5;
+      if (value < score) {
+        score = value;
+        best = entry;
       }
     }
-    if (this.dirty) this.draw();
+    if (best) {
+      this.focus = best.tile.id;
+      this.dirty = true;
+    } else if (dy) this.turn(dy);
+  }
+
+  private layout() {
+    const { canvas, view } = this;
+    const column = (canvas.width - PAD * 2 + GAP) / 12;
+    const top = 132 + view.notes.length * 30;
+    const bottom = canvas.height - FOOTER;
+    this.placed = [];
+    this.headings = [];
+    let page = 0;
+    let y = top;
+    for (const section of view.sections) {
+      if (!section.tiles.length) continue;
+      const rows: MenuTile[][] = [];
+      let used = 12;
+      for (const tile of section.tiles) {
+        if (used + spans[tile.size] > 12) {
+          rows.push([]);
+          used = 0;
+        }
+        rows[rows.length - 1].push(tile);
+        used += spans[tile.size];
+      }
+      rows.forEach((row, index) => {
+        const height = Math.max(...row.map(tileHeight));
+        const heading = index === 0 && section.heading ? 34 : 0;
+        if (y + heading + height > bottom && y > top) {
+          page++;
+          y = top;
+        }
+        if (heading) {
+          this.headings.push({ text: section.heading!, y: y + 24, page });
+          y += heading;
+        }
+        let x = PAD;
+        for (const tile of row) {
+          const w = spans[tile.size] * column - GAP;
+          this.placed.push({ tile, x, y, w, h: height, page });
+          x += w + GAP;
+        }
+        y += height + GAP;
+      });
+      y += 6;
+    }
+    this.pages = page + 1;
   }
 
   private draw() {
     this.dirty = false;
-    const { ink } = this;
-    ink.fillStyle = '#142b36';
-    ink.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ink.fillStyle = '#f6fff9';
-    ink.font = 'bold 29px system-ui';
-    ink.fillText(this.title, 25, 37, 590);
-    ink.fillStyle = '#b8d8dc';
-    ink.font = '18px system-ui';
-    ink.fillText(this.detail, 25, 65, 590);
-    const { rowsPerPage } = this;
-    const footer = this.canvas.height - 22;
-    const start = Math.floor(this.selected / rowsPerPage) * rowsPerPage;
-    for (let i = start; i < Math.min(start + rowsPerPage, this.rows.length); i++) {
-      const row = this.rows[i];
-      const y = 82 + (i - start) * 50;
-      ink.fillStyle = i === this.selected ? '#a1e7d3' : '#214956';
-      ink.fillRect(24, y, 592, 43);
-      ink.fillStyle = i === this.selected ? '#112c35' : row.run ? '#f6fff9' : '#abc2c6';
-      ink.font = '23px system-ui';
-      ink.fillText(row.label, 41, y + 30, 554);
+    const { ink, canvas, view } = this;
+    ink.fillStyle = colors.panel;
+    ink.fillRect(0, 0, canvas.width, canvas.height);
+    let titleX = PAD;
+    this.backRect = null;
+    if (view.back) {
+      this.backRect = { x: PAD, y: 18, w: 128, h: 58 };
+      roundRect(ink, this.backRect, 12, colors.tile);
+      ink.fillStyle = colors.text;
+      ink.font = 'bold 26px system-ui';
+      ink.fillText('◂ Back', PAD + 18, 56);
+      titleX = PAD + 148;
     }
-    ink.fillStyle = '#bbd9d8';
-    ink.font = '18px system-ui';
-    ink.fillText('Thumbstick ↑ ↓    ·    Trigger to select', 25, footer);
-    if (this.rows.length > rowsPerPage) {
-      ink.textAlign = 'right';
-      ink.fillText(`${start / rowsPerPage + 1} / ${Math.ceil(this.rows.length / rowsPerPage)}`, 615, footer);
-      ink.textAlign = 'left';
+    ink.fillStyle = colors.text;
+    ink.font = 'bold 38px system-ui';
+    ink.fillText(view.title, titleX, 60, canvas.width - titleX - PAD);
+    ink.fillStyle = colors.muted;
+    ink.font = '24px system-ui';
+    ink.fillText(view.detail, PAD, 110, canvas.width - PAD * 2);
+    ink.font = '22px system-ui';
+    view.notes.forEach((note, index) => ink.fillText(note, PAD, 140 + index * 30, canvas.width - PAD * 2));
+    for (const heading of this.headings) {
+      if (heading.page !== this.page) continue;
+      ink.fillStyle = colors.muted;
+      ink.font = 'bold 22px system-ui';
+      ink.fillText(heading.text.toUpperCase(), PAD, heading.y);
     }
+    for (const entry of this.placed) if (entry.page === this.page) this.drawTile(entry);
+    this.drawFooter();
     this.texture.needsUpdate = true;
   }
+
+  private drawTile(entry: Placed) {
+    const { ink } = this;
+    const { tile } = entry;
+    const enabled = Boolean(tile.run);
+    const chosen = Boolean(tile.selected);
+    roundRect(ink, entry, 14, chosen ? colors.chosen : !enabled ? colors.disabled : tile.primary ? colors.primary : colors.tile);
+    if (tile.id === this.focus) {
+      ink.strokeStyle = colors.focus;
+      ink.lineWidth = 5;
+      ink.beginPath();
+      ink.roundRect(entry.x - 2, entry.y - 2, entry.w + 4, entry.h + 4, 16);
+      ink.stroke();
+    }
+    let top = entry.y + 16;
+    const image = tile.image && this.images.get(tile.image);
+    if (tile.badge && !tile.image) top += BADGE_LINE;
+    if (image) {
+      const box = { x: entry.x + 10, y: entry.y + 10, w: entry.w - 20, h: IMAGE_HEIGHT };
+      ink.save();
+      if (!enabled) ink.globalAlpha = 0.45;
+      drawContained(ink, image, box);
+      ink.restore();
+      top = box.y + box.h + 6;
+    }
+    const compact = tile.size === 'small' || tile.size === 'wide';
+    const labelY = compact ? top - 16 + (tile.detail ? 32 : (entry.y + entry.h - top + 16) / 2 + 9) : top + (tile.size === 'hero' ? 40 : 28);
+    ink.fillStyle = chosen ? colors.chosenText : enabled ? colors.text : colors.disabledText;
+    ink.font = `bold ${tile.size === 'hero' ? 36 : compact ? 25 : 28}px system-ui`;
+    ink.fillText(tile.label, entry.x + 16, labelY, entry.w - 32);
+    if (tile.detail) {
+      ink.fillStyle = chosen ? colors.chosenText : enabled ? colors.muted : colors.disabledText;
+      ink.font = `${compact ? 18 : 20}px system-ui`;
+      const first = labelY + (compact ? 26 : 30);
+      wrap(ink, tile.detail, entry.x + 16, first, entry.w - 32, 24, Math.max(1, Math.floor((entry.y + entry.h - first + 16) / 24)));
+    }
+    if (tile.badge) {
+      ink.font = 'bold 17px system-ui';
+      const width = ink.measureText(tile.badge).width + 18;
+      const badge = { x: tile.image ? entry.x + entry.w - width - 10 : entry.x + 12, y: entry.y + 10, w: width, h: 28 };
+      roundRect(ink, badge, 14, colors.badge);
+      ink.fillStyle = colors.focus;
+      ink.fillText(tile.badge, badge.x + 9, badge.y + 20);
+    }
+  }
+
+  private drawFooter() {
+    const { ink, canvas } = this;
+    const y = canvas.height - FOOTER;
+    ink.fillStyle = colors.muted;
+    ink.font = '20px system-ui';
+    ink.fillText('Touch a tile  ·  Stick to move, A to select, B to go back', PAD, y + 32, canvas.width - 400);
+    this.prevRect = this.nextRect = null;
+    if (this.pages < 2) return;
+    this.prevRect = { x: canvas.width - PAD - 222, y: y + 4, w: 104, h: 42 };
+    this.nextRect = { x: canvas.width - PAD - 104, y: y + 4, w: 104, h: 42 };
+    roundRect(ink, this.prevRect, 10, this.page > 0 ? colors.tile : colors.disabled);
+    roundRect(ink, this.nextRect, 10, this.page < this.pages - 1 ? colors.tile : colors.disabled);
+    ink.fillStyle = colors.text;
+    ink.font = 'bold 22px system-ui';
+    ink.fillText('◂ Prev', this.prevRect.x + 14, y + 32);
+    ink.fillText('Next ▸', this.nextRect.x + 14, y + 32);
+    ink.textAlign = 'right';
+    ink.fillText(`${this.page + 1}/${this.pages}`, this.prevRect.x - 14, y + 32);
+    ink.textAlign = 'left';
+  }
+}
+
+/** A badge sits over a picture, or on its own line above the label when there is none. */
+const BADGE_LINE = 34;
+const tileHeight = (tile: MenuTile) => heights[tile.size] + (tile.image ? IMAGE_HEIGHT - 20 : tile.badge ? BADGE_LINE : 0);
+
+const inRect = (rect: Rect, u: number, v: number) => u >= rect.x && u <= rect.x + rect.w && v >= rect.y && v <= rect.y + rect.h;
+
+/** Everything a redraw depends on, so showing an unchanged view costs nothing. */
+const describe = (view: MenuView) => [view.title, view.detail, Boolean(view.back), ...view.notes, ...view.sections.flatMap((section) =>
+  [section.heading ?? '', ...section.tiles.map((tile) =>
+    `${tile.id}|${tile.label}|${tile.detail ?? ''}|${tile.badge ?? ''}|${tile.image ?? ''}|${tile.size}|${tile.selected ? 1 : 0}|` +
+    `${tile.primary ? 1 : 0}|${tile.run ? 1 : 0}`)])].join('\n');
+
+function roundRect(ink: CanvasRenderingContext2D, rect: Rect, radius: number, fill: string) {
+  ink.fillStyle = fill;
+  ink.beginPath();
+  ink.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+  ink.fill();
+}
+
+function drawContained(ink: CanvasRenderingContext2D, image: CanvasImageSource, box: Rect) {
+  const { width, height } = image as { width: number; height: number };
+  const scale = Math.min(box.w / width, box.h / height);
+  const w = width * scale;
+  const h = height * scale;
+  ink.drawImage(image, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+}
+
+function wrap(ink: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, line: number, lines: number) {
+  let current = '';
+  let row = 0;
+  for (const word of text.split(' ')) {
+    const next = current ? `${current} ${word}` : word;
+    if (ink.measureText(next).width <= width || !current) {
+      current = next;
+      continue;
+    }
+    if (row === lines - 1) {
+      ink.fillText(`${current}…`, x, y + row * line, width);
+      return;
+    }
+    ink.fillText(current, x, y + row * line, width);
+    row++;
+    current = word;
+  }
+  if (current) ink.fillText(current, x, y + row * line, width);
 }

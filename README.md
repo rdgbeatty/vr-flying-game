@@ -14,7 +14,7 @@ npm run preview
 
 On Windows PowerShell, run `npm ci` for the install step. Open `http://localhost:8443/` in a browser with WebGL 2. To let another desktop on the LAN connect, start with `npm run dev:lan` in place of `npm run preview`, and have both players use `http://<host-LAN-IP>:8443/`.
 
-On one device choose **Create game** and start Arcade or Sandbox. On the other, open the same site, select **Join game**, and choose the host’s game by its short name (for example, **Game 01AB**). The host picks the mission and aircraft in the briefing, both players choose seats and select **Ready**, then the host selects **Launch**. After the flight, open **Lobby → Back to briefing** as the host to choose another mission on the same invite. To play privately, clear **List this game under Join game** before creating it and share the invite link or code.
+On one device choose **Start game**. On the other, open the same site, select **Join game**, and choose the host’s game by its short name (for example, **Game 01AB**). The host picks the mission and aircraft on the briefing tiles. A two-seater carries both players; with a single-seater each player brings their own. The guest selects **Ready**, then the host selects **Launch**. After the flight, open **Lobby → Back to briefing** as the host to choose another mission on the same invite. To play privately, set **Settings → New games** to invite only and share the invite link or code.
 
 ## Guides
 

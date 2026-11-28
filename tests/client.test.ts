@@ -2,24 +2,26 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flyingRoom, type Preset } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
-import { fromSortie, withAircraft, withMission } from '../src/shared/missions/plan.ts';
+import { fromSortie, withMission } from '../src/shared/missions/plan.ts';
+import type { Unlock } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import { switchVisible } from '../src/client/cockpit-actions.ts';
 import { controlGuide, holdLabel, telemetry, weaponStatus } from '../src/client/flight-text.ts';
+import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
-  aircraftChoices, aircraftEditable, crewReady, earningsSummary, gameLabel, missionChoices, missionRequest, planSummary, roomTitle,
-  seatChoices, selectedMission, sharedSummary, sortieChoices, suggestionText, unlockChoices,
+  crewReady, earningsSummary, gameLabel, missionRequest, planSummary, roomTitle, selectedMission, sharedSummary, sortieChoices,
+  suggestionText, unlockChoices,
 } from '../src/client/lobby/lobby-text.ts';
 import { deriveSeat, noSeatSwitch, seatSwitchOffer, unseated } from '../src/client/seat-context.ts';
 import { ClientSession, type OutgoingMessage, type SessionEvents } from '../src/client/session.ts';
-import { defaultLobbyOptions, stepSlider, Store } from '../src/client/settings.ts';
+import { defaultCockpitSettings, defaultLobbyOptions, stepSlider, Store } from '../src/client/settings.ts';
 
 const code = '0123456789';
 
 /** A real server room with players seated by id, for client-side fixtures. */
-function seated(layout: Preset, activity: Activity, seats: Record<string, string>, assistedCrew = false): Snapshot {
-  const room = flyingRoom(code, layout, activity, 'standard', assistedCrew);
+function seated(layout: Preset, activity: Activity, seats: Record<string, string>): Snapshot {
+  const room = flyingRoom(code, layout, activity, 'standard');
   for (const [player, seat] of Object.entries(seats)) {
     room.join(player);
     assert.equal(room.handle(player, { v, type: 'claim', seat }, 0), undefined);
@@ -96,15 +98,15 @@ test('cockpit switches match the seat', () => {
 });
 
 test('Assisted Crew offers the open seat and blocks it while a change is pending', () => {
-  const alone = seated('shared', 'crew', { a: 'blue/pilot' }, true);
+  const alone = seated('shared', 'crew', { a: 'blue/pilot' });
   const context = deriveSeat(alone, 'a', undefined);
   assert.equal(context.alternateSeat?.id, 'blue/observer');
   assert.deepEqual(seatSwitchOffer(context, false), { label: 'Switch to gunner', tabletLabel: 'SWITCH TO GUNNER', available: true });
   assert.equal(seatSwitchOffer(context, true).available, false);
   assert.equal(seatSwitchOffer(context, true).label, 'Switching…');
-  const gunner = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }, true), 'a', undefined);
+  const gunner = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }), 'a', undefined);
   assert.equal(seatSwitchOffer(gunner, false).label, 'Take controls');
-  const full = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }, true), 'a', undefined);
+  const full = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'a', undefined);
   assert.equal(seatSwitchOffer(full, false).label, 'Seat occupied');
   assert.equal(seatSwitchOffer(unseated, false), noSeatSwitch);
 });
@@ -171,12 +173,13 @@ test('server errors release a pending request and notify the shell', () => {
 test('the session creates arcade and sandbox rooms and watches games only while browsing', () => {
   const { client, sent, stored } = session();
   client.create('arcade', true);
-  assert.equal(sent.length, 0, 'arcade needs a profile');
+  assert.deepEqual(sent, [{ type: 'profile-open' }], 'arcade opens a new profile first');
+  client.create('arcade', true);
+  assert.equal(sent.length, 1, 'one start at a time');
   client.receive({ type: 'profile', profile: { balance: 0, owned: [] }, code: 'b'.repeat(64) });
   assert.deepEqual(stored, ['b'.repeat(64)]);
   assert.equal(client.recoveryCode, 'b'.repeat(64));
-  client.create('arcade', true);
-  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'arcade', listed: true });
+  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'arcade', listed: true }, 'and starts the game once it opens');
   client.requestPending = false;
   client.create('sandbox', false);
   assert.deepEqual(sent.at(-1), { type: 'create', mode: 'sandbox' });
@@ -193,35 +196,56 @@ test('the session creates arcade and sandbox rooms and watches games only while 
   assert.equal(client.games, undefined);
 });
 
-/** A sandbox room in its briefing, as the host sees it. */
-function briefing(seats: Record<string, string> = {}) {
+/** A sandbox room in its briefing with two players, who take seats themselves. */
+function briefing() {
   const room = new Room(code, { mode: 'sandbox' });
   room.join('host');
   room.join('guest');
-  for (const [player, seat] of Object.entries(seats)) assert.equal(room.handle(player, { v, type: 'claim', seat }, 0), undefined);
   return room;
 }
 
-test('a briefing seats players, waits for everyone to be ready, and launches the host\'s plan', () => {
-  const room = briefing({ host: 'blue/pilot' });
-  assert.equal(room.phase, 'briefing');
+const occupants = (room: Room) => room.snapshot().seats.map(({ id, occupant }) => [id, occupant]);
+
+/** A lobby menu for a client that sees the room's latest snapshot. */
+function lobby(room: Room, playerId: string, owned: Unlock[] = [], platform: 'desktop' | 'vr' = 'vr') {
+  const fixture = session();
+  const { client } = fixture;
+  client.playerId = playerId;
+  client.code = code;
+  if (room.mode === 'arcade') client.profile = { balance: 0, owned };
+  const menu = new LobbyMenu(client, new Store(defaultLobbyOptions), new Store(defaultCockpitSettings),
+    { copyInvite: () => undefined, changed: () => undefined }, { platform, practice: false });
+  const view = () => {
+    client.snapshot = room.snapshot();
+    return menu.view();
+  };
+  return { ...fixture, menu, view };
+}
+
+const tiles = (view: MenuView) => view.sections.flatMap((section) => section.tiles);
+const tile = (view: MenuView, id: string) => tiles(view).find((entry) => entry.id === id);
+
+test('a briefing seats the crew itself, trades seats aboard a two-seater, and launches on the host\'s word', () => {
+  const room = briefing();
+  assert.deepEqual(occupants(room), [['blue/pilot', 'host'], ['orange/pilot', 'guest']], 'wingmen each fly their own aircraft');
+  assert.deepEqual(room.snapshot().plan.aircraft, ['trainer', 'trainer']);
   assert.equal(room.snapshot().aircraft.length, 0, 'no aircraft fly in the briefing');
+  assert.match(room.handle('guest', { v, type: 'claim', seat: 'blue/pilot' }, 0)!, /own aircraft/);
   assert.match(room.handle('guest', { v, type: 'plan', plan: { mission: 'strike', aircraft: ['trainer'] } }, 0)!, /host/);
   assert.match(room.handle('host', { v, type: 'plan', plan: { mission: 'crew', aircraft: ['trainer'] } }, 0)!, /gunner station/);
-  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'crew', aircraft: ['tandem'], assistedCrew: true } }, 0), undefined);
-  assert.deepEqual(room.snapshot().seats.map(({ id, occupant }) => [id, occupant]), [['blue/pilot', 'host'], ['blue/observer', null]],
-    'the host keeps a seat that still exists');
-  room.handle('guest', { v, type: 'claim', seat: 'blue/observer' }, 0);
-  room.handle('host', { v, type: 'ready', ready: true }, 0);
+  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'crew', aircraft: ['tandem'] } }, 0), undefined);
+  assert.deepEqual(occupants(room), [['blue/pilot', 'host'], ['blue/observer', 'guest']], 'a two-seater carries both players');
+  assert.equal(room.handle('guest', { v, type: 'claim', seat: 'blue/pilot' }, 0), undefined);
+  assert.deepEqual(occupants(room), [['blue/pilot', 'guest'], ['blue/observer', 'host']], 'crewmates trade seats');
   assert.equal(crewReady(room.snapshot()), false);
   assert.match(room.handle('host', { v, type: 'launch' }, 0)!, /ready/);
   room.handle('guest', { v, type: 'ready', ready: true }, 0);
-  assert.equal(crewReady(room.snapshot()), true);
+  assert.equal(crewReady(room.snapshot()), true, 'launching is the host\'s own ready');
   assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
   const flying = room.snapshot();
   assert.equal(flying.phase, 'flying');
   assert.deepEqual(flying.aircraft.map(({ id, archetype }) => [id, archetype]), [['blue', 'tandem']]);
-  assert.equal(deriveSeat(flying, 'guest', undefined).capabilities.gunner, true);
+  assert.equal(deriveSeat(flying, 'host', undefined).capabilities.gunner, true);
   assert.equal(flying.strike?.run, 0);
 
   room.handle('host', { v, type: 'end-sortie', run: 0 }, 0);
@@ -234,26 +258,38 @@ test('a briefing seats players, waits for everyone to be ready, and launches the
   const back = room.snapshot();
   assert.equal(back.phase, 'briefing');
   assert.equal(back.aircraft.length, 0);
-  assert.equal(back.seats[0].occupant, 'host', 'players keep their seats in the briefing');
+  assert.equal(back.seats[0].occupant, 'guest', 'players keep their seats in the briefing');
   assert.equal(back.seats[0].ready, undefined, 'readiness clears');
+
+  room.handle('host', { v, type: 'plan', plan: { mission: 'strike', aircraft: ['swift'] } }, 0);
+  assert.deepEqual(room.snapshot().plan.aircraft, ['swift', 'trainer'], 'a single-seater lets the guest bring their own');
+  assert.deepEqual(occupants(room), [['blue/pilot', 'host'], ['orange/pilot', 'guest']]);
+  assert.equal(room.handle('guest', { v, type: 'aircraft', archetype: 'swift' }, 0), undefined);
+  assert.deepEqual(room.snapshot().plan.aircraft, ['swift', 'swift']);
+  assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'bomber' }, 0)!, /Only the host chooses a two-seater/);
+  room.leave('guest', 0);
+  room.handle('host', { v, type: 'launch' }, 0);
+  room.join('late');
+  assert.deepEqual(room.snapshot().aircraft.map(({ id, archetype }) => [id, archetype]), [['blue', 'swift'], ['orange', 'trainer']],
+    'a wingman who joins in flight gets their own aircraft');
+  assert.equal(room.handle('late', { v, type: 'claim', seat: 'orange/pilot' }, 0), undefined);
+  room.handle('host', { v, type: 'briefing' }, 0);
+  room.handle('late', { v, type: 'aircraft', archetype: 'swift' }, 0);
+  room.leave('host', 0);
+  assert.deepEqual(room.snapshot().plan.aircraft, ['swift'], 'the remaining player leads in their own aircraft');
+  assert.deepEqual(occupants(room), [['blue/pilot', 'late']]);
 });
 
-test('lobby choices and labels match between desktop and VR', () => {
+test('lobby labels match between desktop and VR', () => {
   const snapshot = seated('shared', 'crew', { a: 'blue/pilot' });
-  assert.deepEqual(seatChoices(snapshot, undefined, 'b'), [
-    { id: 'blue/pilot', label: 'Pilot · Occupied', enabled: false },
-    { id: 'blue/observer', label: 'Gunner', enabled: true },
-  ]);
-  assert.equal(seatChoices(snapshot, undefined, 'a')[0].label, 'Pilot · Your seat');
-  assert.deepEqual(seatChoices(seated('separate', 'strike', {}), undefined, 'a').map(({ label }) => label), ['Blue · Pilot', 'Orange · Pilot']);
   assert.equal(roomTitle(snapshot), `Crew training · ${code} · 1/2 players`);
   assert.equal(roomTitle({ ...snapshot, listed: true }), 'Crew training · Game 6789 · 1/2 players');
   const plan = { mission: 'flight' as const, aircraft: ['trainer' as const, 'trainer' as const] };
   assert.equal(gameLabel({ code, mode: 'sandbox', phase: 'briefing', plan, players: 2 }), 'Flight practice · Game 6789 · 2/2 · Full');
   assert.equal(gameLabel({ code, mode: 'arcade', phase: 'flying', plan: { mission: 'crew', sortie: 'tandem', aircraft: ['tandem'] }, players: 1 }),
     'Tandem crew sortie · Game 6789 · 1/2 · In flight');
-  assert.equal(planSummary({ mission: 'defense', aircraft: ['bomber'], intensity: 'hard', assistedCrew: true }),
-    'Bombing sortie · Starter Island · Lantern Bomber · Hard · Assisted Crew');
+  assert.equal(planSummary({ mission: 'defense', aircraft: ['bomber'], intensity: 'hard' }),
+    'Bombing sortie · Starter Island · Lantern Bomber · Hard');
 
   const { client } = session();
   client.profile = { balance: 40, owned: ['tandem'] };
@@ -271,73 +307,132 @@ test('lobby choices and labels match between desktop and VR', () => {
     'Saved rewards · Targets +20 · Objectives +0 · Completion +0');
 });
 
-test('the host can only choose what the mode and unlocks allow', () => {
-  const { client } = session();
-  client.profile = { balance: 0, owned: ['tandem'] };
-  client.playerId = 'host';
-  client.snapshot = new Room(code, { mode: 'arcade' }).snapshot();
-  assert.deepEqual(missionChoices(client).map(({ id }) => id), ['starter', 'tandem']);
-  assert.deepEqual(aircraftChoices(client, 0).map(({ id }) => id), ['trainer', 'tandem'], 'arcade offers owned aircraft only');
-  assert.deepEqual(aircraftChoices(client, 1).map(({ id }) => id), ['none', 'trainer', 'tandem']);
-  const tandem = withMission(client.snapshot.plan, 'tandem', 'arcade', ['tandem']);
-  assert.deepEqual(tandem, { mission: 'crew', sortie: 'tandem', aircraft: ['tandem'], assistedCrew: true });
+test('home offers start and join as large tiles and hangar and settings as small ones', () => {
+  const room = new Room(code, { mode: 'arcade' });
+  const { client, menu, sent } = lobby(room, 'host');
+  client.code = undefined;
+  client.profile = undefined;
+  const home = menu.view();
+  assert.deepEqual(tiles(home).map(({ id, size }) => [id, size]),
+    [['start', 'hero'], ['join', 'hero'], ['hangar', 'small'], ['settings', 'small']]);
+  tile(home, 'start')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'profile-open' }, 'starting without a profile makes one first');
+  assert.equal(client.requestPending, true);
+  client.receive({ type: 'profile', profile: { balance: 0, owned: [] }, code: 'f'.repeat(64) });
+  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'arcade', listed: true }, 'then the game starts');
 
-  client.snapshot = new Room(code, { mode: 'sandbox' }).snapshot();
-  assert.equal(missionChoices(client).length, 10);
-  assert.equal(aircraftChoices(client, 0).length, 6, 'sandbox offers every aircraft');
-  const defense = withMission(client.snapshot.plan, 'defense', 'sandbox', []);
-  assert.deepEqual(defense, { mission: 'defense', aircraft: ['tandem'], intensity: 'standard' },
-    'the first aircraft that can carry the payload and a gunner replaces the trainers');
-  assert.deepEqual(withAircraft(client.snapshot.plan, 1, null, 'sandbox', []).aircraft, ['trainer']);
+  menu.open('settings');
+  assert.equal(menu.view().entry, undefined, 'the VR panel shows no recovery code');
+  menu.open('restore');
+  assert.equal(tiles(menu.view()).filter(({ id }) => id.startsWith('key-')).length, 16, 'VR types codes on a keypad');
 });
 
-test('the briefing shows what a crewmate shares and lets a guest suggest and offer', () => {
+test('the host picks a mission, then any compatible aircraft, then a seat', () => {
+  const room = new Room(code, { mode: 'arcade' });
+  room.join('host');
+  room.setProfile('host', 'p', { balance: 0, owned: ['tandem'] });
+  const { menu, view, sent } = lobby(room, 'host', ['tandem']);
+  const hub = view();
+  assert.deepEqual(tiles(hub).map(({ id }) => id), ['mission', 'aircraft', 'launch', 'hangar', 'settings', 'invite', 'leave']);
+  assert.ok(tile(hub, 'launch')!.run, 'a solo host just launches');
+
+  menu.open('mission');
+  let page = view();
+  assert.equal(tile(page, 'starter')!.selected, true);
+  assert.ok(tile(page, 'tandem')!.run);
+  assert.equal(tile(page, 'tandem')!.badge, 'Suggested · Tandem trainer');
+  assert.equal(tile(page, 'second-shift')!.run, undefined);
+  assert.equal(tile(page, 'second-shift')!.detail, 'Hangar · Second Shift · 40 credits', 'locked missions show their price');
+  tile(page, 'tandem')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'plan', plan: fromSortie('tandem') }, 'a mission preselects its suggested aircraft');
+  assert.equal(menu.page, 'home');
+
+  menu.open('aircraft');
+  page = view();
+  assert.deepEqual(page.sections.map(({ heading }) => heading),
+    ['Two-seaters · fly together', 'Single-seaters · each player flies their own']);
+  assert.equal(tile(page, 'trainer')!.selected, true);
+  assert.equal(tile(page, 'tandem')!.detail, 'Pilot and gunner');
+  assert.equal(tile(page, 'bomber')!.detail, 'Hangar · 100 credits');
+  assert.equal(tile(page, 'bomber')!.run, undefined);
+  assert.equal(tile(page, 'tandem')!.image, 'tandem', 'aircraft tiles carry a picture');
+  tile(page, 'tandem')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'aircraft', archetype: 'tandem' });
+  room.handle('host', { v, type: 'aircraft', archetype: 'tandem' }, 0);
+
+  assert.equal(tile(view(), 'seat')!.label, 'Pilot');
+  menu.open('seat');
+  page = view();
+  assert.deepEqual(tiles(page).map(({ label, detail }) => [label, detail]),
+    [['Pilot', 'Your seat'], ['Gunner', 'Open']]);
+  tile(page, 'blue/observer')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'claim', seat: 'blue/observer' });
+  room.handle('host', { v, type: 'claim', seat: 'blue/observer' }, 0);
+  assert.equal(tile(view(), 'seat')!.detail, 'The autopilot flies an empty pilot seat');
+
+  assert.deepEqual(withMission({ mission: 'strike', sortie: 'starter', aircraft: ['tandem'] }, 'second-shift', 'arcade', ['tandem']).aircraft,
+    ['trainer'], 'the suggested aircraft is preselected');
+  assert.deepEqual(withMission({ mission: 'strike', sortie: 'starter', aircraft: ['tandem'] }, 'outer-strike', 'arcade', ['tandem']).aircraft,
+    ['tandem'], 'the current aircraft stays when the suggestion is locked');
+  assert.deepEqual(withMission({ mission: 'flight', aircraft: ['trainer'] }, 'defense', 'sandbox', []),
+    { mission: 'defense', aircraft: ['tandem'], intensity: 'standard' }, 'a compatible aircraft replaces one the mission cannot use');
+});
+
+test('a guest suggests a mission, brings their own single-seater, and shares a two-seater', () => {
   const room = new Room(code, { mode: 'arcade' });
   room.join('host');
   room.join('guest');
   room.setProfile('host', 'new', { balance: 0, owned: [] });
   room.setProfile('guest', 'veteran', { balance: 0, owned: ['gunship', 'swift'] });
-  room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
-  const host = session().client;
-  host.playerId = 'host';
-  host.profile = { balance: 0, owned: [] };
-  const guest = session();
-  guest.client.playerId = 'guest';
-  guest.client.profile = { balance: 0, owned: ['gunship', 'swift'] };
+  const host = lobby(room, 'host');
+  const guest = lobby(room, 'guest', ['gunship', 'swift']);
 
-  host.snapshot = guest.client.snapshot = room.snapshot();
-  assert.deepEqual(missionChoices(guest.client).map(({ id }) => id), ['starter', 'convoy', 'outer-strike', 'arc-practice']);
+  let hub = guest.view();
+  assert.equal(tile(hub, 'mission')!.badge, 'Suggest mission');
+  assert.equal(tile(hub, 'aircraft')!.label, 'Trainer');
+  assert.ok(tile(hub, 'aircraft')!.run, 'wingmen choose their own aircraft');
+  assert.equal(tile(hub, 'launch'), undefined);
+  assert.ok(tile(hub, 'ready')!.run);
+  guest.menu.open('aircraft');
+  const own = guest.view();
+  assert.deepEqual(own.sections.map(({ heading }) => heading), ['Your single-seater']);
+  tile(own, 'swift')!.run!();
+  assert.deepEqual(guest.sent.at(-1), { type: 'aircraft', archetype: 'swift' });
+
+  guest.menu.open('mission');
+  const missions = guest.view();
+  assert.deepEqual(tiles(missions).filter(({ run }) => run).map(({ id }) => id), ['starter', 'convoy', 'outer-strike', 'arc-practice', 'done']);
+  guest.client.snapshot = room.snapshot();
   assert.equal(missionRequest(guest.client, 'starter'), undefined, 'picking the current mission withdraws a suggestion');
   const convoy = missionRequest(guest.client, 'convoy')!;
   assert.deepEqual(convoy, fromSortie('convoy'));
-  guest.client.suggest(convoy);
-  assert.deepEqual(guest.sent.at(-1), { type: 'suggest', plan: convoy });
-  assert.equal(aircraftEditable(guest.client, 0), false, 'the host is seated aboard Blue');
-  assert.equal(aircraftEditable(guest.client, 1), true);
-  assert.deepEqual(aircraftChoices(guest.client, 1).map(({ id }) => id), ['none', 'trainer', 'fortress', 'swift']);
-
   room.handle('guest', { v, type: 'suggest', plan: convoy }, 0);
-  host.snapshot = guest.client.snapshot = room.snapshot();
+  guest.client.snapshot = host.client.snapshot = room.snapshot();
   assert.equal(selectedMission(guest.client), 'convoy');
   assert.equal(suggestionText(guest.client), 'Suggested to the host · Convoy escort');
-  assert.equal(suggestionText(host),
-    'Your crewmate suggests Convoy escort · Starter Island · Portside Gunship · Assisted Crew · Shared by your crewmate');
-  assert.deepEqual(missionChoices(host).map(({ id, label }) => [id, label]),
-    [['starter', 'Training strike'], ['convoy', 'Convoy escort · Shared by your crewmate']]);
+  assert.equal(suggestionText(host.client),
+    'Your crewmate suggests Convoy escort · Starter Island · Portside Gunship · Shared by your crewmate');
+  assert.equal(tile(host.view(), 'accept')!.detail, 'Convoy escort');
 
   room.handle('host', { v, type: 'plan', plan: convoy }, 0);
-  host.snapshot = guest.client.snapshot = room.snapshot();
-  assert.equal(sharedSummary(host), 'Shared by your crewmate · Convoy escort · Portside Gunship');
+  assert.deepEqual(occupants(room), [['blue/pilot', 'host'], ['blue/observer', 'guest']]);
+  host.client.snapshot = guest.client.snapshot = room.snapshot();
+  assert.equal(sharedSummary(host.client), 'Shared by your crewmate · Convoy escort · Portside Gunship');
   assert.equal(sharedSummary(guest.client), undefined);
-  assert.deepEqual(aircraftChoices(host, 0).map(({ label }) => label), ['Trainer', 'Portside Gunship · Shared by your crewmate']);
-  assert.equal(suggestionText(host), undefined);
+  guest.menu.open('home');
+  hub = guest.view();
+  assert.equal(tile(hub, 'aircraft')!.run, undefined, 'the host chose the two-seater');
+  assert.equal(tile(hub, 'seat')!.label, 'Gunner');
+  host.menu.open('aircraft');
+  const hangar = host.view();
+  assert.equal(tile(hangar, 'fortress')!.detail, 'Shared by your crewmate', 'the host can choose a crewmate\'s two-seater');
+  assert.equal(tile(hangar, 'swift')!.detail, 'Shared by your crewmate');
+  assert.equal(tile(hangar, 'tandem')!.run, undefined);
 
   room.leave('guest', 0);
-  host.snapshot = room.snapshot();
-  room.handle('host', { v, type: 'ready', ready: true }, 0);
-  host.snapshot = room.snapshot();
-  assert.match(host.snapshot.issue!, /unlocked Convoy escort/);
-  assert.equal(crewReady(host.snapshot), false, 'launch waits for a mission this crew can fly');
+  const alone = room.snapshot();
+  assert.match(alone.issue!, /unlocked Convoy escort/);
+  assert.equal(crewReady(alone), false, 'launch waits for a mission this crew can fly');
 });
 
 test('settings stores notify only on change and sliders wrap', () => {

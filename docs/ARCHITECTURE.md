@@ -23,10 +23,12 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `session.ts` | `ClientSession`: everything the server has said, plus every player request. It derives the seat context on each snapshot. Pure. |
 | `seat-context.ts` | `deriveSeat()`: the player's seat, aircraft, station and `SeatCapabilities`, which say what the seat may do. Also the Assisted Crew seat-switch offer. Pure. |
 | `cockpit-actions.ts` | Cockpit action ids and `switchVisible()`. Pure. |
-| `settings.ts` | `Store` plus comfort settings and sandbox options shared by the desktop page and the VR menu. Pure. |
+| `settings.ts` | `Store` plus comfort settings and lobby options shared by the desktop page and the VR menu. Pure. |
 | `flight-text.ts`, `lobby/lobby-text.ts` | Text and choices for the HUD and both lobbies. Pure. |
-| `lobby/desktop-lobby.ts`, `flight-panel.ts` | DOM views of `index.html`: the home and room lobby, and the seated panel with comfort settings. |
-| `lobby/immersive-lobby.ts`, `immersive-menu.ts` | The VR lobby menu: its pages and rows, and the canvas renderer. |
+| `lobby/lobby-menu.ts` | `LobbyMenu`: every lobby page as tiles (home, join, hangar, settings, the briefing hub and its mission, aircraft and seat pickers). Both lobbies draw it. Pure. |
+| `lobby/desktop-lobby.ts`, `flight-panel.ts` | DOM views of `index.html`: the lobby tiles, and the seated panel with comfort settings. |
+| `lobby/immersive-lobby.ts`, `immersive-menu.ts` | The VR lobby: a touch panel within reach, drawn on a canvas. Touch, thumbstick with A/X, and B/Y for back. |
+| `thumbnails.ts` | Aircraft pictures for the lobby tiles, rendered once at load from the procedural models. |
 | `input.ts` | `CockpitInput`: keyboard, mouse, gamepad and tracked controllers to commands and actions. It reads capabilities and settings and never sets them. |
 | `cockpit.ts`, `cockpit-layout.ts`, `instruments.ts`, `strike-panel.ts`, `gunner-scope.ts` | The local cockpit: control positions, meshes, instruments and displays. |
 | `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering. |
@@ -41,7 +43,7 @@ Server messages arrive through `connection.ts` into `ClientSession.receive()`. T
 
 | Task | Files |
 | --- | --- |
-| Lobby behavior on desktop or in VR | `session.ts` for requests and state, `lobby/lobby-text.ts` for shared labels, then `lobby/desktop-lobby.ts` with `index.html` and `lobby/immersive-lobby.ts`. Test in `tests/client.test.ts`. |
+| Lobby behavior on desktop or in VR | `session.ts` for requests and state, `lobby/lobby-menu.ts` for pages and tiles, `lobby/lobby-text.ts` for shared labels. The renderers in `lobby/desktop-lobby.ts` and `immersive-menu.ts` rarely change. Test in `tests/client.test.ts`. |
 | What a seat may do, or which switches appear | `seat-context.ts`, `cockpit-actions.ts`, then `cockpit-layout.ts` for positions and `cockpit.ts` for meshes. |
 | A comfort setting | `settings.ts`, the control in `index.html` and `flight-panel.ts`, the row in `lobby/immersive-lobby.ts`, and whichever module uses it. |
 | HUD or control-guide text | `flight-text.ts` |

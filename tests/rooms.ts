@@ -19,19 +19,18 @@ export type Preset = keyof typeof presets;
 
 const defaultMission = (preset: Preset): Activity => preset === 'fortress' ? 'escort' : preset === 'bomber' ? 'defense' : 'flight';
 
-export function plan(preset: Preset, activity = defaultMission(preset), intensity?: DefenseIntensity, assistedCrew = false): FlightPlan {
+export function plan(preset: Preset, activity = defaultMission(preset), intensity?: DefenseIntensity): FlightPlan {
   return {
     mission: activity, aircraft: [...presets[preset]],
     ...(mission(activity).intensity ? { intensity: intensity ?? 'standard' } : {}),
-    ...(assistedCrew ? { assistedCrew: true as const } : {}),
   };
 }
 
 /** A room that has already launched its plan, so players can claim seats aboard straight away. */
 export function flyingRoom(code: string, preset: Preset, activity?: Activity, intensity?: DefenseIntensity,
-  assistedCrew = false, sortie?: Sortie, award?: (run: number, award: Award) => void) {
-  const room = sortie ? new Room(code, { mode: 'arcade', plan: fromSortie(sortie), award }) :
-    new Room(code, { mode: 'sandbox', plan: plan(preset, activity, intensity, assistedCrew) });
+  sortie?: Sortie, award?: (run: number, award: Award) => void) {
+  const room = sortie ? new Room(code, { mode: 'arcade', plan: { ...fromSortie(sortie), aircraft: [...presets[preset]] }, award }) :
+    new Room(code, { mode: 'sandbox', plan: plan(preset, activity, intensity) });
   room.begin();
   return room;
 }

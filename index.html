@@ -10,93 +10,22 @@
     <div id="scene-container" aria-label="Flight view" tabindex="-1"><span id="aim-cursor" hidden>+</span></div>
     <main>
       <section id="lobby" aria-labelledby="title">
-        <h1 id="title">Flight Sandbox</h1>
-        <button id="enter-vr-lobby" type="button" disabled>Enter VR</button>
-        <div id="game-actions" class="row" role="group" aria-label="Multiplayer">
-          <button id="show-create" type="button" aria-pressed="true" disabled>Create game</button>
-          <button id="show-join" type="button" aria-pressed="false" disabled>Join game</button>
+        <div class="lobby-head">
+          <button id="lobby-back" type="button" hidden>◂ Back</button>
+          <h1 id="title">Flight Sandbox</h1>
+          <button id="enter-vr-lobby" type="button" disabled>Enter VR</button>
         </div>
-        <div id="arcade">
-          <h2>Arcade</h2>
-          <p id="arcade-wallet">Start with a trainer and a fixed gun. Earn credits to choose your next unlock.</p>
-          <div class="row">
-            <button id="create-profile" class="primary" type="button" disabled>Create flight profile</button>
-            <button id="create-arcade" class="primary" type="button" hidden>Start arcade game</button>
-          </div>
-          <details id="profile-details">
-            <summary>Flight profile and recovery</summary>
-            <label id="recovery-label" hidden>Your private recovery code
-              <input id="recovery-code" type="text" readonly>
-            </label>
-            <form id="restore-profile">
-              <label for="restore-code">Restore a profile from another browser</label>
-              <input id="restore-code" type="password" required autocomplete="off" spellcheck="false" pattern="[a-fA-F0-9]{64}">
-              <button disabled>Restore profile</button>
-            </form>
-          </details>
-          <div id="hangar" hidden>
-            <h2>Spend credits</h2>
-            <div id="unlocks" class="row"></div>
-          </div>
-          <p id="lobby-earnings" hidden></p>
-          <p id="progress-message" role="status" hidden></p>
-        </div>
-        <label id="game-visibility"><input id="list-game" type="checkbox" checked> List this game under Join game</label>
-        <div id="room-entry">
-          <details id="sandbox">
-            <summary>Sandbox practice (testing, no credits)</summary>
-            <p>Fly any mission in any aircraft without saving progress. Arcade is the main game.</p>
-            <button id="create-sandbox" type="button" disabled>Start sandbox game</button>
-          </details>
-          <div id="game-directory" hidden>
-            <p id="games-status" aria-live="polite"></p>
-            <div id="games" class="row" aria-label="Listed games"></div>
-            <details>
-              <summary>Use an invite code</summary>
-              <form id="join">
-                <label for="room-code">Room code</label>
-                <input id="room-code" name="code" maxlength="10" autocomplete="off" spellcheck="false" required pattern="[a-fA-F0-9]{10}">
-                <button disabled>Join by code</button>
-              </form>
-            </details>
-          </div>
-        </div>
-        <div id="room" hidden>
-          <p id="room-title"></p>
-          <p id="room-phase"></p>
-          <div id="briefing">
-            <p id="briefing-summary"></p>
-            <p id="mission-brief" hidden></p>
-            <p id="shared-summary" hidden></p>
-            <div id="suggestion" class="row" hidden>
-              <span id="suggestion-text"></span>
-              <button id="accept-suggestion" type="button">Accept suggestion</button>
-              <button id="withdraw-suggestion" type="button">Withdraw</button>
-            </div>
-            <p id="plan-issue" role="status" hidden></p>
-            <form id="plan">
-              <label id="mission-label" for="mission">Mission</label>
-              <select id="mission"></select>
-              <label for="aircraft-1">Aircraft</label>
-              <select id="aircraft-1"></select>
-              <label id="aircraft-2-label" for="aircraft-2">Second aircraft</label>
-              <select id="aircraft-2"></select>
-              <label id="intensity-label" for="intensity">Drone intensity</label>
-              <select id="intensity"></select>
-              <label id="assisted-crew-row"><input id="assisted-crew" type="checkbox"> Assisted Crew</label>
-            </form>
-          </div>
-          <h2>Choose a seat</h2>
-          <div id="seats"></div>
-          <div id="crew-actions" class="row">
-            <button id="ready" type="button" aria-pressed="false">Ready</button>
-            <button id="launch" class="primary" type="button">Launch</button>
-            <button id="retry" type="button">Retry</button>
-            <button id="to-briefing" type="button">Back to briefing</button>
-            <button id="end-mission" type="button">End mission for crew</button>
-          </div>
-          <div class="row"><button id="copy">Copy invite link</button><button id="leave">Leave room</button></div>
-        </div>
+        <p id="lobby-detail"></p>
+        <div id="lobby-notes"></div>
+        <form id="code-entry" hidden>
+          <label id="code-label" for="code-input">Room code</label>
+          <input id="code-input" type="text" required autocomplete="off" spellcheck="false">
+          <button id="code-submit">Join game</button>
+        </form>
+        <label id="recovery-label" hidden>Your private recovery code. Keep it to restore this profile in another browser.
+          <input id="recovery-code" type="text" readonly>
+        </label>
+        <div id="lobby-sections"></div>
       </section>
       <section id="flight-panel" hidden aria-label="Flight controls">
         <div class="row">

@@ -130,10 +130,14 @@ export function missionAccepts(id: Activity, aircraft: readonly Archetype[]) {
     aircraft.every((archetype) => !missionBlocker(id, archetype));
 }
 
-/** Spawn points in aircraft order. */
+/**
+ * Spawn points in aircraft order. Single-seaters keep their formation slots, so a lead flying alone starts where it
+ * would beside a wingman, and a wingman who drops in later appears alongside. A two-seater flies alone and centred.
+ */
 export function spawnPoints(id: Activity, aircraft: readonly Archetype[]): Vec3[] {
   const { position, spacing, rotaryPosition } = mission(id).spawn;
-  const middle = (aircraft.length - 1) / 2;
+  const shared = aircraft.length > 0 && aircraftDefinitions[aircraft[0]].stations.length > 1;
+  const middle = ((shared ? aircraft.length : Math.max(aircraft.length, mission(id).maxAircraft)) - 1) / 2;
   return aircraft.map((archetype, index) => {
     const base = aircraftDefinitions[archetype].model === 'rotary-wing' && rotaryPosition ? rotaryPosition : position;
     const offset = index - middle;
@@ -157,23 +161,22 @@ export const armsPilots = (id: Activity) => {
 export interface SortieDefinition {
   label: string;
   mission: Activity;
-  /** Aircraft flown when the sortie starts from the arcade menu. */
-  aircraft: readonly Archetype[];
+  /** The aircraft the briefing suggests and starts with. Any compatible aircraft can fly the sortie. */
+  suggested: Archetype;
   /** Fly only the first targets of the mission. */
   targetCount?: number;
-  assistedCrew?: true;
 }
 
 export const sortieCatalog = {
-  starter: { label: 'Training strike', mission: 'strike', aircraft: ['trainer', 'trainer'], targetCount: 2 },
-  'second-shift': { label: 'Second Shift', mission: 'strike', aircraft: ['trainer', 'trainer'] },
-  tandem: { label: 'Tandem crew sortie', mission: 'crew', aircraft: ['tandem'], assistedCrew: true },
-  kestrel: { label: 'Kestrel crew sortie', mission: 'rotor-strike', aircraft: ['helicopter'], assistedCrew: true },
-  convoy: { label: 'Convoy escort', mission: 'escort', aircraft: ['fortress'], assistedCrew: true },
-  bomber: { label: 'Lantern bombing sortie', mission: 'defense', aircraft: ['bomber'], assistedCrew: true },
-  endless: { label: 'Endless defense', mission: 'endless', aircraft: ['bomber'], assistedCrew: true },
-  'outer-strike': { label: 'Outer Island strike', mission: 'outer-strike', aircraft: ['swift', 'swift'] },
-  'arc-practice': { label: 'Arc repeater practice · Unscored', mission: 'arc-practice', aircraft: ['swift', 'swift'] },
+  starter: { label: 'Training strike', mission: 'strike', suggested: 'trainer', targetCount: 2 },
+  'second-shift': { label: 'Second Shift', mission: 'strike', suggested: 'trainer' },
+  tandem: { label: 'Tandem crew sortie', mission: 'crew', suggested: 'tandem' },
+  kestrel: { label: 'Kestrel crew sortie', mission: 'rotor-strike', suggested: 'helicopter' },
+  convoy: { label: 'Convoy escort', mission: 'escort', suggested: 'fortress' },
+  bomber: { label: 'Lantern bombing sortie', mission: 'defense', suggested: 'bomber' },
+  endless: { label: 'Endless defense', mission: 'endless', suggested: 'bomber' },
+  'outer-strike': { label: 'Outer Island strike', mission: 'outer-strike', suggested: 'swift' },
+  'arc-practice': { label: 'Arc repeater practice · Unscored', mission: 'arc-practice', suggested: 'swift' },
 } satisfies Record<Sortie, SortieDefinition>;
 
 export const sortieDefinition = (id: Sortie): SortieDefinition => sortieCatalog[id];

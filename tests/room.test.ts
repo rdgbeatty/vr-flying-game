@@ -82,11 +82,10 @@ test('protocol validates layout, version, sequence and bounded inputs', () => {
 });
 
 test('a solo observer gets a straight flight pass and a takeover warning near the edge', () => {
-  const room = flyingRoom('0123456789', 'fortress', 'escort', 'standard', true);
+  const room = flyingRoom('0123456789', 'fortress', 'escort', 'standard');
   room.join('solo');
   room.handle('solo', { v, type: 'claim', seat: 'blue/observer' }, 0);
   const start = room.snapshot().aircraft[0];
-  assert.equal(room.snapshot().plan.assistedCrew, true);
   assert.equal(start.autopilot, 'active');
   assert.equal(room.snapshot().seats[0].occupant, null);
   const turretAmmo = start.crew!.ammo.turret;
@@ -111,7 +110,7 @@ test('a solo observer gets a straight flight pass and a takeover warning near th
 });
 
 test('assisted seat handoff is atomic and preserves a maneuvering bomber and its mission', () => {
-  const room = flyingRoom('0123456789', 'bomber', 'endless', 'standard', true);
+  const room = flyingRoom('0123456789', 'bomber', 'endless', 'standard');
   room.join('solo');
   room.handle('solo', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   const { throttle } = room.snapshot().aircraft[0];
@@ -152,7 +151,7 @@ test('assisted seat handoff is atomic and preserves a maneuvering bomber and its
 });
 
 test('assisted helicopter holds a hover and stops the assist when the observer leaves', () => {
-  const room = flyingRoom('0123456789', 'rotary', 'rotor-strike', 'standard', true);
+  const room = flyingRoom('0123456789', 'rotary', 'rotor-strike', 'standard');
   room.join('solo');
   room.handle('solo', { v, type: 'claim', seat: 'blue/observer' }, 0);
   const start = room.snapshot().aircraft[0];

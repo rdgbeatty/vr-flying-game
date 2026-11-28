@@ -17,7 +17,7 @@ Owner decision 7 is still open in the catalog. Crew training, the bombing sortie
 3. **Let players bring their unlocks to a crew.** Either player can suggest a mission, including one the host has yet to unlock. Each player chooses their own eligible aircraft or a seat aboard a shared aircraft that either crewmate has unlocked. The host confirms the mission and the players ready up individually.
 
 4. **Keep aircraft, weapons, seats, maps and missions as separate systems.** Plan for more of each: larger maps beyond the introductory island, larger aircraft with more seats and seat types, and more weapons. Almost any aircraft should be able to fly almost any mission, with few exceptions.
-5. **Choose Arcade or Sandbox when creating a game, and steer players toward Arcade.** Sandbox practice stays available for this testing phase but bypasses progression and will likely be removed as the game matures.
+5. **Choose Arcade or Sandbox when creating a game, and steer players toward Arcade.** Sandbox practice stays available for this testing phase but bypasses progression and will likely be removed as the game matures. *Superseded by [ADR 23](adr/23-briefing-hub.md): players no longer see Sandbox.*
 6. **Start step 2 with the room lifecycle and host choice.** The host chooses the mission and aircraft in a briefing, players take seats and ready up, and a debrief returns the crew to the briefing in the same room.
 7. **Let solo players fly every mission in their favorite aircraft.** A solo player can fly every mission in an aircraft they can fly alone, even a single-seater. Some aircraft are designed for a crew of two and do not need to be fully playable by one person.
 

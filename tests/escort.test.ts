@@ -11,7 +11,8 @@ import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/fli
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 
-function escort() {
+/** A gunner aboard without a pilot gets the autopilot, so tests of an empty aircraft leave the gunner seat empty too. */
+function escort(gunnerAboard = true) {
   const room = flyingRoom('0011223344', 'fortress');
   const snapshot = () => room.snapshot();
   const craft = () => snapshot().aircraft[0];
@@ -19,7 +20,7 @@ function escort() {
   const send = (id: string, request: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, request, room.tick * STEP * 1000);
   room.join('pilot');
   room.join('gunner');
-  send('gunner', { v, type: 'claim', seat: 'blue/observer' });
+  if (gunnerAboard) send('gunner', { v, type: 'claim', seat: 'blue/observer' });
   let seq = 0;
   let previous: (Vec3 | undefined)[] = [];
   const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'blue/pilot' });
@@ -52,7 +53,7 @@ function escort() {
 }
 
 test('escort movement pauses for an empty pilot seat, can fail, and restarts cleanly', () => {
-  const { craft, strike, send, claimPilot, step, seq } = escort();
+  const { craft, strike, send, claimPilot, step, seq } = escort(false);
   const initial = strike();
   step(60);
   assert.deepEqual(strike().convoy?.position, convoyStart);

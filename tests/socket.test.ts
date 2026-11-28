@@ -103,20 +103,21 @@ async function verifyGameDirectory(url: string, origin: string | undefined, afte
   host.send('end-sortie', { run: firstRun.strike!.run });
   await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code && game.phase === 'debrief'));
   host.send('briefing');
-  const nextPlan: FlightPlan = { mission: 'strike', aircraft: ['trainer', 'helicopter'] };
+  const nextPlan: FlightPlan = { mission: 'strike', aircraft: ['trainer'] };
   host.send('plan', { plan: nextPlan });
   await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code &&
     game.phase === 'briefing' && game.plan.mission === nextPlan.mission));
   const briefing = await guest.wait('snapshot', (state) => state.code === code && state.phase === 'briefing' &&
     state.plan.mission === nextPlan.mission);
   assert.equal(briefing.aircraft.length, 0);
-  assert.equal(briefing.seats[1].occupant, null);
-  host.send('ready', { ready: true });
+  assert.deepEqual(briefing.seats.map((seat) => seat.id), ['blue/pilot', 'orange/pilot'], 'a single-seater brings a wingman');
+  assert.ok(briefing.seats.every((seat) => seat.occupant), 'wingmen sit in their own aircraft');
   host.send('launch');
   await host.wait('error', (reply) => /ready/.test(reply.message));
-  guest.send('claim', { seat: 'orange/pilot' });
+  guest.send('aircraft', { archetype: 'swift' });
+  await guest.wait('snapshot', (state) => state.code === code && state.plan.aircraft[1] === 'swift');
   guest.send('ready', { ready: true });
-  await host.wait('snapshot', (state) => state.code === code && state.seats.filter((seat) => seat.ready).length === 2);
+  await host.wait('snapshot', (state) => state.code === code && state.seats.filter((seat) => seat.ready).length === 1);
   host.send('launch');
   const secondRun = await guest.wait('snapshot', (state) => state.code === code && state.phase === 'flying' &&
     state.strike?.activity === nextPlan.mission);
@@ -124,7 +125,7 @@ async function verifyGameDirectory(url: string, origin: string | undefined, afte
   assert.equal(secondRun.strike!.run, firstRun.strike!.run + 1);
   assert.equal(secondRun.strike!.score, 0);
   assert.ok(secondRun.strike!.targets.every((target) => target.health > 0));
-  assert.deepEqual(secondRun.aircraft.map((aircraft) => aircraft.archetype), nextPlan.aircraft);
+  assert.deepEqual(secondRun.aircraft.map((aircraft) => aircraft.archetype), ['trainer', 'swift']);
   assert.equal(secondRun.aircraft[0].generation, firstRun.aircraft[0].generation + 1);
   const beforeStaleInput = guest.received();
   host.send('flight', { seq: 0, generation: firstRun.aircraft[0].generation, command: neutralFlight(0) });

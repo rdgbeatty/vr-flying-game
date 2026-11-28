@@ -149,12 +149,11 @@ test('heading hold yields to the pilot and release, disconnect, and shared reset
   gunner('launch');
   assert.equal(strike().drops.length, 1);
   room.leave('pilot', 0);
-  const parked = state().position;
-  assert.equal(strike().drops.length, 0);
-  assert.equal(state().crew!.designation, null);
+  assert.ok(state().autopilot, 'the autopilot takes over while the gunner is aboard');
+  assert.equal(strike().drops.length, 1, 'the guided shot flies on');
+  const cruising = state().position;
   step(34);
-  assert.deepEqual(state().position, parked);
-  assert.equal(strike().score, 0);
+  assert.notDeepEqual(state().position, cruising);
 
   send('gunner', { v, type: 'release' });
   send('gunner', { v, type: 'claim', seat: 'blue/pilot' });

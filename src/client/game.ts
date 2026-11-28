@@ -1,4 +1,5 @@
 import { createSystem, Vector3, type Group, type World } from '@iwsdk/core';
+import type { Archetype } from '../shared/aircraft.ts';
 import { ROOM_CODE, type Snapshot } from '../shared/protocol.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand } from '../shared/aircraft.ts';
@@ -18,6 +19,7 @@ import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
 import { defaultCockpitSettings, defaultLobbyOptions, Store } from './settings.ts';
 import { createStrikeView, type StrikeView } from './strike-view.ts';
+import { renderThumbnails } from './thumbnails.ts';
 import { createAircraftViews, viewKey } from './visuals.ts';
 
 const SEND_MS = 1000 / 30;
@@ -45,6 +47,9 @@ export async function startGame(world: World, surface: HTMLElement) {
   world.registerSystem(class FlightSystem extends createSystem({}) {
     update(dt: number) { game.update(Math.min(dt, 0.1)); }
   });
+  // Aircraft pictures for the lobby tiles. The lobbies work without them while they render.
+  renderThumbnails(world).then((images) => game.setThumbnails(images))
+    .catch((error: unknown) => console.warn('Aircraft thumbnails unavailable', error));
   return game;
 }
 
@@ -76,7 +81,7 @@ class FlightGame {
   private readonly xr: ImmersiveMode;
   private readonly desktopLobby: DesktopLobby;
   private readonly immersiveLobby: ImmersiveLobby;
-  private readonly lessonMenu = new ImmersiveMenu('Gunner lesson', 2);
+  private readonly lessonMenu = new ImmersiveMenu('Gunner lesson', { width: 0.88, pixels: [1024, 384], overlay: true });
   private readonly panel: FlightPanel;
   private readonly mountOffset = new Vector3();
   private readonly eye = new Vector3();
@@ -108,6 +113,7 @@ class FlightGame {
       snapshot: (previous, before) => this.receiveSnapshot(previous, before),
       joined: (code) => {
         this.immersiveLobby.show('home');
+        this.desktopLobby.menu.reset();
         history.replaceState(null, '', inviteUrl(code));
       },
       left: () => history.replaceState(null, '', inviteUrl()),
@@ -128,7 +134,7 @@ class FlightGame {
     this.rig = new PlayerRig(world, surface, this.settings);
     this.xr = new ImmersiveMode(world, this.settings, {
       started: () => {
-        if (!this.session.code && this.desktopLobby.joining) this.immersiveLobby.show('games');
+        if (!this.session.code && this.desktopLobby.joining) this.immersiveLobby.show('join');
         this.immersiveLobby.disarm();
         this.rig.recenterPending = true;
         this.suspend();
@@ -145,13 +151,16 @@ class FlightGame {
       checked: () => this.render(),
     });
     const refresh = () => this.render();
-    this.desktopLobby = new DesktopLobby(this.session, this.options, { copyInvite: () => this.copyInvite(), refresh });
+    // Unscored Sandbox games are for automated tests and are only offered with `?practice` in the URL.
+    const practice = new URL(location.href).searchParams.has('practice');
+    this.desktopLobby = new DesktopLobby(this.session, this.options, this.settings,
+      { copyInvite: () => this.copyInvite(), refresh }, practice);
     this.immersiveLobby = new ImmersiveLobby(world, this.session, this.options, this.settings, {
       copyInvite: () => this.copyInvite(),
       recenter: () => { this.rig.recenterPending = true; },
       exitVR: () => this.xr.exit(),
-      refresh,
-    });
+      changed: refresh,
+    }, practice);
     this.panel = new FlightPanel(this.session, this.controls, this.settings, {
       action: (action) => this.action(action),
       returnToLobby: () => this.returnToLobby(),
@@ -187,9 +196,15 @@ class FlightGame {
     this.range.slewSound(0);
   }
 
+  setThumbnails(images: Map<Archetype, HTMLCanvasElement>) {
+    this.immersiveLobby.setImages(images);
+    this.desktopLobby.setImages(new Map([...images].map(([archetype, canvas]) => [archetype, canvas.toDataURL()])));
+    this.render();
+  }
+
   /** Refreshes every DOM view and marks the VR menu for redraw. */
   private render() {
-    this.session.watchGames(this.xr.active ? this.immersiveLobby.page === 'games' : this.desktopLobby.joining);
+    this.session.watchGames(this.xr.active ? this.immersiveLobby.menu.browsing : this.desktopLobby.joining);
     this.desktopLobby.render();
     this.panel.render();
     this.renderLesson();
@@ -345,7 +360,7 @@ class FlightGame {
     this.handoff.reset();
     this.range.receive(undefined, 0, 0);
     this.showOuterIsland(false);
-    this.desktopLobby.clearSeats();
+    this.desktopLobby.afterRoomCleared();
     this.cockpit.root.visible = false;
     for (const view of this.views.values()) view.clear();
     this.immersiveLobby.afterRoomCleared();
