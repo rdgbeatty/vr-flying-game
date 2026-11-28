@@ -1,4 +1,4 @@
-import { CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial } from '@iwsdk/core';
+import { CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Object3D } from '@iwsdk/core';
 
 const painted = new MeshLambertMaterial({ color: 0x51676f });
 const metal = new MeshLambertMaterial({ color: 0x293b40 });
@@ -25,6 +25,9 @@ for (const x of [-0.085, 0.085]) {
   barrel.position.set(x, 0.015, -0.43);
   const tip = new Mesh(tipGeometry, band);
   tip.position.set(x, 0.015, -0.64);
-  swivel.add(barrel, tip);
+  const muzzle = new Object3D();
+  muzzle.name = 'Muzzle';
+  muzzle.position.set(x, 0.015, -0.6675);
+  swivel.add(barrel, tip, muzzle);
 }
 crewTurret.add(swivel);

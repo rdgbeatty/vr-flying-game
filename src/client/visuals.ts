@@ -1,11 +1,12 @@
 import {
-  Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type World,
+  Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type Object3D, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, poweredStation, wrapAngle, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
 import { clamp, SIM_HZ } from '../shared/flight.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { box } from '../scene-assets/geometry.ts';
+import { mergeByMaterial } from '../scene-assets/cabin.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
 const ticksPerMs = SIM_HZ / 1000;
@@ -32,6 +33,9 @@ class AircraftView {
   private swivel?: Group;
   private rotor?: Group;
   private readonly powered: boolean;
+  /** The exterior parts that enclose the crew, hidden from inside, and the cabin drawn in their place. */
+  private readonly shell?: Object3D;
+  private readonly cabin?: Object3D;
 
   constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
@@ -39,6 +43,8 @@ class AircraftView {
     this.root.name = `Aircraft ${spawn.id}`;
     this.root.add(exterior);
     if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
+    this.shell = exterior.getObjectByName('Cabin shell');
+    this.cabin = exterior.getObjectByName('Cabin');
     this.root.visible = false;
     world.createTransformEntity(this.root);
     if (definition.aimMount) {
@@ -110,12 +116,16 @@ class AircraftView {
 
   /**
    * `localGunner` is set for the aircraft the local player crews as gunner. `ridingBall` shows a ball
-   * gunner their own airframe around them while hiding the turret their eye sits inside.
+   * gunner their own airframe around them while hiding the turret their eye sits inside. `inside` shows the
+   * crew their own airframe from a seat: the cabin replaces the fuselage and canopies that enclose them.
    */
-  showExterior(visible: boolean, localGunner = false, ridingBall = false) {
-    this.exterior.visible = visible || ridingBall;
-    if (this.turret) this.turret.visible = ridingBall ? false : this.powered ? visible :
-      (visible || localGunner) && Boolean(this.samples.at(-1)?.state.crew);
+  showExterior(visible: boolean, localGunner = false, ridingBall = false, inside = false) {
+    this.exterior.visible = visible || ridingBall || inside;
+    if (this.shell) this.shell.visible = !inside;
+    if (this.cabin) this.cabin.visible = inside;
+    // A powered-turret gunner sees their own guns in the cockpit model, so the exterior turret stays hidden.
+    if (this.turret) this.turret.visible = ridingBall ? false : this.powered ? visible || (inside && !localGunner) :
+      (visible || inside) && Boolean(this.samples.at(-1)?.state.crew);
   }
 
   aim(yaw: number, pitch: number) {
@@ -138,7 +148,16 @@ export async function createAircraftViews(world: World) {
   const views = await Promise.all(entries.map(async (spawn) => {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
     const exterior = await world.assets.instantiate<Group>(definition.liveries[spawn.livery % definition.liveries.length]);
+    // One draw call per material for the static airframe; the cabin parts and the rotor stay separate.
+    mergeByMaterial(exterior, (node) => node.name === 'Cabin shell' || node.name === 'Cabin' || node.name === 'Main rotor');
+    const rotor = exterior.getObjectByName('Main rotor');
+    if (rotor) mergeByMaterial(rotor);
     const turret = definition.gunner ? await world.assets.instantiate<Group>(definition.gunner.turret) : undefined;
+    const swivel = turret?.getObjectByName('Turret swivel');
+    if (turret && swivel) {
+      mergeByMaterial(turret, (node) => node === swivel);
+      mergeByMaterial(swivel);
+    }
     return [viewKey(spawn), new AircraftView(world, spawn, exterior, turret)] as const;
   }));
   return new Map(views);

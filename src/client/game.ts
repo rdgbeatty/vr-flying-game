@@ -29,14 +29,14 @@ const NOSE_REACH = 0.065;
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, helicopterCabin, gunnerStations, nose, ball, yoke, outerIsland] = await Promise.all([
+  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
-    world.assets.instantiate<Group>('helicopterCabin'), world.assets.instantiate<Group>('gunnerStations'),
+    world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
     world.assets.instantiate<Group>('poweredYoke'),
     world.assets.instantiate<Group>('outerIsland'),
   ]);
-  const cockpit = new CockpitView(world, shell, helicopterCabin, gunnerStations, nose, ball, yoke);
+  const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke);
   const starterIsland = world.scene.getObjectByName('Island airfield');
   outerIsland.visible = false;
   world.createTransformEntity(outerIsland);
@@ -465,9 +465,11 @@ class FlightGame {
     this.cockpit.root.position.copy(this.rig.position);
     this.cockpit.root.quaternion.copy(this.rig.orientation);
     this.cockpit.root.visible = immersive || !this.input.chase;
-    const ball = capabilities.poweredTurret && definition.gunner?.station === 'ball-turret' && this.cockpit.root.visible;
+    const seated = this.cockpit.root.visible;
+    const ball = capabilities.poweredTurret && definition.gunner?.station === 'ball-turret' && seated;
     for (const view of this.views.values()) {
-      view.showExterior(view !== craft || !this.cockpit.root.visible, view === craft && capabilities.gunner, view === craft && ball);
+      const own = view === craft;
+      view.showExterior(!own || !seated, own && capabilities.gunner, own && ball, own && seated && !ball);
     }
 
     const active = this.enabled();

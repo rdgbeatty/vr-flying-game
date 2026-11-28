@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Group, Mesh, Object3D, Raycaster, Vector3, type Intersection } from '@iwsdk/core';
+import { aircraftDefinitions, archetypes, muzzlePoint, poweredStation, type AircraftDefinition, type Archetype } from '../src/shared/aircraft.ts';
+import type { Vec3 } from '../src/shared/flight-math.ts';
+import { bluePlane, swiftPlane, tandemPlane } from '../src/scene-assets/aircraft.scene-asset.ts';
+import { bomber } from '../src/scene-assets/bomber.scene-asset.ts';
+import { crewTurret } from '../src/scene-assets/crew-turret.scene-asset.ts';
+import { fortress, portGun } from '../src/scene-assets/fortress.scene-asset.ts';
+import { helicopter } from '../src/scene-assets/helicopter.scene-asset.ts';
+import { bellyTurret, poweredNose } from '../src/scene-assets/powered-nose.scene-asset.ts';
+
+// Airframe geometry from the seats: every eye is inside its hull, every forward view is clear, crew can see
+// each other, and the drawn gun barrels are where the server fires from.
+
+const exteriors: Record<Archetype, Group> = {
+  trainer: bluePlane, swift: swiftPlane, tandem: tandemPlane, fortress, bomber, helicopter,
+};
+const turrets = { crewTurret, poweredNose, bellyTurret, portGun };
+
+/** The exterior as the crew sees it from a seat: the cabin replaces the enclosing shell. */
+function fromInside(archetype: Archetype) {
+  const model = exteriors[archetype].clone();
+  model.getObjectByName('Cabin shell')!.visible = false;
+  model.getObjectByName('Cabin')!.visible = true;
+  const definition: AircraftDefinition = aircraftDefinitions[archetype];
+  if (definition.gunner && definition.aimMount) model.add(placedTurret(definition));
+  model.updateMatrixWorld(true);
+  return model;
+}
+
+function placedTurret(definition: AircraftDefinition, yaw = 0, pitch = 0) {
+  const mount = definition.aimMount!;
+  const turret = turrets[definition.gunner!.turret].clone();
+  turret.position.set(...mount.position);
+  turret.rotation.y = mount.heading ?? 0;
+  turret.getObjectByName('Turret swivel')!.rotation.set(pitch, -yaw, 0, 'YXZ');
+  turret.updateMatrixWorld(true);
+  return turret;
+}
+
+function visibleMeshes(root: Object3D) {
+  const meshes: Mesh[] = [];
+  const visit = (node: Object3D) => {
+    if (!node.visible) return;
+    if (node instanceof Mesh) meshes.push(node);
+    for (const child of node.children) visit(child);
+  };
+  visit(root);
+  return meshes;
+}
+
+/** Whether `point` is inside a closed mesh, by counting crossings along a ray in both facing directions. */
+function insideMesh(mesh: Mesh, point: Vector3) {
+  const raycaster = new Raycaster(point, new Vector3(0.123, 0.457, 0.881).normalize());
+  const material = mesh.material as { side: number };
+  const side = material.side;
+  material.side = 2;
+  const hits: Intersection[] = [];
+  mesh.raycast(raycaster, hits);
+  material.side = side;
+  return hits.length % 2 === 1;
+}
+
+/** A point in a seat's frame, turned by the station heading, in aircraft coordinates. */
+function seatPoint(eye: Vec3, heading: number, [x, y, z]: Vec3) {
+  const c = Math.cos(heading);
+  const s = Math.sin(heading);
+  return new Vector3(eye[0] + x * c + z * s, eye[1] + y, eye[2] - x * s + z * c);
+}
+
+/** The head around a seat eye: the eye, the crown, both temples and the back of the head. */
+const head: Vec3[] = [[0, 0, 0], [0, 0.11, 0.02], [-0.08, 0.02, 0.05], [0.08, 0.02, 0.05], [0, 0.03, 0.12]];
+
+test('every seat eye and head is inside its airframe cabin', () => {
+  for (const archetype of archetypes) {
+    const definition: AircraftDefinition = aircraftDefinitions[archetype];
+    const model = exteriors[archetype].clone();
+    model.updateMatrixWorld(true);
+    const volume = visibleMeshes(model.getObjectByName('Cabin shell')!);
+    assert.ok(volume.length, `${archetype} should group its enclosing parts as a cabin shell`);
+    for (const station of definition.stations) {
+      const powered = station.role === 'observer' && poweredStation(definition.gunner?.station);
+      // A powered-turret gunner sits in the turret glazing.
+      const enclosure = powered ? visibleMeshes(placedTurret(definition)).filter((mesh) => /Glazed ball|Ball shell/.test(mesh.name)) : volume;
+      for (const offset of head) {
+        const point = seatPoint(station.eye, station.heading, offset);
+        assert.ok(enclosure.some((mesh) => insideMesh(mesh, point)),
+          `${archetype} ${station.label} head point ${offset} at ${point.toArray().map((v) => v.toFixed(2))} is outside the cabin`);
+      }
+    }
+  }
+});
+
+test('drawn gun barrel tips match the server muzzle within 5 cm', () => {
+  const aims: [number, number][] = [[0, 0], [0.6, 0.3], [-0.9, -0.4], [1.0, -0.5], [-0.3, 0.55]];
+  for (const archetype of archetypes) {
+    const definition: AircraftDefinition = aircraftDefinitions[archetype];
+    if (!definition.gunner || !definition.aimMount) continue;
+    for (const [yawCommand, pitchCommand] of aims) {
+      const mount = definition.aimMount;
+      const yaw = yawCommand * mount.yawLimit;
+      const pitch = (mount.pitchCenter ?? 0) + pitchCommand * mount.pitchLimit;
+      const turret = placedTurret(definition, yaw, pitch);
+      const swivel = turret.getObjectByName('Turret swivel')!;
+      const tips = swivel.children.filter((child) => child.name === 'Muzzle').sort((a, b) => a.position.x - b.position.x);
+      assert.equal(tips.length, 2, `${archetype} turret should mark both barrel tips`);
+      tips.forEach((tip, index) => {
+        const drawn = tip.getWorldPosition(new Vector3());
+        const fired = new Vector3(...muzzlePoint(mount, yaw, pitch, index ? 1 : -1));
+        assert.ok(drawn.distanceTo(fired) < 0.05,
+          `${archetype} barrel ${index} at aim ${yawCommand},${pitchCommand}: drawn ${drawn.toArray().map((v) => v.toFixed(3))}, ` +
+          `fired ${fired.toArray().map((v) => v.toFixed(3))}`);
+      });
+    }
+  }
+});
+
+/** Meshes that may cross the forward view: thin frames, clear glazing, moving rotors and the gunner's own weapon. */
+const frames = /Cabin frames|Opening rims|bow/;
+const clear = /Glazed ball|Clear|Propeller disc|Main rotor|Turret swivel/;
+/** The airframe's own wings and engines, seen from a side window, are the cues this view is for. */
+const flyingSurfaces = /wing|nacelle|intake|Tailplane|fin\b/i;
+function allowed(mesh: Object3D) {
+  if (flyingSurfaces.test(mesh.name)) return true;
+  for (let node: Object3D | null = mesh; node; node = node.parent) if (clear.test(node.name)) return true;
+  return false;
+}
+/** Points around a direction at 1.75°, so a frame wider than about 3.5° hits all of them. */
+const ring = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * 1.75, Math.sin(i * Math.PI / 4) * 1.75]);
+
+/** Directions within the clear forward view of a seat: ±50° across, 12° below to 35° above the line of sight. */
+function forwardHits(archetype: Archetype, eye: Vec3, heading: number, step: number) {
+  const meshes = visibleMeshes(fromInside(archetype));
+  const raycaster = new Raycaster();
+  raycaster.far = 60;
+  const origin = new Vector3(...eye);
+  const hitAt = (az: number, el: number) => {
+    const a = az * Math.PI / 180;
+    const e = el * Math.PI / 180;
+    const local: Vec3 = [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)];
+    const direction = seatPoint([0, 0, 0], heading, local).normalize();
+    raycaster.set(origin, direction);
+    return raycaster.intersectObjects(meshes, false)[0];
+  };
+  const blocked: string[] = [];
+  for (let az = -50; az <= 50; az += step) {
+    for (let el = -12; el <= 35; el += step) {
+      const hit = hitAt(az, el);
+      if (!hit) continue;
+      if (allowed(hit.object)) continue;
+      // A frame may be up to about 4 cm wide at arm's length, about 3.5° across.
+      if (frames.test(hit.object.name) && !ring.every(([a, e]) => hitAt(az + a, el + e))) continue;
+      blocked.push(`${hit.object.name} at ${az}°, ${el}°`);
+    }
+  }
+  return blocked;
+}
+
+test('nothing opaque blocks the forward view from any seat', () => {
+  const failures: string[] = [];
+  for (const archetype of archetypes) {
+    const definition: AircraftDefinition = aircraftDefinitions[archetype];
+    for (const station of definition.stations) {
+      // Powered-turret gunners look out of their own glazed turret, drawn from the cockpit.
+      if (station.role === 'observer' && poweredStation(definition.gunner?.station)) continue;
+      const blocked = forwardHits(archetype, station.eye, station.heading, 2.5);
+      if (blocked.length) failures.push(`${archetype} ${station.label}: ${blocked.length} blocked, ${blocked.slice(0, 6).join('; ')}`);
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('crew in shared cabins can see each other', () => {
+  const failures: string[] = [];
+  for (const archetype of ['tandem', 'fortress', 'helicopter'] as const) {
+    const [pilot, gunner] = aircraftDefinitions[archetype].stations;
+    // Frames are thin and seats are where the crew sit; anything else in the way blocks the view.
+    const meshes = visibleMeshes(fromInside(archetype))
+      .filter((mesh) => !frames.test(mesh.name) && !/Seat/.test(mesh.name) && !allowed(mesh));
+    for (const [from, to] of [[pilot, gunner], [gunner, pilot]]) {
+      const start = new Vector3(...from.eye);
+      const end = seatPoint(to.eye, to.heading, [0, 0.10, 0]);
+      const direction = end.clone().sub(start);
+      const raycaster = new Raycaster(start, direction.clone().normalize(), 0, direction.length());
+      const hit = raycaster.intersectObjects(meshes, false)[0];
+      if (hit) failures.push(`${archetype} ${from.label} to ${to.label}: ${hit.object.name} at ${hit.distance.toFixed(2)} m`);
+    }
+  }
+  assert.deepEqual(failures, []);
+});
