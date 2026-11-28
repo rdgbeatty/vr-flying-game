@@ -1,4 +1,5 @@
-import type { Layout, SeatRole } from '../shared/aircraft.ts';
+import type { SeatRole } from '../shared/aircraft.ts';
+import type { Layout } from '../shared/layouts.ts';
 import type { HeadsetReport } from '../shared/protocol.ts';
 import type { Activity } from '../shared/strike.ts';
 

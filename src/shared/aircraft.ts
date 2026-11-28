@@ -1,11 +1,10 @@
-import { crewMounts, fortressMounts, type CrewMounts } from './crew.ts';
-import { bomberApproach } from './defense.ts';
-import { escortRoute, fortressApproach } from './escort.ts';
-import { strikeMounts } from './strike.ts';
+import { crewMounts, pilotMounts, type CrewMounts, type PilotMounts } from './weapons.ts';
 import { KNOTS_PER_MPS, radians, type Vec3 } from './flight-math.ts';
 
+// Aircraft: airframe, flight model, seats and weapon mounts. Missions and maps live elsewhere,
+// so any aircraft can fly any mission whose requirements it meets.
+
 export type { Vec3 } from './flight-math.ts';
-export type AircraftKind = 'fixed-wing' | 'rotary-wing' | 'fortress' | 'bomber';
 export type SeatRole = 'pilot' | 'observer';
 
 export interface Station {
@@ -17,17 +16,38 @@ export interface Station {
   input: 'flight' | 'aim';
 }
 
+export interface AimMount {
+  position: Vec3;
+  yawLimit: number;
+  pitchLimit: number;
+  heading?: number;
+  muzzle?: number;
+  muzzleOffset?: number;
+}
+
+/** The gunner's cockpit interior. Each maps to a model in `client/cockpit.ts`. */
+export type GunnerStation = 'ball-turret' | 'port-window' | 'helicopter-glazing' | 'powered-nose';
+
 interface Airframe {
   name: string;
-  visual: AircraftKind;
+  /** Exterior model asset ids. A second aircraft of the same type uses the next livery. */
+  liveries: readonly string[];
   stations: readonly Station[];
-  bounds: { floor: number; ceiling: number; radius: number };
+  /** Below this altitude in metres the aircraft resets. */
+  floor: number;
   bankLimit: number;
-  weaponMounts?: typeof strikeMounts;
+  weaponMounts?: PilotMounts;
   crewMounts?: CrewMounts;
-  route?: readonly Vec3[];
-  aimMount?: { position: Vec3; yawLimit: number; pitchLimit: number; heading?: number; muzzle?: number; muzzleOffset?: number };
-  gunnerStation?: 'powered-nose';
+  aimMount?: AimMount;
+  gunner?: {
+    station: GunnerStation;
+    /** Exterior turret model asset id. */
+    turret: 'crewTurret' | 'poweredNose';
+    /** The direction the gunner faces, for pilot hints. */
+    faces: 'forward' | 'port' | 'rear';
+    /** A zoomable sensor scope at the gunner station. */
+    scope?: boolean;
+  };
 }
 
 export interface FixedWingDefinition extends Airframe {
@@ -68,11 +88,13 @@ const observer: Station = {
   role: 'observer', label: 'Observer', eye: [0, 0.98, 0.9], heading: 0,
   desktopView: { yaw: 1.8, pitch: 0.85 }, input: 'aim',
 };
-const bounds = { floor: 14, ceiling: 650, radius: 2400 };
+const fixedGuns = pilotMounts(['fixed-gun', [0, 0.12, -2.9]], ['arcade-bomb', [0, -0.24, -0.8]]);
+const noseGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'glide-bomb' });
+const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
+
 const trainer: FixedWingDefinition = {
-  name: 'Trainer', model: 'fixed-wing', visual: 'fixed-wing', stations: [pilot],
-  weaponMounts: strikeMounts,
-  bounds: { ...bounds, floor: 0 }, bankLimit: radians(30),
+  name: 'Trainer', model: 'fixed-wing', liveries: ['bluePlane', 'orangePlane'], stations: [pilot],
+  weaponMounts: fixedGuns, floor: 0, bankLimit: radians(30),
   aerodynamics: {
     mass: 850, wingArea: 17.5, chord: 1.55, span: 10,
     inertia: [1250, 1900, 1350], maxThrust: 2300, cruiseSpeed: 85 / KNOTS_PER_MPS,
@@ -84,18 +106,20 @@ const trainer: FixedWingDefinition = {
 export const aircraftDefinitions = {
   trainer,
   tandem: {
-    ...trainer, name: 'Tandem trainer', stations: [
+    ...trainer, name: 'Tandem trainer', liveries: ['tandemPlane'], stations: [
       { ...pilot, eye: [0, 1.12, -0.73] },
       { ...observer, eye: [0, 0.80, -2.84] },
-    ], crewMounts, gunnerStation: 'powered-nose',
+    ], crewMounts: noseGunner,
+    gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },
     aimMount: { position: [0, 0.44, -3.20], yawLimit: 1.05, pitchLimit: 0.6, muzzle: 1.18, muzzleOffset: 0.51 },
   },
   fortress: {
-    ...trainer, name: 'Portside Gunship', visual: 'fortress', weaponMounts: undefined, crewMounts: fortressMounts,
+    ...trainer, name: 'Portside Gunship', liveries: ['fortress'], weaponMounts: undefined, crewMounts: sideGunner,
     stations: [{ ...pilot, eye: [0, 1.28, -2.65] },
       { ...observer, eye: [-0.92, 1.18, 0.45], heading: Math.PI / 2, desktopView: { yaw: 1.15, pitch: 0.75 } }],
+    gunner: { station: 'port-window', turret: 'crewTurret', faces: 'port', scope: true },
     aimMount: { position: [-1.38, 0.35, 0.45], heading: Math.PI / 2, yawLimit: 1.10, pitchLimit: 0.6 },
-    route: escortRoute, bankLimit: radians(25),
+    bankLimit: radians(25),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 2500, wingArea: 49, chord: 2.45, span: 20,
       inertia: [3600, 8200, 6600], maxThrust: 6100, cruiseSpeed: 69 / KNOTS_PER_MPS,
@@ -103,9 +127,10 @@ export const aircraftDefinitions = {
     },
   },
   bomber: {
-    ...trainer, name: 'Lantern Bomber', visual: 'bomber', weaponMounts: strikeMounts, crewMounts: fortressMounts,
+    ...trainer, name: 'Lantern Bomber', liveries: ['bomber'], weaponMounts: fixedGuns, crewMounts: sideGunner,
     stations: [{ ...pilot, eye: [0, 1.32, -3.15] },
       { ...observer, eye: [0, 0.78, 3.8], heading: Math.PI, desktopView: { yaw: 1.15, pitch: 0.70 } }],
+    gunner: { station: 'ball-turret', turret: 'crewTurret', faces: 'rear' },
     aimMount: { position: [0, 0.37, 6.35], heading: Math.PI, yawLimit: 1.05, pitchLimit: 0.62 },
     bankLimit: radians(24),
     aerodynamics: {
@@ -115,17 +140,21 @@ export const aircraftDefinitions = {
     },
   },
   helicopter: {
-    name: 'Kestrel helicopter', model: 'rotary-wing', visual: 'rotary-wing',
-    weaponMounts: strikeMounts, crewMounts,
+    name: 'Kestrel helicopter', model: 'rotary-wing', liveries: ['helicopter'],
+    weaponMounts: fixedGuns, crewMounts: noseGunner,
     stations: [{ ...pilot, eye: [-0.43, 1, -0.9] }, { ...observer, eye: [0.43, 1, -0.55] }],
+    gunner: { station: 'helicopter-glazing', turret: 'crewTurret', faces: 'forward' },
     aimMount: { position: [0, 0.18, -2.47], yawLimit: 1.05, pitchLimit: 0.6 },
-    bounds: { ...bounds, floor: 5 }, defaultThrottle: 0.5,
+    floor: 5, defaultThrottle: 0.5,
     bankLimit: radians(17), pitchLimit: radians(15),
     turnRate: 0.90, response: 3.5, speed: { max: 24, vertical: 13 },
   },
 } satisfies Record<string, AircraftDefinition>;
 
 export type Archetype = keyof typeof aircraftDefinitions;
+export const archetypes = Object.keys(aircraftDefinitions) as Archetype[];
+export const aircraftDefinition = (archetype: Archetype): AircraftDefinition => aircraftDefinitions[archetype];
+
 export interface Spawn {
   id: string;
   archetype: Archetype;
@@ -133,31 +162,13 @@ export interface Spawn {
   heading: number;
 }
 
-export const layouts = {
-  separate: {
-    label: 'Separate planes',
-    aircraft: [
-      { id: 'blue', archetype: 'trainer', position: [-8, 282, 195], heading: 0 },
-      { id: 'orange', archetype: 'trainer', position: [8, 286, 195], heading: 0 },
-    ],
-  },
-  shared: {
-    label: 'Shared plane',
-    aircraft: [{ id: 'tandem', archetype: 'tandem', position: [0, 284, 195], heading: 0 }],
-  },
-  fortress: {
-    label: 'Portside Gunship',
-    aircraft: [{ id: 'fortress', archetype: 'fortress', position: fortressApproach, heading: 0 }],
-  },
-  bomber: {
-    label: 'Lantern Bomber',
-    aircraft: [{ id: 'lantern', archetype: 'bomber', position: bomberApproach, heading: 0 }],
-  },
-  rotary: {
-    label: 'Helicopter',
-    aircraft: [{ id: 'hover', archetype: 'helicopter', position: [0, 94, 120], heading: 0 }],
-  },
-} satisfies Record<string, { label: string; aircraft: Spawn[] }>;
-
-export type Layout = keyof typeof layouts;
 export const seatId = (aircraftId: string, role: SeatRole) => `${aircraftId}/${role}`;
+
+/** Whether the aircraft can carry each kind of mission requirement. */
+export function aircraftCapabilities(definition: AircraftDefinition) {
+  return {
+    pilotGuns: Boolean(definition.weaponMounts),
+    bombs: Boolean(definition.weaponMounts?.bomb),
+    gunner: Boolean(definition.crewMounts && definition.aimMount),
+  };
+}

@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from '../src/server/room.ts';
-import { aircraftDefinitions, layouts } from '../src/shared/aircraft.ts';
-import type { CrewAction } from '../src/shared/crew.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { spawnPoints } from '../src/shared/missions/catalog.ts';
+const hoverSpawn = { id: 'hover', archetype: 'helicopter' as const, position: spawnPoints('flight', ['helicopter'])[0], heading: 0 };
+import type { CrewAction } from '../src/shared/weapons.ts';
 import { neutralFlight, rotaryWing, spawnFlight, STEP } from '../src/shared/flight.ts';
 import { rotateVector } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { rotorApproach, rotorMarkerHeight, rotorTargets } from '../src/shared/rotor-strike.ts';
+import { rotorApproach, rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
 import { cycleRotaryHold } from '../src/shared/rotary-wing.ts';
 
 test('rotary hold brakes a moving helicopter and supports turning or translating at constant altitude', () => {
   const config = aircraftDefinitions.helicopter;
-  const state = spawnFlight(layouts.rotary.aircraft[0], config);
+  const state = spawnFlight(hoverSpawn, config);
   if (state.model !== 'rotary-wing') return assert.fail('expected a rotary-wing airframe');
   const fly = (seconds: number, pitch = 0, roll = 0, yaw = 0, throttle = 0.5) => {
     for (let i = 0; i < seconds * 30; i++) {
@@ -139,12 +141,12 @@ test('rotary flight practice brakes on stale input, parks on disconnect and rese
   step(30);
   assert.deepEqual(craft().position, parked);
   send('replacement', { v, type: 'reset' });
-  assert.deepEqual(craft().position, layouts.rotary.aircraft[0].position);
+  assert.deepEqual(craft().position, hoverSpawn.position);
   assert.equal(craft().generation, 1);
 });
 
-test('helicopter strike is only available in rotary rooms', () => {
+test('helicopter strike accepts any armed aircraft', () => {
   const create = (layout: string) => readClientMessage(JSON.stringify({ v, type: 'create', layout, activity: 'rotor-strike' }));
   assert.ok(create('rotary'));
-  assert.equal(create('shared'), null);
+  assert.ok(create('shared'));
 });

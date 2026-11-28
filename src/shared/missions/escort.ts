@@ -1,6 +1,6 @@
-import type { Vec3 } from './flight-math.ts';
+import type { Vec3 } from '../flight-math.ts';
 
-export const fortressApproach: Vec3 = [-75, 62, 145];
+export const escortApproach: Vec3 = [-75, 62, 145];
 export const escortDuration = 780;
 export const convoyStart: Vec3 = [-235, 0, 105];
 export const convoyEnd: Vec3 = [-230, 0, -306];

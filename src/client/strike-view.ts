@@ -1,28 +1,25 @@
 import {
   BufferGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, RingGeometry,
-  Sprite, SpriteMaterial, Vector3, type World,
+  Vector3, type World,
 } from '@iwsdk/core';
+import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp, rotateVector } from '../shared/flight-math.ts';
-import { defenseCheckpoint, defenseDrones, defenseExit, defenseObjective, payloadReady } from '../shared/defense.ts';
-import { rotorMarkerHeight, rotorTargets } from '../shared/rotor-strike.ts';
-import { escortEnemies } from '../shared/escort.ts';
+import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import { bombPoint, bombRadius, escortMarkerHeight, strikeMounts, strikeTargets, targetHealth, targetMarkerHeight, tracerSpeed } from '../shared/strike.ts';
 import type { StrikeEvent, StrikeSnapshot } from '../shared/strike.ts';
+import { bombPoint, bombRadius, tracerSpeed } from '../shared/weapons.ts';
+import { ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 
-const cueGold = 0xffcf76;
-const cueReady = 0x9ff4c4;
+/** Enough target slots for the mission with the most targets. */
+const targetSlots = Math.max(...Object.values(missions).map(({ targets }) => targets.length));
+/** Drones are marked just above themselves. */
+const airMarkerHeight = 8;
+const convoyMarkerHeight = 61;
 const tracer = new CylinderGeometry(0.15, 0.15, 1, 5);
 const burst = new IcosahedronGeometry(1, 1);
 const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
 const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
-
-function marker(width: number, height: number, color: number, rotation = 0) {
-  const sprite = new Sprite(new SpriteMaterial({ color, rotation, toneMapped: false }));
-  sprite.scale.set(width, height, 1);
-  return sprite;
-}
 
 function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
@@ -88,9 +85,9 @@ class StrikeAudio {
 
 export async function createStrikeView(world: World) {
   const [targets, trucks, drones] = await Promise.all([
-    Promise.all(strikeTargets.map(() => world.assets.instantiate<Group>('rangeTarget'))),
+    Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('rangeTarget'))),
     Promise.all([0, 1, 2].map(() => world.assets.instantiate<Group>('convoyTruck'))),
-    Promise.all(defenseDrones.map(() => world.assets.instantiate<Group>('defenseDrone'))),
+    Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('defenseDrone'))),
   ]);
   return new StrikeView(world, targets, trucks, drones);
 }
@@ -103,10 +100,8 @@ export class StrikeView {
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: cueGold, side: DoubleSide, toneMapped: false }));
   private readonly targets;
-  private readonly defenseCue = marker(16, 11, 0x69e2d5);
-  private readonly convoy = new Group();
-  private readonly convoyFrom = new Vector3();
-  private readonly convoyTo = new Vector3();
+  private readonly defenseCue = new DefenseCue();
+  private readonly convoy: ConvoyView;
   private movePeriod = 50;
   private readonly direction = new Vector3();
   private readonly end = new Vector3();
@@ -123,15 +118,13 @@ export class StrikeView {
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
     this.dropCue.visible = false;
-    this.targets = strikeTargets.map((definition, index) => {
+    this.targets = models.map((model, index) => {
       const root = new Group();
-      root.name = `Range target ${definition.id}`;
-      root.position.set(...definition.position);
-      const model = models[index];
+      root.name = `Range target ${index + 1}`;
       const diamond = marker(4.2, 4.2, cueGold, Math.PI / 4);
       // Raise the markers into the windscreen during the default approach.
       diamond.name = 'Objective diamond';
-      diamond.position.y = targetMarkerHeight;
+      diamond.position.y = missions.strike.markerHeight;
       const track = marker(8, 1.25, 0x2c2d26);
       track.name = 'Target health track';
       track.position.y = 43.5;
@@ -157,19 +150,8 @@ export class StrikeView {
     }
     for (const effect of this.effects) this.root.add(effect.mesh);
     this.root.add(this.dropCue);
-    this.convoy.name = 'Friendly convoy';
-    this.convoy.visible = false;
-    trucks.forEach((truck, index) => {
-      truck.position.set(0, 0, index * 11);
-      this.convoy.add(truck);
-    });
-    const friendly = marker(7.4, 4.4, 0x69e2d5);
-    friendly.name = 'Friendly convoy marker';
-    friendly.position.set(0, escortMarkerHeight, 11);
-    this.convoy.add(friendly);
-    this.defenseCue.name = 'Sortie navigation marker';
-    this.defenseCue.visible = false;
-    this.root.add(this.convoy, this.defenseCue);
+    this.convoy = new ConvoyView(trucks, convoyMarkerHeight);
+    this.root.add(this.convoy.root, this.defenseCue.root);
     world.createTransformEntity(this.root);
   }
 
@@ -192,34 +174,25 @@ export class StrikeView {
     this.tick = tick;
     this.movePeriod = clamp(now - this.arrivedAt, 33, 140);
     this.arrivedAt = now;
-    const { defense } = snapshot;
-    const rotorStrike = snapshot.activity === 'rotor-strike';
-    const definitions = defense ? defenseDrones : snapshot.convoy ? escortEnemies : rotorStrike ? rotorTargets : strikeTargets;
-    const markHeight = defense ? 8 : snapshot.convoy ? escortMarkerHeight : rotorStrike ? rotorMarkerHeight : targetMarkerHeight;
-    const stage = defense?.stage;
-    this.defenseCue.visible = stage === 'checkpoint' || stage === 'payload' || stage === 'exit';
-    if (stage === 'checkpoint') this.defenseCue.position.set(...defenseCheckpoint);
-    if (stage === 'payload') this.defenseCue.position.set(defenseObjective[0], defenseCheckpoint[1], defenseObjective[2]);
-    if (stage === 'exit') this.defenseCue.position.set(...defenseExit);
-    if (defense && flight && !observer) {
-      this.dropReady = stage === 'payload' && payloadReady(flight.position);
-    }
-    this.defenseCue.material.color.setHex(this.dropReady ? cueReady : 0x69e2d5);
-    this.convoy.visible = Boolean(snapshot.convoy);
-    if (snapshot.convoy) {
-      this.convoyTo.set(...snapshot.convoy.position);
-      this.convoyFrom.copy(fresh ? this.convoyTo : this.convoy.position);
-      this.convoy.position.copy(this.convoyFrom);
-    }
+    const definition = mission(snapshot.activity);
+    const air = definition.markerHeight === undefined;
+    const markHeight = definition.markerHeight ?? airMarkerHeight;
+    this.defenseCue.receive(snapshot, fresh, flight, observer);
+    this.convoy.receive(snapshot, fresh);
+    this.dropReady = this.defenseCue.dropReady;
     for (const [index, target] of this.targets.entries()) {
       const info = snapshot.targets[index];
-      const newlyVisible = !target.root.visible || (Boolean(defense) && !target.drone.visible);
+      const newlyVisible = !target.root.visible || (air && !target.drone.visible);
       target.root.visible = Boolean(info && info.active !== false);
       if (!info || !target.root.visible) continue;
-      const definition = definitions[index];
+      const spec = this.targetSpec(snapshot, info.id);
+      if (!spec) {
+        target.root.visible = false;
+        continue;
+      }
       const hp = info.health;
       target.root.name = `Range target ${info.id}`;
-      target.to.set(...(info.position ?? definition.position));
+      target.to.set(...(info.position ?? spec.position));
       target.from.copy(fresh || newlyVisible ? target.to : target.root.position);
       target.root.position.copy(target.from);
       target.diamond.position.y = markHeight;
@@ -227,26 +200,29 @@ export class StrikeView {
       target.stem.position.y = (markHeight + 1) / 2;
       target.stem.scale.y = (markHeight - 9) / 38;
       target.diamond.visible = target.track.visible = target.health.visible = hp > 0;
-      target.model.visible = target.stem.visible = !defense && hp > 0;
-      target.drone.visible = Boolean(defense) && hp > 0;
-      target.wreck.visible = !defense && hp === 0;
-      if (defense) {
+      target.model.visible = target.stem.visible = !air && hp > 0;
+      target.drone.visible = air && hp > 0;
+      target.wreck.visible = !air && hp === 0;
+      if (air) {
         this.direction.copy(target.to).sub(target.from);
         if (this.direction.lengthSq() > 0.01) target.drone.rotation.y = Math.atan2(-this.direction.x, -this.direction.z);
       }
-      const maximum = targetHealth(snapshot.activity, definition);
-      target.health.scale.x = 7.4 * (hp / maximum);
-      target.health.material.color.setHex(hp * 2 <= maximum ? cueGold : cueReady);
+      target.health.scale.x = 7.4 * (hp / spec.health);
+      target.health.material.color.setHex(hp * 2 <= spec.health ? cueGold : cueReady);
       const marked = designation === info.id;
       target.diamond.material.color.setHex(marked ? 0x80eaff : cueGold);
       target.diamond.scale.set(marked ? 6.6 : 4.2, marked ? 6.6 : 4.2, 1);
     }
-    if (!defense && !observer && !snapshot.complete && flight?.weapons && flight.weapons.bomb !== 0 && flight.weapons.bombReadyAt <= tick) {
-      const offset = rotateVector(flight.orientation, ...strikeMounts.bomb.position);
+    const bombMount = flight && aircraftDefinitions[flight.archetype].weaponMounts?.bomb;
+    if (!air && !snapshot.defense && bombMount && !observer && !snapshot.complete && flight?.weapons &&
+      flight.weapons.bomb !== 0 && flight.weapons.bombReadyAt <= tick) {
+      const offset = rotateVector(flight.orientation, ...bombMount.position);
       const point = bombPoint([flight.position[0] + offset[0], flight.position[1] + offset[1], flight.position[2] + offset[2]],
         rotateVector(flight.orientation, 0, 0, -1));
-      this.dropReady = strikeTargets.some(({ position }, index) => (snapshot.targets[index]?.health ?? 0) > 0 &&
-        Math.hypot(position[0] - point[0], position[2] - point[2]) <= bombRadius);
+      this.dropReady = snapshot.targets.some(({ id, health, position }) => {
+        const [x, , z] = position ?? this.targetSpec(snapshot, id)?.position ?? [Infinity, 0, Infinity];
+        return health > 0 && Math.hypot(x - point[0], z - point[2]) <= bombRadius;
+      });
       this.dropCue.visible = true;
       this.dropCue.position.set(point[0], 0.28, point[2]);
       this.dropCue.material.color.setHex(this.dropReady ? cueReady : cueGold);
@@ -293,6 +269,11 @@ export class StrikeView {
     }
   }
 
+  /** The mission's definition of a target, found by id. */
+  private targetSpec(snapshot: StrikeSnapshot, id: string): MissionTarget | undefined {
+    return mission(snapshot.activity).targets.find((target) => target.id === id);
+  }
+
   private clearEffects() {
     for (const effect of this.effects) effect.mesh.visible = false;
     for (const bomb of this.bombs) bomb.visible = false;
@@ -307,7 +288,7 @@ export class StrikeView {
     if (!this.snapshot) return;
     if (this.snapshot.convoy || this.snapshot.defense) {
       const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
-      this.convoy.position.lerpVectors(this.convoyFrom, this.convoyTo, blend);
+      this.convoy.render(blend);
       for (const target of this.targets) {
         if (target.root.visible) target.root.position.lerpVectors(target.from, target.to, blend);
       }

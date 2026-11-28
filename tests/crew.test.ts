@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from '../src/server/room.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
-import { crewMounts, type CrewAction } from '../src/shared/crew.ts';
+import type { CrewAction } from '../src/shared/weapons.ts';
+const crewMounts = aircraftDefinitions.tandem.crewMounts;
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
-import { strikeTargets, targetMarkerHeight } from '../src/shared/strike.ts';
+import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { loadCrew, StrikeRange } from '../src/server/strike.ts';
 
 function training() {
@@ -163,10 +164,11 @@ test('heading hold yields to the pilot and release, disconnect, and shared reset
   assert.equal(room.snapshot().seats[0].occupant, 'gunner');
 });
 
-test('crew actions reject unsupported layouts, malformed requests and stale generations', () => {
+test('crew actions reject aircraft without a gunner, malformed requests and stale generations', () => {
   const read = (message: object): ClientMessage | null => readClientMessage(JSON.stringify({ v, ...message }));
   assert.ok(read({ type: 'create', layout: 'shared', activity: 'crew' }));
-  assert.equal(read({ type: 'create', layout: 'rotary', activity: 'crew' }), null);
+  assert.ok(read({ type: 'create', layout: 'rotary', activity: 'crew' }), 'the helicopter has a gunner station');
+  assert.equal(read({ type: 'create', layout: 'separate', activity: 'crew' }), null);
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'pilot-reset' }), null);
   assert.equal(read({ type: 'aim', seq: 1, generation: 0, fire: 'yes', command: { pitch: 0, yaw: 0 } }), null);
   const { send, state, gunner, aim } = training();

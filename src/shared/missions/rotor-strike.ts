@@ -1,4 +1,4 @@
-import type { Vec3 } from './flight-math.ts';
+import type { Vec3 } from '../flight-math.ts';
 
 export const rotorApproach: Vec3 = [-231, 34, 145];
 export const rotorMarkerHeight = 32;

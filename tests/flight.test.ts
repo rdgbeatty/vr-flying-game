@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aircraftDefinitions, layouts } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { layouts } from '../src/shared/layouts.ts';
+import { spawnPoints } from '../src/shared/missions/catalog.ts';
 import { fixedWing, spawnFixedWing } from '../src/shared/fixed-wing.ts';
 import { neutralFlight, rotaryWing, spawnFlight, STEP } from '../src/shared/flight.ts';
 import {
@@ -11,7 +13,7 @@ import { airstrip } from '../src/shared/runway.ts';
 
 const trainer = aircraftDefinitions.trainer;
 const fixture = (altitude = 600) => spawnFixedWing({
-  ...layouts.separate.aircraft[0], position: [0, altitude, 0],
+  ...layouts.separate.aircraft[0], heading: 0, position: [0, altitude, 0],
 }, trainer);
 const speed = (state: FixedWingState) => Math.hypot(...state.velocity);
 const knots = (state: FixedWingState) => speed(state) * KNOTS_PER_MPS;
@@ -185,7 +187,7 @@ test('hard and off-runway contact request a reset', () => {
 
 test('rotary wing still hovers at half collective, climbs, descends, yaws and translates', () => {
   const config = aircraftDefinitions.helicopter;
-  const spawn = layouts.rotary.aircraft[0];
+  const spawn = { ...layouts.rotary.aircraft[0], position: spawnPoints('flight', ['helicopter'])[0], heading: 0 };
   const state = spawnFlight(spawn, config);
   assert.equal(state.model, 'rotary-wing');
   const hover = neutralFlight(0.5);

@@ -1,9 +1,10 @@
 import {
-  defenseCheckpoint, defenseDrones, defenseExit, defenseTuning, payloadReady,
+  defenseCheckpoint, defenseDrones, defenseExit, defenseObjective, defenseTuning, payloadReady,
   type DefenseIntensity, type DefenseSnapshot,
-} from '../shared/defense.ts';
-import type { FlightPose } from '../shared/flight-state.ts';
-import { orientationFromEuler, rotateVector, type Vec3 } from '../shared/flight-math.ts';
+} from '../../shared/missions/defense.ts';
+import type { FlightPose } from '../../shared/flight-state.ts';
+import { orientationFromEuler, rotateVector, type Vec3 } from '../../shared/flight-math.ts';
+import type { Objective, ObjectiveHost, ObjectiveStep, Target } from './objective.ts';
 
 export interface DefenseDroneState {
   position: Vec3;
@@ -17,7 +18,7 @@ function nearGate([x, y, z]: Vec3, gate: Vec3) {
   return Math.hypot(x - gate[0], z - gate[2]) <= 78 && Math.abs(y - gate[1]) <= 63;
 }
 
-export class DefenseSortie {
+class DefenseSortie {
   readonly state: DefenseSnapshot;
   readonly endless: boolean;
   private age = 0;
@@ -88,3 +89,69 @@ export class DefenseSortie {
     }
   }
 }
+
+const SECURED_POINTS = 200;
+const PAYLOAD_POINTS = 150;
+
+/**
+ * Defend the lead aircraft from drone waves. The full sortie adds a checkpoint, a payload drop and an exit gate.
+ * Endless defense repeats the waves for score.
+ */
+export class DefenseObjective implements Objective {
+  private sortie: DefenseSortie;
+
+  constructor(intensity: DefenseIntensity, endless: boolean) {
+    this.sortie = new DefenseSortie(intensity, endless);
+  }
+
+  get failed() { return this.sortie.failed; }
+  get wave() { return this.sortie.state.wave; }
+
+  /** Drones wait offstage until their wave. */
+  prepare(target: Target) {
+    target.active = false;
+    target.wave = undefined;
+  }
+
+  restart() {
+    this.sortie = new DefenseSortie(this.sortie.state.intensity, this.sortie.endless);
+  }
+
+  step(host: ObjectiveHost, { lead, pilotPresent, finished }: ObjectiveStep) {
+    if (!pilotPresent) {
+      host.holdDrops();
+      return;
+    }
+    if (!lead || finished) return;
+    this.sortie.step(lead, host.targets as Target[], (from, damage) => host.fireAtLead(from, damage));
+    if (this.sortie.state.stage === 'secured') {
+      host.addScore(SECURED_POINTS);
+      host.complete();
+      host.clearDrops();
+    }
+  }
+
+  destroyed() {}
+
+  release(position: Vec3) {
+    return this.sortie.release(position) ? 'payload' as const : false;
+  }
+
+  /** Where a released payload lands. */
+  get payloadTarget() { return defenseObjective; }
+
+  enemyHit(host: ObjectiveHost, damage: number) {
+    this.sortie.damage(damage);
+    if (this.sortie.failed) host.clearDrops();
+  }
+
+  payloadDelivered(host: ObjectiveHost) {
+    this.sortie.delivered();
+    host.addScore(PAYLOAD_POINTS);
+  }
+
+  leadLost() { this.sortie.fail(); }
+
+  snapshot() { return { defense: { ...this.sortie.state } }; }
+}
+

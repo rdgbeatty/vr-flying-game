@@ -14,7 +14,7 @@ import { bankAngle } from '../src/shared/flight-math.ts';
 import { neutralFlight } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, SOCKET_PATH } from '../src/shared/protocol.ts';
 import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/protocol.ts';
-import { strikeTargets } from '../src/shared/strike.ts';
+import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { trainerAim } from './trainer-aim.ts';
 
 type ServerMessageType = ServerMessage["type"];

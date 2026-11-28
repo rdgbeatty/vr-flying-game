@@ -2,6 +2,7 @@ import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
 import type { ClientMessage, GameListing, ServerMessage, Snapshot } from '../shared/protocol.ts';
 import type { Profile, Sortie, Unlock } from '../shared/progression.ts';
 import { deriveSeat, unseated, type SeatContext } from './seat-context.ts';
+import { mission } from '../shared/missions/catalog.ts';
 import type { LobbyOptions } from './settings.ts';
 
 /** A client message before the connection adds the protocol version. */
@@ -202,7 +203,7 @@ export class ClientSession {
       type: 'create', layout, activity,
       ...(listed ? { listed: true as const } : {}),
       ...(layout !== 'separate' && assistedCrew ? { assistedCrew: true as const } : {}),
-      ...(activity === 'defense' || activity === 'endless' ? { intensity } : {}),
+      ...(mission(activity).intensity ? { intensity } : {}),
     });
   }
 

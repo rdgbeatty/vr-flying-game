@@ -1,7 +1,7 @@
-import type { Layout } from '../../shared/aircraft.ts';
-import type { DefenseIntensity } from '../../shared/defense.ts';
+import { supportsActivity, type Layout } from '../../shared/layouts.ts';
+import type { DefenseIntensity } from '../../shared/missions/defense.ts';
 import type { Sortie, Unlock } from '../../shared/progression.ts';
-import { supportsActivity, type Activity } from '../../shared/strike.ts';
+import type { Activity } from '../../shared/strike.ts';
 import { element } from '../dom.ts';
 import type { ClientSession } from '../session.ts';
 import { offersAssistedCrew, showsIntensity, withLayout, type LobbyOptions, type Store } from '../settings.ts';

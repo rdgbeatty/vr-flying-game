@@ -1,29 +1,26 @@
-import type { AircraftDefinition } from '../shared/aircraft.ts';
+import type { AimMount } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
 import { dot, orientationFromEuler, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { STEP } from '../shared/flight.ts';
-import { bombPoint, bombRadius, escortMarkerHeight, strikeTargets, targetHealth, targetMarkerHeight, tracerSpeed } from '../shared/strike.ts';
-import type { StrikeActivity, StrikeEvent, StrikeSnapshot, Weapon, WeaponReadout } from '../shared/strike.ts';
-
+import { mission, missionTargets, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
+import type { DefenseIntensity } from '../shared/missions/defense.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import { rotorMarkerHeight, rotorTargets } from '../shared/rotor-strike.ts';
-import { defenseDrones, defenseObjective, type DefenseIntensity } from '../shared/defense.ts';
-import { DefenseSortie, type DefenseDroneState } from './defense.ts';
-import type { CrewMounts, CrewReadout } from '../shared/crew.ts';
-import { convoyEnd, convoyStart, escortDuration, escortEnemies, type ConvoySnapshot } from '../shared/escort.ts';
+import type { StrikeActivity, StrikeEvent, StrikeSnapshot, WeaponReadout } from '../shared/strike.ts';
+import {
+  bombPoint, bombRadius, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
+} from '../shared/weapons.ts';
+import { DefenseObjective } from './objectives/defense.ts';
+import { EscortObjective } from './objectives/escort.ts';
+import type { Objective, ObjectiveHost, Target } from './objectives/objective.ts';
+import { RangeObjective, TargetsObjective } from './objectives/targets.ts';
 
-type AimMount = NonNullable<AircraftDefinition['aimMount']>;
-type Mounts = NonNullable<AircraftDefinition['weaponMounts']>;
 type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; target?: string };
-type Target = DefenseDroneState & {
-  definition: typeof strikeTargets[number];
-  destination?: Vec3;
-  renewAt: number;
-};
 type Projectile = {
   id: number; from: Vec3; direction: Vec3; distance: number; traveled: number;
   aircraftId: string; damage: number; station?: 'observer';
 };
+
+// Hit boxes around a target's position: ground robots have a hull and turret; drones have one box.
 const hullLow: Vec3 = [-3.84, 0, -2.95];
 const hullHigh: Vec3 = [3.84, 3.65, 2.95];
 const turretLow: Vec3 = [-1.85, 3.3, -1.65];
@@ -50,12 +47,12 @@ function collisionDistance(from: Vec3, direction: Vec3, center: Vec3, low: Vec3,
 
 const alongShot = (from: Vec3, direction: Vec3, distance: number): Vec3 =>
   [from[0] + direction[0] * distance, from[1] + direction[1] * distance, from[2] + direction[2] * distance];
-const freshConvoy = (): ConvoySnapshot => ({ position: [...convoyStart], progress: 0, health: 100, failed: false });
 
-export function loadWeapons(mounts: Mounts, activity: StrikeActivity): WeaponReadout {
+/** Fresh pilot ammunition for a mission. */
+export function loadWeapons(mounts: PilotMounts, activity: StrikeActivity): WeaponReadout {
+  const { loadout } = mission(activity);
   return {
-    gun: activity === 'range' ? null : (activity === 'defense' || activity === 'endless') ? 0 : mounts.gun.ammo,
-    bomb: activity === 'range' ? null : (activity === 'crew' || activity === 'endless' || activity === 'rotor-strike') ? 0 : activity === 'defense' ? 1 : mounts.bomb.ammo,
+    gun: startingRounds(loadout.gun, mounts.gun.ammo), bomb: startingRounds(loadout.bomb, mounts.bomb.ammo),
     gunReadyAt: 0, bombReadyAt: 0,
   };
 }
@@ -73,35 +70,63 @@ function mountPosition(pose: FlightPose, position: Vec3): Vec3 {
   return [pose.position[0] + offset[0], pose.position[1] + offset[1], pose.position[2] + offset[2]];
 }
 
+function createObjective(definition: MissionDefinition, intensity: DefenseIntensity): Objective {
+  switch (definition.objective) {
+    case 'range': return new RangeObjective();
+    case 'escort': return new EscortObjective();
+    case 'defense': return new DefenseObjective(intensity, Boolean(definition.endless));
+    default: return new TargetsObjective();
+  }
+}
+
+/**
+ * Combat for one mission run: weapons, projectiles, drops, damage, events and score.
+ * The mission's objective decides how targets move and when the run completes or fails.
+ */
 export class StrikeRange {
+  readonly activity: StrikeActivity;
+  private readonly definition: MissionDefinition;
+  private readonly objective: Objective;
   private readonly targets: Target[];
   private readonly drops: Drop[] = [];
   private readonly projectiles: Projectile[] = [];
   private readonly events: StrikeEvent[] = [];
+  private readonly host: ObjectiveHost;
+  private readonly creditTarget?: (id: string, completed: boolean) => void;
+  /** Air targets are hit with drone boxes and marked where they fly. */
+  private readonly airTargets: boolean;
   private nextId = 0;
   private score = 0;
   private complete = false;
+  private lead?: { id: string; pose: FlightPose };
+  private tick = 0;
   aborted = false;
-  private readonly creditTarget?: (id: string, completed: boolean) => void;
-  private convoy?: ConvoySnapshot;
-  private escortTicks = 0;
-  private defense?: DefenseSortie;
-  readonly activity: StrikeActivity;
   run = 0;
 
   constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard',
-    creditTarget?: (id: string, completed: boolean) => void, introductory = false) {
+    creditTarget?: (id: string, completed: boolean) => void, targetCount?: number) {
     this.activity = activity;
+    this.definition = mission(activity);
     this.creditTarget = creditTarget;
-    const airDefense = activity === 'defense' || activity === 'endless';
-    const makeTarget = (definition: Target['definition'], destination?: Vec3): Target =>
-      ({ definition, position: [...definition.position], destination, health: targetHealth(activity, definition),
-        renewAt: 0, nextShot: 0, ...(airDefense ? { active: false } : {}) });
-    this.targets = activity === 'escort' ? escortEnemies.map((definition) => makeTarget(definition, definition.destination)) :
-      (airDefense ? defenseDrones : activity === 'rotor-strike' ? rotorTargets : introductory ? strikeTargets.slice(0, 2) : strikeTargets)
-        .map((definition) => makeTarget(definition));
-    if (activity === 'escort') this.convoy = freshConvoy();
-    if (airDefense) this.defense = new DefenseSortie(intensity, activity === 'endless');
+    this.objective = createObjective(this.definition, intensity);
+    this.airTargets = this.definition.markerHeight === undefined;
+    this.targets = missionTargets(activity, targetCount).map((definition) => ({
+      definition, position: [...definition.position], health: definition.health, renewAt: 0, nextShot: 0,
+    }));
+    for (const target of this.targets) this.objective.prepare?.(target);
+    this.host = {
+      targets: this.targets,
+      addScore: (points) => { this.score += points; },
+      complete: () => { this.complete = true; },
+      fireAtLead: (from, damage) => this.fireAtLead(from, damage),
+      clearDrops: () => { this.drops.length = 0; },
+      holdDrops: () => {
+        for (const drop of this.drops) {
+          drop.start++;
+          drop.impact++;
+        }
+      },
+    };
   }
 
   restart() {
@@ -109,27 +134,23 @@ export class StrikeRange {
     this.score = 0;
     this.complete = false;
     this.aborted = false;
-    if (this.convoy) {
-      this.convoy = freshConvoy();
-      this.escortTicks = 0;
-    }
-    if (this.defense) this.defense = new DefenseSortie(this.defense.state.intensity, this.defense.endless);
+    this.objective.restart();
     this.drops.length = this.events.length = 0;
     this.projectiles.length = 0;
     for (const target of this.targets) {
-      target.health = targetHealth(this.activity, target.definition);
+      target.health = target.definition.health;
       target.renewAt = target.nextShot = 0;
-      if (this.defense) {
-        target.active = false;
-        target.wave = undefined;
-      }
       target.position = [...target.definition.position];
+      this.objective.prepare?.(target);
     }
   }
 
-  private get finished() { return this.aborted || this.complete || this.convoy?.failed || this.defense?.failed; }
+  private get finished() { return this.aborted || this.complete || this.objective.failed; }
 
+  /** Completed or ended by the host. */
   get ended() { return this.aborted || this.complete; }
+  get failed() { return this.objective.failed; }
+  get wave() { return this.objective.wave; }
 
   abort() {
     if (this.ended) return;
@@ -138,19 +159,18 @@ export class StrikeRange {
     this.projectiles.length = 0;
   }
 
-  get defenseWave() { return this.defense?.state.wave ?? 0; }
-  get defenseFailed() { return this.defense?.failed === true; }
-  failDefense() {
-    if (!this.defense || this.complete) return;
-    this.defense.fail();
+  /** The lead aircraft crashed or left the play area. Missions that follow it fail. */
+  leadLost() {
+    if (!this.objective.leadLost || this.complete) return;
+    this.objective.leadLost();
     this.drops.length = 0;
   }
 
-  fire(kind: Weapon, aircraftId: string, pose: FlightPose, mounts: Mounts, weapons: WeaponReadout,
-    tick: number) {
+  fire(kind: Weapon, aircraftId: string, pose: FlightPose, mounts: PilotMounts, weapons: WeaponReadout, tick: number) {
     const ready = kind === 'gun' ? 'gunReadyAt' : 'bombReadyAt';
     if (this.finished || weapons[kind] === 0 || weapons[ready] > tick) return;
-    if (this.defense && (kind !== 'bomb' || !this.defense.release(pose.position))) return;
+    const payload = Boolean(this.objective.release);
+    if (payload && (kind !== 'bomb' || !this.objective.release!(pose.position))) return;
     const mount = mounts[kind];
     if (weapons[kind] !== null) weapons[kind]--;
     weapons[ready] = tick + mount.cooldown;
@@ -162,10 +182,19 @@ export class StrikeRange {
     } else {
       const id = this.event(tick, 'drop', aircraftId, from);
       this.drops.push({
-        id, from, to: this.defense ? defenseObjective : bombPoint(from, heading), start: tick,
-        impact: tick + 35, aircraftId, damage: mount.damage, ...(this.defense ? { style: 'payload' as const } : {}),
+        id, from, to: payload ? [...this.objective.payloadTarget!] : bombPoint(from, heading), start: tick,
+        impact: tick + 35, aircraftId, damage: mount.damage, ...(payload ? { style: 'payload' as const } : {}),
       });
     }
+  }
+
+  private fireAtLead(position: Vec3, damage: number) {
+    const lead = this.lead;
+    if (!lead) return;
+    const from: Vec3 = [...position];
+    const id = this.event(this.tick, 'incoming', lead.id, from);
+    this.drops.push({ id, from, to: [...lead.pose.position], start: this.tick, impact: this.tick + 20, aircraftId: lead.id,
+      damage, style: 'enemy' });
   }
 
   private aimRay(pose: FlightPose, mount: AimMount, aim: AimCommand) {
@@ -240,7 +269,7 @@ export class StrikeRange {
         if (!target.health || target.active === false) continue;
         const { from, direction, traveled } = shot;
         const bound = Math.min(end, distance);
-        const near = this.defense ? collisionDistance(from, direction, target.position, droneLow, droneHigh, traveled, bound) :
+        const near = this.airTargets ? collisionDistance(from, direction, target.position, droneLow, droneHigh, traveled, bound) :
           Math.min(collisionDistance(from, direction, target.position, hullLow, hullHigh, traveled, bound),
             collisionDistance(from, direction, target.position, turretLow, turretHigh, traveled, bound));
         if (near < distance) {
@@ -267,17 +296,16 @@ export class StrikeRange {
   private markTarget(from: Vec3, direction: Vec3) {
     let best: Target | undefined;
     let bestError = Infinity;
+    const { markerHeight } = this.definition;
     for (const target of this.targets) {
       if (!target.health || target.active === false) continue;
       const point = this.aimPoint(target);
-      if (!this.defense) {
-        point[1] = this.convoy ? escortMarkerHeight : this.activity === 'rotor-strike' ? rotorMarkerHeight : targetMarkerHeight;
-      }
+      if (markerHeight !== undefined) point[1] = markerHeight;
       const delta: Vec3 = [point[0] - from[0], point[1] - from[1], point[2] - from[2]];
       const along = dot(delta, direction);
       if (along < 10 || along > 480) continue;
       const offset = Math.sqrt(Math.max(0, dot(delta, delta) - along * along));
-      const tolerance = 9 + along * (this.defense ? 0.10 : 0.065);
+      const tolerance = 9 + along * (this.airTargets ? 0.10 : 0.065);
       const error = offset + along * 0.035;
       if (offset <= tolerance && error < bestError) {
         best = target;
@@ -303,75 +331,29 @@ export class StrikeRange {
     }
     this.score += target.definition.points;
     this.event(tick, 'destroyed', aircraftId, point, undefined, station, shot);
-    if (this.activity === 'range') target.renewAt = tick + 90;
-    else if (!this.convoy && !this.defense) this.complete = this.targets.every((entry) => !entry.health);
+    this.objective.destroyed(this.host, target, tick);
     this.creditTarget?.(target.definition.id, this.complete);
   }
 
-  private stepConvoy(convoy: ConvoySnapshot) {
-    this.escortTicks++;
-    const progress = convoy.progress = Math.min(1, this.escortTicks / escortDuration);
-    convoy.position[0] = convoyStart[0] + (convoyEnd[0] - convoyStart[0]) * progress;
-    convoy.position[2] = convoyStart[2] + (convoyEnd[2] - convoyStart[2]) * progress;
-    let threats = 0;
-    for (const [index, target] of this.targets.entries()) {
-      if (!target.health || !target.destination) continue;
-      const [x, , z] = target.definition.position;
-      target.position[0] = x + (target.destination[0] - x) * progress + 8 * Math.sin(progress * (index + 2) * Math.PI);
-      target.position[2] = z + (target.destination[2] - z) * progress;
-      if (Math.hypot(target.position[0] - convoy.position[0], target.position[2] - convoy.position[2]) < 125) threats++;
-    }
-    if (this.escortTicks % 15 === 0) convoy.health = Math.max(0, convoy.health - threats * 2);
-    convoy.failed = convoy.health === 0;
-    if (progress === 1 && !convoy.failed) {
-      this.complete = true;
-      this.score += 150;
-    }
-  }
-
-  step(tick: number, pilotPresent = true, bomber?: FlightPose, aircraftId = 'lantern') {
-    const defense = this.defense;
-    if (defense && bomber && pilotPresent && !this.finished) {
-      defense.step(bomber, this.targets, (position, damage) => {
-        const from: Vec3 = [...position];
-        const id = this.event(tick, 'incoming', aircraftId, from);
-        this.drops.push({ id, from, to: [...bomber.position], start: tick, impact: tick + 20, aircraftId, damage, style: 'enemy' });
-      });
-      if (defense.state.stage === 'secured') {
-        this.complete = true;
-        this.score += 200;
-        this.drops.length = 0;
-      }
-    }
-    if (defense && !pilotPresent) {
-      for (const shot of this.drops) {
-        shot.start++;
-        shot.impact++;
-      }
-    }
-    if (this.convoy && pilotPresent && !this.finished) this.stepConvoy(this.convoy);
+  /** Advances one tick. `lead` is the first aircraft, which defense missions protect. */
+  step(tick: number, pilotPresent = true, lead?: FlightPose, leadId = '') {
+    this.tick = tick;
+    this.lead = lead ? { id: leadId, pose: lead } : undefined;
+    this.objective.step(this.host, { tick, lead, pilotPresent, finished: this.finished });
     if (!this.finished) this.stepProjectiles(tick);
-    for (const target of this.targets) {
-      if (target.renewAt && target.renewAt <= tick) {
-        target.health = targetHealth(this.activity, target.definition);
-        target.renewAt = 0;
-      }
-    }
     // The two guided styles have different flight times, so later launches can arrive first.
     for (let i = 0; i < this.drops.length;) {
       const drop = this.drops[i];
-      if (drop.style === 'enemy' && bomber) drop.to = [...bomber.position];
+      if (drop.style === 'enemy' && lead) drop.to = [...lead.position];
       if (drop.impact > tick) { i++; continue; }
       this.drops.splice(i, 1);
-      if (drop.style === 'enemy' && defense) {
-        defense.damage(drop.damage);
+      if (drop.style === 'enemy') {
+        this.objective.enemyHit?.(this.host, drop.damage);
         this.event(tick, 'hull', drop.aircraftId, drop.to);
-        if (defense.failed) this.drops.length = 0;
         continue;
       }
-      if (drop.style === 'payload' && defense) {
-        defense.delivered();
-        this.score += 150;
+      if (drop.style === 'payload') {
+        this.objective.payloadDelivered?.(this.host);
         this.event(tick, 'impact', drop.aircraftId, drop.to);
         continue;
       }
@@ -393,13 +375,13 @@ export class StrikeRange {
   }
 
   snapshot(owner: string | null): StrikeSnapshot {
+    const moving = this.definition.objective === 'escort' || this.definition.objective === 'defense';
     return {
       activity: this.activity, run: this.run, score: this.score, complete: this.complete, owner,
       targets: this.targets.map(({ definition, health, position, active }) =>
-        ({ id: definition.id, health, ...(this.convoy || this.defense ? { position: [...position] as Vec3 } : {}),
+        ({ id: definition.id, health, ...(moving ? { position: [...position] as Vec3 } : {}),
           ...(active !== undefined ? { active } : {}) })),
-      ...(this.defense ? { defense: { ...this.defense.state } } : {}),
-      ...(this.convoy ? { convoy: { ...this.convoy, position: [...this.convoy.position] } } : {}),
+      ...this.objective.snapshot(),
       drops: this.drops.map(({ aircraftId, damage, target, ...drop }) => drop), events: this.events.slice(),
     };
   }

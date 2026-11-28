@@ -1,14 +1,16 @@
-import { aircraftDefinitions, layouts, seatId } from '../shared/aircraft.ts';
-import type { AircraftDefinition, Layout, Spawn } from '../shared/aircraft.ts';
+import { aircraftDefinitions, seatId } from '../shared/aircraft.ts';
+import type { AircraftDefinition, Spawn } from '../shared/aircraft.ts';
+import { defaultActivity, layouts, supportsActivity, type Layout } from '../shared/layouts.ts';
+import { maps } from '../shared/maps.ts';
+import { mission, sortieDefinition, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
 import { INPUT_TIMEOUT_MS, neutralFlight, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
 import type { FlightCommand, FlightState } from '../shared/flight-state.ts';
 import type { AimCommand, AircraftSnapshot, ClientMessage, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
 
-import { supportsActivity, type Activity, type WeaponCommand, type WeaponReadout } from '../shared/strike.ts';
-import { rotorApproach } from '../shared/rotor-strike.ts';
+import type { Activity, WeaponCommand, WeaponReadout } from '../shared/strike.ts';
 import { cycleRotaryHold } from '../shared/rotary-wing.ts';
-import type { DefenseIntensity } from '../shared/defense.ts';
-import { crewApproach, type CrewReadout } from '../shared/crew.ts';
+import type { DefenseIntensity } from '../shared/missions/defense.ts';
+import type { CrewReadout } from '../shared/weapons.ts';
 import { clamp, orientationFromEuler } from '../shared/flight-math.ts';
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
@@ -42,16 +44,18 @@ interface Aircraft {
 
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
   'profile-open' | 'purchase' | 'create-sortie' | 'watch-games' | 'join-game' }>;
-function aircraftSnapshot({ spawn, state, generation, aim, weapons, crew, hold, config, routeLeg, autopilot }: Aircraft): AircraftSnapshot {
+function aircraftSnapshot({ spawn, state, generation, aim, weapons, crew, hold, routeLeg, autopilot }: Aircraft,
+  definition: MissionDefinition): AircraftSnapshot {
   const [x, , z] = state.position;
   const [vx, , vz] = state.velocity;
+  const route = definition.route;
   const needsTakeover = (state.model === 'fixed-wing' && state.aero.onRunway) ||
-    Math.hypot(x + vx * 9, z + vz * 9) >= config.bounds.radius;
+    Math.hypot(x + vx * 9, z + vz * 9) >= maps[definition.map].bounds.radius;
   return {
     id: spawn.id, archetype: spawn.archetype, generation, aim: { ...aim },
     position: [...state.position], velocity: [...state.velocity], orientation: [...state.orientation],
     throttle: state.throttle, assist: state.assist,
-    ...(config.route ? { route: { leg: routeLeg + 1, total: config.route.length } } : {}),
+    ...(route ? { route: { leg: routeLeg + 1, total: route.length } } : {}),
     ...(autopilot ? { autopilot: needsTakeover ? 'take-controls' as const : 'active' as const } : {}),
     ...(weapons ? { weapons: { ...weapons } } : {}),
     ...(state.model === 'rotary-wing' && state.hold ? { rotaryHold: state.hold.anchor ? 'hover' as const : 'altitude' as const } : {}),
@@ -67,6 +71,7 @@ export class Room {
   readonly code: string;
   listed = false;
   readonly layout: Layout;
+  private readonly definition: MissionDefinition;
   private readonly strike?: StrikeRange;
   private readonly assistedCrew: boolean;
   private readonly sortieId?: string;
@@ -76,7 +81,7 @@ export class Room {
   emptySince: number | null = null;
 
   constructor(code: string, layout: Layout,
-    activity: Activity = layout === 'fortress' ? 'escort' : layout === 'bomber' ? 'defense' : 'flight',
+    activity: Activity = defaultActivity(layout),
     intensity: DefenseIntensity = 'standard', assistedCrew = false,
     sortie?: Sortie, award?: (run: number, award: Award) => void) {
     this.code = code;
@@ -90,12 +95,15 @@ export class Room {
       if (profiles.length) award(run, { id: `${this.sortieId}/${run}/${id}`, profiles,
         earnings: { targets: 10, objectives: completed ? 20 : 0, completion: completed ? 20 : 0 } });
     } : undefined;
-    if (activity !== 'flight' && supportsActivity(layout, activity)) {
-      this.strike = new StrikeRange(activity, intensity, creditTarget, sortie === 'starter');
+    if (!supportsActivity(layout, activity)) activity = 'flight';
+    this.definition = mission(activity);
+    if (activity !== 'flight') {
+      this.strike = new StrikeRange(activity, intensity, creditTarget, sortie && sortieDefinition(sortie).targetCount);
     }
-    for (const entry of layouts[layout].aircraft) {
-      const spawn: Spawn = this.strike && activity !== 'escort' && activity !== 'defense' && activity !== 'endless' ?
-        { ...entry, position: activity === 'crew' ? crewApproach : activity === 'rotor-strike' ? rotorApproach : [entry.id === 'blue' ? -81 : -45, 43, 55] } : entry;
+    const entries = layouts[layout].aircraft;
+    const positions = spawnPoints(activity, entries.map(({ archetype }) => archetype));
+    for (const [index, entry] of entries.entries()) {
+      const spawn: Spawn = { ...entry, position: positions[index], heading: this.definition.spawn.heading };
       const config: AircraftDefinition = aircraftDefinitions[spawn.archetype];
       for (const station of config.stations) {
         const id = seatId(spawn.id, station.role);
@@ -325,7 +333,7 @@ export class Room {
         }
         break;
       case 'reset':
-        if (aircraft.spawn.archetype === 'bomber') this.strike?.restart();
+        if (this.definition.followsLead && aircraft === this.lead) this.strike?.restart();
         this.reset(aircraft);
         break;
       case 'assist':
@@ -355,19 +363,24 @@ export class Room {
     }
   }
 
+  /** The first aircraft. Missions that follow an aircraft protect or track this one. */
+  private get lead() { return this.aircraft.values().next().value; }
+
   step(now: number) {
     this.tick++;
-    const lead = this.aircraft.values().next().value;
-    const bomber = lead?.spawn.archetype === 'bomber' ? lead : undefined;
-    const movingMission = this.strike?.activity === 'escort' || Boolean(bomber);
-    const pilotPresent = !movingMission || Boolean(lead && this.hasPilot(lead));
-    const wave = this.strike?.defenseWave;
-    this.strike?.step(this.tick, pilotPresent, bomber?.state, lead?.spawn.id);
-    if (this.strike?.activity === 'endless' && this.strike.defenseWave !== wave && bomber?.crew && bomber.config.crewMounts) {
-      bomber.crew.ammo = loadCrew(bomber.config.crewMounts).ammo;
+    const { definition } = this;
+    const lead = this.lead;
+    const followed = definition.followsLead ? lead : undefined;
+    const pilotPresent = !definition.needsPilot || Boolean(lead && this.hasPilot(lead));
+    const wave = this.strike?.wave;
+    this.strike?.step(this.tick, pilotPresent, followed?.state, followed?.spawn.id);
+    // Endless defense restocks the gunner at each new wave.
+    if (definition.endless && this.strike?.wave !== wave && followed?.crew && followed.config.crewMounts) {
+      followed.crew.ammo = loadCrew(followed.config.crewMounts).ammo;
     }
+    const halted = Boolean(definition.followsLead && this.strike?.failed);
     for (const aircraft of this.aircraft.values()) {
-      if (!this.hasPilot(aircraft) || this.strike?.defenseFailed) continue;
+      if (!this.hasPilot(aircraft) || halted) continue;
       const pilot = aircraft.pilot.occupant ? this.players.get(aircraft.pilot.occupant) : undefined;
       if (pilot?.flight && now >= pilot.flight.expires) pilot.flight = null;
       const { state, config, autopilot } = aircraft;
@@ -381,18 +394,19 @@ export class Room {
         } else {
           let desired = aircraft.hold;
           let pitch = 0;
-          if (config.route) {
-            let waypoint = config.route[aircraft.routeLeg];
+          const route = definition.route;
+          if (route) {
+            let waypoint = route[aircraft.routeLeg];
             if (Math.hypot(state.position[0] - waypoint[0], state.position[2] - waypoint[2]) < 125) {
-              aircraft.routeLeg = (aircraft.routeLeg + 1) % config.route.length;
-              waypoint = config.route[aircraft.routeLeg];
+              aircraft.routeLeg = (aircraft.routeLeg + 1) % route.length;
+              waypoint = route[aircraft.routeLeg];
             }
             desired = Math.atan2(state.position[0] - waypoint[0], state.position[2] - waypoint[2]);
             pitch = clamp((waypoint[1] - state.position[1]) * 0.008 - state.velocity[1] * 0.045, -0.16, 0.16);
           }
           const error = desired - headingOf(state.orientation);
-          const maxRoll = config.route ? 0.95 : 0.5;
-          const roll = clamp(-Math.atan2(Math.sin(error), Math.cos(error)) * (config.route ? 2 : 1.8), -maxRoll, maxRoll);
+          const maxRoll = route ? 0.95 : 0.5;
+          const roll = clamp(-Math.atan2(Math.sin(error), Math.cos(error)) * (route ? 2 : 1.8), -maxRoll, maxRoll);
           command = { ...neutralFlight(state.throttle), roll, pitch };
         }
       }
@@ -403,9 +417,9 @@ export class Room {
       state.assist = preferredAssist;
       if (safeCollective) state.throttle = leverSetting;
       const [x, y, z] = state.position;
-      const { floor, ceiling, radius } = config.bounds;
-      if (crashed || y < floor || y > ceiling || Math.hypot(x, z) > radius) {
-        this.strike?.failDefense();
+      const { ceiling, radius } = maps[definition.map].bounds;
+      if (crashed || y < config.floor || y > ceiling || Math.hypot(x, z) > radius) {
+        if (aircraft === followed) this.strike?.leadLost();
         this.reset(aircraft);
         continue;
       }
@@ -435,7 +449,7 @@ export class Room {
       ...(this.assistedCrew ? { assistedCrew: true as const } : {}),
       seats: [...this.seats.values()].map((seat) => ({ ...seat })),
       aircraft: [...this.aircraft.values()].map((craft) => {
-        const snapshot = aircraftSnapshot(craft);
+        const snapshot = aircraftSnapshot(craft, this.definition);
         const occupant = craft.pilot.occupant;
         if (this.sortie && snapshot.weapons && !(occupant && this.players.get(occupant)?.payload)) snapshot.weapons.bomb = 0;
         return snapshot;

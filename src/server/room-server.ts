@@ -1,5 +1,7 @@
 import { STEP } from '../shared/flight.ts';
 import { PROTOCOL_VERSION, readClientMessage, type GameListing, type ServerMessage } from '../shared/protocol.ts';
+import { layoutFor } from '../shared/layouts.ts';
+import { sortieDefinition } from '../shared/missions/catalog.ts';
 import { Room } from './room.ts';
 import { HEADSET_REPORT_MIN_INTERVAL_MS, type FlightDiagnostics } from './headset-timing.ts';
 import { profileId, type Award, type Profiles } from './profiles.ts';
@@ -206,8 +208,8 @@ export class RoomServer {
         if (message.type === 'create-sortie') {
           const sortie = message.sortie;
           if (sortie !== 'starter' && !profile?.owned.includes(sortie)) return error('Unlock this sortie in your hangar first.');
-          const tandem = sortie === 'tandem';
-          room = new Room(code, tandem ? 'shared' : 'separate', tandem ? 'crew' : 'strike', 'standard', tandem, sortie,
+          const plan = sortieDefinition(sortie);
+          room = new Room(code, layoutFor(plan.aircraft), plan.mission, 'standard', Boolean(plan.assistedCrew), sortie,
             (run, award) => this.pendingAwards.push({ room: room!, run, award }));
         } else {
           room = new Room(code, message.layout, message.activity, message.intensity, message.assistedCrew);

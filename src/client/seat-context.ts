@@ -1,6 +1,7 @@
 import { aircraftDefinitions, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
 import type { AircraftSnapshot, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
 import type { Profile } from '../shared/progression.ts';
+import { armsPilots } from '../shared/missions/catalog.ts';
 
 /**
  * What the local player's seat may do. Derived from server state by `deriveSeat`;
@@ -59,7 +60,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const definition: AircraftDefinition | undefined = flight ? aircraftDefinitions[flight.archetype] : undefined;
   const station = definition?.stations.find((entry) => entry.role === seat.role);
   const role = seat.role;
-  const armedAircraft = Boolean(flight?.weapons && role === 'pilot' && snapshot.strike?.activity !== 'endless');
+  const armedAircraft = Boolean(flight?.weapons && role === 'pilot' && (!snapshot.strike || armsPilots(snapshot.strike.activity)));
   const gunner = Boolean(flight?.crew && role === 'observer');
   return {
     seat, alternateSeat, flight, definition, station,
@@ -70,10 +71,10 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       payloadLocked,
       crewPilot: Boolean(flight?.crew && role === 'pilot'),
       payloadPilot: Boolean(armedAircraft && snapshot.strike?.defense),
-      rotaryPilot: flight?.archetype === 'helicopter' && role === 'pilot',
+      rotaryPilot: definition?.model === 'rotary-wing' && role === 'pilot',
       gunner,
-      poweredNose: role === 'observer' && definition?.gunnerStation === 'powered-nose',
-      scopeAvailable: gunner && flight?.archetype === 'fortress',
+      poweredNose: role === 'observer' && definition?.gunner?.station === 'powered-nose',
+      scopeAvailable: gunner && Boolean(definition?.gunner?.scope),
       host,
     },
   };

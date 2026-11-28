@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from '../src/server/room.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
-import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/defense.ts';
+import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/missions/defense.ts';
 import { STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { tracerSpeed } from '../src/shared/strike.ts';
+import { tracerSpeed } from '../src/shared/weapons.ts';
 
 function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense') {
   const room = new Room('ABCD123456', 'bomber', activity, intensity);

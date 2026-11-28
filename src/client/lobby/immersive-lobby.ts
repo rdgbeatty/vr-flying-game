@@ -1,6 +1,5 @@
 import type { World } from '@iwsdk/core';
-import { layouts } from '../../shared/aircraft.ts';
-import { supportsActivity } from '../../shared/strike.ts';
+import { layouts, supportsActivity } from '../../shared/layouts.ts';
 import { ImmersiveMenu, type MenuRow } from '../immersive-menu.ts';
 import type { ClientSession } from '../session.ts';
 import {

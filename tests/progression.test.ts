@@ -7,7 +7,7 @@ import { openLocalProfiles } from '../src/server/local-profiles.ts';
 import { Room } from '../src/server/room.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
-import { strikeTargets } from '../src/shared/strike.ts';
+import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { trainerAim } from './trainer-aim.ts';
 
 test('a profile keeps partial rewards, and duplicate payouts and purchases are idempotent across restarts', () => {

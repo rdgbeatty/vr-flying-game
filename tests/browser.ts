@@ -3,8 +3,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Page } from 'playwright';
 import { bankAngle, orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { aircraftDefinitions, type AircraftDefinition } from '../src/shared/aircraft.ts';
-import { rotorMarkerHeight, rotorTargets } from '../src/shared/rotor-strike.ts';
-import { strikeTargets, targetMarkerHeight, tracerSpeed } from '../src/shared/strike.ts';
+import { rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
+import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
+import { tracerSpeed } from '../src/shared/weapons.ts';
 import { trainerAim } from './trainer-aim.ts';
 import type { AircraftSnapshot, ClientMessage, Snapshot } from '../src/shared/protocol.ts';
 

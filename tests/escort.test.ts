@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from '../src/server/room.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
-import type { CrewAction } from '../src/shared/crew.ts';
-import { convoyEnd, convoyStart, escortDuration } from '../src/shared/escort.ts';
+import type { CrewAction } from '../src/shared/weapons.ts';
+import { convoyEnd, convoyStart, escortDuration } from '../src/shared/missions/escort.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { tracerSpeed } from '../src/shared/strike.ts';
+import { tracerSpeed } from '../src/shared/weapons.ts';
 
 function escort() {
   const room = new Room('0011223344', 'fortress');
@@ -138,6 +138,7 @@ test('Fortress room activity validates layout combinations', () => {
   const read = (layout: string, activity?: string) => readClientMessage(JSON.stringify({ v, type: 'create', layout, activity }));
   assert.deepEqual(read('fortress'), { v, type: 'create', layout: 'fortress', activity: 'escort' });
   assert.ok(read('fortress', 'escort'));
-  assert.equal(read('fortress', 'crew'), null);
-  assert.equal(read('shared', 'escort'), null);
+  assert.ok(read('fortress', 'crew'), 'the gunship has a gunner station');
+  assert.ok(read('shared', 'escort'), 'any armed aircraft can escort');
+  assert.equal(read('fortress', 'defense'), null, 'the gunship has no bomb mount for the payload');
 });

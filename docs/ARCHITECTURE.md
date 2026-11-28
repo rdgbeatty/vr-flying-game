@@ -6,8 +6,9 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 
 | Path | Owns |
 | --- | --- |
-| `src/shared/` | Protocol and message validation (`protocol.ts`), aircraft and layout data (`aircraft.ts`), flight models (`flight.ts`, `fixed-wing.ts`, `rotary-wing.ts`), mission data (`strike.ts`, `crew.ts`, `escort.ts`, `defense.ts`, `rotor-strike.ts`) and progression (`progression.ts`). No DOM or Three.js. |
-| `src/server/` | `room-server.ts` routes connections, profiles and listed games. `room.ts` handles seats, input authority and stepping. `strike.ts` and `defense.ts` run mission objectives and projectiles. `socket.ts` and `start.ts` are the Node transport. |
+| `src/shared/` | Protocol and message validation (`protocol.ts`), flight models (`flight.ts`, `fixed-wing.ts`, `rotary-wing.ts`), combat state types (`strike.ts`) and progression (`progression.ts`). No DOM or Three.js. |
+| `src/shared/` catalogs | Separate systems that grow independently: `aircraft.ts` (airframes, seats, weapon mounts, liveries), `weapons.ts` (weapon systems), `maps.ts` (play areas) and `missions/catalog.ts` (each mission's map, objective, targets, spawns, loadout and requirements, plus arcade sorties). Mission data files live beside the catalog in `missions/`. `layouts.ts` holds the fixed crew presets that room creation still uses. |
+| `src/server/` | `room-server.ts` routes connections, profiles and listed games. `room.ts` handles seats, input authority and stepping. `strike.ts` is the combat core: weapons, projectiles, drops, damage and score. `objectives/` holds one rule set per objective kind (targets, range, escort, defense). `socket.ts` and `start.ts` are the Node transport. |
 | `cloudflare/worker.ts` | The Worker and Durable Object that host `RoomServer`. |
 | `src/client/` | The browser client, described below. |
 | `src/scene-assets/`, `src/assets.ts` | Procedural models and their asset manifest. |
@@ -31,7 +32,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering. |
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
-| `visuals.ts`, `strike-view.ts` | Aircraft, targets, effects and audio in the world. |
+| `visuals.ts`, `strike-view.ts`, `objective-views.ts` | Aircraft, targets, effects and audio in the world, plus the convoy and bomber-gate cues. |
 | `connection.ts` | WebSocket with ping, timeout and reconnect. |
 
 Server messages arrive through `connection.ts` into `ClientSession.receive()`. The session updates its state and emits `changed`, `snapshot`, `joined`, `left`, `cleared` or `rejected`. `FlightGame` reacts, then `render()` refreshes the DOM views and marks the VR menu for redraw. Views call session methods or update a `Store`; they never change another view.
@@ -46,8 +47,9 @@ Server messages arrive through `connection.ts` into `ClientSession.receive()`. T
 | HUD or control-guide text | `flight-text.ts` |
 | Controller or keyboard mapping | `input.ts` and `cockpit-layout.ts` |
 | A new client-to-server message | `shared/protocol.ts` (type, `readClientMessage`, `PROTOCOL_VERSION`), `server/room-server.ts` or `server/room.ts`, and `client/session.ts`. Deploy the Worker with Wrangler. |
-| A new mission or activity | `shared/strike.ts` (`activities`, `supportsActivity`), a mission data file in `shared/`, `server/strike.ts`, spawn rules in `server/room.ts`, `client/strike-view.ts`, `client/flight-text.ts`, labels and defaults in `client/settings.ts`, the default in `shared/protocol.ts`, and the activity option in `index.html`. |
-| A new aircraft | `shared/aircraft.ts`, a model in `src/scene-assets/` registered in `src/assets.ts`, `client/visuals.ts`, and the station meshes in `client/cockpit.ts`. |
+| A new mission on an existing objective | An entry in `shared/missions/catalog.ts` (with a data file in `missions/` if it has new targets or routes) and its id in `shared/strike.ts` `activities`. Requirements decide which aircraft can fly it. Add an `<option>` to `index.html` for the sandbox. |
+| A new objective kind | A class in `server/objectives/` implementing `Objective`, a case in `createObjective` in `server/strike.ts`, and any world cue in `client/objective-views.ts`. |
+| A new aircraft | An entry in `shared/aircraft.ts` with its mounts from `shared/weapons.ts`, an exterior model in `src/scene-assets/` registered in `src/assets.ts`, and its gunner interior in `client/cockpit.ts` if it has a new one. |
+| A new weapon | An entry in `shared/weapons.ts`, then mount it on aircraft. |
 | Flight handling | `shared/fixed-wing.ts` or `shared/rotary-wing.ts`, tested in `tests/flight.test.ts` and `tests/rotary.test.ts`. |
 
-Mission rules are still spread across the files listed above, so adding a mission touches about eight files. A mission registry would reduce that; it is not built yet.

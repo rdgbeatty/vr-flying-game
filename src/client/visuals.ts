@@ -1,7 +1,8 @@
 import {
   Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type World,
 } from '@iwsdk/core';
-import { aircraftDefinitions, layouts, type AircraftDefinition, type Spawn } from '../shared/aircraft.ts';
+import { aircraftDefinitions, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
+import { layouts } from '../shared/layouts.ts';
 import { clamp, SIM_HZ } from '../shared/flight.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { box } from '../scene-assets/geometry.ts';
@@ -32,9 +33,9 @@ class AircraftView {
   private rotor?: Group;
   private readonly poweredNose: boolean;
 
-  constructor(world: World, spawn: Spawn, readonly exterior: Group, private turret?: Group) {
+  constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
-    this.poweredNose = definition.gunnerStation === 'powered-nose';
+    this.poweredNose = definition.gunner?.station === 'powered-nose';
     this.root.name = `Aircraft ${spawn.id}`;
     this.root.add(exterior);
     if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
@@ -124,15 +125,12 @@ class AircraftView {
 }
 
 export async function createAircraftViews(world: World) {
-  const entries = Object.values(layouts).flatMap<Spawn>((layout) => layout.aircraft);
+  // A second aircraft of the same type in a crew uses the next livery.
+  const entries = Object.values(layouts).flatMap((layout) => layout.aircraft.map((entry, livery) => ({ ...entry, livery })));
   const views = await Promise.all(entries.map(async (spawn) => {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
-    const id = definition.gunnerStation === 'powered-nose' ? 'tandemPlane' :
-      definition.visual === 'bomber' ? 'bomber' : definition.visual === 'fortress' ? 'fortress' : definition.visual === 'rotary-wing' ? 'helicopter' :
-      spawn.id === 'orange' ? 'orangePlane' : 'bluePlane';
-    const exterior = await world.assets.instantiate<Group>(id);
-    const turret = definition.crewMounts ? await world.assets.instantiate<Group>(
-      definition.gunnerStation === 'powered-nose' ? 'poweredNose' : 'crewTurret') : undefined;
+    const exterior = await world.assets.instantiate<Group>(definition.liveries[spawn.livery % definition.liveries.length]);
+    const turret = definition.gunner ? await world.assets.instantiate<Group>(definition.gunner.turret) : undefined;
     return [spawn.id, new AircraftView(world, spawn, exterior, turret)] as const;
   }));
   return new Map(views);

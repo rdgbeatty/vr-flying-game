@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { Room } from '../src/server/room.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { strikeMounts, strikeTargets, targetMarkerHeight } from '../src/shared/strike.ts';
+import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+const strikeMounts = aircraftDefinitions.trainer.weaponMounts!;
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { StrikeRange, loadWeapons } from '../src/server/strike.ts';
 import { trainerAim } from './trainer-aim.ts';
@@ -138,7 +140,8 @@ test('a round through the marker misses, while a round through the hull hits aft
 test('combat messages validate action flags, sequence and compatible layouts', () => {
   const read = (message: object) => readClientMessage(JSON.stringify({ v, ...message }));
   assert.ok(read({ type: 'create', layout: 'separate', activity: 'strike' }));
-  assert.equal(read({ type: 'create', layout: 'shared', activity: 'range' }), null);
+  assert.ok(read({ type: 'create', layout: 'shared', activity: 'range' }));
+  assert.equal(read({ type: 'create', layout: 'separate', activity: 'endless' }), null);
   assert.equal(read({ type: 'restart', seq: 0, run: -1 }), null);
   assert.equal(read({ type: 'drop', generation: 0, seq: 1.5 }), null);
   assert.equal(read({

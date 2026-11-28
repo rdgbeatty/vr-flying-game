@@ -1,11 +1,12 @@
-import type { Archetype, Layout, SeatRole } from './aircraft.ts';
-import { layouts } from './aircraft.ts';
+import type { Archetype, SeatRole } from './aircraft.ts';
+import { defaultActivity, layouts, supportsActivity, type Layout } from './layouts.ts';
 import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-state.ts';
 import { clamp } from './flight-math.ts';
 
-import { crewActions, type CrewAction, type CrewReadout } from './crew.ts';
-import { defenseIntensities, type DefenseIntensity } from './defense.ts';
-import { activities, supportsActivity } from './strike.ts';
+import { crewActions, type CrewAction, type CrewReadout } from './weapons.ts';
+import { defenseIntensities, type DefenseIntensity } from './missions/defense.ts';
+import { mission } from './missions/catalog.ts';
+import { activities } from './strike.ts';
 import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
 import { sorties, unlocks, type Profile, type Sortie, type SortieEarnings, type Unlock } from './progression.ts';
 
@@ -153,11 +154,11 @@ export function readClientMessage(json: string): ClientMessage | null {
     case 'create': {
       if (data.listed !== undefined && data.listed !== true) return null;
       if (typeof data.layout !== 'string' || !Object.hasOwn(layouts, data.layout)) return null;
-      const activity = data.activity ?? (data.layout === 'fortress' ? 'escort' : data.layout === 'bomber' ? 'defense' : 'flight');
+      const activity = data.activity ?? defaultActivity(data.layout as Layout);
       if (!activities.some((entry) => entry === activity) || !supportsActivity(data.layout, activity as Activity)) return null;
       if (data.assistedCrew !== undefined &&
         (data.assistedCrew !== true || data.layout === 'separate')) return null;
-      if (data.intensity !== undefined && ((activity !== 'defense' && activity !== 'endless') ||
+      if (data.intensity !== undefined && (!mission(activity as Activity).intensity ||
         !defenseIntensities.some((entry) => entry === data.intensity))) return null;
       return { v, type: data.type, layout: data.layout as Layout, activity: activity as Activity,
         ...(data.listed ? { listed: true as const } : {}),

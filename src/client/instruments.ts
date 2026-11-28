@@ -5,6 +5,7 @@ import {
 import { addInstrumentBezel } from '../scene-assets/cockpit.scene-asset.ts';
 import { clamp, KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
+import { aircraftDefinitions } from '../shared/aircraft.ts';
 
 const faceSize = 384;
 const faceDiameter = 0.245;
@@ -294,7 +295,7 @@ export class InstrumentPanel {
     const warning = stall === 'stalled' ? 'STALL' : stall === 'approaching' ? 'APPROACHING STALL' : '';
     const mode = flight.aero?.onRunway ? 'ON RUNWAY' : flight.rotaryHold === 'hover' ? 'HOVER HOLD' :
       flight.rotaryHold === 'altitude' ? 'ALT HOLD' : flight.assist ? 'ASSIST' : 'DIRECT';
-    const power = pilot && !flight.aero?.onRunway ? `${Math.round(throttle * 100)}% ${flight.archetype === 'helicopter' ? 'COL' : 'PWR'}` : '';
+    const power = pilot && !flight.aero?.onRunway ? `${Math.round(throttle * 100)}% ${aircraftDefinitions[flight.archetype].model === 'rotary-wing' ? 'COL' : 'PWR'}` : '';
     this.updateAnnunciator(warning, mode, power, large);
   }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Room } from '../src/server/room.ts';
-import type { Layout } from '../src/shared/aircraft.ts';
+import type { Layout } from '../src/shared/layouts.ts';
 import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import { switchVisible } from '../src/client/cockpit-actions.ts';
@@ -10,7 +10,7 @@ import { earningsSummary, gameLabel, roomTitle, seatChoices, sortieChoices, unlo
 import { deriveSeat, noSeatSwitch, seatSwitchOffer, unseated } from '../src/client/seat-context.ts';
 import { ClientSession, type OutgoingMessage, type SessionEvents } from '../src/client/session.ts';
 import { defaultLobbyOptions, nextOf, stepSlider, Store, withLayout, activityOrder } from '../src/client/settings.ts';
-import { supportsActivity } from '../src/shared/strike.ts';
+import { supportsActivity } from '../src/shared/layouts.ts';
 
 const code = '0123456789';
 
@@ -208,11 +208,12 @@ test('lobby choices and labels match between desktop and VR', () => {
 });
 
 test('lobby options keep supported activities and cycle like the desktop selects', () => {
-  assert.deepEqual(withLayout({ ...defaultLobbyOptions, activity: 'strike' }, 'bomber'), { layout: 'bomber', activity: 'defense' });
-  assert.deepEqual(withLayout({ ...defaultLobbyOptions, activity: 'flight' }, 'rotary'), { layout: 'rotary', activity: 'flight' });
-  assert.equal(nextOf(activityOrder, 'flight', (entry) => supportsActivity('rotary', entry)), 'rotor-strike');
-  assert.equal(nextOf(activityOrder, 'defense', (entry) => supportsActivity('bomber', entry)), 'endless');
-  assert.equal(nextOf(activityOrder, 'endless', (entry) => supportsActivity('bomber', entry)), 'defense');
+  // Separate trainers have no gunner station, so they cannot fly Bombing sortie; the bomber keeps Strike.
+  assert.deepEqual(withLayout({ ...defaultLobbyOptions, activity: 'defense' }, 'separate'), { layout: 'separate', activity: 'flight' });
+  assert.deepEqual(withLayout({ ...defaultLobbyOptions, activity: 'strike' }, 'bomber'), { layout: 'bomber', activity: 'strike' });
+  assert.equal(nextOf(activityOrder, 'range', (entry) => supportsActivity('separate', entry)), 'escort');
+  assert.equal(nextOf(activityOrder, 'escort', (entry) => supportsActivity('separate', entry)), 'rotor-strike');
+  assert.equal(nextOf(activityOrder, 'rotor-strike', (entry) => supportsActivity('separate', entry)), 'flight');
   assert.equal(stepSlider('sensitivity', 1.45), 0.55);
   assert.equal(stepSlider('seatHeight', 0), 0.05);
 

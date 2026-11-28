@@ -1,5 +1,6 @@
-import type { AircraftDefinition, Station } from '../shared/aircraft.ts';
-import { crewWeaponLabels } from '../shared/crew.ts';
+import { aircraftDefinitions, type AircraftDefinition, type Station } from '../shared/aircraft.ts';
+import { crewWeaponLabels } from '../shared/weapons.ts';
+import { mission } from '../shared/missions/catalog.ts';
 import { KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
@@ -12,7 +13,7 @@ export function strikeProgress(strike: StrikeSnapshot) {
     const { stage, hull, wave } = strike.defense;
     if (stage === 'secured') return 'Sortie complete';
     if (stage === 'lost') return 'Bomber lost';
-    return `Hull ${hull}% · Wave ${wave}${strike.activity === 'endless' ? '' : '/2'}`;
+    return `Hull ${hull}% · Wave ${wave}${mission(strike.activity).endless ? '' : '/2'}`;
   }
   if (strike.convoy) {
     const { health, progress, failed } = strike.convoy;
@@ -22,7 +23,7 @@ export function strikeProgress(strike: StrikeSnapshot) {
   }
   let destroyed = 0;
   for (const target of strike.targets) if (target.health === 0) destroyed++;
-  return strike.activity === 'range' ? 'Free play' :
+  return mission(strike.activity).objective === 'range' ? 'Free play' :
     strike.complete ? 'Strike complete' : `Targets ${destroyed}/${strike.targets.length}`;
 }
 
@@ -66,9 +67,13 @@ const rotaryKeys = 'W/S and A/D translate · Q/E yaw · Shift/Ctrl collective ·
 const holdAndFire = ' In VR, hold the stick and squeeze trigger.';
 
 function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
-  if (strike?.activity === 'endless') return ' Keep the aircraft inside the island flight area. Use R to retry.';
+  if (strike && mission(strike.activity).endless) return ' Keep the aircraft inside the island flight area. Use R to retry.';
   if (seat.payloadPilot) return ' Follow the gates. B drops the payload when the display is ready. R retries the sortie.';
-  if (flight?.route) return ' H toggles Route Assist. Give the gunner a clear view to port and steer to take over. M restarts (host).';
+  if (flight?.route) {
+    const faces = flight && aircraftDefinitions[flight.archetype].gunner?.faces;
+    const view = faces && faces !== 'forward' ? ` Give the gunner a clear view to ${faces}.` : '';
+    return ` H toggles Route Assist.${view} Steer to take over. M restarts (host).`;
+  }
   if (seat.crewPilot) return ` Space fires · H toggles Heading Hold · M restarts (host).${holdAndFire}`;
   if (strike) return ` Space fires guns · M restarts (host).${holdAndFire}${seat.payloadLocked ? '' : ' B or BOMB drops a bomb.'}`;
   return '';

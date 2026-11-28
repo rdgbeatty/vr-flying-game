@@ -1,4 +1,6 @@
-import { aircraftDefinitions, layouts, type Layout } from '../../shared/aircraft.ts';
+import { aircraftDefinitions } from '../../shared/aircraft.ts';
+import { layouts, type Layout } from '../../shared/layouts.ts';
+import { sortieCatalog } from '../../shared/missions/catalog.ts';
 import { emptyEarnings, sorties, unlocks, type Profile, type Sortie, type Unlock } from '../../shared/progression.ts';
 import type { GameListing, Snapshot } from '../../shared/protocol.ts';
 import type { Activity } from '../../shared/strike.ts';
@@ -12,9 +14,7 @@ export interface LobbyChoice<T extends string> {
   readonly enabled: boolean;
 }
 
-export const sortieNames: Record<Sortie, string> = {
-  starter: 'Training strike', 'second-shift': 'Second Shift', tandem: 'Tandem crew sortie',
-};
+export const sortieNames = Object.fromEntries(sorties.map((id) => [id, sortieCatalog[id].label])) as Record<Sortie, string>;
 
 export const activityTitle = (layout: Layout, activity: Activity, sortie?: Sortie) =>
   sortie ? sortieNames[sortie] : activity === 'flight' ? layouts[layout].label : activityLabels[activity];

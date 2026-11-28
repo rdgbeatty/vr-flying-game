@@ -1,6 +1,7 @@
-import { layouts, type Layout } from '../shared/aircraft.ts';
-import { defenseIntensities, type DefenseIntensity } from '../shared/defense.ts';
-import { activities, supportsActivity, type Activity } from '../shared/strike.ts';
+import { defaultActivity, layouts, supportsActivity, type Layout } from '../shared/layouts.ts';
+import { mission } from '../shared/missions/catalog.ts';
+import { defenseIntensities, type DefenseIntensity } from '../shared/missions/defense.ts';
+import { activities, type Activity } from '../shared/strike.ts';
 
 type Listener<T> = (changed: ReadonlySet<keyof T>) => void;
 
@@ -96,20 +97,16 @@ export const layoutOrder = Object.keys(layouts) as Layout[];
 export const activityOrder = activities;
 export const intensityOrder = defenseIntensities;
 
-export const activityLabels: Record<Activity, string> = {
-  flight: 'Flight practice', strike: 'Strike mission', range: 'Free play range', crew: 'Crew training',
-  escort: 'Convoy escort', defense: 'Bombing sortie', endless: 'Endless defense', 'rotor-strike': 'Helicopter strike',
-};
+export const activityLabels = Object.fromEntries(activities.map((id) => [id, mission(id).label])) as Record<Activity, string>;
 
 export const intensityLabels: Record<DefenseIntensity, string> = { relaxed: 'Relaxed', standard: 'Standard', hard: 'Hard' };
 
-export const defaultActivity = (layout: Layout): Activity =>
-  layout === 'fortress' ? 'escort' : layout === 'bomber' ? 'defense' : 'flight';
+export { defaultActivity };
 
 /** Choosing a layout keeps the activity when that layout supports it. */
 export function withLayout(options: LobbyOptions, layout: Layout): Partial<LobbyOptions> {
   return { layout, activity: supportsActivity(layout, options.activity) ? options.activity : defaultActivity(layout) };
 }
 
-export const showsIntensity = ({ layout }: LobbyOptions) => layout === 'bomber';
+export const showsIntensity = ({ activity }: LobbyOptions) => Boolean(mission(activity).intensity);
 export const offersAssistedCrew = ({ layout }: LobbyOptions) => layout !== 'separate';

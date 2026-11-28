@@ -3,6 +3,7 @@ import {
   PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
+import { aircraftDefinitions, type GunnerStation } from '../shared/aircraft.ts';
 import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
 import { cockpitSwitches, switchVisible, type CockpitAction, type CockpitSwitch, type SeatControls } from './cockpit-actions.ts';
@@ -30,6 +31,11 @@ const capGeometry = new CylinderGeometry(0.029, 0.030, 0.019, 18);
 const bezelGeometry = new CylinderGeometry(0.040, 0.042, 0.014, 20);
 const handGeometry = new SphereGeometry(0.037, 12, 8);
 const noseReady = new MeshBasicMaterial({ color: 0xb5c984 });
+/** Names of the interiors in `scene-assets/gunner-stations.scene-asset.ts`. The powered nose has its own model. */
+const gunnerInteriors: Record<GunnerStation, string | undefined> = {
+  'ball-turret': 'Ball turret', 'port-window': 'Port gunship station', 'helicopter-glazing': 'Helicopter glazing',
+  'powered-nose': undefined,
+};
 const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
 
 const legends: Record<CockpitSwitch, string> = {
@@ -239,12 +245,14 @@ export class CockpitView {
     const left = input.hands.left;
     const right = input.hands.right;
     this.shell.visible = pilot;
-    this.helicopterCabin.visible = pilot && flight.archetype === 'helicopter';
+    const definition = aircraftDefinitions[flight.archetype];
+    this.helicopterCabin.visible = pilot && definition.model === 'rotary-wing';
     this.cowling.visible = Boolean(flight.aero);
     this.nose.visible = this.yoke.visible = !pilot && seat.poweredNose;
     this.gunnerStations.visible = !pilot && !seat.poweredNose;
-    const station = flight.archetype === 'bomber' ? 0 : flight.archetype === 'fortress' ? 1 : flight.archetype === 'helicopter' ? 3 : 2;
-    for (let i = 0; i < this.gunnerStations.children.length; i++) this.gunnerStations.children[i].visible = i === station;
+    const interior = definition.gunner ? gunnerInteriors[definition.gunner.station] : undefined;
+    const interiors = this.gunnerStations.children;
+    for (let i = 0; i < interiors.length; i++) interiors[i].visible = interiors[i].name === interior;
     this.scope.screen.visible = seat.scopeAvailable;
     this.tablet.root.visible = immersive;
     if (immersive) this.tablet.draw(timing, left.hover === 'lobby' || right.hover === 'lobby', exiting,
