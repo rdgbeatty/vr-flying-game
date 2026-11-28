@@ -327,6 +327,21 @@ test('home offers start and join as large tiles and hangar and settings as small
   assert.equal(tiles(menu.view()).filter(({ id }) => id.startsWith('key-')).length, 16, 'VR types codes on a keypad');
 });
 
+test('VR settings toggle riding the turret and levelling the horizon separately', () => {
+  const room = new Room(code, { mode: 'arcade' });
+  const settings = new Store(defaultCockpitSettings);
+  const { client } = session();
+  const menu = new LobbyMenu(client, new Store(defaultLobbyOptions), settings,
+    { copyInvite: () => undefined, changed: () => undefined }, { platform: 'vr', practice: false });
+  client.snapshot = room.snapshot();
+  menu.open('settings');
+  assert.equal(tile(menu.view(), 'ride-turret')!.detail, 'On · rides the turret');
+  tile(menu.view(), 'ride-turret')!.run!();
+  assert.deepEqual([settings.value.rideTurret, settings.value.levelHorizon], [false, true]);
+  tile(menu.view(), 'level-horizon')!.run!();
+  assert.equal(tile(menu.view(), 'level-horizon')!.detail, 'Off · rolls with the aircraft');
+});
+
 test('the host picks a mission, then any compatible aircraft, then a seat', () => {
   const room = new Room(code, { mode: 'arcade' });
   room.join('host');

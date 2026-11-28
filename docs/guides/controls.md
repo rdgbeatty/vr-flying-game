@@ -14,7 +14,7 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 | Recenter | B/Y, or reach for the center cyan button and press trigger. | V or **Recenter view** | Y or Triangle |
 | Assist / reset | Reach to the green left or red right dashboard button and press trigger. | F toggles assist. R resets your aircraft. | Both bumpers toggle assist. Start resets. |
 
-The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
+The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. Two VR gunner settings are on by default: the seat turns with a powered turret, and the view keeps the horizon level while the aircraft banks. Turn either off there or in the VR **Settings**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
 
 ## Cockpit instruments
 

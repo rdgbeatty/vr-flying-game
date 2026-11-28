@@ -455,10 +455,13 @@ class FlightGame {
     const craft = this.views.get(viewKey(flight))!;
     const mount = definition.aimMount;
     this.rig.seatIn(craft.root, station);
-    // In VR a powered-turret gunner rides the turret, so the view turns with the guns.
-    const riding = immersive && capabilities.poweredTurret && mount !== undefined;
-    this.input.viewRoll = riding && mount
-      ? this.rig.rideTurret(aimYaw(mount, this.input.aim.yaw), aimPitch(mount, this.input.aim.pitch)) : 0;
+    // In VR a powered-turret gunner rides the turret, so the view turns with the guns, and the horizon stays
+    // level. Each is a comfort setting.
+    const turretSeat = immersive && capabilities.poweredTurret && mount !== undefined;
+    const { rideTurret, levelHorizon } = this.settings.value;
+    const riding = turretSeat && rideTurret;
+    this.input.viewRoll = turretSeat && mount && (riding || levelHorizon) ? this.rig.rideTurret(aimYaw(mount, this.input.aim.yaw),
+      aimPitch(mount, this.input.aim.pitch), riding, levelHorizon) : 0;
     this.cockpit.root.position.copy(this.rig.position);
     this.cockpit.root.quaternion.copy(this.rig.orientation);
     this.cockpit.root.visible = immersive || !this.input.chase;
@@ -483,7 +486,7 @@ class FlightGame {
       this.mountOffset.set(...mount.position).sub(this.eye.set(...station.eye));
       const { aim } = this.input;
       const atStop = (!mount.continuous && Math.abs(aim.yaw) >= 0.98) || Math.abs(aim.pitch) >= 0.98;
-      this.cockpit.pointTurret(this.mountOffset, yaw, pitch, riding, fireBlocked(mount, yaw, pitch), atStop);
+      this.cockpit.pointTurret(this.mountOffset, yaw, pitch, riding, this.input.viewRoll, fireBlocked(mount, yaw, pitch), atStop);
       this.range.slewSound(active ? this.input.slew : 0);
     }
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,

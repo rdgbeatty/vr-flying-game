@@ -41,7 +41,7 @@ export class FlightPanel {
   }
 
   private bindSettings() {
-    const checkbox = (id: string, key: 'mirror' | 'largeHud') => {
+    const checkbox = (id: string, key: 'mirror' | 'largeHud' | 'rideTurret' | 'levelHorizon') => {
       const box = element<HTMLInputElement>(id);
       box.onchange = () => this.settings.update({ [key]: box.checked });
     };
@@ -51,6 +51,8 @@ export class FlightPanel {
     };
     checkbox('mirror', 'mirror');
     checkbox('large-hud', 'largeHud');
+    checkbox('ride-turret', 'rideTurret');
+    checkbox('level-horizon', 'levelHorizon');
     number('sensitivity', 'sensitivity', 'oninput');
     number('seat-height', 'seatHeight', 'oninput');
     number('vr-resolution', 'vrResolution', 'onchange');
@@ -64,6 +66,8 @@ export class FlightPanel {
     const value = this.settings.value;
     element<HTMLInputElement>('mirror').checked = value.mirror;
     element<HTMLInputElement>('large-hud').checked = value.largeHud;
+    element<HTMLInputElement>('ride-turret').checked = value.rideTurret;
+    element<HTMLInputElement>('level-horizon').checked = value.levelHorizon;
     element<HTMLInputElement>('sensitivity').value = String(value.sensitivity);
     element<HTMLInputElement>('seat-height').value = String(value.seatHeight);
     element<HTMLSelectElement>('vr-resolution').value = String(value.vrResolution);

@@ -48,15 +48,16 @@ export class PlayerRig {
   }
 
   /**
-   * Turns the seat with a powered turret so the gunner rides it, pivoting at the eye. Call after `seatIn`;
-   * the station faces the turret's heading. Then rolls the view
-   * about its line of sight to keep the horizon level while the aircraft banks: the gunner steers the
-   * turret but not the aircraft, and unexpected roll is the motion most likely to cause sickness.
+   * With `ride`, turns the seat with a powered turret so the gunner rides it, pivoting at the eye. Call after
+   * `seatIn`; the station faces the turret's heading. With `level`, then rolls the view about its line of sight to
+   * keep the horizon level while the aircraft banks: the gunner steers the turret but not the aircraft, and
+   * unexpected roll is the motion most likely to cause sickness. Both are comfort settings, on by default.
    * The roll fades out looking steeply down, where there is no horizon, and in extreme attitudes.
    * Returns the roll applied, in radians.
    */
-  rideTurret(yaw: number, pitch: number) {
-    this.orientation.multiply(this.turn.setFromEuler(this.turretAngles.set(pitch, -yaw, 0)));
+  rideTurret(yaw: number, pitch: number, ride: boolean, levelHorizon: boolean) {
+    if (ride) this.orientation.multiply(this.turn.setFromEuler(this.turretAngles.set(pitch, -yaw, 0)));
+    if (!levelHorizon) return 0;
     const right = this.temp.set(1, 0, 0).applyQuaternion(this.orientation).y;
     const up = this.direction.set(0, 1, 0).applyQuaternion(this.orientation).y;
     const level = Math.hypot(right, up);

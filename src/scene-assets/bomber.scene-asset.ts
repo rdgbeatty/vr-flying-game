@@ -62,6 +62,26 @@ for (const side of [-1, 1]) {
   }
 }
 
+// Fixed tricycle gear. Its wheels touch the ground 2.45 m below the origin (the bomber's `gearHeight`), which keeps
+// the belly ball turret clear of the runway.
+const strut = new CylinderGeometry(0.08, 0.1, 1, 8);
+const wheel = new CylinderGeometry(1, 1, 1, 16).rotateZ(Math.PI / 2);
+function gearLeg(name: string, x: number, z: number, top: number, radius: number, width: number) {
+  const axle = -2.45 + radius;
+  const leg = new Mesh(strut, silver);
+  leg.name = `${name} strut`;
+  leg.scale.y = top - axle;
+  leg.position.set(x, (top + axle) / 2, z);
+  bomber.add(leg);
+  const tyre = new Mesh(wheel, dark);
+  tyre.name = `${name} wheel`;
+  tyre.scale.set(width, radius, radius);
+  tyre.position.set(x, axle, z);
+  bomber.add(tyre);
+}
+for (const side of [-1, 1]) gearLeg(side < 0 ? 'Left main gear' : 'Right main gear', side * 3.58, -0.3, -0.85, 0.55, 0.32);
+gearLeg('Nose gear', 0, -4.6, -1.0, 0.32, 0.2);
+
 export const defenseDrone = new Group();
 defenseDrone.name = 'Kite drone';
 ellipsoid(defenseDrone, 'Drone body', dark, [2.06, 0.97, 3.50], [0, 0, 0]);

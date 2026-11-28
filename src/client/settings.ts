@@ -40,10 +40,15 @@ export interface CockpitSettings {
   vrResolution: number;
   /** Requested refresh rate in Hz, or 0 for the headset default. */
   vrRefresh: number;
+  /** In VR, a powered-turret gunner's seat turns with the turret. Off keeps the seat fixed to the airframe. */
+  rideTurret: boolean;
+  /** In VR, a powered-turret gunner's view rolls against the aircraft's bank to keep the horizon level. */
+  levelHorizon: boolean;
 }
 
 export const defaultCockpitSettings: CockpitSettings = {
   mirror: false, sensitivity: 1, seatHeight: 0, largeHud: false, vrResolution: 0.82, vrRefresh: 72,
+  rideTurret: true, levelHorizon: true,
 };
 
 export const sliders = {

@@ -188,7 +188,8 @@ export const aircraftDefinitions = {
     aerodynamics: {
       ...trainer.aerodynamics, mass: 3650, wingArea: 60, chord: 2.9, span: 24,
       inertia: [5700, 11900, 9100], maxThrust: 8800, cruiseSpeed: 80 / KNOTS_PER_MPS,
-      zeroAngleLift: 0.23, criticalAngle: radians(18), gearHeight: 1.15,
+      // Tall fixed gear keeps the belly ball (bottom 2.1 m below the origin) about 35 cm off the runway.
+      zeroAngleLift: 0.23, criticalAngle: radians(18), gearHeight: 2.45,
     },
   },
   helicopter: {
