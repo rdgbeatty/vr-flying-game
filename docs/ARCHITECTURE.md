@@ -51,7 +51,7 @@ Server messages arrive through `connection.ts` into `ClientSession.receive()`. T
 | A new client-to-server message | `shared/protocol.ts` (type, `readClientMessage`, `PROTOCOL_VERSION`), `server/room-server.ts` or `server/room.ts`, and `client/session.ts`. Deploy the Worker with Wrangler. |
 | A new mission on an existing objective | An entry in `shared/missions/catalog.ts` and its id in `shared/strike.ts` `activities`. Add a data file in `missions/` if it has new targets or routes. Both briefing menus use the shared catalog to populate Sandbox choices. |
 | A new objective kind | A class in `server/objectives/` implementing `Objective`, a case in `createObjective` in `server/strike.ts`, and any world cue in `client/objective-views.ts`. |
-| A new aircraft | An entry in `shared/aircraft.ts` with its mounts from `shared/weapons.ts`, an exterior model in `src/scene-assets/` registered in `src/assets.ts`, and its gunner interior in `client/cockpit.ts` if it has a new one. |
+| A new aircraft | An entry in `shared/aircraft.ts` with its mounts from `shared/weapons.ts`, an exterior model in `src/scene-assets/` registered in `src/assets.ts`, and its gunner interior in `client/cockpit.ts` if it has a new one. The model groups the parts around the crew as `Cabin shell` and builds a `Cabin` for the seats with `scene-assets/cabin.ts` ([ADR 25](adr/25-airframes-from-the-seat.md)); `tests/airframe.test.ts` checks the eyes, forward views and muzzles. |
 | A new weapon | An entry in `shared/weapons.ts`, then mount it on aircraft. |
 | Flight handling | `shared/fixed-wing.ts` or `shared/rotary-wing.ts`, tested in `tests/flight.test.ts` and `tests/rotary.test.ts`. |
 

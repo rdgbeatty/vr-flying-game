@@ -36,7 +36,9 @@ export class GunnerScope {
     this.texture.generateMipmaps = false;
     this.texture.minFilter = LinearFilter;
     this.screen.name = 'Port scope screen';
-    this.screen.position.set(0.36, -0.26, -0.66);
+    // Low on the right, below the port window and clear of the gun, turned up towards the eye.
+    this.screen.position.set(0.50, -0.36, -0.40);
+    this.screen.rotation.set(-0.55, -0.85, 0, 'YXZ');
     this.screen.visible = false;
     parent.add(this.screen);
   }

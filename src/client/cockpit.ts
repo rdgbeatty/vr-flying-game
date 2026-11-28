@@ -229,24 +229,21 @@ export class CockpitView {
   readonly strike = new StrikePanel(this.root);
   readonly scope = new GunnerScope(this.root);
   private readonly tablet = new LobbyTablet(this.root);
-  private readonly cowling;
   private readonly turrets: Record<'powered-nose' | 'ball-turret', TurretInterior>;
   private turret?: TurretInterior;
   private readonly leftGrip;
   private readonly rightGrip;
   private pressed?: { action: CockpitAction; until: number };
 
-  constructor(world: World, private shell: Group, private helicopterCabin: Group, private gunnerStations: Group,
+  constructor(world: World, private shell: Group, private gunnerStations: Group,
     nose: Group, ball: Group, private yoke: Group) {
     this.root.name = 'Local cockpit';
     this.root.visible = false;
-    this.helicopterCabin.visible = false;
-    this.root.add(shell, helicopterCabin, gunnerStations, nose, ball, yoke, this.left, this.right);
+    this.root.add(shell, gunnerStations, nose, ball, yoke, this.left, this.right);
     this.turrets = { 'powered-nose': new TurretInterior(nose), 'ball-turret': new TurretInterior(ball) };
     nose.visible = ball.visible = false;
     this.leftGrip = yoke.getObjectByName('Nose left grip') as Mesh;
     this.rightGrip = yoke.getObjectByName('Nose right grip') as Mesh;
-    this.cowling = shell.getObjectByName('Fixed-wing cowling')!;
     this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
     this.left.name = 'Left grip proxy';
     this.right.name = 'Right grip proxy';
@@ -292,8 +289,6 @@ export class CockpitView {
     const right = input.hands.right;
     this.shell.visible = pilot;
     const definition = aircraftDefinitions[flight.archetype];
-    this.helicopterCabin.visible = pilot && definition.model === 'rotary-wing';
-    this.cowling.visible = Boolean(flight.aero);
     const station = definition.gunner?.station;
     const turret = !pilot && seat.poweredTurret && (station === 'powered-nose' || station === 'ball-turret')
       ? this.turrets[station] : undefined;

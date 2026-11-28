@@ -1,5 +1,5 @@
 import { crewMounts, pilotMounts, type CrewMounts, type PilotMounts } from './weapons.ts';
-import { clamp, KNOTS_PER_MPS, radians, type Vec3 } from './flight-math.ts';
+import { clamp, KNOTS_PER_MPS, orientationFromEuler, radians, rotateVector, type Vec3 } from './flight-math.ts';
 
 // Aircraft: airframe, flight model, seats and weapon mounts. Missions and maps live elsewhere,
 // so any aircraft can fly any mission whose requirements it meets.
@@ -51,6 +51,16 @@ export function yawCommand(mount: AimMount, yaw: number) {
 export const pitchCommand = (mount: AimMount, pitch: number) => clamp((pitch - (mount.pitchCenter ?? 0)) / mount.pitchLimit);
 export const wrapAngle = (angle: number) => angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
 
+/**
+ * Where a shot leaves the barrels, in aircraft-local metres: `muzzle` along the aim from the pivot, and
+ * `muzzleOffset` to the left (`side` -1) or right (1) of it. The turret models put their barrel tips here.
+ */
+export function muzzlePoint(mount: AimMount, yaw: number, pitch: number, side: number): Vec3 {
+  const tip = rotateVector(orientationFromEuler(pitch, (mount.heading ?? 0) - yaw, 0),
+    (mount.muzzleOffset ?? 0.085) * side, 0, -(mount.muzzle ?? 0.67));
+  return [mount.position[0] + tip[0], mount.position[1] + tip[1], mount.position[2] + tip[2]];
+}
+
 /** Whether the airframe is in the line of fire at this aim, in radians. */
 export function fireBlocked(mount: AimMount, yaw: number, pitch: number) {
   const blocked = mount.blocked;
@@ -82,7 +92,7 @@ interface Airframe {
   gunner?: {
     station: GunnerStation;
     /** Exterior turret model asset id. */
-    turret: 'crewTurret' | 'poweredNose' | 'bellyTurret';
+    turret: 'crewTurret' | 'poweredNose' | 'bellyTurret' | 'portGun';
     /** The direction the gunner faces, for pilot hints. */
     faces: 'forward' | 'port' | 'rear';
     /** A zoomable sensor scope at the gunner station. */
@@ -161,10 +171,16 @@ export const aircraftDefinitions = {
   },
   fortress: {
     ...trainer, name: 'Portside Gunship', liveries: ['fortress'], weaponMounts: undefined, crewMounts: sideGunner,
-    stations: [{ ...pilot, eye: [0, 1.28, -2.65] },
-      { ...observer, eye: [-0.92, 1.18, 0.45], heading: Math.PI / 2, desktopView: { yaw: 1.15, pitch: 0.75 } }],
-    gunner: { station: 'port-window', turret: 'crewTurret', faces: 'port', scope: true },
-    aimMount: { position: [-1.38, 0.35, 0.45], heading: Math.PI / 2, yawLimit: 1.10, pitchLimit: 0.6 },
+    // The pilot sits in the glazed nose. The gunner sits aft of the wing, facing a wide port window, with the
+    // twin gun on a pintle at the sill just below eye level. The cabin between them is open.
+    stations: [{ ...pilot, eye: [0, 1.0, -3.6] },
+      { ...observer, eye: [-0.72, 0.55, 2.3], heading: Math.PI / 2, desktopView: { yaw: 1.15, pitch: 0.75 } }],
+    gunner: { station: 'port-window', turret: 'portGun', faces: 'port', scope: true },
+    // The window gun model is built from these numbers, so its barrel tips are where the server fires from.
+    aimMount: {
+      position: [-1.38, 0.31, 2.3], heading: Math.PI / 2, yawLimit: 1.10, pitchLimit: 0.6,
+      muzzle: 0.9, muzzleOffset: 0.07,
+    },
     bankLimit: radians(25),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 2500, wingArea: 49, chord: 2.45, span: 20,
@@ -174,7 +190,7 @@ export const aircraftDefinitions = {
   },
   bomber: {
     ...trainer, name: 'Lantern Bomber', liveries: ['bomber'], weaponMounts: fixedGuns, crewMounts: sideGunner,
-    stations: [{ ...pilot, eye: [0, 1.32, -3.15] },
+    stations: [{ ...pilot, eye: [0, 1.52, -3.15] },
       { ...observer, eye: [...bellyBall], heading: Math.PI, desktopView: { yaw: 3.1, pitch: 1.5 } }],
     gunner: { station: 'ball-turret', turret: 'bellyTurret', faces: 'rear' },
     // A belly ball aft of the wing. It turns all the way round and from 10° up to straight down.
@@ -195,7 +211,7 @@ export const aircraftDefinitions = {
   helicopter: {
     name: 'Kestrel helicopter', model: 'rotary-wing', liveries: ['helicopter'],
     weaponMounts: fixedGuns, crewMounts: noseGunner,
-    stations: [{ ...pilot, eye: [-0.43, 1, -0.9] }, { ...observer, eye: [0.43, 1, -0.55] }],
+    stations: [{ ...pilot, eye: [-0.43, 0.8, -1.05] }, { ...observer, eye: [0.43, 0.8, -0.8] }],
     gunner: { station: 'helicopter-glazing', turret: 'crewTurret', faces: 'forward' },
     aimMount: { position: [0, 0.18, -2.47], yawLimit: 1.05, pitchLimit: 0.6 },
     floor: 5, defaultThrottle: 0.5,
@@ -203,7 +219,7 @@ export const aircraftDefinitions = {
     turnRate: 0.90, response: 3.5, speed: { max: 24, vertical: 13 },
   },
   swift: {
-    ...trainer, name: 'Swift', liveries: ['swiftPlane'], bankLimit: radians(36),
+    ...trainer, name: 'Swift', liveries: ['swiftPlane'], bankLimit: radians(36), stations: [{ ...pilot, eye: [0, 0.95, -0.75] }],
     weaponMounts: pilotMounts(['arc-repeater', [0, 0.12, -3.6]], ['arcade-bomb', [0, -0.24, -0.8]]),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 1050, wingArea: 14, chord: 1.65, span: 8.5,

@@ -6,9 +6,9 @@
 
 | Task | Item | Wave | ADR | Status |
 | --- | --- | --- | --- | --- |
-| [8.1 Rename the Tandem to the Bulwark](#81-rename-the-tandem-to-the-bulwark) | 7 | 1 | — | Open |
-| [8.2 Auto-lock replaces Mark](#82-auto-lock-replaces-mark) | 3 | 1 | 24 | Open |
-| [8.3 Airframes you can see from the seat](#83-airframes-you-can-see-from-the-seat) | 1, 2 | 1 | 25 | Open |
+| [8.1 Rename the Tandem to the Bulwark](#81-rename-the-tandem-to-the-bulwark) | 7 | 1 | — | Done |
+| [8.2 Auto-lock replaces Mark](#82-auto-lock-replaces-mark) | 3 | 1 | 24 | Done |
+| [8.3 Airframes you can see from the seat](#83-airframes-you-can-see-from-the-seat) | 1, 2 | 1 | [25](adr/25-airframes-from-the-seat.md) | Done |
 | [8.4 Control panels and the crew screen](#84-control-panels-and-the-crew-screen) | 5 | 2 | 26 | Open |
 | [8.5 Flown glide bomb](#85-flown-glide-bomb) | 4 | 2 | 27 | Open |
 | [8.6 Crewmate figures](#86-crewmate-figures) | 6 | 3 | 28 | Open |

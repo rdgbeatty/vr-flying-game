@@ -1,6 +1,6 @@
-import { fireBlocked, type AimMount } from '../shared/aircraft.ts';
+import { fireBlocked, muzzlePoint, type AimMount } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
-import { orientationFromEuler, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
+import { radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { STEP } from '../shared/flight.ts';
 import { mission, missionTargets, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../shared/missions/defense.ts';
@@ -250,13 +250,8 @@ export class StrikeRange {
     if (weapon === 'turret' || weapon === 'burst') {
       // The guns stay quiet while the airframe is in the way, like a fire interrupter.
       if (fireBlocked(mount, aim.yaw, aim.pitch)) return;
-      const { from, heading } = this.aimRay(pose, mount, aim);
-      const muzzle = alongShot(from, heading, mount.muzzle ?? 0.67);
-      const side = crew.ammo[weapon] % 2 ? -1 : 1;
-      const width = (mount.muzzleOffset ?? 0.085) * side;
-      const local = rotateVector(orientationFromEuler(aim.pitch, (mount.heading ?? 0) - aim.yaw, 0), width, 0, 0);
-      const barrel = rotateVector(pose.orientation, ...local);
-      for (let axis = 0; axis < 3; axis++) muzzle[axis] += barrel[axis];
+      const { heading } = this.aimRay(pose, mount, aim);
+      const muzzle = mountPosition(pose, muzzlePoint(mount, aim.yaw, aim.pitch, crew.ammo[weapon] % 2 ? -1 : 1));
       this.fireGun(aircraftId, muzzle, [...heading], config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer');
     } else {
       const target = crew.designation && this.lockTarget(pose, mount, aim, crew.designation, false);

@@ -1,6 +1,6 @@
 import {
-  CapsuleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry,
-  SphereGeometry, TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
+  CapsuleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
+  PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
 } from '@iwsdk/core';
 import { box } from './geometry.ts';
 
@@ -46,6 +46,10 @@ function barrels(parent: Group, width = 0.51, y = 0, length = 0.69, start = -0.5
     tube.name = 'Arcade gun barrel';
     tube.position.set(x, y, start - length / 2 + 0.01);
     parent.add(tube);
+    const tip = new Object3D();
+    tip.name = 'Muzzle';
+    tip.position.set(x, y, start - length + 0.01);
+    parent.add(tip);
   }
 }
 
@@ -80,9 +84,12 @@ poweredNose.name = 'Powered nose assembly';
 const swivel = new Group();
 swivel.name = 'Turret swivel';
 poweredNose.add(swivel);
-oval(poweredNose, 'Fixed nose collar', metal, [0.94, 0.83, 0.41], 0, 0.02, 0.52);
+// Only the lower half of the collar is solid, so the pilot behind sees over it and through the glazed ball.
+const collarMetal = new MeshLambertMaterial({ color: 0x344741, side: DoubleSide });
+oval(poweredNose, 'Fixed nose collar', collarMetal, [0.94, 0.83, 0.41], 0, 0.02, 0.52,
+  new SphereGeometry(1, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
 for (const side of [-1, 1]) {
-  oval(poweredNose, 'Collar bearing', steel, [0.13, 0.23, 0.24], side * 0.85, 0.04, 0.36);
+  oval(poweredNose, 'Collar bearing', steel, [0.13, 0.23, 0.24], side * 0.85, -0.12, 0.36);
 }
 ball(swivel);
 
@@ -174,7 +181,8 @@ bellyTurret.add(bellySwivel);
 oval(bellySwivel, 'Ball shell', skin, [0.48, 0.48, 0.48], 0, 0, 0);
 oval(bellySwivel, 'Armoured window', lens, [0.25, 0.25, 0.06], 0, 0, -0.45);
 oval(bellySwivel, 'Window frame', metal, [0.29, 0.29, 0.04], 0, 0, -0.43);
-barrels(bellySwivel, 0.2, -0.05, 0.66, -0.36);
+// Level with the pivot, so the tips are where the server fires from (`muzzle` 1.05, `muzzleOffset` 0.2).
+barrels(bellySwivel, 0.2, 0, 0.70, -0.36);
 
 /**
  * The two-handed slewing control, after the ERCO and Sperry paired grips on a short column.

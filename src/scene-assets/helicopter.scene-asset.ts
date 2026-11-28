@@ -3,6 +3,11 @@ import {
   TubeGeometry, Vector3,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
+import { aircraftDefinitions } from '../shared/aircraft.ts';
+import {
+  bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
+  type Eye,
+} from './cabin.ts';
 
 const olive = new MeshLambertMaterial({ color: 0x59674e });
 const glass = new MeshLambertMaterial({ color: 0x779ca4 });
@@ -27,10 +32,13 @@ function tube(name: string, points: Vec3[], radius: number, color: MeshLambertMa
 
 export const helicopter = new Group();
 helicopter.name = 'Kestrel helicopter';
+const fuselage = { position: [0, 0, -0.24] as Vec3, scale: [1.13, 0.86, 2.48] as Vec3 };
+// A tall bubble canopy over both seats, with the transmission behind and above their heads.
+const canopy = { position: [0, 0.45, -1.0] as Vec3, scale: [1.08, 0.68, 1.40] as Vec3 };
+cabinShell(helicopter, hull('Cabin fuselage', olive, fuselage.scale, fuselage.position),
+  hull('Sloped canopy', glass, canopy.scale, canopy.position));
 helicopter.add(
-  hull('Cabin fuselage', olive, [1.13, 0.86, 2.48], [0, 0, -0.24]),
-  hull('Sloped canopy', glass, [1.02, 0.59, 1.25], [0, 0.42, -1.31]),
-  hull('Transmission cowling', charcoal, [0.79, 0.40, 0.92], [0, 0.74, 0.24]),
+  hull('Transmission cowling', charcoal, [0.72, 0.36, 0.85], [0, 0.86, 0.45]),
   hull('Vertical tail', olive, [0.15, 0.92, 0.55], [0, 0.53, 4.81]),
   hull('Horizontal tail', olive, [1.06, 0.09, 0.40], [0, 0.37, 4.09]),
 );
@@ -71,13 +79,20 @@ tailRotor.name = 'Tail rotor';
 tailRotor.position.set(-0.24, 0.62, 4.87);
 helicopter.add(tailRotor);
 
-export const helicopterCabin = new Group();
-helicopterCabin.name = 'Helicopter cabin trim';
-for (const side of [-1, 1]) {
-  helicopterCabin.add(tube('Lower windscreen frame', [
-    [side * 0.67, -0.29, -0.99], [side * 0.66, -0.53, -0.91], [side * 0.55, -0.68, -0.72],
-    [side * 0.35, -0.69, -0.54],
-  ], 0.024, olive));
+// Both seats share one cabin, side by side with nothing between them.
+const stations = aircraftDefinitions.helicopter.stations.map((station): Eye => ({ position: station.eye, heading: station.heading }));
+const cabinHull = ellipsoidHull(fuselage.scale, fuselage.position);
+const back = -0.30;
+const floor = stations[0].position[1] - 1.1;
+const kit = new Kit();
+for (const eye of stations) crewSeat(kit, eye, floor);
+kit.add(deck(cabinHull, floor, -2.25, back), cabinMaterials.floor);
+kit.add(bulkhead(cabinHull, back), cabinMaterials.structure);
+// A low console between the seats, clear of the line between the two crew.
+kit.add(slab(0.26, 0.9, 0.34, 0.05, 0.02), cabinMaterials.structure, [0, floor + 0.17, -1.3], [Math.PI / 2, 0, 0]);
+const canopyHull = ellipsoidHull(canopy.scale, canopy.position);
+for (const z of [-0.25]) {
+  const hoop = canopyFrame(canopyHull, cabinHull, z, 0.026);
+  if (hoop) kit.add(hoop, cabinMaterials.frame);
 }
-helicopterCabin.add(tube('Overhead windscreen frame', [[-0.38, 0.48, -0.80], [0, 0.55, -0.76],
-  [0.38, 0.48, -0.80]], 0.027, olive));
+cabin(helicopter, cabinHull, (p) => insideEllipsoid(p, canopy.position, canopy.scale) && p.z < back, olive, kit, 72, 56);

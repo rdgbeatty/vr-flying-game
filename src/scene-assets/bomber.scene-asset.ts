@@ -1,6 +1,12 @@
 import {
   BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Shape, SphereGeometry,
 } from '@iwsdk/core';
+import { aircraftDefinitions } from '../shared/aircraft.ts';
+import type { Vec3 } from '../shared/flight-math.ts';
+import {
+  bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
+  type Eye,
+} from './cabin.ts';
 
 const paint = new MeshLambertMaterial({ color: 0x626951 });
 const trim = new MeshLambertMaterial({ color: 0xbdb18c });
@@ -22,8 +28,11 @@ function ellipsoid(parent: Group, name: string, surface: MeshLambertMaterial,
 
 export const bomber = new Group();
 bomber.name = 'Lantern Bomber';
-ellipsoid(bomber, 'Tapered fuselage', paint, [1.68, 1.38, 7.75], [0, 0, 0]);
-ellipsoid(bomber, 'Raised cockpit glazing', glass, [1.15, 0.52, 1.60], [0, 0.97, -3.77]);
+const fuselageScale: Vec3 = [1.68, 1.38, 7.75];
+// Tall enough for the pilot's head, who sits high enough to see over the nose.
+const glazing = { position: [0, 1.12, -3.77] as Vec3, scale: [1.15, 0.60, 1.70] as Vec3 };
+cabinShell(bomber, ellipsoid(bomber, 'Tapered fuselage', paint, fuselageScale, [0, 0, 0]),
+  ellipsoid(bomber, 'Raised cockpit glazing', glass, glazing.scale, glazing.position));
 ellipsoid(bomber, 'Glazed nose', glass, [0.79, 0.72, 1.32], [0, 0, -6.53]);
 ellipsoid(bomber, 'Rear turret fairing', dark, [0.62, 0.50, 0.91], [0, 0.28, 6.58]);
 
@@ -81,6 +90,24 @@ function gearLeg(name: string, x: number, z: number, top: number, radius: number
 }
 for (const side of [-1, 1]) gearLeg(side < 0 ? 'Left main gear' : 'Right main gear', side * 3.58, -0.3, -0.85, 0.55, 0.32);
 gearLeg('Nose gear', 0, -4.6, -1.0, 0.32, 0.2);
+
+// The pilot's cockpit under the raised glazing. The belly ball is sealed off and keeps the whole exterior.
+const pilotStation = aircraftDefinitions.bomber.stations[0];
+const pilot: Eye = { position: pilotStation.eye, heading: pilotStation.heading };
+const hull = ellipsoidHull(fuselageScale);
+const back = pilot.position[2] + 0.7;
+const floor = pilot.position[1] - 1.1;
+const kit = new Kit();
+crewSeat(kit, pilot, floor);
+kit.add(deck(hull, floor, -5.6, back), cabinMaterials.floor);
+kit.add(bulkhead(hull, back), cabinMaterials.structure);
+const hoop = canopyFrame(ellipsoidHull(glazing.scale, glazing.position), hull, back + 0.03, 0.026);
+if (hoop) kit.add(hoop, cabinMaterials.frame);
+for (const side of [-1, 1]) {
+  kit.add(slab(0.18, 0.70, 0.30, 0.04, 0.02), cabinMaterials.structure,
+    [side * 0.46, pilot.position[1] - 0.62, pilot.position[2] - 0.10], [Math.PI / 2, 0, 0]);
+}
+cabin(bomber, hull, (p) => insideEllipsoid(p, glazing.position, glazing.scale) && p.z < back, paint, kit, 96, 64);
 
 export const defenseDrone = new Group();
 defenseDrone.name = 'Kite drone';
