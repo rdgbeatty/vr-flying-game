@@ -1,6 +1,6 @@
 import {
   CircleGeometry, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter,
-  Mesh, MeshBasicMaterial, RepeatWrapping, RGBAFormat, SRGBColorSpace,
+  Mesh, MeshBasicMaterial, Path, RepeatWrapping, RGBAFormat, Shape, ShapeGeometry, SRGBColorSpace, Vector2,
 } from '@iwsdk/core';
 import { airstrip } from '../shared/runway.ts';
 import { box } from './geometry.ts';
@@ -47,12 +47,29 @@ const white = material(0xe8dfc7);
 const rust = material(0xb75d45);
 const stone = material(0x49665c);
 const seaMaterial = makeSea();
+export const seaLevel = -5;
 
-export function makeOcean(radius: number, z: number) {
-  const sea = new Mesh(new CircleGeometry(radius, 36), seaMaterial);
+export function makeOcean(radius: number, z: number, shorelines: Vector2[][] = []) {
+  let geometry;
+  if (shorelines.length) {
+    const outline = Array.from({ length: 36 }, (_, step) => {
+      const angle = step * Math.PI / 18;
+      return new Vector2(Math.cos(angle) * radius, Math.sin(angle) * radius);
+    });
+    const shape = new Shape(outline);
+    shape.holes = shorelines.map((shoreline) => new Path(shoreline));
+    geometry = new ShapeGeometry(shape);
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) / (2 * radius) + 0.5, uv.getY(i) / (2 * radius) + 0.5);
+    }
+  } else {
+    geometry = new CircleGeometry(radius, 36);
+  }
+  const sea = new Mesh(geometry, seaMaterial);
   sea.name = 'Open water with swell and surface ripples';
   sea.rotation.x = -Math.PI / 2;
-  sea.position.set(0, -5, z);
+  sea.position.set(0, seaLevel, z);
   sea.renderOrder = 2;
   return sea;
 }

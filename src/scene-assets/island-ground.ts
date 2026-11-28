@@ -32,12 +32,12 @@ export function terrainSeed(x: number, z: number) {
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-function smoothstep(start: number, end: number, value: number) {
+export function smoothstep(start: number, end: number, value: number) {
   const t = Math.min(1, Math.max(0, (value - start) / (end - start)));
   return t * t * (3 - 2 * t);
 }
 
-function noise(x: number, z: number, period?: number) {
+export function terrainNoise(x: number, z: number, period?: number) {
   const left = Math.floor(x);
   const top = Math.floor(z);
   const sx = smoothstep(0, 1, x - left);
@@ -55,8 +55,8 @@ function grassDetail() {
   const size = 128;
   const pixels = new Uint8Array(size * size * 4);
   for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
-    const clumps = noise(x / size * 12, z / size * 12, 12);
-    const grain = noise(x / size * 64, z / size * 64, 64);
+    const clumps = terrainNoise(x / size * 12, z / size * 12, 12);
+    const grain = terrainNoise(x / size * 64, z / size * 64, 64);
     const tone = Math.round(210 + clumps * 26 + grain * 16);
     const offset = (z * size + x) * 4;
     pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = tone;
@@ -71,6 +71,8 @@ function grassDetail() {
   map.needsUpdate = true;
   return map;
 }
+
+export const terrainDetail = grassDetail();
 
 export function makeGrass() {
   const positions: number[] = [];
@@ -87,7 +89,7 @@ export function makeGrass() {
 
   function vertex(x: number, z: number, distance: number) {
     const y = islandElevation(x, z);
-    const variation = 0.70 * noise(x / 80, z / 80) + 0.30 * noise(x / 20, z / 20);
+    const variation = 0.70 * terrainNoise(x / 80, z / 80) + 0.30 * terrainNoise(x / 20, z / 20);
     const dx = x - airstrip.x;
     const dz = z - airstrip.z;
     const verge = (1 - smoothstep(65, 163, Math.abs(dx))) *
@@ -121,7 +123,7 @@ export function makeGrass() {
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
-  const grass = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, map: grassDetail() }));
+  const grass = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, map: terrainDetail }));
   grass.name = 'Grass with mown airfield verges';
   return grass;
 }
