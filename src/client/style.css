@@ -27,6 +27,7 @@ button:disabled { opacity: .6; cursor: default; }
 #vr-status, #status:empty { display: none; }
 #vr-status:not(:empty) { display: block; font-size: .85rem; }
 #arcade-flight, #sandbox, #crew-actions, #briefing { margin-top: 8px; }
+#gunner-lesson { margin-top: 8px; padding: 0 12px 12px; border: 1px solid #648492; border-radius: 6px; }
 #game-actions, #game-visibility, #game-directory details { margin-top: 10px; }
 #game-visibility { display: block; }
 #game-actions button[aria-pressed="true"] { background: #325d6a; border-color: #a1e7d3; }

@@ -4,6 +4,8 @@ import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
 import { FlightPanel } from './flight-panel.ts';
+import { gunnerLesson } from './flight-text.ts';
+import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
 import { CockpitInput } from './input.ts';
 import { DesktopLobby } from './lobby/desktop-lobby.ts';
@@ -64,6 +66,7 @@ class FlightGame {
   private readonly xr: ImmersiveMode;
   private readonly desktopLobby: DesktopLobby;
   private readonly immersiveLobby: ImmersiveLobby;
+  private readonly lessonMenu = new ImmersiveMenu('Gunner lesson', 2);
   private readonly panel: FlightPanel;
   private readonly mountOffset = new Vector3();
   private readonly eye = new Vector3();
@@ -71,6 +74,7 @@ class FlightGame {
   private refreshAt = 0;
   private inputActive = false;
   private returningToLobby = false;
+  private lessonStep?: 0 | 1;
   private readonly world: World;
   private readonly views: AircraftViews;
   private readonly cockpit: CockpitView;
@@ -81,6 +85,9 @@ class FlightGame {
     this.views = views;
     this.cockpit = cockpit;
     this.range = range;
+    this.lessonMenu.root.position.set(0, -0.06, -0.84);
+    this.lessonMenu.root.scale.setScalar(0.72);
+    cockpit.root.add(this.lessonMenu.root);
     this.connection = new FlightConnection((message) => this.session.receive(message),
       (online) => this.session.connectionChanged(online));
     this.session = new ClientSession(this.connection, savedProfile, {
@@ -112,11 +119,13 @@ class FlightGame {
         this.immersiveLobby.disarm();
         this.rig.recenterPending = true;
         this.suspend();
+        this.syncLesson();
         this.render();
       },
       ended: () => {
         this.immersiveLobby.root.visible = false;
         this.suspend();
+        this.syncLesson();
         this.render();
       },
       hidden: () => this.suspend(),
@@ -134,6 +143,8 @@ class FlightGame {
       action: (action) => this.action(action),
       returnToLobby: () => this.returnToLobby(),
       switchSeat: () => this.switchSeat(),
+      advanceLesson: () => this.advanceLesson(),
+      dismissLesson: () => this.dismissLesson(),
     });
     this.options.subscribe(refresh);
     this.settings.subscribe((changed) => {
@@ -148,9 +159,10 @@ class FlightGame {
     this.connection.connect();
   }
 
-  /** Seated input is live: connected, focused or visible in the headset, and not changing seats. */
+  /** Seated input is live while the player has control of their seat. */
   private enabled() {
     return Boolean(this.session.seat.seat && !this.returningToLobby && !this.handoff.pending && this.session.online &&
+      this.lessonStep === undefined &&
       (this.xr.active ? this.world.session?.visibilityState === 'visible' : !document.hidden && document.hasFocus()));
   }
 
@@ -167,8 +179,59 @@ class FlightGame {
     this.session.watchGames(this.xr.active ? this.immersiveLobby.page === 'games' : this.desktopLobby.joining);
     this.desktopLobby.render();
     this.panel.render();
+    this.renderLesson();
     this.xr.renderButtons(Boolean(this.session.seat.seat), this.returningToLobby || this.handoff.pending);
     this.immersiveLobby.invalidate();
+  }
+
+  private get lessonAvailable() {
+    return switchVisible(this.controls, 'gunner-help');
+  }
+
+  private get lessonKey() {
+    return this.xr.active ? 'flight-gunner-lesson-vr' : 'flight-gunner-lesson-desktop';
+  }
+
+  /** First use is tracked separately for the two input modes, on this browser. */
+  private syncLesson() {
+    this.lessonStep = undefined;
+    const snapshot = this.session.snapshot;
+    if (this.lessonAvailable && snapshot?.mode === 'arcade' && snapshot.phase === 'flying' && !localStorage.getItem(this.lessonKey)) {
+      this.startLesson();
+    }
+  }
+
+  private startLesson() {
+    this.suspend();
+    this.lessonMenu.set('', '', []);
+    this.lessonMenu.disarm();
+    this.lessonStep = 0;
+  }
+
+  private advanceLesson() {
+    if (this.lessonStep === 0) {
+      this.lessonStep = 1;
+      this.renderLesson();
+    } else this.dismissLesson();
+  }
+
+  private dismissLesson() {
+    if (this.lessonStep === undefined) return;
+    localStorage.setItem(this.lessonKey, 'seen');
+    this.lessonStep = undefined;
+    this.renderLesson();
+  }
+
+  private renderLesson() {
+    const step = this.lessonStep;
+    const immersive = this.xr.active;
+    this.panel.renderLesson(!immersive && this.lessonAvailable, immersive ? undefined : step);
+    this.lessonMenu.root.visible = immersive && step !== undefined;
+    if (!immersive || step === undefined) return;
+    const lesson = gunnerLesson[step];
+    const rows = [{ label: step === 0 ? 'Next' : 'Resume controls', run: () => this.advanceLesson() }];
+    if (step === 0) rows.push({ label: 'Skip lesson', run: () => this.dismissLesson() });
+    this.lessonMenu.set(lesson.title, lesson.immersive, rows);
   }
 
   private async copyInvite() {
@@ -185,11 +248,15 @@ class FlightGame {
 
   private action(action: CockpitAction) {
     const { seat, flight, station, definition, capabilities } = this.session.seat;
-    if (!seat) return;
+    if (!seat || this.lessonStep !== undefined) return;
     this.cockpit.flash(action);
     switch (action) {
       case 'lobby': return this.returnToLobby();
       case 'switch-seat': return this.switchSeat();
+      case 'gunner-help':
+        if (!this.lessonAvailable || !this.enabled()) return;
+        this.startLesson();
+        return this.renderLesson();
       case 'zoom':
         if (!capabilities.scopeAvailable) return;
         this.input.cycleScopeZoom();
@@ -259,6 +326,7 @@ class FlightGame {
 
   private clearRoom() {
     this.suspend();
+    this.lessonStep = undefined;
     this.returningToLobby = false;
     this.xr.timing.pause();
     this.handoff.reset();
@@ -290,6 +358,7 @@ class FlightGame {
       view.showSight(!craft.crew);
     }
     const seatChanged = before.seat?.id !== seat?.id;
+    if (seatChanged || previous?.phase !== snapshot.phase) this.syncLesson();
     if (seatChanged) this.changeSeat(now);
     if (flight && (seatChanged || before.flight?.generation !== flight.generation)) {
       // A new seat or an aircraft reset starts from the server's controls.
@@ -365,10 +434,11 @@ class FlightGame {
     this.inputActive = active;
     if (immersive) this.rig.updateXR(this.input, dt, active, definition.aimMount);
     else this.rig.updateDesktop(this.input, dt, active, station, definition.aimMount);
+    if (this.lessonMenu.root.visible) this.lessonMenu.update(this.world, this.xr.visible);
 
     const mount = definition.aimMount;
     if (!pilot && mount) craft.aim(this.input.aim.yaw * mount.yawLimit, this.input.aim.pitch * mount.pitchLimit);
-    if (active && now >= this.sendAt) this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner);
+    if (this.inputActive && now >= this.sendAt) this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner);
 
     if (capabilities.poweredNose && mount) {
       this.mountOffset.set(...mount.position).sub(this.eye.set(...station.eye));

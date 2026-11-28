@@ -17,6 +17,7 @@ export const controlLocations = {
   hold: new Vector3(0.42, -0.47, -0.42),
   zoom: new Vector3(0.02, -0.30, -0.48),
   reach: new Vector3(0.33, -0.39, -0.43),
+  'gunner-help': new Vector3(0.39, -0.27, -0.49),
   lobby: new Vector3(0.015, -0.56, -0.29),
   'switch-seat': new Vector3(0.093, -0.56, -0.29),
 };

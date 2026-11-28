@@ -25,7 +25,7 @@ const buttonColors = {
   drop: paint(0xeaaa57), restart: paint(0x648aa4),
   mark: paint(0x65ba9e), cycle: paint(0xeaaa57), hold: paint(0x65ba9e),
   zoom: paint(0x648aa4),
-  reach: paint(0xc7b076),
+  reach: paint(0xc7b076), 'gunner-help': paint(0x60aca9),
 };
 const capGeometry = new CylinderGeometry(0.029, 0.030, 0.019, 18);
 const bezelGeometry = new CylinderGeometry(0.040, 0.042, 0.014, 20);
@@ -40,7 +40,7 @@ const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
 
 const legends: Record<CockpitSwitch, string> = {
   recenter: 'CENTER', assist: 'ASSIST', reset: 'RESET', drop: 'BOMB', restart: 'RETRY',
-  mark: 'MARK', cycle: 'WEAPON', hold: 'HOLD', zoom: 'ZOOM', reach: 'REACH',
+  mark: 'MARK', cycle: 'WEAPON', hold: 'HOLD', zoom: 'ZOOM', reach: 'REACH', 'gunner-help': 'HELP',
 };
 
 function controlButton(parent: Group, action: CockpitSwitch) {
@@ -190,7 +190,7 @@ export class CockpitView {
     reset: controlButton(this.root, 'reset'), drop: controlButton(this.root, 'drop'),
     restart: controlButton(this.root, 'restart'), mark: controlButton(this.root, 'mark'),
     cycle: controlButton(this.root, 'cycle'), hold: controlButton(this.root, 'hold'), zoom: controlButton(this.root, 'zoom'),
-    reach: controlButton(this.root, 'reach'),
+    reach: controlButton(this.root, 'reach'), 'gunner-help': controlButton(this.root, 'gunner-help'),
   };
   private readonly left = new Mesh(handGeometry, knob);
   private readonly right = new Mesh(handGeometry, lever);

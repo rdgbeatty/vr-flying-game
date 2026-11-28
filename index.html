@@ -7,7 +7,7 @@
     <title>Flight Sandbox</title>
   </head>
   <body>
-    <div id="scene-container" aria-label="Flight view"><span id="aim-cursor" hidden>+</span></div>
+    <div id="scene-container" aria-label="Flight view" tabindex="-1"><span id="aim-cursor" hidden>+</span></div>
     <main>
       <section id="lobby" aria-labelledby="title">
         <h1 id="title">Flight Sandbox</h1>
@@ -100,6 +100,17 @@
           <button id="enter-vr" type="button" disabled>Enter VR</button>
           <button id="switch-seat" type="button" hidden>Switch seat</button>
           <button id="lobby-button" type="button">Lobby</button>
+          <button id="gunner-help" type="button" hidden>Gunner help</button>
+        </div>
+        <div id="gunner-lesson" role="group" aria-labelledby="gunner-lesson-title" hidden>
+          <div aria-live="polite">
+            <h2 id="gunner-lesson-title"></h2>
+            <p id="gunner-lesson-detail"></p>
+          </div>
+          <div class="row">
+            <button id="gunner-lesson-next" type="button" class="primary"></button>
+            <button id="gunner-lesson-skip" type="button">Skip lesson</button>
+          </div>
         </div>
         <p id="telemetry"></p>
         <div id="arcade-flight" hidden>

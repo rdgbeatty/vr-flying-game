@@ -39,6 +39,8 @@ function trace(page: Page) {
   let snapshot: Snapshot | undefined;
   const history = new Map<number, Snapshot>();
   let lastFlight: Extract<ClientMessage, { type: 'flight' }> | undefined;
+  let lastAim: Extract<ClientMessage, { type: 'aim' }> | undefined;
+  let lastIdle = 0;
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('websocket', (ws) => {
     if (new URL(ws.url()).pathname !== '/flight') return;
@@ -54,9 +56,12 @@ function trace(page: Page) {
     ws.on('framesent', ({ payload }) => {
       const message = JSON.parse(payload.toString());
       if (message.type === 'flight') lastFlight = message;
+      if (message.type === 'aim') lastAim = message;
+      if (message.type === 'idle') lastIdle = message.seq;
     });
   });
-  return { latest: () => snapshot, lastFlight: () => lastFlight, atTick: (tick: number) => history.get(tick) };
+  return { latest: () => snapshot, lastFlight: () => lastFlight, lastAim: () => lastAim, lastIdle: () => lastIdle,
+    atTick: (tick: number) => history.get(tick) };
 }
 
 async function until<T>(description: string, sample: () => T | undefined | false): Promise<T> {
@@ -649,6 +654,34 @@ try {
     await Promise.all([button(b, 'Pilot').click(), button(a, 'Gunner').click()]);
     await launch(b, a);
     await a.getByText('Tandem trainer · Gunner', { exact: true }).waitFor();
+    const lesson = a.locator('#gunner-lesson');
+    await lesson.getByText('Aim the nose turret').waitFor();
+    assert.equal(await b.locator('#gunner-lesson').isVisible(), false);
+    await button(a, 'Next').click();
+    await lesson.getByText('Fire the nose turret').waitFor();
+    await button(a, 'Resume controls').click();
+    await a.keyboard.down('Space');
+    const firing = await until('Gunner should fire after completing the lesson', () => {
+      const aim = aTrace.lastAim();
+      return aim?.fire ? aim : undefined;
+    });
+    await button(a, 'Gunner help').click();
+    await lesson.getByText('Aim the nose turret').waitFor();
+    const idle = await until('Opening help should release the gunner input', () => aTrace.lastIdle() > firing.seq && aTrace.lastIdle());
+    const pilotSequence = bTrace.lastFlight()!.seq;
+    await until('The pilot should keep flying while the gunner reads help', () => (bTrace.lastFlight()?.seq ?? 0) > pilotSequence + 2);
+    assert.ok(aTrace.lastAim()!.seq < idle, 'Gunner should send no aim or fire while reading');
+    await button(a, 'Skip lesson').click();
+    await until('Skipping help should resume aim with a neutral trigger', () => {
+      const aim = aTrace.lastAim();
+      return aim && aim.seq > idle && !aim.fire;
+    });
+    await a.keyboard.up('Space');
+    await a.reload();
+    await button(a, 'Gunner').click();
+    await button(a, 'Gunner help').waitFor();
+    assert.equal(await lesson.isVisible(), false);
+    console.log('Tandem lesson: first-use prompts, held-input release, uninterrupted pilot, and persistence on rejoin');
     console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and shared aircraft');
     await Promise.all(pages.map(leave));
   }

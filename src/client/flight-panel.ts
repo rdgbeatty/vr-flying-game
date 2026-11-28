@@ -3,7 +3,7 @@ import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { cockpitSwitches, switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { element } from './dom.ts';
 import {
-  controlGuide, dropLabel, holdLabel, showsStrikePanel, stationTitle, strikeProgress, telemetry, weaponStatus,
+  controlGuide, dropLabel, gunnerLesson, holdLabel, showsStrikePanel, stationTitle, strikeProgress, telemetry, weaponStatus,
 } from './flight-text.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import type { CockpitInput } from './input.ts';
@@ -15,6 +15,8 @@ export interface FlightPanelActions {
   action(action: CockpitAction): void;
   returnToLobby(): void;
   switchSeat(): void;
+  advanceLesson(): void;
+  dismissLesson(): void;
 }
 
 const formatted = (number: number) => number.toFixed(2);
@@ -32,6 +34,8 @@ export class FlightPanel {
     element('lobby-button').onclick = () => actions.returnToLobby();
     element('switch-seat').onclick = () => actions.switchSeat();
     element('end-sortie').onclick = () => session.endSortie();
+    element('gunner-lesson-next').onclick = () => actions.advanceLesson();
+    element('gunner-lesson-skip').onclick = () => actions.dismissLesson();
     for (const action of cockpitSwitches) element(action).onclick = () => actions.action(action);
     this.bindSettings();
   }
@@ -94,6 +98,23 @@ export class FlightPanel {
     element('drop').textContent = dropLabel(capabilities);
     element('hold').textContent = holdLabel(capabilities, flight);
     element('control-guide').textContent = controlGuide(capabilities, flight, snapshot?.strike);
+  }
+
+  renderLesson(available: boolean, step: 0 | 1 | undefined) {
+    const panel = element('gunner-lesson');
+    if (step === undefined && panel.contains(document.activeElement)) {
+      element('scene-container').focus({ preventScroll: true });
+    }
+    element('gunner-help').hidden = !available || step !== undefined;
+    panel.hidden = step === undefined;
+    if (step === undefined) return;
+    const lesson = gunnerLesson[step];
+    const title = element('gunner-lesson-title');
+    if (title.textContent === lesson.title) return;
+    title.textContent = lesson.title;
+    element('gunner-lesson-detail').textContent = lesson.desktop;
+    element('gunner-lesson-next').textContent = step === 0 ? 'Next' : 'Resume controls';
+    element('gunner-lesson-skip').hidden = step !== 0;
   }
 
   setZoom(zoom: number) { element('zoom').textContent = `Scope ${zoom}×`; }

@@ -66,6 +66,19 @@ const fixedWingKeys = 'W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl power · d
 const rotaryKeys = 'W/S and A/D translate · Q/E yaw · Shift/Ctrl collective · H cycles Hover Hold, Altitude Hold, and off · R reset.';
 const holdAndFire = ' In VR, hold the stick and squeeze trigger.';
 
+export const gunnerLesson = [
+  {
+    title: 'Aim the nose turret',
+    desktop: 'Move the mouse over the flight view to aim.',
+    immersive: 'Hold either yoke handle and move it to aim.',
+  },
+  {
+    title: 'Fire the nose turret',
+    desktop: 'Hold Space to fire the cannon.',
+    immersive: 'While holding the yoke, squeeze the trigger to fire.',
+  },
+] as const;
+
 function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
   if (strike && mission(strike.activity).endless) return ' Keep the aircraft inside the island flight area. Use R to retry.';
   if (seat.payloadPilot) return ' Follow the gates. B drops the payload when the display is ready. R retries the sortie.';

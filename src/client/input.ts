@@ -309,7 +309,7 @@ export class CockpitInput {
         if (!squeeze || !hand.hover) hand.hover = switchNear;
         if (hand.armed && !squeeze && pad.getButtonDown(InputComponent.Trigger)) {
           this.action(switchNear);
-          if (switchNear === 'lobby' || switchNear === 'switch-seat') return;
+          if (switchNear === 'lobby' || switchNear === 'switch-seat' || switchNear === 'gunner-help') return;
         }
       }
       if (!squeeze && !trigger && !pad.getButtonPressed(InputComponent.B_Button) &&

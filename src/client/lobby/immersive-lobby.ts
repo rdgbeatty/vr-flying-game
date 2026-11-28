@@ -40,7 +40,9 @@ export class ImmersiveLobby {
 
   constructor(world: World, session: ClientSession, options: Store<LobbyOptions>, settings: Store<CockpitSettings>,
     actions: ImmersiveLobbyActions) {
-    this.menu = new ImmersiveMenu(world);
+    this.menu = new ImmersiveMenu('Immersive flight lobby');
+    this.menu.root.position.set(0, 1.55, 239);
+    world.createTransformEntity(this.menu.root);
     this.session = session;
     this.options = options;
     this.settings = settings;

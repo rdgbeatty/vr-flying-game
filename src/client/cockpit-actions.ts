@@ -1,7 +1,7 @@
 import type { SeatCapabilities, SeatSwitchOffer } from './seat-context.ts';
 
 /** Switches with a cockpit button and a desktop button of the same id. */
-export const cockpitSwitches = ['recenter', 'assist', 'reset', 'drop', 'restart', 'mark', 'cycle', 'hold', 'zoom', 'reach'] as const;
+export const cockpitSwitches = ['recenter', 'assist', 'reset', 'drop', 'restart', 'mark', 'cycle', 'hold', 'zoom', 'reach', 'gunner-help'] as const;
 /** Every switch a controller can press in the cockpit, including the lap tablet. */
 export const immersiveSwitches = [...cockpitSwitches, 'lobby', 'switch-seat'] as const;
 export type CockpitSwitch = typeof cockpitSwitches[number];
@@ -21,6 +21,7 @@ export function switchVisible({ capabilities: seat, seatSwitch }: SeatControls, 
     case 'switch-seat': return seatSwitch.available;
     case 'zoom': return seat.scopeAvailable;
     case 'reach': return seat.poweredNose;
+    case 'gunner-help': return seat.gunner && seat.poweredNose;
     case 'drop': return seat.armedAircraft && !seat.payloadLocked && (!seat.crewPilot || seat.payloadPilot);
     case 'restart': return (seat.armedAircraft || seat.crewPilot || seat.gunner) && seat.host;
     case 'hold': return seat.crewPilot || seat.rotaryPilot;

@@ -88,7 +88,9 @@ Move the room through **Briefing → Flying → Debrief** while keeping its invi
 
 Build mission suggestions and equipment offers into the desktop and headset briefings. **Back to lobby** on the lap tablet releases a seat while keeping the headset session active. Retain the explicit **Exit VR** action. Keep each mission card short and show who is sharing equipment next to the available seat.
 
-Teach one newly available action at a time with short, skippable prompts based on the actual input bindings. For example, the first tandem gunner lesson introduces the aiming grip and trigger. Introduce designation when its weapon becomes available. Reading help releases that player’s active inputs so their partner can keep flying. Retain the existing fade for seat changes and a stable reference for the seated player.
+Teach one newly available action at a time with short, skippable prompts based on the actual input bindings. For example, the first Tandem gunner lesson introduces the powered yoke and trigger. Introduce designation when its weapon becomes available. Reading help releases that player’s active inputs so their partner can keep flying. Retain the existing fade for seat changes and a stable reference for the seated player.
+
+The Tandem trainer's first Arcade gunner lesson is implemented for desktop and headset controls. A gunner can skip it or reopen it from the flight panel or cockpit. [Lesson ADR](adr/19-tandem-gunner-lesson.md)
 
 **Playtest gate.** A new player can launch the starter sortie, see why they earned points, and join a veteran’s shared aircraft without coaching. Ask them which aircraft they could fly alone tomorrow. Repeat with host and guest roles reversed on desktop and in an active immersive session.
 

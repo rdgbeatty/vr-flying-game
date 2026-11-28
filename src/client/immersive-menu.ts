@@ -8,7 +8,6 @@ export interface MenuRow {
 }
 
 const controllerSides = ['left', 'right'] as const;
-const rowsPerPage = 7;
 
 export class ImmersiveMenu {
   readonly root = new Group();
@@ -23,22 +22,20 @@ export class ImmersiveMenu {
   private triggerReady = false;
   private dirty = true;
 
-  constructor(world: World) {
+  constructor(name: string, private readonly rowsPerPage = 7) {
     this.canvas.width = 640;
-    this.canvas.height = 490;
+    this.canvas.height = 140 + rowsPerPage * 50;
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.minFilter = LinearFilter;
     this.texture.generateMipmaps = false;
-    const face = new Mesh(new PlaneGeometry(0.88, 0.67), new MeshBasicMaterial({
-      map: this.texture, toneMapped: false, depthTest: false, depthWrite: false,
+    // Draw after objective sprites so their markers cannot cover a seated menu.
+    const face = new Mesh(new PlaneGeometry(0.88, 0.88 * this.canvas.height / this.canvas.width), new MeshBasicMaterial({
+      map: this.texture, toneMapped: false, transparent: true, depthTest: false, depthWrite: false,
     }));
-    face.name = 'Flight lobby menu';
     face.renderOrder = 30;
-    this.root.name = 'Immersive flight lobby';
-    this.root.position.set(0, 1.55, 239);
+    this.root.name = name;
     this.root.visible = false;
     this.root.add(face);
-    world.createTransformEntity(this.root);
   }
 
   set(title: string, detail: string, rows: MenuRow[]) {
@@ -99,13 +96,15 @@ export class ImmersiveMenu {
     this.dirty = false;
     const { ink } = this;
     ink.fillStyle = '#142b36';
-    ink.fillRect(0, 0, 640, 490);
+    ink.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ink.fillStyle = '#f6fff9';
     ink.font = 'bold 29px system-ui';
     ink.fillText(this.title, 25, 37, 590);
     ink.fillStyle = '#b8d8dc';
     ink.font = '18px system-ui';
     ink.fillText(this.detail, 25, 65, 590);
+    const { rowsPerPage } = this;
+    const footer = this.canvas.height - 22;
     const start = Math.floor(this.selected / rowsPerPage) * rowsPerPage;
     for (let i = start; i < Math.min(start + rowsPerPage, this.rows.length); i++) {
       const row = this.rows[i];
@@ -118,10 +117,10 @@ export class ImmersiveMenu {
     }
     ink.fillStyle = '#bbd9d8';
     ink.font = '18px system-ui';
-    ink.fillText('Thumbstick ↑ ↓    ·    Trigger to select', 25, 468);
+    ink.fillText('Thumbstick ↑ ↓    ·    Trigger to select', 25, footer);
     if (this.rows.length > rowsPerPage) {
       ink.textAlign = 'right';
-      ink.fillText(`${start / rowsPerPage + 1} / ${Math.ceil(this.rows.length / rowsPerPage)}`, 615, 468);
+      ink.fillText(`${start / rowsPerPage + 1} / ${Math.ceil(this.rows.length / rowsPerPage)}`, 615, footer);
       ink.textAlign = 'left';
     }
     this.texture.needsUpdate = true;
