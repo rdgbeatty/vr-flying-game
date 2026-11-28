@@ -8,19 +8,19 @@ The tandem has a glazed nose, steady seat, working two-handle yoke, moving sight
 
 ## Phase 7 · First arcade playtest
 
-Scored play starts with a two-target training sortie. Each participating player has a saved wallet and can spend credits on Arcade payload, the Tandem trainer and its crew sortie, or the longer Second Shift. The personal debrief shows target, objective and completion rewards. Tandem guests can take either seat with their own profile. The next sortie uses a new room invite in this slice. The immersive lobby supports seats, purchases, sortie selection and room changes. Guns now fire traveling rounds that hit the body of the target. Same-room mission changes, larger maps and later aircraft remain in the [Phase 7 plan](../phase-7-plan.md). [Playtest instructions](../guides/missions.md#arcade-progression-playtest) · [Architecture decision](../12-projectiles-and-immersive-lobby.md)
+Scored play starts with a two-target training sortie. Each participating player has a saved wallet and can spend credits on Arcade payload, the Tandem trainer and its crew sortie, or the longer Second Shift. The personal debrief shows target, objective and completion rewards. Tandem guests can take either seat with their own profile. The next sortie uses a new room invite in this slice. The immersive lobby supports seats, purchases, sortie selection and room changes. Guns now fire traveling rounds that hit the body of the target. Same-room mission changes, larger maps and later aircraft remain in the [Phase 7 plan](../phase-7-plan.md). [Playtest instructions](../guides/missions.md#arcade-progression-playtest) · [Architecture decision](../adr/12-projectiles-and-immersive-lobby.md)
 
 TypeScript, the production build, 44 automated tests and the local Worker’s two-client wallet and recovery check passed. Two separate Chromium browsers completed the starter sortie, bought on different branches, reloaded a save and joined a shared aircraft. Verify Quest 2 and Quest 3 controller ergonomics, the lobby transition and credit pacing during physical play.
 
 ## Public deployment
 
-GitHub Actions publishes the built client to Pages at `flight.ryanbeatty.net`. The public client connects to the Cloudflare room service at `wss://flight-api.ryanbeatty.net/flight`. The Worker uses the same room and simulation code as the local Node server and emits headset timing reports to Workers Logs. [Deployment guide](../guides/deployment.md#publish-to-flightryanbeattynet) · [Architecture decision](../10-cloudflare-room-server.md)
+GitHub Actions publishes the built client to Pages at `flight.ryanbeatty.net`. The public client connects to the Cloudflare room service at `wss://flight-api.ryanbeatty.net/flight`. The Worker uses the same room and simulation code as the local Node server and emits headset timing reports to Workers Logs. [Deployment guide](../guides/deployment.md#publish-to-flightryanbeattynet) · [Architecture decision](../adr/10-cloudflare-room-server.md)
 
 The clean production builds, 43 tests including Wrangler's local Worker, and the full two-browser LAN regression passed. The public API domain resolves and its health endpoint responds over trusted HTTPS. Two independent Chromium clients joined the same public room and took separate pilot seats. A production WebSocket test verified shared flight state and rejoining. Physical headset play and reporting remain manual checks.
 
 ## Phase 6 · Helicopter strike
 
-The Kestrel is available in **Helicopter → Flight practice** and **Helicopter → Helicopter strike**. The flight model uses gentler cyclic response near center, smooth yaw, and a combined horizontal speed limit. Hover Hold captures position and altitude. Cyclic input releases position hold while altitude hold stays active, and collective movement releases altitude hold. In the strike, the pilot fires fixed guns and the independent gunner can aim, mark targets, and use the turret, Pulse, or Glide bomb. Both stations share the four-target objective. [Architecture decision](../05-helicopter-strike.md)
+The Kestrel is available in **Helicopter → Flight practice** and **Helicopter → Helicopter strike**. The flight model uses gentler cyclic response near center, smooth yaw, and a combined horizontal speed limit. Hover Hold captures position and altitude. Cyclic input releases position hold while altitude hold stays active, and collective movement releases altitude hold. In the strike, the pilot fires fixed guns and the independent gunner can aim, mark targets, and use the turret, Pulse, or Glide bomb. Both stations share the four-target objective. [Architecture decision](../adr/05-helicopter-strike.md)
 
 | Check | Result |
 | --- | --- |
@@ -33,7 +33,7 @@ On physical Quest 2 and Quest 3, verify seated reach, left-handed controls, thum
 
 ## Phase 5 · Bomber Defense
 
-**Lantern Bomber → Bombing sortie** puts both players in the bomber. The pilot flies through a checkpoint, delivers one payload, and reaches the exit. The gunner defends from a single rear turret against two waves of Kite drones. The host chooses Relaxed, Standard, or Hard intensity. **Endless defense** repeats waves for score and replenishes gunner ammunition while hull damage carries over. A lost aircraft can retry in the same room. [Architecture decision](../04-bomber-defense.md)
+**Lantern Bomber → Bombing sortie** puts both players in the bomber. The pilot flies through a checkpoint, delivers one payload, and reaches the exit. The gunner defends from a single rear turret against two waves of Kite drones. The host chooses Relaxed, Standard, or Hard intensity. **Endless defense** repeats waves for score and replenishes gunner ammunition while hull damage carries over. A lost aircraft can retry in the same room. [Architecture decision](../adr/04-bomber-defense.md)
 
 | Check | Result |
 | --- | --- |
@@ -46,7 +46,7 @@ On physical Quest 2 and Quest 3, check the rear view in turns, gunner switch and
 
 ## Phase 4 · Portside Gunship
 
-**Portside Gunship → Convoy escort** puts a pilot and port-facing gunner in a larger fixed-wing aircraft. Route Assist follows an authored circuit and disengages on manual flight input. The gunner independently aims and switches between a rapid-fire turret and a burst cannon. Three friendly haulers move as one convoy, and moving scouts drain its shared health when they approach. The existing room and strike state carry motion, damage, score, restart, and mission outcome. [Architecture decision](../03-flying-fortress.md)
+**Portside Gunship → Convoy escort** puts a pilot and port-facing gunner in a larger fixed-wing aircraft. Route Assist follows an authored circuit and disengages on manual flight input. The gunner independently aims and switches between a rapid-fire turret and a burst cannon. Three friendly haulers move as one convoy, and moving scouts drain its shared health when they approach. The existing room and strike state carry motion, damage, score, restart, and mission outcome. [Architecture decision](../adr/03-flying-fortress.md)
 
 | Check | Result |
 | --- | --- |
@@ -59,7 +59,7 @@ On physical Quest 2 and Quest 3, check the side-facing view through a full turn,
 
 ## Phase 3 · Attack Crew
 
-**Shared plane → Crew training** puts a pilot and gunner in one tandem trainer. The pilot owns forward guns and Heading Hold. The gunner owns the nose turret, target marks, Pulse, and Glide bomb. Both share the four-robot objective. The pilot can reset the aircraft and reload both stations. The host can restart the mission. Returning to the lobby releases a seat for swapping. [Architecture decision](../02-attack-crew.md)
+**Shared plane → Crew training** puts a pilot and gunner in one tandem trainer. The pilot owns forward guns and Heading Hold. The gunner owns the nose turret, target marks, Pulse, and Glide bomb. Both share the four-robot objective. The pilot can reset the aircraft and reload both stations. The host can restart the mission. Returning to the lobby releases a seat for swapping. [Architecture decision](../adr/02-attack-crew.md)
 
 | Check | Result |
 | --- | --- |
@@ -71,7 +71,7 @@ On physical Quest 2 and Quest 3, verify reach for the aiming grip and switches, 
 
 ## Phase 2 · Strike Squadron
 
-Separate-plane rooms offer **Strike mission** and **Free play range**. The strike has four stationary robot targets, finite ammo, and a shared 500-point objective. Free play has unlimited ammo and respawning targets. Both offer fixed forward guns, arcade bombs with a landing cue, optional gun aim assist, cockpit controls, and synchronized target health and effects. [Architecture decision](../01-strike-squadron.md)
+Separate-plane rooms offer **Strike mission** and **Free play range**. The strike has four stationary robot targets, finite ammo, and a shared 500-point objective. Free play has unlimited ammo and respawning targets. Both offer fixed forward guns, arcade bombs with a landing cue, optional gun aim assist, cockpit controls, and synchronized target health and effects. [Architecture decision](../adr/01-strike-squadron.md)
 
 | Check | Result |
 | --- | --- |

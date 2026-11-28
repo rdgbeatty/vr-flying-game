@@ -28,5 +28,5 @@ On one device choose **Create game → Sandbox practice**, pick a layout and sel
 
 - [Architecture](docs/ARCHITECTURE.md): module map and where to make common changes.
 - [Implementation status](IMPLEMENTATION_STATUS.md): open verification items.
-- Architecture decision records: `docs/NN-*.md`.
+- [Architecture decision records](docs/adr/): one numbered file per decision.
 - [PLAN.md](PLAN.md): the full product specification, for background.

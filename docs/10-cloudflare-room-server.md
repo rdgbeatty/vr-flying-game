@@ -1,5 +1,0 @@
-# ADR 10 — Host multiplayer on Cloudflare Workers Free
-
-**Owner decision.** Use a Cloudflare Worker and Durable Object for public playtesting at `flight-api.ryanbeatty.net`. Keep Flight Sandbox a zero-cost hobby project and use the GitHub Pages site for owner headset tests. [Hosting constraint](../AGENTS.md#hosting-and-billing-constraint)
-
-**AI decision.** Use one SQLite-backed Durable Object for this playtest. It keeps existing invite codes and connections compatible because clients send the room code after opening the socket. Both the Worker and local Node use the same in-memory room service and flight simulation. The hosted server admits up to eight rooms and 32 WebSockets and runs its simulation timer while rooms exist, including the five-minute rejoin window. Cloudflare retains headset reports as structured Workers Logs. The Worker custom domain replaces the tunnel proposed in ADR 09. Revisit room placement and quota use if play grows. [Deployment guide](guides/deployment.md#publish-to-flightryanbeattynet) · [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)

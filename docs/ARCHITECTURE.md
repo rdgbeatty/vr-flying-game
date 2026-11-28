@@ -1,6 +1,6 @@
 # Architecture
 
-The server owns the game. Each room steps a deterministic simulation at 30 Hz and sends a snapshot to its players about 20 times a second. Clients send flight or aim commands at 30 Hz and render the snapshots they receive. The same room code runs under Node for local and LAN play and in a Cloudflare Durable Object for the public game ([ADR 10](10-cloudflare-room-server.md)).
+The server owns the game. Each room steps a deterministic simulation at 30 Hz and sends a snapshot to its players about 20 times a second. Clients send flight or aim commands at 30 Hz and render the snapshots they receive. The same room code runs under Node for local and LAN play and in a Cloudflare Durable Object for the public game ([ADR 10](adr/10-cloudflare-room-server.md)).
 
 ## Modules
 

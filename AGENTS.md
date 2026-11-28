@@ -2,7 +2,7 @@
 
 A two-player flight game. The IWSDK client (Three.js and WebXR) is in `src/client`. The deterministic simulation in `src/shared` runs on both sides. The authoritative room server in `src/server` runs under Node and inside the Cloudflare Worker (`cloudflare/worker.ts`).
 
-Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It maps the modules and lists the files to change for common tasks. Read guides, `PLAN.md` sections and ADRs only when the task needs them. `docs/archive/` is history.
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It maps the modules and lists the files to change for common tasks. Read guides, `PLAN.md` sections and ADRs only when the task needs them. `docs/archive/` is history. ADRs are in `docs/adr/`.
 
 ## Commands
 
@@ -30,7 +30,7 @@ Run automated tests locally. Start a local server for browser or emulation tests
 
 # Architecture decision records
 
-- For each large coding task, create a short ADR in `docs/` with the next two-digit index as its filename prefix. Keep it to one or two paragraphs. Link to runbooks, research spikes, measurements or external references for supporting detail.
+- For each large coding task, create a short ADR in `docs/adr/` with the next two-digit index as its filename prefix. Keep it to one or two paragraphs. Link to runbooks, research spikes, measurements or external references for supporting detail.
 - Label decisions **Owner decision** or **AI decision**. Attribute owner decisions to explicit requests, confirmations or approvals. Get the owner's approval before changing an owner decision.
 - AI decisions are reversible. Revise them without owner approval when the change satisfies the owner decisions and applicable external constraints. Record significant choices and rationale in the ADR. Keep routine details such as the exact minute of an hourly job in code or runbooks. Identify provider requirements as external constraints.
 

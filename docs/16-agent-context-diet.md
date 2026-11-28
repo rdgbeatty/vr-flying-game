@@ -1,5 +1,0 @@
-# ADR 16 — Keep standing agent context small
-
-**Owner decision.** Reduce the instructions and documents an agent loads on every task.
-
-**AI decision.** Trim `AGENTS.md` to project rules, move IWSDK reference material out of the auto-loaded files, keep `IMPLEMENTATION_STATUS.md` to open items, and treat `PLAN.md` as background. The root `AGENTS.md` keeps the project's commands, playtest handoff, IWSDK essentials, ADR rules and hosting constraint, which cuts it from about 16 KB to 5 KB. The scaffold guidance moved unchanged to `docs/reference/`. `src/AGENTS.md` now states the module boundaries. The README keeps startup steps and links to topic guides in `docs/guides/`, whose headings keep the old anchors. The phase-by-phase verification log moved to `docs/archive/`. `docs/ARCHITECTURE.md` maps modules and lists the files to change for common tasks. The IWSDK CLI creates `AGENTS.md` only when it is missing, so it will not overwrite the trimmed file. [Architecture](ARCHITECTURE.md) · [IWSDK agent guide](reference/iwsdk-agent-guide.md)

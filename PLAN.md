@@ -1,6 +1,6 @@
 # PLAN.md — Cooperative VR Air Combat Sandbox
 
-**Status:** Desired game and incremental implementation contract  
+**Status:** Product specification and delivery plan. Phases 1–6 are complete. **Phase 7 is in progress**: the first arcade slice with saved personal progression is playable, and the catalog and room-lifecycle work in [docs/phase-7-plan.md](docs/phase-7-plan.md) is next. Phase 8 deployment is in place (GitHub Pages and a Cloudflare Worker); Phase 8 polish remains.  
 **Target:** Meta Quest 2 and Quest 3 (standalone WebXR), plus conventional desktop browsers  
 **Stack:** TypeScript, Meta Immersive Web SDK (IWSDK), Three.js, Vite, and a lightweight TypeScript multiplayer server  
 **Working title:** Cooperative Air Combat Sandbox (placeholder; no branding work yet)
@@ -206,10 +206,10 @@ Initially use simple procedural meshes and primitive collision volumes. Do not b
 
 ### Progression (later, not MVP)
 
-- Complete missions → earn shared team credits → purchase upgrades/unlock aircraft → try more challenging missions.
+- Complete missions → earn credits → purchase upgrades/unlock aircraft → try more challenging missions. Credits are saved per player, and each participating player earns the full value of a crew accomplishment (Phase 7 owner decision).
 - Both players get credit for cooperative success, not just the player delivering the final hit.
 - Upgrades may alter arcade durability, cooldowns, ammunition, handling, and unlocked weapon categories. Avoid complex inventory and economy systems.
-- Begin with session-local progression, then host-side persistence if valuable. No external user accounts, microtransactions, or cloud database required.
+- Profiles are anonymous and remembered by the browser, with a private recovery code. They are stored in local SQLite for Node and in the room service's Durable Object storage when hosted. No external user accounts or microtransactions.
 
 ---
 
@@ -225,8 +225,8 @@ Initially use simple procedural meshes and primitive collision volumes. Do not b
 - A secure context is required for immersive WebXR. Document a practical trusted-certificate approach for LAN devices, including whether the chosen route requires a trusted local CA, a domain/certificate or another supported HTTPS setup. Do not assume that a self-signed certificate accepted in one browser will work on the Quest. Never disable browser security or TLS validation as the standard workflow.
 - Document Windows/WSL2 LAN reachability if applicable: bind the intended server to the LAN, check firewall/port forwarding or mirrored networking, and identify the host address. Keep the game private to the home network unless explicitly requested otherwise.
 - The desired startup workflow is a single command (for example `npm run dev:lan`) followed by a URL on either client. A separate desktop localhost command is acceptable for emulator/tool integration if needed.
-- Optional production frontend hosting on GitHub Pages can be added later. It serves static files only; multiplayer still needs an accessible secure server. Do not make external hosting or internet access a runtime dependency of local multiplayer.
-- No APKs, app-store publishing, native signing, cloud billing, or account system required for the initial project.
+- The public game is hosted: GitHub Pages serves the client and a Cloudflare Worker with a Durable Object runs the same room server code ([ADR 09](docs/adr/09-github-pages-deployment.md), [ADR 10](docs/adr/10-cloudflare-room-server.md)). Hosting must stay at $0 on provider-enforced free limits. Local and LAN play still work without internet access.
+- No APKs, app-store publishing, native signing, paid services, or account system.
 
 ### Official documentation to consult
 
@@ -251,11 +251,11 @@ Conceptual layout:
 
 ```text
 Quest / Desktop Client A ──┐
-                           ├── Secure LAN server ── Authoritative world
+                           ├── Room server (LAN Node or hosted Worker) ── Authoritative world
 Quest / Desktop Client B ──┘       rooms, seats, simulation, missions
 ```
 
-Keep the initial limit to two human players. The data model should not assume exactly two forever, but do not implement large lobbies, matchmaking, dedicated server hosting, or anti-cheat beyond basic validation for private play.
+Keep the initial limit to two human players. The data model should not assume exactly two forever: larger aircraft with more seats are planned. Rooms can be listed in a simple **Join game** directory. Do not implement large lobbies, matchmaking, or anti-cheat beyond basic validation for private play.
 
 ### 8.2 Ownership and synchronization
 
@@ -280,19 +280,11 @@ Separate player identity, connection identity, aircraft identity, and crew stati
 - Rejoin should obtain a fresh snapshot and request a valid seat. Reconnection with persistent identity can be refined later; basic rejoin is a foundation acceptance criterion.
 - Room reset and mission restart are explicit shared actions, not local-only scene resets. Define simple host permissions for these operations.
 
-### 8.4 Suggested code boundaries
+### 8.4 Code boundaries
 
-These are conceptual modules, not mandatory directory names:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the current modules. Keep server code free of browser/XR globals and avoid importing rendering code into pure gameplay modules.
 
-```text
-src/client/       IWSDK scenes, XR and desktop input, cockpit rendering, HUD
-src/shared/       schemas, commands, aircraft definitions, pure simulation types
-src/server/       rooms, authoritative simulation, seat ownership, networking
-src/game/         shared gameplay definitions: weapons, missions, targets
- tests/           pure simulation, protocol, integration and browser smoke tests
-```
-
-Use the actual scaffold's conventions where they are better. Keep server code free of browser/XR globals and avoid importing rendering code into pure gameplay modules.
+Gameplay content is defined in separate, typed catalogs that can grow independently: **maps**, **aircraft** (airframe, flight model and seats), **weapon systems** (mounted on aircraft stations), and **missions** (map, objective, spawns, targets and requirements). Almost any aircraft should be able to fly almost any mission. A mission states what it needs, such as a gunner station or a bomb mount, rather than listing aircraft. Expect more maps, aircraft, seat types and weapons over time.
 
 ## 9. Rendering and performance
 
@@ -321,6 +313,8 @@ Pay particular attention to the following regressions:
 ---
 
 # Part III — Incremental delivery plan
+
+Phases 1–6 met their acceptance criteria in desktop browsers and the IWSDK headset emulator; the [status history](docs/archive/implementation-status-2026-11-27.md) has the evidence. Physical Quest checks are tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 ## Phase 1 — Multiplayer flight and tactile controls foundation
 
@@ -351,15 +345,15 @@ This is the most important architectural phase. Keep the environment, UI, flight
 
 ### Acceptance criteria — Phase 1
 
-- [ ] A documented command starts the game/server; two independent browser clients can join the same private room, with a clear URL and HTTPS/WSS instructions for headsets.
-- [ ] In separate aircraft, both clients can fly simultaneously, see each other's moving aircraft, and reset without affecting the other's controls.
-- [ ] In a shared aircraft, the pilot can maneuver while the second player independently looks around and operates a dummy aiming control. Both see the same single aircraft transform; the gunner cannot commandeer flight.
-- [ ] A basic rotary-wing test aircraft can hover, change altitude, yaw, and translate using the same room/seat system; its flight model is separate from fixed-wing logic.
-- [ ] Grabbing/releasing a virtual flight stick and moving a throttle visibly affect the proper commands in the XR emulator (and on real hardware if available). Releasing the stick neutralizes transient axes; releasing the throttle retains its setting.
-- [ ] Head movement is independent of the aircraft and other player's camera. Desktop and immersive clients use the same game protocol; emulator integration or real mixed-mode play is exercised where feasible.
-- [ ] Duplicate seat claims are rejected; disconnect/rejoin and reset do not leave stuck input or duplicate entities.
-- [ ] Automated flight-model and seat/room tests plus a two-client smoke/integration test pass. Production build succeeds.
-- [ ] Quest 2/3 test instructions are documented; any untested real-device items are explicitly listed.
+- [x] A documented command starts the game/server; two independent browser clients can join the same private room, with a clear URL and HTTPS/WSS instructions for headsets.
+- [x] In separate aircraft, both clients can fly simultaneously, see each other's moving aircraft, and reset without affecting the other's controls.
+- [x] In a shared aircraft, the pilot can maneuver while the second player independently looks around and operates a dummy aiming control. Both see the same single aircraft transform; the gunner cannot commandeer flight.
+- [x] A basic rotary-wing test aircraft can hover, change altitude, yaw, and translate using the same room/seat system; its flight model is separate from fixed-wing logic.
+- [x] Grabbing/releasing a virtual flight stick and moving a throttle visibly affect the proper commands in the XR emulator (and on real hardware if available). Releasing the stick neutralizes transient axes; releasing the throttle retains its setting.
+- [x] Head movement is independent of the aircraft and other player's camera. Desktop and immersive clients use the same game protocol; emulator integration or real mixed-mode play is exercised where feasible.
+- [x] Duplicate seat claims are rejected; disconnect/rejoin and reset do not leave stuck input or duplicate entities.
+- [x] Automated flight-model and seat/room tests plus a two-client smoke/integration test pass. Production build succeeds.
+- [x] Quest 2/3 test instructions are documented; any untested real-device items are explicitly listed.
 
 **Out of scope:** Actual weapons, damage, AI enemies, missions, progression, detailed art, full helicopter handling, native publishing, Internet matchmaking, and sophisticated client prediction. Do not implement later-phase stubs unless necessary for a working foundation (e.g., the dummy aiming station is intentional).
 
@@ -379,11 +373,11 @@ This is the most important architectural phase. Keep the environment, UI, flight
 
 ### Acceptance criteria
 
-- [ ] Two pilots in one room can fly and use guns/bombs simultaneously against the same targets.
-- [ ] Both clients see consistent target damage, destruction, hit feedback, shared score, and objective completion; duplicate network events do not award double score.
-- [ ] A short strike mission can be completed and restarted; free play is available without a mission.
-- [ ] Firing works naturally while grabbing the VR flight stick and in desktop mode; focus loss/disconnect stops firing.
-- [ ] Phase 1 acceptance remains intact, automated combat/state tests pass, and a performance baseline is recorded.
+- [x] Two pilots in one room can fly and use guns/bombs simultaneously against the same targets.
+- [x] Both clients see consistent target damage, destruction, hit feedback, shared score, and objective completion; duplicate network events do not award double score.
+- [x] A short strike mission can be completed and restarted; free play is available without a mission.
+- [x] Firing works naturally while grabbing the VR flight stick and in desktop mode; focus loss/disconnect stops firing.
+- [x] Phase 1 acceptance remains intact, automated combat/state tests pass, and a performance baseline is recorded.
 
 **Out of scope:** Functional shared crew weapons, guided weapons, defensive aerial AI, advanced helicopter model, persistent progression.
 
@@ -404,11 +398,11 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 
 ### Acceptance criteria
 
-- [ ] One player pilots and fires fixed forward guns while another aims and fires an independent turret on the same aircraft; no authority or control conflict.
-- [ ] The gunner can select/designate a game target and release a guided projectile or glide bomb while the pilot continues maneuvering. Both clients see shared designation and consistent outcomes.
-- [ ] Tactile target selection and weapon controls work in XR and are mapped to desktop inputs. A mixed-platform session is playable in either role assignment.
-- [ ] Shared aircraft reset, safe seat swapping, and pilot/gunner disconnect are handled without duplicate entities or unwanted fire.
-- [ ] Both separate-aircraft and crewed-aircraft missions remain playable; network authorization tests cover unauthorized station commands.
+- [x] One player pilots and fires fixed forward guns while another aims and fires an independent turret on the same aircraft; no authority or control conflict.
+- [x] The gunner can select/designate a game target and release a guided projectile or glide bomb while the pilot continues maneuvering. Both clients see shared designation and consistent outcomes.
+- [x] Tactile target selection and weapon controls work in XR and are mapped to desktop inputs. A mixed-platform session is playable in either role assignment.
+- [x] Shared aircraft reset, safe seat swapping, and pilot/gunner disconnect are handled without duplicate entities or unwanted fire.
+- [x] Both separate-aircraft and crewed-aircraft missions remain playable; network authorization tests cover unauthorized station commands.
 
 **Out of scope:** Detailed flight sensors, real-world weapon procedures, advanced helicopter dynamics, multiple defensive turret stations, progression.
 
@@ -426,10 +420,10 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 
 ### Acceptance criteria
 
-- [ ] A shared gunship can complete a cooperative ground-target or convoy-protection mission.
-- [ ] The gunner can switch weapons and independently aim side-facing guns while the pilot flies or enables/disables route assistance.
-- [ ] Moving enemies and friendly convoy progress are identical on both clients; success/failure and scoring are shared.
-- [ ] The new aircraft is implemented using reusable flight/station/mount definitions, not a separate networking or mission engine.
+- [x] A shared gunship can complete a cooperative ground-target or convoy-protection mission.
+- [x] The gunner can switch weapons and independently aim side-facing guns while the pilot flies or enables/disables route assistance.
+- [x] Moving enemies and friendly convoy progress are identical on both clients; success/failure and scoring are shared.
+- [x] The new aircraft is implemented using reusable flight/station/mount definitions, not a separate networking or mission engine.
 
 ## Phase 5 — Bomber Defense: defensive turrets and aerial enemies
 
@@ -445,10 +439,10 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 
 ### Acceptance criteria
 
-- [ ] Pilot and gunner can complete a shared bomber mission with AI opponents attacking the aircraft.
-- [ ] The gunner can track and shoot aerial game targets; damage to the shared aircraft is consistent on both clients.
-- [ ] Any implemented turret switching is safe, responsive, and preserves independent camera tracking and seat ownership.
-- [ ] Mission survival, failure, success, and retry behave correctly. Earlier ground-attack modes remain functional.
+- [x] Pilot and gunner can complete a shared bomber mission with AI opponents attacking the aircraft.
+- [x] The gunner can track and shoot aerial game targets; damage to the shared aircraft is consistent on both clients.
+- [x] Any implemented turret switching is safe, responsive, and preserves independent camera tracking and seat ownership.
+- [x] Mission survival, failure, success, and retry behave correctly. Earlier ground-attack modes remain functional.
 
 ## Phase 6 — Helicopter handling and attack-helicopter experience
 
@@ -464,21 +458,23 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 
 ### Acceptance criteria
 
-- [ ] Two players can complete a shared helicopter ground-attack mission: pilot flies and operates fixed weapons, gunner operates independent aiming/designation/weapons.
-- [ ] A new pilot can hover, translate, turn, climb and recover using the assisted tactile controls without needing a flight manual.
-- [ ] The helicopter can use the same room, seat, mission, damage, and weapon systems as other aircraft; no duplicated game engine.
-- [ ] Flight-model tests verify bounded, stable response and safe neutral-input behavior across resets and reconnects.
-- [ ] Existing fixed-wing modes still work; real-headset comfort and performance checks are documented or marked pending.
+- [x] Two players can complete a shared helicopter ground-attack mission: pilot flies and operates fixed weapons, gunner operates independent aiming/designation/weapons.
+- [x] A new pilot can hover, translate, turn, climb and recover using the assisted tactile controls without needing a flight manual.
+- [x] The helicopter can use the same room, seat, mission, damage, and weapon systems as other aircraft; no duplicated game engine.
+- [x] Flight-model tests verify bounded, stable response and safe neutral-input behavior across resets and reconnects.
+- [x] Existing fixed-wing modes still work; real-headset comfort and performance checks are documented or marked pending.
 
 ## Phase 7 — Mission framework, progression and replayability
 
 **Depends on:** Earlier flagship experiences accepted.
 
+**Status: in progress.** Done: saved per-player credits and unlocks, a scored starter sortie with a personal debrief, listed games, the in-headset lobby, and Assisted Crew (an autopilot for an empty pilot seat). Next: separate catalogs for maps, aircraft, weapons and missions; rooms that move through briefing, flight and debrief so a crew can change missions without leaving; then a second, larger map, more aircraft and new objectives. The detailed design and delivery gates are in [docs/phase-7-plan.md](docs/phase-7-plan.md).
+
 **Goal:** Turn the set of prototypes into a cohesive game with reasons to replay.
 
 - Generalize the working mission logic into simple reusable mission definitions with objectives, waves, spawn rules, and shared completion/failure conditions. Avoid a heavy visual scripting engine.
 - Add a mission/aircraft/seat selection menu, difficulty settings, short tutorials and clear controls reference in both XR and desktop.
-- Add shared team credits, a small upgrade list, unlockable aircraft or missions, and optional local host persistence. Keep free play and all-role experimentation accessible.
+- Add saved personal credits, a small upgrade list, and unlockable aircraft, weapons or missions. Point players toward Arcade. Keep Sandbox practice available for testing; it may be removed once Arcade covers practice, because it bypasses progression.
 - Add basic resupply/repair, return-to-base or mission transition mechanics if they improve pacing. Implement takeoff and landing challenges if desired and practical.
 - Add optional simple AI for unoccupied seats or autopilot so a single player can practice gunnery or flight; reuse the same station commands and simulation.
 - Tune mission pacing, target readability, aim assistance and accessibility from actual playtesting. Prioritize fun over feature count.
@@ -486,7 +482,7 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 ### Acceptance criteria
 
 - [ ] Two players can choose different missions, change aircraft/roles, earn team rewards, and replay without restarting the server.
-- [ ] Progress is shared and cannot be double-awarded; host persistence survives a restart if persistence is implemented.
+- [x] Progress is saved per player, cannot be double-awarded, and survives a server restart.
 - [ ] Training/free play, solo assisted practice and the four flagship modes work under the same session architecture.
 - [ ] New players can discover flight and weapon controls in-game without consulting a large external manual.
 
@@ -496,6 +492,8 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 
 **Goal:** Improve the actual play experience and simplify repeated distribution rather than adding complexity indiscriminately.
 
+**Status: deployment done, polish remaining.** The production build deploys to GitHub Pages from `main`, and the room service runs on Cloudflare Workers Free. Headset timing reports reach Workers Logs. Physical-device profiling, comfort and ergonomics polish, and the extended test pass below are still open; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+
 - Profile and optimize on physical Quest 2 and Quest 3. Reduce unnecessary scene complexity, effects and allocations. Tune settings with measured data.
 - Polish cockpit ergonomics, controller feedback, readable indicators, sound, effects, art consistency, crash/restart transitions, and network resilience.
 - Add a production build/start script and optional GitHub Actions static deployment; document backend hosting separately. Keep the private LAN workflow simple and supported.
@@ -504,7 +502,7 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 
 ### Acceptance criteria
 
-- [ ] The supported deployment path is repeatable using documented commands; both headsets can load the game from a secure URL when hardware and certificates are available.
+- [x] The supported deployment path is repeatable using documented commands; both headsets can load the game from a secure URL when hardware and certificates are available.
 - [ ] A meaningful real-device performance/comfort report exists for the intended targets, or each unavailable hardware test is clearly identified.
 - [ ] All flagship experiences and regression tests pass; known limitations and future work are clearly documented.
 
@@ -512,21 +510,21 @@ The tandem station uses a powered glazed nose with a steady gunner seat and a re
 
 ## Phase ordering rationale and gates
 
-| Phase | First playable result | Key risk retired |
-| --- | --- | --- |
-| 1 | Two-player flight sandbox, including shared seat and basic helicopter proof | WebXR input, LAN deployment, seat ownership, simulation abstractions |
-| 2 | Two-player ground-attack game | Shared combat, targeting feedback and mission state |
-| 3 | Pilot + weapons officer on one aircraft | Simultaneous crew controls and designation/weapon ownership |
-| 4 | Side-firing gunship | Different crew geometry and meaningful pilot/gunner cooperation |
-| 5 | Defensive bomber | Enemy aircraft AI, survival and defensive turret play |
-| 6 | Refined attack helicopter | Rotary-wing flight feel and tactile control tuning |
-| 7 | Replayable game | Mission pacing, shared progression, role flexibility |
-| 8 | Reliable, polished distribution | Actual device performance, comfort and deployment robustness |
+| Phase | First playable result | Key risk retired | Status |
+| --- | --- | --- | --- |
+| 1 | Two-player flight sandbox, including shared seat and basic helicopter proof | WebXR input, LAN deployment, seat ownership, simulation abstractions | Done |
+| 2 | Two-player ground-attack game | Shared combat, targeting feedback and mission state | Done |
+| 3 | Pilot + weapons officer on one aircraft | Simultaneous crew controls and designation/weapon ownership | Done |
+| 4 | Side-firing gunship (shipped as the Portside Gunship) | Different crew geometry and meaningful pilot/gunner cooperation | Done |
+| 5 | Defensive bomber | Enemy aircraft AI, survival and defensive turret play | Done |
+| 6 | Refined attack helicopter | Rotary-wing flight feel and tactile control tuning | Done |
+| 7 | Replayable game | Mission pacing, progression, role flexibility | In progress |
+| 8 | Reliable, polished distribution | Actual device performance, comfort and deployment robustness | Deployment done; polish open |
 
 Phases 4–6 can be reprioritized after Phase 3 based on playtest results. The suggested order deliberately reuses fixed-wing flight for early crew experiments, develops combat before AI air combat, and postpones sophisticated helicopter tuning without postponing the helicopter architecture. If Phase 1 physical controls or networking are not enjoyable/reliable, fix them before moving on. If a later experience is not fun, improve or cut it rather than mechanically implementing every feature in this plan.
 
 ## Explicit non-goals for the early project
 
-Photorealistic simulation; realistic combat tactics, real-world weapon systems or weapon guidance; avionics replicas; accurate aircraft aerodynamics; detailed fuel or engine modeling; realistic startup procedures; large open world; MMO architecture; public matchmaking; account systems; paid services; native APK packaging; external asset pipelines; and production-scale infrastructure.
+Photorealistic simulation; realistic combat tactics, real-world weapon systems or weapon guidance; avionics replicas; accurate aircraft aerodynamics; detailed fuel or engine modeling; realistic startup procedures; a seamless open world (larger per-mission maps are planned); MMO architecture; public matchmaking; account systems; paid services; native APK packaging; external asset pipelines; and production-scale infrastructure.
 
 The success criterion is a small game two people genuinely enjoy playing together, with satisfying physical controls and a variety of cooperative flying and shooting experiences. Keep every phase pointed toward that outcome.

@@ -1,6 +1,6 @@
 # Implementation status
 
-Phase 7's first arcade slice is the current stop point. Same-room mission changes, larger maps and later aircraft remain in the [Phase 7 plan](docs/phase-7-plan.md). Each phase's verification record is in the [status history](docs/archive/implementation-status-2026-11-27.md). Decisions are in the ADRs under `docs/`.
+Phases 1–6 are complete and Phase 7 is in progress: the first arcade slice is playable and the catalog and room-lifecycle work is next. Same-room mission changes, larger maps and later aircraft remain in the [Phase 7 plan](docs/phase-7-plan.md). Each phase's verification record is in the [status history](docs/archive/implementation-status-2026-11-27.md). Decisions are in the ADRs under `docs/adr/`.
 
 Keep this file to open items. When a check passes, remove it and record the result in the matching ADR or commit message.
 
