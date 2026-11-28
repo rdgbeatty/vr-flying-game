@@ -3,6 +3,8 @@ import type { DefenseSnapshot } from './missions/defense.ts';
 import type { ConvoySnapshot } from './missions/escort.ts';
 import type { Vec3 } from './flight-math.ts';
 
+/** Offset above an airborne target for its sight cue. */
+export const airMarkerHeight = 8;
 // Mission and combat state shared by the server and client. Mission definitions are in missions/catalog.ts.
 
 export const activities = ['flight', 'strike', 'range', 'crew', 'escort', 'defense', 'endless', 'rotor-strike', 'outer-strike', 'arc-practice'] as const;

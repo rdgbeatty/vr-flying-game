@@ -12,8 +12,6 @@ export const controlLocations = {
   reset: new Vector3(0.09, -0.31, -0.50),
   drop: new Vector3(0.42, -0.33, -0.47),
   restart: new Vector3(-0.42, -0.34, -0.50),
-  mark: new Vector3(-0.32, -0.30, -0.48),
-  cycle: new Vector3(-0.15, -0.30, -0.48),
   hold: new Vector3(0.42, -0.47, -0.42),
   zoom: new Vector3(0.02, -0.30, -0.48),
   reach: new Vector3(0.33, -0.39, -0.43),

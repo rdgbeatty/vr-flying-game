@@ -334,6 +334,20 @@ try {
     const scale = height / (2 * Math.tan(radians(38)) * -back);
     await b.mouse.move(width / 2 + right * scale, height / 2 - up * scale);
   };
+  // Several markers are within the release cone of one another on the approach.
+  const clearGunnerLock = async () => {
+    const { width, height } = b.viewportSize()!;
+    await b.mouse.move(width / 2, height * 0.12);
+    await until('The gunner should point above the range and release any held lock', () => {
+      const state = craft(bTrace, 'blue');
+      return state && state.aim.pitch > 0.25 && state.crew?.designation === null;
+    });
+  };
+  const lockGunnerTarget = async ({ id, position }: { id: string; position: Vec3 }, height: number) => {
+    await pointGunner(position, height);
+    await until(`Both stations should see the automatic lock on ${id}`, () =>
+      craft(aTrace, 'blue')?.crew?.designation === id && craft(bTrace, 'blue')?.crew?.designation === id);
+  };
   await a.keyboard.press('h');
   await a.getByText(/Heading Hold/, { exact: false }).first().waitFor();
   await until('Heading hold should reach the other station', () => craft(bTrace, 'blue')?.headingHold);
@@ -357,20 +371,20 @@ try {
       await until('Both clients should see the shared reset', () =>
         craft(aTrace, 'blue')?.generation === generation + 1 && craft(bTrace, 'blue')?.generation === generation + 1);
     }
-    await pointGunner(strikeTargets[index].position, targetMarkerHeight);
-    const target = strikeTargets[index].id;
-    await b.keyboard.press('t');
-    await until('Both stations should see the designated target', () =>
-      craft(aTrace, 'blue')?.crew?.designation === target && craft(bTrace, 'blue')?.crew?.designation === target);
+    await clearGunnerLock();
     await b.keyboard.press('g');
     if (style === 'glide') await b.keyboard.press('g');
-    await until('The gunner should see weapon selection', () => craft(bTrace, 'blue')?.crew?.weapon === style);
+    await until(`Both stations should see ${style} selected`, () =>
+      craft(aTrace, 'blue')?.crew?.weapon === style && craft(bTrace, 'blue')?.crew?.weapon === style);
+    await b.locator('#weapon-status').filter({ hasText: 'No lock' }).waitFor();
+    await lockGunnerTarget(strikeTargets[index], targetMarkerHeight);
+    await b.locator('#weapon-status').filter({ hasText: new RegExp('Lock ' + strikeTargets[index].id, 'i') }).waitFor();
     if (index === 1) await a.keyboard.down('d');
     await b.keyboard.press('Space');
     await until('The pilot should see the guided game shot in flight', () => aTrace.latest()?.strike?.drops.some(
       (drop) => drop.style === style));
     if (index === 1) await a.keyboard.up('d');
-    await until('The marked target should be destroyed', () => bTrace.latest()?.strike?.targets[index].health === 0);
+    await until('The locked target should be destroyed', () => bTrace.latest()?.strike?.targets[index].health === 0);
   }
 
   const completedCrew = await until('Both crew stations should complete the mission', () => {
@@ -388,7 +402,7 @@ try {
   await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
   await b.getByText('Bulwark · Pilot', { exact: true }).waitFor();
   assert.equal(bTrace.latest()?.aircraft.length, 1);
-  console.log('Crew: concurrent pilot and turret fire, heading hold override, shared marking, pulse and glide hits, completion and seat swap');
+  console.log('Crew: concurrent pilot and turret fire, heading hold override, shared auto-lock, pulse and glide hits, completion and seat swap');
   await leave(a);
   await leave(b);
   await create('fortress', 'escort');
@@ -547,12 +561,10 @@ try {
     craft(aTrace, 'blue')?.generation === 1 && craft(bTrace, 'blue')?.generation === 1);
   await a.keyboard.press('h');
   await until('Hover Hold should recapture the approach', () => craft(bTrace, 'blue')?.rotaryHold === 'hover');
-  await pointGunner(rotorTargets[1].position, rotorMarkerHeight);
-  await b.keyboard.press('t');
-  await until('Both helicopter stations should see the mark', () =>
-    craft(aTrace, 'blue')?.crew?.designation === 'ridge-2' && craft(bTrace, 'blue')?.crew?.designation === 'ridge-2');
+  await clearGunnerLock();
   await b.keyboard.press('g');
-  await until('Pulse selection should reach both stations', () => craft(aTrace, 'blue')?.crew?.weapon === 'pulse');
+  await until('Pulse selection should reach the pilot', () => craft(aTrace, 'blue')?.crew?.weapon === 'pulse');
+  await lockGunnerTarget(rotorTargets[1], rotorMarkerHeight);
   await a.keyboard.down('Space');
   await b.keyboard.press('Space');
   await until('The pilot gun and guided shot should operate on the shared helicopter together', () => {
@@ -561,7 +573,7 @@ try {
       strike.drops.some((drop) => drop.style === 'pulse');
   });
   await a.keyboard.up('Space');
-  await until('Pulse should resolve against the marked target', () => bTrace.latest()?.strike?.targets[1].health === 0);
+  await until('Pulse should resolve against the locked target', () => bTrace.latest()?.strike?.targets[1].health === 0);
   await b.keyboard.press('g');
   await until('Glide bomb selection should reach the pilot', () => craft(aTrace, 'blue')?.crew?.weapon === 'glide');
   const glideTargets = [0, 2, 3].filter((index) => (bTrace.latest()?.strike?.targets[index].health ?? 0) > 0);
@@ -571,11 +583,10 @@ try {
       const snap = bTrace.latest()!;
       return snap.aircraft[0].crew!.readyAt.glide <= snap.tick;
     });
-    await pointGunner(rotorTargets[index].position, rotorMarkerHeight);
-    await b.keyboard.press('t');
-    await until('The pilot should receive the new mark', () => craft(aTrace, 'blue')?.crew?.designation === rotorTargets[index].id);
+    await clearGunnerLock();
+    await lockGunnerTarget(rotorTargets[index], rotorMarkerHeight);
     await b.keyboard.press('Space');
-    await until('Glide bomb should disable the marked target', () => bTrace.latest()?.strike?.targets[index].health === 0);
+    await until('Glide bomb should disable the locked target', () => bTrace.latest()?.strike?.targets[index].health === 0);
   }
   await a.getByText('Strike complete · 500 pts', { exact: true }).waitFor();
   const rotorVictory = await until('The gunner should receive the helicopter victory', () => {
@@ -590,7 +601,7 @@ try {
     return snap.strike?.run === 1 && snap.strike.score === 0 && !snap.aircraft[0].rotaryHold &&
       snap.aircraft[0].weapons?.gun === 80 && snap.aircraft[0].crew?.ammo.glide === 3;
   });
-  console.log('Helicopter strike: hover and altitude hold, concurrent pilot fire and designation, both guided hits, shared victory and retry');
+  console.log('Helicopter strike: hover and altitude hold, concurrent pilot fire and auto-lock, both guided hits, shared victory and retry');
   {
     await Promise.all([leave(a), leave(b)]);
     await Promise.all([a.goto(origin), b.goto(origin)]);
@@ -720,7 +731,7 @@ try {
     await lesson.getByText('Aim the turret').waitFor();
     assert.equal(await b.locator('#gunner-lesson').isVisible(), false);
     await button(a, 'Next').click();
-    await lesson.getByText('Fire the turret').waitFor();
+    await lesson.getByRole('heading', { name: 'Fire the turret', exact: true }).waitFor();
     await button(a, 'Resume controls').click();
     await a.keyboard.down('Space');
     const firing = await until('Gunner should fire after completing the lesson', () => {

@@ -528,6 +528,7 @@ export class Room {
       if (message.run !== this.strike?.run) return;
       if (!host) return 'Only the room host can end the sortie.';
       this.strike.abort();
+      for (const craft of this.aircraft.values()) this.clearGunner(craft);
       return;
     }
     if (message.type === 'idle') {
@@ -557,7 +558,6 @@ export class Room {
       if (station.role !== 'observer' || !aimMount || !crewMounts) return;
       if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts);
       if (!this.hasPilot(aircraft)) return;
-      if (message.action === 'mark') this.strike.mark(aircraft.state, aimMount, aircraft.aim, aircraft.crew);
       if (message.action === 'launch') {
         this.strike.fireCrew(aircraft.spawn.id, aircraft.state, aimMount, aircraft.aim, crewMounts, aircraft.crew, this.tick, false);
       }
@@ -674,7 +674,10 @@ export class Room {
     if (this.phase === 'flying' && this.strike && (this.strike.ended || this.strike.failed)) this.phase = 'debrief';
     const halted = Boolean(definition.followsLead && this.strike?.failed);
     for (const aircraft of this.aircraft.values()) {
-      if (!this.hasPilot(aircraft) || halted) continue;
+      if (!this.hasPilot(aircraft) || halted) {
+        if (aircraft.crew) aircraft.crew.designation = null;
+        continue;
+      }
       const pilot = aircraft.pilot.occupant ? this.players.get(aircraft.pilot.occupant) : undefined;
       if (pilot?.flight && now >= pilot.flight.expires) pilot.flight = null;
       const { state, config, autopilot } = aircraft;
@@ -725,7 +728,7 @@ export class Room {
           this.strike.fireCrew(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts,
             aircraft.crew, this.tick, true);
         }
-        this.strike.clearDestroyedMark(aircraft.crew);
+        if (gunner) this.strike.updateLock(state, config.aimMount, aircraft.aim, config.crewMounts, aircraft.crew);
       }
     }
   }

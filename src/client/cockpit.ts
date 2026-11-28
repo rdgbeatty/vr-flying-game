@@ -12,6 +12,7 @@ import type { CockpitSettings } from './settings.ts';
 import { GunnerScope } from './gunner-scope.ts';
 import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import type { FrameTiming } from './frame-timing.ts';
+import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { StrikePanel } from './strike-panel.ts';
 
 /** The seat's view axis, about which the player rig levels the horizon. */
@@ -26,7 +27,7 @@ const steel = paint(0x8b9997);
 const buttonColors = {
   recenter: paint(0x60aca9), assist: paint(0x7ba883), reset: paint(0xc36349),
   drop: paint(0xeaaa57), restart: paint(0x648aa4),
-  mark: paint(0x65ba9e), cycle: paint(0xeaaa57), hold: paint(0x65ba9e),
+  hold: paint(0x65ba9e),
   zoom: paint(0x648aa4),
   reach: paint(0xc7b076), 'gunner-help': paint(0x60aca9),
 };
@@ -41,6 +42,8 @@ const gunnerInteriors: Record<GunnerStation, string | undefined> = {
 };
 const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
 const reticle = new MeshBasicMaterial({ color: 0xdcd3af });
+const lockSightGeometry = new PlaneGeometry(0.072, 0.072);
+let lockSightMaterial: MeshBasicMaterial | undefined;
 
 /** The moving parts of a powered turret interior in `scene-assets/powered-nose.scene-asset.ts`. */
 class TurretInterior {
@@ -48,17 +51,25 @@ class TurretInterior {
   readonly cage;
   readonly lamp;
   readonly reticle;
+  readonly lockBox;
   constructor(readonly root: Group) {
     this.gimbal = root.getObjectByName('Local nose gimbal')!;
     this.cage = root.getObjectByName('Moving lower cage')!;
     this.lamp = root.getObjectByName('Readiness lamp') as Mesh;
     this.reticle = root.getObjectByName('Sight reticle') as Mesh;
+    lockSightMaterial ??= new MeshBasicMaterial({ color: lockCyan, map: lockBoxTexture(),
+      transparent: true, toneMapped: false });
+    this.lockBox = new Mesh(lockSightGeometry, lockSightMaterial);
+    this.lockBox.name = 'Sight lock box';
+    this.lockBox.position.z = 0.004;
+    this.lockBox.visible = false;
+    this.reticle.add(this.lockBox);
   }
 }
 
 const legends: Record<CockpitSwitch, string> = {
   recenter: 'CENTER', assist: 'ASSIST', reset: 'RESET', drop: 'BOMB', restart: 'RETRY',
-  mark: 'MARK', cycle: 'WEAPON', hold: 'HOLD', zoom: 'ZOOM', reach: 'REACH', 'gunner-help': 'HELP',
+  hold: 'HOLD', zoom: 'ZOOM', reach: 'REACH', 'gunner-help': 'HELP',
 };
 
 function controlButton(parent: Group, action: CockpitSwitch) {
@@ -208,8 +219,8 @@ export class CockpitView {
   private readonly buttons = {
     recenter: controlButton(this.root, 'recenter'), assist: controlButton(this.root, 'assist'),
     reset: controlButton(this.root, 'reset'), drop: controlButton(this.root, 'drop'),
-    restart: controlButton(this.root, 'restart'), mark: controlButton(this.root, 'mark'),
-    cycle: controlButton(this.root, 'cycle'), hold: controlButton(this.root, 'hold'), zoom: controlButton(this.root, 'zoom'),
+    restart: controlButton(this.root, 'restart'),
+    hold: controlButton(this.root, 'hold'), zoom: controlButton(this.root, 'zoom'),
     reach: controlButton(this.root, 'reach'), 'gunner-help': controlButton(this.root, 'gunner-help'),
   };
   private readonly left = new Mesh(handGeometry, knob);
@@ -291,6 +302,7 @@ export class CockpitView {
       if (turret) turret.root.visible = true;
       this.turret = turret;
     }
+    if (turret) turret.lockBox.visible = Boolean(flight.crew?.designation);
     this.yoke.visible = Boolean(turret);
     this.gunnerStations.visible = !pilot && !seat.poweredTurret;
     const interior = definition.gunner ? gunnerInteriors[definition.gunner.station] : undefined;

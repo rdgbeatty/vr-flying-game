@@ -64,7 +64,7 @@ export const crewWeaponLabels: Record<CrewWeapon, string> = {
   turret: 'Turret', pulse: 'Pulse', glide: 'Glide bomb', burst: 'Burst cannon',
 };
 
-interface CrewSlot { cooldown: number; ammo: number; damage: number }
+interface CrewSlot { kind: WeaponKind; cooldown: number; ammo: number; damage: number }
 export interface CrewMounts {
   order: readonly CrewWeapon[];
   turret: CrewSlot;
@@ -78,13 +78,13 @@ export function crewMounts(slots: { turret: WeaponId } & Partial<Record<Exclude<
   const order = (Object.keys(slots) as CrewWeapon[]).filter((slot) => crewWeapons.includes(slot));
   const mounts: Record<string, unknown> = { order };
   for (const slot of order) {
-    const { cooldown, ammo, damage, travelTicks } = weapons[slots[slot]!] as WeaponDefinition;
-    mounts[slot] = { cooldown, ammo, damage, ...(travelTicks ? { travelTicks } : {}) };
+    const { kind, cooldown, ammo, damage, travelTicks } = weapons[slots[slot]!] as WeaponDefinition;
+    mounts[slot] = { kind, cooldown, ammo, damage, ...(travelTicks ? { travelTicks } : {}) };
   }
   return mounts as unknown as CrewMounts;
 }
 
-export const crewActions = ['mark', 'cycle', 'launch', 'hold'] as const;
+export const crewActions = ['cycle', 'launch', 'hold'] as const;
 export type CrewAction = typeof crewActions[number];
 
 export interface CrewReadout {
