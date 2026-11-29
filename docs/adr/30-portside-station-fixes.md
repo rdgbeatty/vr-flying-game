@@ -1,0 +1,5 @@
+# ADR 30 — Align Portside fire, grip and crew handoff
+
+**Owner decision.** Make the Portside shots visibly leave the barrels, make the gunner seat reachable from the pilot's menu, and correct the aim grip's fore-and-aft movement.
+
+**AI decision.** Start each Portside tracer at the nearest drawn muzzle after posing the aircraft and turret for the frame, then fly it toward the server's recorded endpoint. Put the pilot's seat change beside the aircraft controls so scored missions fit it on the first page. Use seat-relative lateral and fore-and-aft hand displacement for the Portside lever, with physical animation independent of scope zoom and aim sensitivity. Typecheck, 95 Node tests, and the two-browser regression passed. In a simulated Quest 3 session, a solo Arcade pilot used the Mission screen to switch to gunner and back, the lever and gun followed fore-and-aft controller arcs, and both weapons' first visible streaks began within 1 mm of a drawn barrel tip. [Portside controls](../guides/missions.md#portside-gunship) · [Crew menu regression](../../tests/client.test.ts) · [Browser handoff regression](../../tests/browser.ts)

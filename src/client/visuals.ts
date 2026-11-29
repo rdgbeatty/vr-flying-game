@@ -10,7 +10,7 @@ import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
 
-class AircraftView {
+export class AircraftView {
   readonly root = new Group();
   readonly from = new Vector3();
   readonly to = new Vector3();
@@ -20,6 +20,9 @@ class AircraftView {
   private readonly playback = new SnapshotPlayback<AircraftSnapshot>();
   private marker?: Group;
   private swivel?: Group;
+  private portMuzzles?: readonly Object3D[];
+  private readonly muzzleTip = new Vector3();
+  private readonly nearestTip = new Vector3();
   private rotor?: Group;
   private readonly powered: boolean;
   /** The exterior parts that enclose the crew, hidden from inside, and the cabin drawn in their place. */
@@ -49,6 +52,9 @@ class AircraftView {
       this.mount.add(this.marker);
       if (turret) {
         this.swivel = turret.getObjectByName('Turret swivel') as Group;
+        if (definition.gunner?.station === 'port-window') {
+          this.portMuzzles = this.swivel.children.filter((child) => child.name === 'Muzzle');
+        }
         this.mount.add(turret);
         turret.visible = false;
       }
@@ -100,6 +106,19 @@ class AircraftView {
   aim(yaw: number, pitch: number) {
     this.swivel?.rotation.set(pitch, -yaw, 0, 'YXZ');
     this.marker?.rotation.set(pitch, -yaw, 0, 'YXZ');
+  }
+
+  /** Match the server shot to the nearest tip on the gun as drawn in this frame. */
+  alignPortMuzzle(origin: Vector3) {
+    if (!this.root.visible || !this.portMuzzles?.length) return;
+    let nearest = Infinity;
+    for (const muzzle of this.portMuzzles) {
+      const distance = muzzle.getWorldPosition(this.muzzleTip).distanceToSquared(origin);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      this.nearestTip.copy(this.muzzleTip);
+    }
+    origin.copy(this.nearestTip);
   }
 
   clear() {

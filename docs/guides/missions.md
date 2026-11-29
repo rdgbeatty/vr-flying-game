@@ -56,11 +56,13 @@ In a practice briefing, choose **Convoy escort** with the **Portside Gunship**. 
 | Role | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
 | Pilot | Fly with the stick and throttle. Press **Hold** for Route Assist. Move the stick or yaw control to take over. | Fly as usual. H or **Route Assist** toggles the circuit. Any manual pitch, roll, or yaw overrides it. |
-| Gunner | Grip the amber lever and move it. Press A or X to switch. Squeeze the trigger on the grabbed lever to fire. | Aim with the mouse. G switches weapons and Space fires. |
+| Gunner | Grip the amber lever. Move it sideways to turn, push away to lower the barrels, and pull back to raise them. Press A or X to switch weapons. Squeeze the trigger on the grabbed lever to fire. | Aim with the mouse. G switches weapons and Space fires. |
 
-The **Turret** is rapid fire. The **Burst cannon** has a thicker blue flash and a longer cooldown. Both use the side sight. Route Assist adjusts heading and pitch along the circuit. The pilot manages power and can leave the circuit to give the gunner a better angle.
+The aiming lever centers when you let go, and the guns hold their last aim. The **Turret** is rapid fire. The **Burst cannon** has a thicker blue flash and a longer cooldown. Both use the side sight. Route Assist adjusts heading and pitch along the circuit. The pilot manages power and can leave the circuit to give the gunner a better angle.
 
-Protect the convoy until it reaches the destination. Nearby scouts drain convoy health. Destroyed scouts score points, and a surviving convoy earns a 150-point bonus for a maximum of 600 points. A lost convoy ends the run. Use **Retry mission** as host to start over. The pilot's **Reset** moves the aircraft back to its initial approach and reloads the gunner's weapons. The convoy parks while the pilot seat is empty.
+Protect the convoy until it reaches the destination. Nearby scouts drain convoy health. Destroyed scouts score points, and a surviving convoy earns a 150-point bonus for a maximum of 600 points. A lost convoy ends the run. Use **Retry mission** as host to start over. The pilot's **Reset** moves the aircraft back to its initial approach and reloads the gunner's weapons.
+
+When flying solo, open **Mission** on the crew screen and select **Switch to gunner** beside the aircraft controls. Assisted Crew flies while you aim the turret. Select **Take controls** from the gunner's Mission screen to return to the pilot seat. The desktop flight panel offers the same two buttons.
 
 On headsets, check that the gunner begins facing out the left side and can turn their head independently of the aircraft and the gun. Try both weapons while the pilot follows the route and then takes over. Compare the convoy outcome with a second headset or a desktop client.
 

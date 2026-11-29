@@ -11,6 +11,7 @@ import { airMarkerHeight, type StrikeEvent, type StrikeSnapshot } from '../share
 import { bombPoint, bombRadius, tracerSpeed } from '../shared/weapons.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
+import type { AircraftView } from './visuals.ts';
 
 /** Enough target slots for the mission with the most targets. */
 const targetSlots = Math.max(...Object.values(missions).map(({ targets }) => targets.length));
@@ -24,9 +25,11 @@ const arcCyan = 0x80eaff;
 
 function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
+  mesh.name = 'Strike effect';
   mesh.visible = false;
   return { mesh, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0, tick: 0,
-    origin: new Vector3(), direction: new Vector3(), distance: 0 };
+    origin: new Vector3(), end: new Vector3(), direction: new Vector3(), distance: 0,
+    portside: undefined as AircraftView | undefined, launchedAt: -Infinity };
 }
 
 class StrikeAudio {
@@ -117,6 +120,7 @@ export class StrikeView {
   private heardLock: string | null = null;
   hitUntil = 0;
   dropReady = false;
+  portsideAircraft?: (id: string) => AircraftView | undefined;
 
   constructor(world: World, models: Group[], trucks: Group[], drones: Group[], armoredModels: Group[], bunkerModels: Group[]) {
     this.root.name = 'Strike training range';
@@ -259,7 +263,13 @@ export class StrikeView {
       if (tick - event.tick > 12) continue;
       if (event.shot) {
         const tracer = this.effects[event.shot % this.effects.length];
-        if (tracer.id === event.shot) tracer.mesh.visible = false;
+        if (tracer.id === event.shot) {
+          if (tracer.portside) {
+            if (tracer.launchedAt === -Infinity) tracer.end.set(...event.position);
+            else tracer.distance = Math.min(tracer.distance,
+              this.end.set(...event.position).sub(tracer.origin).dot(tracer.direction));
+          } else tracer.mesh.visible = false;
+        }
       }
       const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
       if (event.kind === 'hit' || event.kind === 'destroyed') {
@@ -272,6 +282,9 @@ export class StrikeView {
       effect.tick = event.tick;
       effect.kind = event.kind;
       const shot = event.kind === 'gun' || event.kind === 'arc' || event.kind === 'burst';
+      const portside = shot && event.station ? this.portsideAircraft?.(event.aircraftId) : undefined;
+      effect.portside = portside?.root.visible ? portside : undefined;
+      effect.launchedAt = -Infinity;
       effect.duration = event.kind === 'burst' ? 190 : shot ? 94 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
       const { mesh } = effect;
@@ -280,9 +293,9 @@ export class StrikeView {
       if (shot && event.end) {
         mesh.geometry = tracer;
         mesh.material.color.setHex(event.kind === 'gun' ? cueGold : arcCyan);
-        this.end.set(...event.end);
+        effect.end.set(...event.end);
         effect.origin.copy(mesh.position);
-        effect.direction.copy(this.end).sub(mesh.position);
+        effect.direction.copy(effect.end).sub(mesh.position);
         effect.distance = effect.direction.length();
         effect.direction.normalize();
         const width = event.kind === 'burst' ? 4.4 : event.kind === 'arc' ? 2.8 : 1;
@@ -339,7 +352,18 @@ export class StrikeView {
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
       if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst') {
-        const head = (tick - effect.tick) * tracerSpeed / 30;
+        // The gun is drawn on the buffered aircraft pose, with immediate aim for the local gunner.
+        // Start the visual streak on that muzzle and fly it toward the server's endpoint from there.
+        if (effect.portside && effect.launchedAt === -Infinity) {
+          effect.portside.alignPortMuzzle(effect.origin);
+          effect.direction.copy(effect.end).sub(effect.origin);
+          effect.distance = effect.direction.length();
+          effect.direction.normalize();
+          effect.mesh.quaternion.setFromUnitVectors(up, effect.direction);
+          effect.launchedAt = now;
+        }
+        const head = effect.portside ? Math.max(1, (now - effect.launchedAt) * tracerSpeed / 1000) :
+          (tick - effect.tick) * tracerSpeed / 30;
         const tail = Math.max(0, head - (effect.kind === 'burst' ? 9 : 5));
         const front = Math.min(effect.distance, head);
         if (tail >= effect.distance) effect.mesh.visible = false;

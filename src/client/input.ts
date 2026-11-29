@@ -52,6 +52,9 @@ export class CockpitInput {
   readonly hands = { left: makeHand(), right: makeHand() };
   readonly flight: FlightCommand = neutralFlight(0.5);
   readonly aim: AimCommand = { yaw: 0, pitch: 0 };
+  /** Seat-local displacement of the hand holding the Portside aiming lever. */
+  readonly windowGrip = new Vector3();
+  private readonly windowGrab = new Vector3();
   readonly glide: AimCommand = { yaw: 0, pitch: 0 };
   flyingGlide = false;
   readonly pointer = { x: 0, y: 0, active: false, dirty: false };
@@ -192,6 +195,7 @@ export class CockpitInput {
     this.yokeOwners = 0;
     this.yokeSafe = false;
     this.yoke.yaw = this.yoke.pitch = 0;
+    this.windowGrip.set(0, 0, 0);
     this.slew = 0;
     for (const side of SIDES) this.loseHand(this.hands[side]);
     this.neutral();
@@ -292,8 +296,10 @@ export class CockpitInput {
     const pilot = seat.role === 'pilot';
     const stickSide = mirror ? 'left' : 'right';
     this.glide.yaw = this.glide.pitch = 0;
+    this.windowGrip.set(0, 0, 0);
     for (const side of SIDES) {
       const hand = this.hands[side];
+      const other = this.hands[side === 'left' ? 'right' : 'left'];
       const pad = world.input.xr.gamepads[side];
       const source = pad?.inputSource;
       const space = source?.gripSpace;
@@ -358,9 +364,11 @@ export class CockpitInput {
       // At the crew screen, A, B, X and Y work the menu; they count again once released away from it.
       if (atScreen) hand.armed = false;
       if (!squeeze) hand.held = null;
-      if (hand.armed && squeeze && !hand.squeeze && hand.hover === control) {
+      if (hand.armed && squeeze && !hand.squeeze && hand.hover === control &&
+        (!seat.windowGun || other.held !== 'Aim Grip')) {
         hand.held = control;
         hand.origin.copy(hand.pose);
+        if (seat.windowGun) this.windowGrab.copy(hand.pose);
         hand.aimAtGrab.yaw = this.aim.yaw;
         hand.aimAtGrab.pitch = this.aim.pitch;
         const actuator = (pad.gamepad as Gamepad & { hapticActuators?: { pulse(intensity: number, ms: number): Promise<boolean> }[] })
@@ -386,12 +394,15 @@ export class CockpitInput {
         hand.origin.copy(hand.pose);
       } else if (hand.held === 'Aim Grip' && !seat.poweredTurret) {
         this.aim.yaw = clamp(hand.aimAtGrab.yaw + (hand.pose.x - hand.origin.x) * sensitivity / (0.20 * this.scopeZoom));
-        this.aim.pitch = clamp(hand.aimAtGrab.pitch + (hand.pose.y - hand.origin.y) * sensitivity / (0.16 * this.scopeZoom));
+        const elevation = seat.windowGun ? hand.pose.z - hand.origin.z : hand.pose.y - hand.origin.y;
+        this.aim.pitch = clamp(hand.aimAtGrab.pitch + elevation * sensitivity / (0.16 * this.scopeZoom));
+        if (seat.windowGun) this.windowGrip.subVectors(hand.pose, this.windowGrab);
         if (seat.gunner && hand.armed && trigger) {
           this.gun = true;
           if (pad.getButtonDown(InputComponent.Trigger)) this.action('launch');
         }
-      } else if (!pilot && !seat.poweredTurret && mount && hand.armed && trigger && !switchNear) {
+      } else if (!pilot && !seat.poweredTurret && mount && hand.armed && trigger && !switchNear &&
+        (!seat.windowGun || other.held !== 'Aim Grip')) {
         const ray = frame.getPose(source.targetRaySpace, reference);
         if (ray) {
           const q = ray.transform.orientation;
