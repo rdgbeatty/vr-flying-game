@@ -3,6 +3,7 @@ import {
   MeshLambertMaterial, type Object3D, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
+import { clamp } from '../shared/flight-math.ts';
 import { aircraftDefinitions, archetypes, type GunnerStation } from '../shared/aircraft.ts';
 import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
@@ -83,18 +84,20 @@ function placardMaterial() {
   return new MeshBasicMaterial({ map: texture, toneMapped: false });
 }
 
+const leverHeight = 0.16;
+
 function leverControl(parent: Group, name: string, location: Vector3, color: MeshLambertMaterial, crossbar = false) {
   const assembly = new Group();
   assembly.name = name;
   assembly.position.copy(location);
-  assembly.position.y -= 0.16;
+  assembly.position.y -= leverHeight;
 
   const socket = new Mesh(new CylinderGeometry(0.064, 0.078, 0.07, 20), rubber);
   socket.name = 'Control boot';
   socket.position.y = -0.028;
   const collar = new Mesh(new CylinderGeometry(0.069, 0.069, 0.012, 20), steel);
   collar.position.y = -0.006;
-  const stem = new Mesh(new CylinderGeometry(0.016, 0.023, 0.16, 12), steel);
+  const stem = new Mesh(new CylinderGeometry(0.016, 0.023, leverHeight, 12), steel);
   stem.name = 'Control shaft';
   stem.position.y = 0.08;
 
@@ -102,7 +105,7 @@ function leverControl(parent: Group, name: string, location: Vector3, color: Mes
   pivot.name = 'Control pivot';
   const handle = new Mesh(new CapsuleGeometry(crossbar ? 0.020 : 0.026, crossbar ? 0.078 : 0.050, 4, 12), color);
   handle.name = 'Grip';
-  handle.position.y = 0.16;
+  handle.position.y = leverHeight;
   handle.rotation.z = crossbar ? Math.PI / 2 : -0.13;
   pivot.add(stem, handle);
   assembly.add(socket, collar, pivot);
@@ -213,7 +216,13 @@ export class CockpitView {
     this.aiming.assembly.position.x = controlLocations.aim.x * side;
     this.stick.pivot.rotation.set(input.flight.pitch * 0.53, 0, -input.flight.roll * 0.53);
     this.throttle.pivot.rotation.x = -(input.flight.throttle - 0.5) * 1.35;
-    this.aiming.pivot.rotation.set(input.aim.pitch * 0.45, 0, -input.aim.yaw * 0.63);
+    if (seat.windowGun && immersive) {
+      // Keep physical lever travel independent of aim sensitivity, scope zoom and turret stops.
+      const { x, y, z } = input.windowGrip;
+      const height = Math.max(leverHeight * 0.5, leverHeight + y);
+      this.aiming.pivot.rotation.set(clamp(Math.atan2(z, height), -0.8, 0.8), 0,
+        clamp(-Math.atan2(x, Math.hypot(height, z)), -0.8, 0.8));
+    } else this.aiming.pivot.rotation.set(input.aim.pitch * 0.45, 0, -input.aim.yaw * 0.63);
     this.stick.handle.material = left.held === 'Stick' || right.held === 'Stick' ? active :
       left.hover === 'Stick' || right.hover === 'Stick' ? highlight : knob;
     this.throttle.handle.material = left.held === 'Throttle' || right.held === 'Throttle' ? active :

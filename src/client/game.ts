@@ -41,6 +41,7 @@ export async function startGame(world: World, surface: HTMLElement) {
     world.assets.instantiate<Group>('outerIsland'), world.assets.instantiate<Group>('controlPanel'),
     world.assets.instantiate<Group>('crewFigure'),
   ]);
+  range.portsideAircraft = (id) => views.get(viewKey({ id, archetype: 'fortress' }));
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const starterIsland = world.scene.getObjectByName('Island airfield');
   outerIsland.visible = false;
@@ -474,7 +475,6 @@ class FlightGame {
     const report = this.xr.sample(now, this.session.headsetLogging && this.enabled(), this.connection.rtt);
     if (report) this.session.send({ type: 'headset-timing', report });
     for (const view of this.views.values()) if (view.root.visible) view.render(now);
-    this.range.render(now);
 
     const { flight, station, definition, capabilities } = this.session.seat;
     const immersive = this.xr.active;
@@ -483,6 +483,7 @@ class FlightGame {
     this.immersiveLobby.root.visible = immersive && !flight;
     if (!flight || !station || !definition) {
       this.crewmate.hide();
+      this.range.render(now);
       this.glideView.clear();
       this.inputActive = false;
       if (immersive) {
@@ -533,6 +534,7 @@ class FlightGame {
     const yaw = mount ? aimYaw(mount, this.input.aim.yaw) : 0;
     const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
     if (!pilot && mount) craft.aim(yaw, pitch);
+    this.range.render(now);
     if (this.inputActive && now >= this.sendAt) {
       // A VR player's head and hands go to a crewmate who can see them, but not while riding a bomb.
       const pose = immersive && !glideRide && mate?.tracked ? this.rig.sampleCrewPose(craft.root, station, this.input.hands) : undefined;

@@ -518,6 +518,17 @@ try {
   console.log('Fortress: shared moving targets, two side weapons, Route Assist override, synchronized rescue and loss');
   await leave(a);
   await leave(b);
+  const soloPortside = await create('fortress', 'escort', 'standard', 'later');
+  await launch(a);
+  const portsideGeneration = craft(aTrace, 'blue')!.generation;
+  await crew(a, 'switch-seat').click();
+  await a.getByText('Portside Gunship · Gunner', { exact: true }).waitFor();
+  await until('Assisted Crew should fly while the Portside pilot is on the gun', () => craft(aTrace, 'blue')?.autopilot);
+  await crew(a, 'switch-seat').click();
+  await a.getByText('Portside Gunship · Pilot', { exact: true }).waitFor();
+  assert.equal(a.url(), soloPortside);
+  assert.equal(craft(aTrace, 'blue')?.generation, portsideGeneration);
+  await leave(a);
   await create('bomber', 'defense');
   await launch(a, b);
   await Promise.all([a.locator('#strike-status').waitFor(), b.locator('#strike-status').waitFor()]);

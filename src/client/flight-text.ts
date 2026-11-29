@@ -102,9 +102,13 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
     return lines;
   }
   if (!seat.gunner) return ['Grab the amber grip to point, or hold trigger and point.', 'B or Y recenters the view.'];
+  if (seat.windowGun) return [
+    'Grip the amber lever. Move sideways to turn, push away to lower, and pull back to raise the guns.',
+    'Trigger on the held lever fires. A or X cycles weapons.',
+    'Press the thumbstick or the ZOOM button for 1×, 2× and 4×.', 'B or Y recenters the view.',
+  ];
   const lines = [seat.poweredTurret ? 'Hold either yoke handle and push it the way to turn.' : 'Grab the amber grip to aim.',
     'Squeeze the trigger to fire. A or X cycles weapons.', 'Pulse and Glide bomb lock on: wait for the box and tone.'];
-  if (seat.scopeAvailable) lines.push('Press the thumbstick or the ZOOM button for 1×, 2× and 4×.');
   lines.push('B or Y recenters the view.');
   return lines;
 }

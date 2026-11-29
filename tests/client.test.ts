@@ -44,7 +44,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, glideAvailable: false, poweredTurret: false, scopeAvailable: false, host: true,
+    rotaryPilot: false, gunner: false, glideAvailable: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 
@@ -57,6 +57,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
 
   const gunship = deriveSeat(seated('fortress', 'escort', { a: 'blue/observer' }), 'a', undefined).capabilities;
   assert.equal(gunship.scopeAvailable, true);
+  assert.equal(gunship.windowGun, true);
   assert.equal(gunship.poweredTurret, false);
 
   const bomber = deriveSeat(seated('bomber', 'defense', { a: 'blue/pilot' }), 'a', undefined).capabilities;
@@ -450,6 +451,17 @@ test('the crew screen shows frame timing on its Performance page', () => {
   assert.deepEqual(timed.page('performance').notes.slice(0, 2), ['72 FPS  ·  18.3 ms peak', '72 Hz target  ·  2 slow frames']);
   timed.menu.reset();
   assert.equal(timed.menu.page, 'mission');
+});
+
+test('a solo Portside pilot can switch to gunner from the first row of the Mission screen', () => {
+  const snapshot = { ...seated('fortress', 'escort', { a: 'blue/pilot' }), mode: 'arcade' as const };
+  const pilot = crew(snapshot, 'a');
+  const { sections } = pilot.menu.view();
+  assert.ok(tiles(pilot.menu.view()).some((entry) => entry.id === 'end'), 'include the scored host actions');
+  assert.deepEqual(sections[0].tiles.map(({ id }) => id), ['assist', 'reset', 'switch-seat']);
+  assert.equal(sections[0].tiles[2].label, 'Switch to gunner');
+  sections[0].tiles[2].run!();
+  assert.deepEqual(pilot.taken, ['switch-seat']);
 });
 
 test('one comfort row reaches the lobby, the crew screen and its scoped seats', () => {

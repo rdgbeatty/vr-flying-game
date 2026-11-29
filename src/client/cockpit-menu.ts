@@ -121,11 +121,16 @@ export class CrewMenu {
     const snapshot = session.snapshot;
     const flight = session.seat.flight;
     const sections: MenuSection[] = [];
+    const switchSeat: MenuTile | undefined = seatSwitch.label ? {
+      id: 'switch-seat', label: seatSwitch.label, detail: 'Assisted Crew', size: 'tile',
+      run: seatSwitch.available ? () => actions.switchSeat() : undefined,
+    } : undefined;
     if (seat.flies && flight) {
       sections.push({ tiles: [
         { id: 'assist', label: 'Flight assist', detail: flight.assist ? 'On · Assist' : 'Off · Direct', size: 'tile',
           selected: flight.assist, run: () => actions.action('assist') },
         this.confirmed('reset', 'Reset aircraft', 'Back to the start', () => actions.action('reset')),
+        ...(switchSeat ? [switchSeat] : []),
       ] });
     }
     const mission: MenuTile[] = [];
@@ -140,10 +145,7 @@ export class CrewMenu {
     const exiting = actions.exiting();
     mission.push({ id: 'lobby', label: exiting ? 'Returning…' : 'Return to lobby', detail: 'Leave your seat', size: 'tile',
       run: exiting ? undefined : () => actions.returnToLobby() });
-    if (seatSwitch.label) {
-      mission.push({ id: 'switch-seat', label: seatSwitch.label, detail: 'Assisted Crew', size: 'tile',
-        run: seatSwitch.available ? () => actions.switchSeat() : undefined });
-    }
+    if (!seat.flies && switchSeat) mission.push(switchSeat);
     sections.push({ tiles: mission });
     return sections;
   }
