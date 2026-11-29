@@ -4,11 +4,13 @@
 
 ## Status
 
+Current progress and the decisions waiting on the owner: [Phase 9 status](phase-9-status.md).
+
 | Task | Agent | Depends on | ADR | Status |
 | --- | --- | --- | --- | --- |
-| [9.1 Solid terrain and obstacles](#91-solid-terrain-and-obstacles) | Codex | — | 32 | Open |
-| [9.2 Mission runtime](#92-mission-runtime) | Codex | — | 33 | Open |
-| [9.3 Theater layout](#93-theater-layout) | Claude | — | 34 | Open, needs owner approval |
+| [9.1 Solid terrain and obstacles](#91-solid-terrain-and-obstacles) | Codex | — | 32 | Built on `p9/terrain`, not merged |
+| [9.2 Mission runtime](#92-mission-runtime) | Codex | — | 33 | Built on `p9/runtime`, not merged |
+| [9.3 Theater layout](#93-theater-layout) | Claude | — | 34 | Proposed on `main`, needs owner approval |
 | [9.4 Damage, AA guns and respawn](#94-damage-aa-guns-and-respawn) | Codex | 9.1, 9.2 | 35 | Open, respawn rule needs owner approval |
 | [9.5 Land to rearm and repair](#95-land-to-rearm-and-repair) | Codex | 9.1 | 36 | Open |
 | [9.6 Build the theater](#96-build-the-theater) | Claude | 9.1, approved 9.3 | 37 | Open |
@@ -211,7 +213,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
   - The defense mission's bomber hull folds into this health if that stays simple. If not, it stays as it is and the ADR says why.
   - Training missions on the islands deal no damage, unless their objective already does.
 - **AA guns** are an `aa` unit behavior for the 9.2 runtime:
-  - range about 1.2 km
+  - range about 700 m, so crews can answer it (the player's guns reach 360 to 480 m; [ADR 34](adr/34-theater-layout.md))
   - fires only with a clear line of sight from 9.1, so terrain is cover for the crew too
   - visible tracer or flak projectiles slow enough to fly out of
   - aims with a small lead
