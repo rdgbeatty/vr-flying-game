@@ -44,13 +44,14 @@ export interface CockpitSettings {
   rideTurret: boolean;
   /** In VR, a powered-turret gunner's view rolls against the aircraft's bank to keep the horizon level. */
   levelHorizon: boolean;
+  glideView: 'ride' | 'monitor';
   /** Powered-turret yoke offset in metres: 0 standard, positive near, negative far. */
   yokeReach: number;
 }
 
 export const defaultCockpitSettings: CockpitSettings = {
   mirror: false, sensitivity: 1, seatHeight: 0, largeHud: false, vrResolution: 0.82, vrRefresh: 72,
-  rideTurret: true, levelHorizon: true, yokeReach: 0,
+  rideTurret: true, levelHorizon: true, yokeReach: 0, glideView: 'ride',
 };
 
 export const sliders = {
@@ -74,7 +75,7 @@ export function stepSlider(key: keyof typeof sliders, value: number) {
 }
 
 /** Where a comfort row applies: every seat, pilots, powered-turret gunners, or only the next VR entry (lobby only). */
-export type ComfortScope = 'any' | 'pilot' | 'turret' | 'entry';
+export type ComfortScope = 'any' | 'pilot' | 'turret' | 'glide' | 'entry';
 
 interface Choice<T> { readonly value: T; readonly label: string }
 
@@ -111,6 +112,8 @@ export const comfortRows: readonly ComfortRow[] = [
     scope: 'turret', choices: toggle('On · cancels the bank', 'Off · rolls with the aircraft') },
   { key: 'yokeReach', id: 'yoke-reach', label: 'Yoke reach', desktop: 'VR turret yoke reach', scope: 'turret',
     choices: [{ value: 0, label: 'Standard' }, { value: 0.065, label: 'Near' }, { value: -0.065, label: 'Far' }] },
+  { key: 'glideView', id: 'glide-view', label: 'Glide bomb view', desktop: 'VR Glide bomb view', scope: 'glide',
+    choices: [{ value: 'ride', label: 'Ride the bomb' }, { value: 'monitor', label: 'Cockpit monitor' }] },
   { key: 'vrResolution', id: 'resolution', label: 'Resolution', desktop: 'VR resolution, applied on entry', scope: 'entry',
     choices: vrResolutions },
   { key: 'vrRefresh', id: 'refresh', label: 'Refresh rate', desktop: 'VR refresh rate, when supported', scope: 'entry',

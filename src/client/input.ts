@@ -17,7 +17,7 @@ const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'Arrow
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
 const actions = new Map<string, CockpitAction>([['KeyR', 'reset'], ['KeyF', 'assist'],
   ['KeyV', 'recenter'], ['KeyC', 'view'], ['KeyB', 'drop'], ['KeyM', 'restart'], ['KeyG', 'cycle'],
-  ['KeyH', 'hold'], ['KeyZ', 'zoom']]);
+  ['KeyH', 'hold'], ['KeyZ', 'zoom'], ['KeyX', 'detonate']]);
 
 interface Hand {
   pose: Vector3;
@@ -52,6 +52,8 @@ export class CockpitInput {
   readonly hands = { left: makeHand(), right: makeHand() };
   readonly flight: FlightCommand = neutralFlight(0.5);
   readonly aim: AimCommand = { yaw: 0, pitch: 0 };
+  readonly glide: AimCommand = { yaw: 0, pitch: 0 };
+  flyingGlide = false;
   readonly pointer = { x: 0, y: 0, active: false, dirty: false };
   readonly look = { yaw: 0, pitch: 0 };
   chase = false;
@@ -123,7 +125,7 @@ export class CockpitInput {
     canvas.addEventListener('pointerdown', (event) => {
       const role = this.controls.capabilities.role;
       if (!role || !this.enabled() || event.pointerType === 'touch' || this.drag) return;
-      if (event.button === 2) { this.drag = 'look'; this.pointer.active = false; }
+      if (event.button === 2 && !this.flyingGlide) { this.drag = 'look'; this.pointer.active = false; }
       else if (event.button === 0 && role === 'pilot') this.drag = event.altKey ? 'throttle' : 'stick';
       else return;
       this.dragX = 0;
@@ -193,6 +195,7 @@ export class CockpitInput {
     this.slew = 0;
     for (const side of SIDES) this.loseHand(this.hands[side]);
     this.neutral();
+    this.glide.yaw = this.glide.pitch = 0;
   }
 
   recenter() {
@@ -226,7 +229,20 @@ export class CockpitInput {
       ![0, 1, 2, 3, 4, 5, 6, 7, 9].some(button)) this.padArmed = true;
     if (!this.padArmed) x = y = yaw = 0;
     const use = (index: number) => this.padArmed && button(index);
-    if (seat.role === 'observer') {
+    if (this.flyingGlide) {
+      const right = k.has('KeyD') || k.has('ArrowRight');
+      const left = k.has('KeyA') || k.has('ArrowLeft');
+      const up = k.has('KeyW') || k.has('ArrowUp');
+      const down = k.has('KeyS') || k.has('ArrowDown');
+      const usingPad = Math.abs(x) > 0.14 || Math.abs(y) > 0.14;
+      if (usingPad) this.pointer.active = false;
+      const mouseX = this.pointer.active ? this.pointer.x / this.canvas.clientWidth * 2 - 1 : 0;
+      const mouseY = this.pointer.active ? 1 - this.pointer.y / this.canvas.clientHeight * 2 : 0;
+      this.glide.yaw = right || left ? Number(right) - Number(left) :
+        clamp(deadZone(usingPad ? x : mouseX, usingPad ? 0.14 : 0.09) * sensitivity);
+      this.glide.pitch = up || down ? Number(up) - Number(down) :
+        clamp(deadZone(usingPad ? -y : mouseY, usingPad ? 0.14 : 0.09) * sensitivity);
+    } else if (seat.role === 'observer') {
       if (Math.abs(x) > 0.14 || Math.abs(y) > 0.14) {
         this.pointer.active = false;
         this.pointer.dirty = false;
@@ -245,7 +261,7 @@ export class CockpitInput {
       const less = this.hasControl() || use(6) || use(4);
       this.flight.throttle = clamp(this.flight.throttle + (Number(more) - Number(less)) * dt * 0.36, 0, 1);
     }
-    if (seat.armedAircraft || seat.gunner) {
+    if (!this.flyingGlide && (seat.armedAircraft || seat.gunner)) {
       this.gun = !seat.payloadPilot && (k.has('Space') || use(0));
       if (use(1) && !this.padBomb) this.action(seat.gunner ? 'cycle' : 'drop');
       if (seat.gunner && use(0) && !this.padFire) this.action('launch');
@@ -253,7 +269,7 @@ export class CockpitInput {
     this.padBomb = use(1);
     this.padFire = use(0);
     if (use(2) && !this.padLook) this.action('view');
-    if (use(3) && !this.padRecenter) this.action('recenter');
+    if (use(3) && !this.padRecenter) this.action(this.flyingGlide ? 'detonate' : 'recenter');
     if (use(9) && !this.padReset) this.action('reset');
     if (use(5) && use(4) && !this.padAssist) this.action('assist');
     this.padLook = use(2);
@@ -275,6 +291,7 @@ export class CockpitInput {
     const { mirror, sensitivity } = this.settings.value;
     const pilot = seat.role === 'pilot';
     const stickSide = mirror ? 'left' : 'right';
+    this.glide.yaw = this.glide.pitch = 0;
     for (const side of SIDES) {
       const hand = this.hands[side];
       const pad = world.input.xr.gamepads[side];
@@ -300,6 +317,19 @@ export class CockpitInput {
       else if (Math.abs(x) < 0.14 && Math.abs(y) < 0.14) hand.stickReady = true;
       hand.thumbX = hand.stickReady ? deadZone(x, 0.14) : 0;
       hand.thumbY = hand.stickReady ? deadZone(y, 0.14) : 0;
+      if (this.flyingGlide) {
+        hand.hover = hand.held = null;
+        const b = pad.getButtonPressed(InputComponent.B_Button) || pad.getButtonPressed(InputComponent.Y_Button);
+        hand.armed = !atScreen && (hand.armed || !b);
+        if (hand.armed && (pad.getButtonDown(InputComponent.B_Button) || pad.getButtonDown(InputComponent.Y_Button))) {
+          this.action('detonate');
+        }
+        if (side === stickSide) {
+          this.glide.yaw = clamp(hand.thumbX * sensitivity);
+          this.glide.pitch = clamp(-hand.thumbY * sensitivity);
+        }
+        continue;
+      }
       const control: Control = !pilot ? 'Aim Grip' : side === stickSide ? 'Stick' : 'Throttle';
       const location = control === 'Aim Grip' ? controlLocations.aim :
         control === 'Stick' ? controlLocations.stick : controlLocations.throttle;
@@ -374,7 +404,7 @@ export class CockpitInput {
       if (seat.gunner && hand.armed &&
         (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('cycle');
     }
-    if (seat.poweredTurret) this.updatePoweredYoke(dt, seat.gunner, mirror, sensitivity, mount);
+    if (seat.poweredTurret && !this.flyingGlide) this.updatePoweredYoke(dt, seat.gunner, mirror, sensitivity, mount);
     if (pilot) {
       const stick = this.hands[stickSide];
       const other = this.hands[stickSide === 'left' ? 'right' : 'left'];

@@ -3,20 +3,12 @@ import {
 } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, poweredStation, wrapAngle, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
-import { clamp, SIM_HZ } from '../shared/flight.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { box } from '../scene-assets/geometry.ts';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
+import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
-const ticksPerMs = SIM_HZ / 1000;
-const bufferTicks = SIM_HZ * 0.10;
-const maxBacklog = SIM_HZ * 0.40;
-
-interface PoseSample {
-  state: AircraftSnapshot;
-  tick: number;
-}
 
 class AircraftView {
   readonly root = new Group();
@@ -25,10 +17,7 @@ class AircraftView {
   readonly q0 = new Quaternion();
   readonly q1 = new Quaternion();
   readonly mount = new Group();
-  private readonly samples: PoseSample[] = [];
-  private playhead = 0;
-  private renderedAt = 0;
-  private buffering = true;
+  private readonly playback = new SnapshotPlayback<AircraftSnapshot>();
   private marker?: Group;
   private swivel?: Group;
   private rotor?: Group;
@@ -68,43 +57,23 @@ class AircraftView {
   }
 
   receive(state: AircraftSnapshot, tick: number, now: number) {
-    const latest = this.samples.at(-1);
-    if (!latest || latest.state.generation !== state.generation || tick - this.playhead > maxBacklog) {
-      this.samples.length = 0;
-      this.playhead = tick;
-      this.renderedAt = now;
-      this.buffering = true;
-    } else if (tick <= latest.tick) return;
-    this.samples.push({ state, tick });
+    this.playback.receive(state, tick, now, this.playback.latest?.generation === state.generation);
   }
 
   render(now: number) {
-    const latest = this.samples.at(-1);
-    if (!latest) return;
+    if (!this.playback.latest) return;
     if (this.rotor && this.exterior.visible) this.rotor.rotation.y = (now * 0.008) % (Math.PI * 2);
-    const elapsed = Math.min(now - this.renderedAt, 100);
-    this.renderedAt = now;
-    const backlog = latest.tick - this.playhead;
-    if (this.buffering) this.buffering = backlog < bufferTicks;
-    if (!this.buffering) {
-      // Advance against server ticks on our own clock. A new packet can change
-      // the playback rate slightly but never rewinds the in-progress pose.
-      const rate = clamp(1 + (backlog - bufferTicks) * 0.025, 0.90, 1.10);
-      this.playhead = Math.min(latest.tick, this.playhead + elapsed * ticksPerMs * rate);
-    }
-    while (this.samples.length > 2 && this.samples[1].tick <= this.playhead) this.samples.shift();
-    const a = this.samples[0];
-    const b = this.samples[1] ?? a;
-    const alpha = a === b ? 0 : clamp((this.playhead - a.tick) / (b.tick - a.tick), 0, 1);
-    this.from.set(...a.state.position);
-    this.to.set(...b.state.position);
-    this.q0.set(...a.state.orientation);
-    this.q1.set(...b.state.orientation);
+    this.playback.advance(now);
+    const { from: a, to: b, alpha } = this.playback;
+    this.from.set(...a!.position);
+    this.to.set(...b!.position);
+    this.q0.set(...a!.orientation);
+    this.q1.set(...b!.orientation);
     this.root.position.lerpVectors(this.from, this.to, alpha);
     this.root.quaternion.slerpQuaternions(this.q0, this.q1, alpha);
     if (this.marker) {
-      const from = a.state.aim;
-      const to = b.state.aim;
+      const from = a!.aim;
+      const to = b!.aim;
       // A full-circle turret can cross from +180° to -180°; turn the short way.
       this.aim(from.yaw + wrapAngle(to.yaw - from.yaw) * alpha, from.pitch + (to.pitch - from.pitch) * alpha);
     }
@@ -125,7 +94,7 @@ class AircraftView {
     if (this.cabin) this.cabin.visible = inside;
     // A powered-turret gunner sees their own guns in the cockpit model, so the exterior turret stays hidden.
     if (this.turret) this.turret.visible = ridingBall ? false : this.powered ? visible || (inside && !localGunner) :
-      (visible || inside) && Boolean(this.samples.at(-1)?.state.crew);
+      (visible || inside) && Boolean(this.playback.latest?.crew);
   }
 
   aim(yaw: number, pitch: number) {
@@ -134,7 +103,7 @@ class AircraftView {
   }
 
   clear() {
-    this.samples.length = 0;
+    this.playback.clear();
     this.root.visible = false;
   }
 }

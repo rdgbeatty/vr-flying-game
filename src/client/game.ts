@@ -2,6 +2,7 @@ import { createSystem, Vector3, type Group, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import { ROOM_CODE, type Snapshot } from '../shared/protocol.ts';
 import { mission } from '../shared/missions/catalog.ts';
+import type { GlidePose } from '../shared/strike.ts';
 import { aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand } from '../shared/aircraft.ts';
 import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
@@ -9,6 +10,7 @@ import { FlightConnection } from './connection.ts';
 import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { gunnerLesson } from './flight-text.ts';
+import { GlideView } from './glide-view.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
 import { CockpitInput } from './input.ts';
@@ -78,6 +80,8 @@ class FlightGame {
   private readonly handoff: SeatHandoff;
   private readonly input: CockpitInput;
   private readonly rig: PlayerRig;
+  private readonly glideView: GlideView;
+  private localGlide?: GlidePose;
   private readonly xr: ImmersiveMode;
   private readonly desktopLobby: DesktopLobby;
   private readonly immersiveLobby: ImmersiveLobby;
@@ -133,6 +137,8 @@ class FlightGame {
     this.input = new CockpitInput(surface, this.controls, this.settings,
       () => this.enabled() && !this.xr.active, (action) => this.action(action));
     this.rig = new PlayerRig(world, surface, this.settings);
+    this.glideView = new GlideView(world);
+    cockpit.glideMonitor = this.glideView.monitor;
     this.xr = new ImmersiveMode(world, this.settings, {
       started: () => {
         if (!this.session.code && this.desktopLobby.joining) this.immersiveLobby.show('join');
@@ -308,15 +314,22 @@ class FlightGame {
         this.rig.recenterPending = this.xr.active;
         return;
       case 'view':
-        if (this.xr.active) return;
+        if (this.xr.active || this.localGlide) return;
         this.input.chase = !this.input.chase;
         this.input.recenter();
+        return;
+      case 'detonate':
+        if (this.enabled() && flight && this.localGlide) {
+          this.session.send({ type: 'aim', seq: this.session.nextSequence(), generation: flight.generation,
+            command: this.input.glide, glide: this.localGlide.id, detonate: true });
+        }
         return;
       case 'cycle':
       case 'launch':
       case 'hold': {
         const allowed = action === 'hold' ? capabilities.crewPilot || capabilities.rotaryPilot : capabilities.gunner;
         if (!this.enabled() || !flight || !allowed) return;
+        if (this.localGlide) return;
         const generation = flight.generation;
         if (action === 'launch') {
           if (!this.xr.active) this.rig.aimAtPointer(this.input, definition?.aimMount);
@@ -363,6 +376,10 @@ class FlightGame {
     this.returningToLobby = false;
     this.xr.timing.pause();
     this.handoff.reset();
+    this.localGlide = undefined;
+    this.input.flyingGlide = false;
+    this.glideView.receive(undefined, 0, 0);
+    this.glideView.clear();
     this.range.receive(undefined, 0, 0);
     this.showOuterIsland(false);
     this.desktopLobby.afterRoomCleared();
@@ -382,7 +399,15 @@ class FlightGame {
     }
     this.handoff.refresh();
     this.crewScreen.invalidate();
-    this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation);
+    const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
+    if (glide?.id !== this.localGlide?.id) {
+      this.input.flyingGlide = Boolean(glide);
+      this.input.resetTransient();
+      this.panel.render();
+    }
+    this.localGlide = glide;
+    this.glideView.receive(snapshot.strike, snapshot.tick, now);
+    this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation, Boolean(glide));
     // Hide aircraft from an earlier plan or run.
     for (const [key, view] of this.views) {
       if (view.root.visible && !snapshot.aircraft.some((craft) => viewKey(craft) === key)) view.clear();
@@ -447,8 +472,11 @@ class FlightGame {
 
     const { flight, station, definition, capabilities } = this.session.seat;
     const immersive = this.xr.active;
+    const monitor = immersive && this.settings.value.glideView === 'monitor';
+    const glideRide = this.glideView.update(now, this.localGlide, !monitor, immersive);
     this.immersiveLobby.root.visible = immersive && !flight;
     if (!flight || !station || !definition) {
+      this.glideView.clear();
       this.inputActive = false;
       if (immersive) {
         this.rig.seatInLobby();
@@ -471,7 +499,7 @@ class FlightGame {
       aimPitch(mount, this.input.aim.pitch), riding, levelHorizon) : 0;
     this.cockpit.root.position.copy(this.rig.position);
     this.cockpit.root.quaternion.copy(this.rig.orientation);
-    this.cockpit.root.visible = immersive || !this.input.chase;
+    this.cockpit.root.visible = !glideRide && (immersive || !this.input.chase);
     const seated = this.cockpit.root.visible;
     const ball = capabilities.poweredTurret && definition.gunner?.station === 'ball-turret' && seated;
     for (const view of this.views.values()) {
@@ -482,8 +510,12 @@ class FlightGame {
     const active = this.enabled();
     if (!active && this.inputActive) this.suspend();
     this.inputActive = active;
-    if (immersive) this.rig.updateXR(this.input, dt, active, definition.aimMount);
-    else this.rig.updateDesktop(this.input, dt, active, station, definition.aimMount);
+    if (glideRide) {
+      this.rig.position.copy(glideRide.eye);
+      this.rig.orientation.copy(glideRide.mesh.quaternion);
+    }
+    if (immersive) this.rig.updateXR(this.input, dt, active, definition.aimMount, Boolean(glideRide));
+    else this.rig.updateDesktop(this.input, dt, active, station, definition.aimMount, Boolean(glideRide));
     if (this.lessonMenu.root.visible) this.lessonMenu.update(this.world, this.xr.visible);
 
     const yaw = mount ? aimYaw(mount, this.input.aim.yaw) : 0;
@@ -505,7 +537,8 @@ class FlightGame {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,
         craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew);
     }
-    if (!immersive) this.panel.cursor(!pilot && active, this.input.pointer);
+    this.glideView.updateMonitor(monitor && this.xr.visible && !glideRide ? this.localGlide : undefined, now, this.cockpit.root);
+    if (!immersive) this.panel.cursor(!pilot && active && !this.localGlide && !glideRide, this.input.pointer);
     if (now >= this.refreshAt) {
       this.refreshAt = now + DISPLAY_MS;
       this.display(now);
@@ -519,6 +552,8 @@ class FlightGame {
     if (pilot) {
       this.session.send({ type: 'flight', seq, generation, command: this.input.flight,
         ...(armed ? { weapons: { gun: this.input.gun, assist: false } } : {}) });
+    } else if (this.localGlide) {
+      this.session.send({ type: 'aim', seq, generation, command: this.input.glide, glide: this.localGlide.id });
     } else {
       this.session.send({ type: 'aim', seq, generation, command: this.input.aim, ...(gunner ? { fire: this.input.gun } : {}) });
     }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Page } from 'playwright';
-import { bankAngle, orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
-import { aircraftDefinitions, type AircraftDefinition } from '../src/shared/aircraft.ts';
+import { bankAngle, clamp, orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
+import { aircraftDefinitions, wrapAngle, type AircraftDefinition } from '../src/shared/aircraft.ts';
 import { rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
 import { arcPracticeTargets } from '../src/shared/missions/outer-island.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
@@ -355,6 +355,35 @@ try {
     await until(`Both stations should see the automatic lock on ${id}`, () =>
       craft(aTrace, 'blue')?.crew?.designation === id && craft(bTrace, 'blue')?.crew?.designation === id);
   };
+  const flyGlide = async ({ id, position }: { id: string; position: Vec3 }) => {
+    const launch = await until('The pilot should see the flown Glide', () => aTrace.latest()?.strike?.glides?.[0]);
+    const { width, height } = b.viewportSize()!;
+    let steered = false;
+    let commandSent = false;
+    const untilTick = bTrace.latest()!.tick + 330;
+    const deadline = Date.now() + 12_000;
+    while (bTrace.latest()!.tick < untilTick && Date.now() < deadline) {
+      const glide = bTrace.latest()?.strike?.glides?.[0];
+      if (!glide) {
+        if (commandSent) break;
+        await delay(25);
+        continue;
+      }
+      const dx = position[0] - glide.position[0], dz = position[2] - glide.position[2];
+      const yawError = wrapAngle(Math.atan2(dx, -dz) - glide.yaw);
+      const pitchError = Math.atan2(1 - glide.position[1], Math.hypot(dx, dz)) - glide.pitch;
+      // The lock is on a raised marker. Use the mouse flight controls to dive toward the robot itself.
+      await b.mouse.move(width * (0.5 + 0.45 * clamp(yawError * 6)), height * (0.5 - 0.45 * clamp(pitchError * 6)));
+      const command = bTrace.lastAim();
+      commandSent ||= command?.glide === launch.id && Math.abs(command.command.pitch) > 0.05;
+      steered ||= glide.turnRate > 0 && Math.abs(glide.pitch - launch.pitch) > radians(1);
+      await delay(30);
+    }
+    assert.ok(commandSent && steered, 'Desktop mouse steering should reach and turn the Glide');
+    const result = bTrace.latest()?.strike;
+    assert.equal(result?.targets.find((target) => target.id === id)?.health, 0, `A flown Glide should hit ${id}`);
+    assert.ok(result?.events.some((event) => event.kind === 'impact' && event.shot === launch.id));
+  };
   await a.keyboard.press('h');
   await a.getByText(/Heading Hold/, { exact: false }).first().waitFor();
   await until('Heading hold should reach the other station', () => craft(bTrace, 'blue')?.headingHold);
@@ -388,10 +417,12 @@ try {
     await b.locator('#weapon-status').filter({ hasText: new RegExp('Lock ' + strikeTargets[index].id, 'i') }).waitFor();
     if (index === 1) await a.keyboard.down('d');
     await b.keyboard.press('Space');
-    await until('The pilot should see the guided game shot in flight', () => aTrace.latest()?.strike?.drops.some(
-      (drop) => drop.style === style));
-    if (index === 1) await a.keyboard.up('d');
-    await until('The locked target should be destroyed', () => bTrace.latest()?.strike?.targets[index].health === 0);
+    if (style === 'glide') await flyGlide(strikeTargets[index]);
+    else {
+      await until('The pilot should see Pulse in flight', () => aTrace.latest()?.strike?.drops.some((drop) => drop.style === 'pulse'));
+      await a.keyboard.up('d');
+      await until('The locked target should be destroyed', () => bTrace.latest()?.strike?.targets[index].health === 0);
+    }
   }
 
   const completedCrew = await until('Both crew stations should complete the mission', () => {
@@ -593,7 +624,7 @@ try {
     await clearGunnerLock();
     await lockGunnerTarget(rotorTargets[index], rotorMarkerHeight);
     await b.keyboard.press('Space');
-    await until('Glide bomb should disable the locked target', () => bTrace.latest()?.strike?.targets[index].health === 0);
+    await flyGlide(rotorTargets[index]);
   }
   await a.getByText('Strike complete · 500 pts', { exact: true }).waitFor();
   const rotorVictory = await until('The gunner should receive the helicopter victory', () => {

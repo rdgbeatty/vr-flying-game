@@ -82,7 +82,7 @@ export class PlayerRig {
     this.world.camera.lookAt(0, 16, -130);
   }
 
-  updateXR(input: CockpitInput, dt: number, active: boolean, mount: AimMount) {
+  updateXR(input: CockpitInput, dt: number, active: boolean, mount: AimMount, ridingGlide = false) {
     const frame = this.world.xrFrame;
     const reference = this.world.xrReferenceSpace;
     if (frame && reference && this.recenterPending) {
@@ -97,7 +97,7 @@ export class PlayerRig {
       }
     }
     this.temp.copy(this.recenterOffset);
-    this.temp.y += this.settings.value.seatHeight;
+    if (!ridingGlide) this.temp.y += this.settings.value.seatHeight;
     this.world.player.position.copy(this.temp).applyQuaternion(this.orientation).add(this.position);
     this.world.player.quaternion.copy(this.orientation).multiply(this.rigYaw);
     if (active && frame && reference && !this.recenterPending) {
@@ -105,18 +105,23 @@ export class PlayerRig {
     } else if (active) input.resetTransient();
   }
 
-  updateDesktop(input: CockpitInput, dt: number, active: boolean, station: Station, mount: AimMount) {
+  updateDesktop(input: CockpitInput, dt: number, active: boolean, station: Station, mount: AimMount, ridingGlide = false) {
     if (active) input.desktop(dt);
     this.world.player.position.copy(this.position);
     this.world.player.quaternion.copy(this.orientation);
     const camera = this.world.camera;
+    if (ridingGlide) {
+      camera.position.set(0, 0, 0);
+      camera.quaternion.identity();
+      return;
+    }
     camera.position.set(0, this.settings.value.seatHeight, 0);
     if (input.chase) camera.position.set(0, 7, 20);
     const look = input.look;
     look.pitch = clamp(look.pitch, -station.desktopView.pitch, station.desktopView.pitch);
     look.yaw = clamp(look.yaw, -station.desktopView.yaw, station.desktopView.yaw);
     camera.quaternion.setFromEuler(this.desktopRotation.set(look.pitch - (input.chase ? 0.27 : 0.13), look.yaw, 0));
-    if (active && station.input === 'aim') this.aimAtPointer(input, mount);
+    if (active && station.input === 'aim' && !input.flyingGlide) this.aimAtPointer(input, mount);
   }
 
   /** Points a desktop gunner's mount at the mouse cursor. */

@@ -170,7 +170,8 @@ export class StrikeView {
     world.createTransformEntity(this.root);
   }
 
-  receive(snapshot: StrikeSnapshot | undefined, tick: number, now: number, flight?: AircraftSnapshot, observer = false, designation?: string | null) {
+  receive(snapshot: StrikeSnapshot | undefined, tick: number, now: number, flight?: AircraftSnapshot, observer = false,
+    designation?: string | null, glide = false) {
     this.root.visible = Boolean(snapshot);
     this.dropCue.visible = false;
     this.dropReady = false;
@@ -194,7 +195,7 @@ export class StrikeView {
     this.arrivedAt = now;
     const definition = mission(snapshot.activity);
     const air = definition.markerHeight === undefined;
-    const markerHeight = definition.markerHeight ?? airMarkerHeight;
+    const markerHeight = glide ? (air ? 0 : 2) : definition.markerHeight ?? airMarkerHeight;
     this.defenseCue.receive(snapshot, fresh, flight, observer);
     this.convoy.receive(snapshot, fresh);
     this.dropReady = this.defenseCue.dropReady;
@@ -215,11 +216,11 @@ export class StrikeView {
       target.from.copy(fresh || newlyVisible ? target.to : target.root.position);
       target.root.position.copy(target.from);
       target.diamond.position.y = target.lockBox.position.y = markerHeight;
-      target.track.position.y = target.health.position.y = markerHeight - 3.5;
+      target.track.position.y = target.health.position.y = glide ? markerHeight + 7 : markerHeight - 3.5;
       target.stem.position.y = (markerHeight + 1) / 2;
       target.stem.scale.y = (markerHeight - 9) / 38;
       target.track.visible = target.health.visible = hp > 0;
-      target.stem.visible = !air && hp > 0;
+      target.stem.visible = !glide && !air && hp > 0;
       target.model.visible = !air && !spec.kind && hp > 0;
       target.armored.visible = spec.kind === 'armored' && hp > 0;
       target.bunker.visible = spec.kind === 'bunker' && hp > 0;
@@ -327,10 +328,10 @@ export class StrikeView {
       if (!mesh.visible) continue;
       const t = clamp((tick - drop.start) / (drop.impact - drop.start), 0, 1);
       const height = drop.style ?
-        drop.from[1] + (drop.to[1] - drop.from[1]) * t + (drop.style === 'glide' ? 12 * Math.sin(Math.PI * t) : 0) :
+        drop.from[1] + (drop.to[1] - drop.from[1]) * t :
         drop.from[1] * (1 - t * t);
       mesh.material.color.setHex(drop.style === 'enemy' ? 0xff6c48 :
-        drop.style === 'pulse' ? 0x80eaff : drop.style === 'glide' ? 0xe3a0ff : 0xffbc68);
+        drop.style === 'pulse' ? 0x80eaff : 0xffbc68);
       mesh.scale.setScalar(drop.style === 'enemy' ? 1.4 : 0.85);
       mesh.position.set(drop.from[0] + (drop.to[0] - drop.from[0]) * t, height,
         drop.from[2] + (drop.to[2] - drop.from[2]) * t);

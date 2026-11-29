@@ -52,7 +52,8 @@ export class StrikePanel {
     const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
     const bottom = strike?.complete || lost ? 'HOST CAN RETRY' : hit && !gunner ? 'HIT CONFIRMED' :
       strike?.defense && !gunner ? defenseCue(strike, drop).toUpperCase() :
-      flight.crew ? crewArsenal(flight, gunner, tick, pilotPresent).toUpperCase() :
+      flight.crew ? crewArsenal(flight, gunner, tick, pilotPresent,
+        gunner && strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
         strike ? `${pilotGunLabel(flight).toUpperCase()} ${weapons?.gun ?? '∞'}   ·   BOMB ${weapons?.bomb ?? '∞'} ${state}` : 'STRAIGHT & LEVEL';
     const lit = Boolean(strike?.complete || lost || hit || drop || locked);
     if (top === this.first && bottom === this.second && lit === this.lit) return;
