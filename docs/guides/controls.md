@@ -22,7 +22,7 @@ With **Pulse** or **Glide bomb** selected, aim near a target's marker. The lock 
 
 ## Cockpit instruments
 
-Scan left to right for airspeed, attitude with heading, and altitude in feet. The rotary-wing speed dial shows metres per second. The small strip above the dials shows the current mode and pilot power, and gives priority to stall and runway cues. The throttle rises through a gate in the console under your free hand. Set into that console are the **ASSIST** and, in crewed aircraft and the Kestrel, **HOLD** toggles; aft of them is the crew screen, with Mission, Comfort, Help and Performance tabs. Touch its tiles, or hold a controller at it and use the thumbstick, A and B as in the VR lobby. The guarded **BOMB** switch is on the stick-side console. **Stick on left** mirrors the layout. Gunners have the crew screen and their aiming grip or yoke ([ADR 26](../adr/26-control-panels.md)).
+Scan left to right for airspeed, attitude with heading, and altitude in feet. The rotary-wing speed dial shows metres per second. The small strip above the dials shows the current mode and pilot power, and gives priority to stall and runway cues. The throttle rises through a gate in the console under your free hand. Set into that console are the **ASSIST** and, in crewed aircraft and the Kestrel, **HOLD** toggles; aft of them is the crew screen, with Mission, Comfort, Help and Performance tabs. Touch its tiles, or hold a controller at it and use the thumbstick, A and B as in the VR lobby. The guarded **BOMB** switch is on the stick-side console. **Stick on left** mirrors the layout. Gunners have the crew screen and their aiming grip or yoke ([ADR 29](../adr/29-control-panels.md)).
 
 ## Fixed-wing flight
 

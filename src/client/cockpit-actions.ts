@@ -2,7 +2,7 @@ import type { SeatCapabilities, SeatSwitchOffer } from './seat-context.ts';
 
 /**
  * The frequent in-flight actions. Each is a flush switch built into a cockpit console, a key on desktop and, in VR,
- * a controller button. Everything else is on the crew screen ([ADR 26](../../docs/adr/26-control-panels.md)).
+ * a controller button. Everything else is on the crew screen ([ADR 29](../../docs/adr/29-control-panels.md)).
  */
 export const panelSwitches = ['assist', 'hold', 'drop', 'zoom'] as const;
 export type PanelSwitch = typeof panelSwitches[number];

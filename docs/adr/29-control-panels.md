@@ -1,4 +1,4 @@
-# ADR 26 — Control panels and the crew screen
+# ADR 29 — Control panels and the crew screen
 
 **Owner decision.** From the [Phase 8 plan](../phase-8-plan.md#84-control-panels-and-the-crew-screen): "Replace the round buttons that stick out with controls that look like part of a control panel. Flight assist, comfort options, mission reset and similar choices go on a menu screen built into the aircraft, outside the main forward view." The owner offered low on the left or right, or behind the pilot, and asked for no more large round buttons.
 

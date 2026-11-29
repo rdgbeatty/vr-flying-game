@@ -23,7 +23,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `session.ts` | `ClientSession`: everything the server has said, plus every player request. It derives the seat context on each snapshot. Pure. |
 | `seat-context.ts` | `deriveSeat()`: the player's seat, aircraft, station and `SeatCapabilities`, which say what the seat may do. Also the Assisted Crew seat-switch offer. Pure. |
 | `cockpit-actions.ts` | Cockpit action ids, the console `panelSwitches` and `switchVisible()`. Pure. |
-| `cockpit-menu.ts`, `crew-screen.ts` | `CrewMenu`: the crew screen's Mission, Comfort, Help and Performance pages as tiles, pure. The VR cockpit draws it on a console screen with the lobby renderer; the desktop flight panel draws its Mission tiles as buttons ([ADR 26](adr/26-control-panels.md)). |
+| `cockpit-menu.ts`, `crew-screen.ts` | `CrewMenu`: the crew screen's Mission, Comfort, Help and Performance pages as tiles, pure. The VR cockpit draws it on a console screen with the lobby renderer; the desktop flight panel draws its Mission tiles as buttons ([ADR 29](adr/29-control-panels.md)). |
 | `settings.ts` | `Store` plus comfort settings, the `comfortRows` every menu lists, and lobby options. Pure. |
 | `flight-text.ts`, `lobby/lobby-text.ts` | Text and choices for the HUD and both lobbies. Pure. |
 | `lobby/lobby-menu.ts` | `LobbyMenu`: every lobby page as tiles (home, join, hangar, settings, the briefing hub and its mission, aircraft and seat pickers). Both lobbies draw it. Pure. |
