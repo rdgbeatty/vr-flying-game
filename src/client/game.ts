@@ -69,6 +69,7 @@ function inviteUrl(code?: string) {
 const savedProfile = {
   load: () => localStorage.getItem('flight-profile'),
   save: (code: string) => localStorage.setItem('flight-profile', code),
+  forget: () => localStorage.removeItem('flight-profile'),
 };
 
 /**

@@ -17,7 +17,7 @@ import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/proto
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { trainerAim } from './trainer-aim.ts';
 import { plan } from './rooms.ts';
-import { fromSortie, type FlightPlan } from '../src/shared/missions/plan.ts';
+import { fromMission, type FlightPlan } from '../src/shared/missions/plan.ts';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
 import { profileId } from '../src/server/profiles.ts';
 
@@ -100,7 +100,7 @@ async function verifyGameDirectory(url: string, origin: string | undefined, afte
   await watcher.wait('error', (reply) => /already has two/.test(reply.message));
 
   const firstRun = await host.wait('snapshot', (state) => state.code === code && state.strike?.activity === 'crew');
-  host.send('end-sortie', { run: firstRun.strike!.run });
+  host.send('end-mission', { run: firstRun.strike!.run });
   await watcher.wait('games', (reply) => reply.games.some((game) => game.code === code && game.phase === 'debrief'));
   host.send('briefing');
   const nextPlan: FlightPlan = { mission: 'strike', aircraft: ['trainer'] };
@@ -183,7 +183,7 @@ if (workerSocket) {
     await rejoin.wait('snapshot', (snapshot) => snapshot.seats[1].occupant === null && snapshot.players === 2);
   });
 
-  test('the Worker persists separate arcade wallets and accepts a guest in an unlocked bulwark', { timeout: 20_000 }, async (t) => {
+  test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for crew training', { timeout: 20_000 }, async (t) => {
     const joinWorker = async () => {
       const client = await connect(workerSocket, 'https://flight.ryanbeatty.net');
       t.after(() => client.socket.terminate());
@@ -197,8 +197,8 @@ if (workerSocket) {
     assert.notEqual((await wingman.wait('profile')).code, identity.code);
     pilot.send('create', { mode: 'arcade' });
     await pilot.wait('welcome');
-    pilot.send('plan', { plan: fromSortie('bulwark') });
-    await pilot.wait('error', (message) => /unlock/i.test(message.message));
+    pilot.send('plan', { plan: fromMission('crew') });
+    await pilot.wait('error', (message) => /completed Training strike/.test(message.message));
     pilot.send('leave');
     await pilot.wait('left');
     const { code } = await launchRoom(pilot, { mode: 'arcade' });
@@ -215,9 +215,9 @@ if (workerSocket) {
       await delay(60);
     }
     for (const client of [pilot, wingman]) {
-      await client.wait('profile', (message) => message.profile.balance === 60);
-      await client.wait('earnings', ({ earnings }) =>
-        earnings.targets === 20 && earnings.objectives === 20 && earnings.completion === 20);
+      // Two kills, both time thresholds and the first clear.
+      await client.wait('profile', (message) => message.profile.balance === 100 && message.profile.cleared.starter !== undefined);
+      await client.wait('earnings', ({ earnings }) => earnings.kills === 20 && earnings.time === 40 && earnings.clear === 40);
       client.send('leave');
       await client.wait('left');
     }
@@ -227,10 +227,12 @@ if (workerSocket) {
     const restored = await joinWorker();
     restored.send('profile-open', { code: identity.code });
     const saved = await restored.wait('profile');
-    assert.deepEqual(saved.profile, { balance: 20, owned: ['bulwark'] });
+    assert.equal(saved.profile.balance, 60);
+    assert.deepEqual(saved.profile.owned, ['bulwark']);
+    assert.deepEqual(Object.keys(saved.profile.cleared), ['starter']);
     restored.send('create', { mode: 'arcade' });
     await restored.wait('welcome');
-    restored.send('plan', { plan: fromSortie('bulwark') });
+    restored.send('plan', { plan: fromMission('crew') });
     wingman.send('profile-open');
     await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
     wingman.send('join', { code: (await restored.wait('welcome')).code });
@@ -238,7 +240,7 @@ if (workerSocket) {
     wingman.send('claim', { seat: 'blue/observer' });
     await restored.wait('snapshot', (message) => message.seats.some(({ role, occupant }) => role === 'observer' && !!occupant));
 
-    // Reverse the roles: the new player hosts and accepts the veteran guest's bulwark sortie.
+    // Reverse the roles: the new player hosts and accepts the veteran guest's crew training in their Bulwark.
     for (const client of [restored, wingman]) {
       client.send('leave');
       await client.wait('left');
@@ -248,21 +250,21 @@ if (workerSocket) {
     const reversed = await wingman.wait('welcome', () => true, since);
     restored.send('join', { code: reversed.code });
     await restored.wait('welcome', (message) => message.code === reversed.code);
-    restored.send('suggest', { plan: fromSortie('bulwark') });
+    restored.send('suggest', { plan: fromMission('crew') });
     const suggested = await wingman.wait('snapshot', (message) => message.code === reversed.code &&
-      message.suggestion?.plan.sortie === 'bulwark', since);
+      message.suggestion?.plan.mission === 'crew', since);
     wingman.send('plan', { plan: suggested.suggestion!.plan });
-    await restored.wait('snapshot', (message) => message.code === reversed.code && message.plan.sortie === 'bulwark' && !message.issue);
+    await restored.wait('snapshot', (message) => message.code === reversed.code && message.plan.mission === 'crew' && !message.issue);
   });
 }
 
-test('a new host flies a veteran guest\'s gunship sortie and needs its owner for the next attempt', { timeout: 15_000 }, async (t) => {
+test('a new host flies a veteran guest\'s convoy mission and needs its owner for the next attempt', { timeout: 15_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'flight-guest-unlocks-'));
   const store = openLocalProfiles(join(dir, 'save.sqlite'));
   const veteranCode = 'c'.repeat(64);
   const veteranId = await profileId(veteranCode);
   store.profiles.create(veteranId);
-  store.profiles.award([{ id: 'seed', profiles: [veteranId], earnings: { targets: 100, objectives: 0, completion: 0 } }]);
+  store.profiles.award([{ id: 'seed', profile: veteranId, kind: 'clear', credits: 100, cleared: { mission: 'crew', seconds: 60 } }]);
   store.profiles.purchase(veteranId, 'gunship');
   const server = createServer();
   const flight = attachFlightServer(server, undefined, undefined, store.profiles);
@@ -285,19 +287,19 @@ test('a new host flies a veteran guest\'s gunship sortie and needs its owner for
   assert.deepEqual((await guest.wait('profile')).profile.owned, ['gunship']);
   host.send('create', { mode: 'arcade' });
   const { code } = await host.wait('welcome');
-  const convoy = fromSortie('convoy');
+  const convoy = fromMission('escort');
   host.send('plan', { plan: convoy });
-  await host.wait('error', (reply) => /No one in this crew has unlocked Convoy escort/.test(reply.message));
+  await host.wait('error', (reply) => /No one in this crew has completed Crew training/.test(reply.message));
   guest.send('join', { code });
   await guest.wait('welcome');
   guest.send('suggest', { plan: convoy });
-  await host.wait('snapshot', (snapshot) => snapshot.suggestion?.plan.sortie === 'convoy');
+  await host.wait('snapshot', (snapshot) => snapshot.suggestion?.plan.mission === 'escort');
   host.send('plan', { plan: convoy });
   host.send('claim', { seat: 'blue/pilot' });
   guest.send('claim', { seat: 'blue/observer' });
   host.send('ready', { ready: true });
   guest.send('ready', { ready: true });
-  await host.wait('snapshot', (snapshot) => snapshot.plan.sortie === 'convoy' && snapshot.seats.every((seat) => seat.ready));
+  await host.wait('snapshot', (snapshot) => snapshot.plan.mission === 'escort' && snapshot.seats.every((seat) => seat.ready));
   host.send('launch');
   const flying = await guest.wait('snapshot', (snapshot) => snapshot.phase === 'flying');
   assert.deepEqual(flying.aircraft.map(({ archetype }) => archetype), ['fortress']);
@@ -305,8 +307,8 @@ test('a new host flies a veteran guest\'s gunship sortie and needs its owner for
   const beforeLeave = host.received();
   guest.send('leave');
   await host.wait('snapshot', (snapshot) => snapshot.players === 1 && snapshot.phase === 'flying', beforeLeave);
-  host.send('end-sortie', { run: flying.strike!.run });
-  await host.wait('snapshot', (snapshot) => snapshot.phase === 'debrief' && /Convoy escort/.test(snapshot.issue ?? ''));
+  host.send('end-mission', { run: flying.strike!.run });
+  await host.wait('snapshot', (snapshot) => snapshot.phase === 'debrief' && /Crew training/.test(snapshot.issue ?? ''));
   host.send('restart', { seq: 1, run: flying.strike!.run });
   await host.wait('error', (reply) => /Choose another mission/.test(reply.message), beforeLeave);
 });

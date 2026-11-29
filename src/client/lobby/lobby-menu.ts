@@ -1,18 +1,18 @@
 import { aircraftDefinitions, archetypes, type Archetype } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
-import { mission, missionBlocker, sortieCatalog } from '../../shared/missions/catalog.ts';
+import { mission, missionBlocker } from '../../shared/missions/catalog.ts';
 import {
-  crewedAircraft, ownsAircraft, ownsSortie, sharedCrew, sortieUnlocks, arcadeAircraft, suggestedAircraft,
+  aircraftOptions, arcadeAircraft, arcadeMissions, crewedAircraft, ownsAircraft, sharedCrew, suggestedAircraft,
 } from '../../shared/missions/plan.ts';
-import { sorties, unlocks, type Sortie } from '../../shared/progression.ts';
+import { unlocks } from '../../shared/progression.ts';
 import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
 import { activities, type Activity } from '../../shared/strike.ts';
 import type { ClientSession } from '../session.ts';
 import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
-  canEndSortie, crewReady, crewUnlocksSeen, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel,
-  missionBrief, missionGoal, missionRequest, phaseNames, planTitle, roomTitle, selectedMission, sharedSummary, sortieNames,
-  statusText, suggestionText, unlockChoices, walletText,
+  canEndMission, crewReady, crewUnlocksSeen, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel,
+  missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, planTitle, roomTitle, selectedMission,
+  sharedSummary, statusText, suggestionText, unlockChoices, walletText,
 } from './lobby-text.ts';
 
 // One menu model for both lobbies. The desktop page draws it as buttons and the VR lobby as a touch panel, so
@@ -365,7 +365,7 @@ export class LobbyMenu {
         host.push({ id: 'retry', label: 'Retry', size: 'tile', detail: snapshot.mode === 'arcade' ? snapshot.issue : undefined,
           run: snapshot.mode === 'arcade' && snapshot.issue ? undefined : () => session.restart() });
       }
-      if (canEndSortie(session)) host.push({ id: 'end', label: 'End mission for crew', size: 'tile', run: () => session.endSortie() });
+      if (canEndMission(session)) host.push({ id: 'end', label: 'End mission for crew', size: 'tile', run: () => session.endMission() });
       host.push({ id: 'briefing', label: 'Back to briefing', size: 'tile', run: () => session.openBriefing() });
     }
     const earnings = earningsSummary(snapshot, session.earnings);
@@ -382,38 +382,33 @@ export class LobbyMenu {
     const { plan } = snapshot;
     const hosting = session.hosting;
     const current = selectedMission(session);
-    const pick = (choice: Activity | Sortie, stay: boolean) => {
+    const pick = (choice: Activity, stay: boolean) => {
       const request = missionRequest(session, choice);
       if (hosting) {
         if (request) session.setPlan(request);
       } else session.suggest(request ?? null);
       if (!stay) this.open('home');
     };
-    const sections: MenuSection[] = [];
-    if (snapshot.mode === 'arcade') {
-      const owned = session.profile?.owned ?? [];
-      const crew = crewUnlocksSeen(session);
-      sections.push({ tiles: sorties.map((sortie): MenuTile => {
-        const definition = mission(sortieCatalogMission(sortie));
-        const mine = ownsSortie(sortie, owned);
-        const available = mine || ownsSortie(sortie, crew);
-        const unlock = sortieUnlocks[sortie];
-        const suggested = suggestedAircraft(sortie);
-        return {
-          id: sortie, label: sortieNames[sortie], size: 'tile', selected: current === sortie,
-          detail: available ? `${maps[definition.map].label} · ${missionGoal(sortieCatalogMission(sortie))}` +
-            (mine ? '' : ' · Shared by your crewmate') : `Hangar · ${unlock ? `${unlocks[unlock].name} · ${unlocks[unlock].cost} credits` : ''}`,
-          badge: suggested ? `Suggested · ${aircraftDefinitions[suggested].name}` : undefined,
-          run: available ? () => pick(sortie, hosting && Boolean(definition.intensity)) : undefined,
-        };
-      }) });
-    } else {
-      sections.push({ tiles: activities.map((id): MenuTile => ({
-        id, label: mission(id).label, size: 'tile', selected: current === id,
-        detail: `${maps[mission(id).map].label} · ${missionGoal(id)}`,
-        run: () => pick(id, hosting && Boolean(mission(id).intensity)),
-      })) });
-    }
+    const arcade = snapshot.mode === 'arcade';
+    const crewMissions = snapshot.crewMissions ?? [];
+    const crewOwned = crewUnlocksSeen(session);
+    const tiles = (arcade ? arcadeMissions : activities).map((id): MenuTile => {
+      const definition = mission(id);
+      const mine = ownsMission(session, id);
+      const open = mine || crewMissions.includes(id);
+      // A weapon lesson needs its aircraft; every other mission can be flown in the starting trainer.
+      const flyable = !arcade || aircraftOptions({ mission: id, aircraft: [] }, 'arcade', crewOwned).length > 0;
+      const progress = arcade ? missionProgress(session.profile, id) : undefined;
+      const needed = aircraftDefinitions[suggestedAircraft(id)].name;
+      return {
+        id, label: definition.label, size: 'tile', selected: current === id,
+        detail: !open ? progress! : !flyable ? `Needs the ${needed} · Hangar` :
+          `${maps[definition.map].label} · ${missionGoal(id)}${mine ? '' : ' · Shared by your crewmate'}`,
+        badge: open && flyable ? progress : undefined,
+        run: open && flyable ? () => pick(id, hosting && Boolean(definition.intensity)) : undefined,
+      };
+    });
+    const sections: MenuSection[] = [{ tiles }];
     const difficulty = difficultyChoices(plan);
     if (hosting && difficulty.length) {
       sections.push({
@@ -443,7 +438,7 @@ export class LobbyMenu {
     const crew = snapshot.crewAircraft ?? [];
     const seat = session.reservation;
     const current = hosting || !seat ? plan.aircraft[0] : seatAircraft(snapshot, seat);
-    const suggested = plan.sortie && suggestedAircraft(plan.sortie);
+    const { suited } = mission(plan.mission);
     const tile = (archetype: Archetype): MenuTile => {
       const blocker = missionBlocker(plan.mission, archetype);
       const mine = mode === 'sandbox' || ownsAircraft(archetype, owned);
@@ -451,7 +446,7 @@ export class LobbyMenu {
       const unlock = arcadeAircraft[archetype];
       return {
         id: archetype, label: aircraftDefinitions[archetype].name, image: archetype, size: 'card',
-        selected: current === archetype, badge: suggested === archetype ? 'Suggested' : undefined,
+        selected: current === archetype, badge: suited.includes(archetype) ? 'Suited' : undefined,
         detail: blocker ? sentence(blocker) : !available && unlock ? `Hangar · ${unlocks[unlock].cost} credits` :
           mine ? crewedAircraft(archetype) ? 'Pilot and gunner' : 'One pilot' : 'Shared by your crewmate',
         run: blocker || !available ? undefined : () => {
@@ -497,4 +492,3 @@ export class LobbyMenu {
   }
 }
 
-const sortieCatalogMission = (sortie: Sortie): Activity => sortieCatalog[sortie].mission;

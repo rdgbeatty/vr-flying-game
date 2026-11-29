@@ -110,7 +110,7 @@ export class RoomServer {
       const id = await profileId(code);
       if (!this.connections.has(connection)) return;
       const profile = savedCode ? this.profiles!.get(id) : this.profiles!.create(id);
-      if (!profile) return send({ type: 'progress-error', message: 'Flight profile code was not found.' });
+      if (!profile) return send({ type: 'profile-missing', code });
       const membership = connection.membership;
       if (membership && !membership.room.setProfile(membership.playerId, id, profile)) {
         return send({ type: 'progress-error', message: 'This flight profile is already in the room.' });
@@ -146,10 +146,13 @@ export class RoomServer {
     }
     this.retryAwardsAt = 0;
     this.pendingAwards = [];
-    for (const { room, run, award } of batch) room.recordAward(run, award);
+    const paid = new Set(changed.paid);
+    for (const { room, run, award } of batch) if (paid.has(award)) room.recordAward(run, award);
     for (const connection of this.connections) {
-      if (connection.profile && changed.has(connection.profile)) {
-        connection.send(JSON.stringify({ type: 'profile', profile: changed.get(connection.profile)! } satisfies ServerMessage));
+      const profile = connection.profile && changed.profiles.get(connection.profile);
+      if (profile) {
+        connection.membership?.room.setProfile(connection.membership.playerId, connection.profile!, profile);
+        connection.send(JSON.stringify({ type: 'profile', profile } satisfies ServerMessage));
         if (connection.membership) this.sendEarnings(connection, connection.membership.room);
       }
     }

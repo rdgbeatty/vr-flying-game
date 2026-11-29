@@ -310,7 +310,7 @@ test('crew actions reject aircraft without a gunner, malformed requests and stal
   const read = (message: object): ClientMessage | null => readClientMessage(JSON.stringify({ v, ...message }));
   assert.equal(planProblem(plan('shared', 'crew'), 'sandbox'), undefined);
   assert.equal(planProblem(plan('rotary', 'crew'), 'sandbox'), undefined, 'the helicopter has a gunner station');
-  assert.match(planProblem(plan('separate', 'crew'), 'sandbox')!, /needs a gunner station/);
+  assert.equal(planProblem(plan('separate', 'crew'), 'sandbox'), undefined, 'single-seaters fly crew training with their guns');
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'pilot-reset' }), null);
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'mark' }), null);
   assert.equal(read({ type: 'aim', seq: 1, generation: 0, fire: 'yes', command: { pitch: 0, yaw: 0 } }), null);

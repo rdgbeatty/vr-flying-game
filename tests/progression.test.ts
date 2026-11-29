@@ -9,99 +9,129 @@ import { flyingRoom } from './rooms.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { Room } from '../src/server/room.ts';
-import { fromSortie } from '../src/shared/missions/plan.ts';
+import { fromMission } from '../src/shared/missions/plan.ts';
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
+import type { Profile } from '../src/shared/progression.ts';
 import { trainerAim } from './trainer-aim.ts';
 
-test('a profile keeps partial rewards, and duplicate payouts and purchases are idempotent across restarts', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'flight-progression-'));
-  const path = join(dir, 'save.sqlite');
-  const partial = { id: 'attempt/target-one', profiles: ['pilot', 'wingman'], earnings: { targets: 10, objectives: 0, completion: 0 } };
-  const complete = { id: 'attempt/target-two', profiles: ['pilot', 'wingman'], earnings: { targets: 10, objectives: 20, completion: 20 } };
-  let store = openLocalProfiles(path);
+const fresh = (owned: Profile['owned'] = [], cleared: Profile['cleared'] = {}): Profile => ({ balance: 0, owned, cleared });
+
+function withStore(name: string, run: (path: string) => void) {
+  const dir = mkdtempSync(join(tmpdir(), name));
   try {
-    store.profiles.create('pilot');
-    store.profiles.create('wingman');
-    store.profiles.award([partial, partial]);
-    assert.equal(store.profiles.get('pilot')?.balance, 10);
-    assert.equal(store.profiles.purchase('pilot', 'payload'), undefined);
-    store.profiles.award([complete]);
-    store.profiles.purchase('pilot', 'payload');
-    store.profiles.purchase('pilot', 'payload');
-    store.profiles.purchase('wingman', 'bulwark');
-    store.close();
-    store = openLocalProfiles(path);
-    assert.equal(store.profiles.award([partial, complete]).size, 0);
-    assert.deepEqual(store.profiles.get('pilot'), { balance: 20, owned: ['payload'] });
-    assert.deepEqual(store.profiles.get('wingman'), { balance: 20, owned: ['bulwark'] });
+    run(join(dir, 'save.sqlite'));
   } finally {
-    store.close();
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}
 
-test('a saved profile drops the retired aircraft unlock and keeps its balance and other unlocks', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'flight-legacy-profile-'));
-  const path = join(dir, 'save.sqlite');
-  const store = openLocalProfiles(path);
-  try {
-    const db = new DatabaseSync(path);
+test('awards pay once per id across restarts, completions keep the best time, and purchases are idempotent', () => {
+  withStore('flight-progression-', (path) => {
+    const kill = (profile: string, n: number): Award => ({ id: `${profile}/strike/kills/${n}`, profile, kind: 'kills', credits: 10 });
+    const clear = (profile: string, seconds: number): Award =>
+      ({ id: `${profile}/strike/clear`, profile, kind: 'clear', credits: 60, cleared: { mission: 'strike', seconds } });
+    let store = openLocalProfiles(path);
     try {
-      // Preserve the retired aircraft id in the fixture while keeping the source rename check clean.
-      const owned = JSON.stringify(['tan\u0064em', 'payload']);
-      db.prepare('INSERT INTO profiles (id, balance, owned) VALUES (?, ?, ?)').run('pilot', 20, owned);
+      store.profiles.create('pilot');
+      store.profiles.create('wingman');
+      const first = store.profiles.award([kill('pilot', 1), kill('pilot', 1), kill('wingman', 1)]);
+      assert.equal(first.paid.length, 2, 'a repeated id in one batch pays once');
+      assert.equal(store.profiles.get('pilot')?.balance, 10);
+      assert.equal(store.profiles.purchase('pilot', 'payload'), undefined);
+      store.profiles.award([clear('pilot', 95.5)]);
+      store.profiles.purchase('pilot', 'payload');
+      store.profiles.purchase('pilot', 'payload');
+      store.close();
+      store = openLocalProfiles(path);
+      const replay = store.profiles.award([kill('pilot', 1), clear('pilot', 80), clear('pilot', 120)]);
+      assert.deepEqual(replay.paid, [], 'a later run pays nothing it already paid');
+      assert.deepEqual(store.profiles.get('pilot'), { balance: 30, owned: ['payload'], cleared: { strike: 80 } },
+        'the best time is kept even when the clear award was already paid');
+      assert.deepEqual(store.profiles.get('wingman'), { balance: 10, owned: [], cleared: {} });
     } finally {
-      db.close();
+      store.close();
     }
-    assert.deepEqual(store.profiles.get('pilot'), { balance: 20, owned: ['payload'] });
-  } finally {
-    store.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
-test('only seated profiles earn target rewards, and an ended run cannot award delayed completions', () => {
+test('opening a store saved before the mission tree erases every profile', () => {
+  withStore('flight-legacy-profile-', (path) => {
+    const db = new DatabaseSync(path);
+    db.exec('CREATE TABLE profiles (id TEXT PRIMARY KEY, balance INTEGER NOT NULL DEFAULT 0, owned TEXT NOT NULL DEFAULT \'[]\')');
+    db.exec('CREATE TABLE sortie_awards (id TEXT PRIMARY KEY)');
+    db.prepare('INSERT INTO profiles (id, balance, owned) VALUES (?, ?, ?)').run('pilot', 200, JSON.stringify(['swift']));
+    db.close();
+    let store = openLocalProfiles(path);
+    try {
+      assert.equal(store.profiles.get('pilot'), undefined, 'old profiles are gone');
+      store.profiles.create('pilot');
+      store.close();
+      store = openLocalProfiles(path);
+      assert.deepEqual(store.profiles.get('pilot'), fresh(), 'a current store is kept on reopen');
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test('only seated profiles earn, each kill count pays once per profile, and an ended run cannot award', () => {
   const awards: Award[] = [];
-  const room = flyingRoom('ARCADE', 'separate', 'strike', 'standard', 'starter', (_run, award) => awards.push(award));
+  const room = flyingRoom('ARCADE', 'separate', 'starter', undefined, (_run, award) => awards.push(award));
   room.join('first');
   room.join('second');
   assert.match(room.handle('first', { v, type: 'claim', seat: 'blue:pilot' }, 0) ?? '', /profile/);
-  assert.ok(room.setProfile('first', 'profile-a', { balance: 0, owned: [] }));
-  assert.equal(room.setProfile('second', 'profile-a', { balance: 0, owned: [] }), false);
-  assert.ok(room.setProfile('second', 'profile-b', { balance: 0, owned: [] }));
+  assert.ok(room.setProfile('first', 'profile-a', fresh()));
+  assert.equal(room.setProfile('second', 'profile-a', fresh()), false);
+  assert.ok(room.setProfile('second', 'profile-b', fresh()));
   const seat = room.snapshot().seats[0].id;
   assert.equal(room.handle('first', { v, type: 'claim', seat }, 0), undefined);
   room.handle('first', { v, type: 'drop', seq: 0, generation: 0 }, 0);
   assert.equal(room.snapshot().aircraft[0].weapons?.bomb, 0);
   assert.equal(room.snapshot().strike?.drops.length, 0);
-  for (let i = 1; i < 400 && !awards.length; i++) {
-    room.handle('first', { v, type: 'flight', seq: i, generation: 0,
-      ...trainerAim(room.snapshot().aircraft[0], strikeTargets[0].position) }, i * 33);
-    room.step(i * 33);
-  }
-  assert.equal(awards.length, 1);
-  assert.deepEqual(awards[0].profiles, ['profile-a']);
-  assert.deepEqual(awards[0].earnings, { targets: 10, objectives: 0, completion: 0 });
-  assert.match(room.handle('second', { v, type: 'end-sortie', run: 0 }, 0) ?? '', /host/);
-  room.handle('first', { v, type: 'end-sortie', run: 0 }, 0);
+  let seq = 0;
+  const firstKill = (start: number) => {
+    for (let i = start; i < start + 400 && awards.length === before; i++) {
+      room.handle('first', { v, type: 'flight', seq: ++seq, generation: room.snapshot().aircraft[0].generation,
+        ...trainerAim(room.snapshot().aircraft[0], strikeTargets[0].position) }, i * 33);
+      room.step(i * 33);
+    }
+  };
+  let before = 0;
+  firstKill(1);
+  assert.deepEqual(awards, [{ id: 'profile-a/starter/kills/1', profile: 'profile-a', kind: 'kills', credits: 10 }],
+    'the seated pilot earns; the unseated guest does not');
+  room.recordAward(0, awards[0]);
+  assert.match(room.handle('second', { v, type: 'end-mission', run: 0 }, 0) ?? '', /host/);
+  room.handle('first', { v, type: 'end-mission', run: 0 }, 0);
   room.step(13_200);
   assert.equal(room.snapshot().phase, 'debrief');
   assert.equal(room.snapshot().strike?.complete, false);
   assert.equal(awards.length, 1);
+  assert.deepEqual(room.debrief('profile-a'), { run: 0, earnings: { kills: 10, time: 0, clear: 0 } });
+
+  // The retry's first kill carries the same id, so the store pays it only if no earlier run reached one kill.
+  room.handle('first', { v, type: 'restart', seq: ++seq, run: 0 }, 13_300);
+  before = awards.length;
+  firstKill(500);
+  assert.equal(awards.at(-1)?.id, 'profile-a/starter/kills/1');
+  assert.deepEqual(room.debrief('profile-a'), { run: 1, earnings: { kills: 0, time: 0, clear: 0 } },
+    'the debrief counts only awards that paid');
 });
 
-test('a guest suggests their unlocked convoy, the host accepts, and a new attempt needs the crew that unlocked it', () => {
+test('a guest suggests a mission they opened, the host accepts, and a new attempt needs the crew that opened it', () => {
   const room = new Room('ABC1234567', { mode: 'arcade' });
   room.join('host');
   room.join('guest');
-  room.setProfile('host', 'new', { balance: 0, owned: [] });
-  room.setProfile('guest', 'veteran', { balance: 0, owned: ['gunship'] });
-  const convoy = fromSortie('convoy');
+  room.setProfile('host', 'new', fresh());
+  room.setProfile('guest', 'veteran', fresh(['gunship'], { starter: 50, crew: 80 }));
+  assert.deepEqual(room.snapshot().crewMissions, ['starter', 'strike', 'crew', 'escort', 'defense', 'arc-practice']);
+  const convoy = fromMission('escort');
+  assert.deepEqual(convoy.aircraft, ['fortress'], 'the mission suggests the aircraft that suits it best');
   assert.match(room.handle('host', { v, type: 'suggest', plan: convoy }, 0)!, /host chooses/);
   assert.match(room.handle('guest', { v, type: 'plan', plan: convoy }, 0)!, /Suggest one/);
   assert.equal(room.handle('guest', { v, type: 'suggest', plan: convoy }, 0), undefined);
   assert.deepEqual(room.snapshot().suggestion, { by: 'guest', plan: convoy });
-  assert.equal(room.handle('host', { v, type: 'plan', plan: convoy }, 0), undefined, 'the host accepts a crewmate unlock');
+  assert.equal(room.handle('host', { v, type: 'plan', plan: convoy }, 0), undefined, 'the host accepts a crewmate\'s mission');
   assert.equal(room.snapshot().suggestion, undefined);
   assert.equal(room.snapshot().issue, undefined);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
@@ -113,20 +143,21 @@ test('a guest suggests their unlocked convoy, the host accepts, and a new attemp
   room.leave('guest', 100);
   room.step(133);
   const flying = room.snapshot();
-  assert.equal(flying.phase, 'flying', 'a launched sortie keeps its aircraft when the owner leaves');
+  assert.equal(flying.phase, 'flying', 'a launched mission keeps its aircraft when the owner leaves');
   assert.deepEqual(flying.aircraft.map(({ archetype }) => archetype), ['fortress']);
   assert.equal(flying.issue, undefined);
-  room.handle('host', { v, type: 'end-sortie', run: flying.strike!.run }, 200);
+  room.handle('host', { v, type: 'end-mission', run: flying.strike!.run }, 200);
   room.step(233);
   assert.equal(room.snapshot().phase, 'debrief');
-  assert.match(room.snapshot().issue!, /No one in this crew has unlocked Convoy escort/);
+  assert.match(room.snapshot().issue!, /No one in this crew has completed Crew training/);
   assert.match(room.handle('host', { v, type: 'restart', seq: 1, run: flying.strike!.run }, 300)!, /Choose another mission/);
   room.handle('host', { v, type: 'briefing' }, 300);
-  assert.equal(room.snapshot().plan.sortie, 'convoy', 'the briefing keeps the choice and explains it');
+  assert.equal(room.snapshot().plan.mission, 'escort', 'the briefing keeps the choice and explains it');
+  assert.deepEqual(room.snapshot().crewMissions, ['starter', 'arc-practice']);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 300);
   room.handle('host', { v, type: 'ready', ready: true }, 300);
-  assert.match(room.handle('host', { v, type: 'launch' }, 300)!, /unlocked Convoy escort/);
-  assert.equal(room.handle('host', { v, type: 'plan', plan: fromSortie('starter') }, 300), undefined);
+  assert.match(room.handle('host', { v, type: 'launch' }, 300)!, /completed Crew training/);
+  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('starter') }, 300), undefined);
   assert.equal(room.snapshot().issue, undefined);
 });
 
@@ -135,15 +166,15 @@ test('the host may fly a crewmate\'s two-seater and each wingman brings their ow
   room.join('host');
   room.join('guest');
   assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'trainer' }, 0)!, /profile/);
-  room.setProfile('host', 'new', { balance: 0, owned: [] });
-  room.setProfile('guest', 'veteran', { balance: 0, owned: ['swift', 'bulwark'] });
+  room.setProfile('host', 'new', fresh());
+  room.setProfile('guest', 'veteran', fresh(['swift', 'bulwark']));
   let snapshot = room.snapshot();
   assert.deepEqual(snapshot.plan.aircraft, ['trainer', 'trainer'], 'each player brings a single-seater');
   assert.deepEqual(snapshot.crewAircraft, ['trainer', 'bulwark', 'swift'], 'the crew sees every aircraft it can fly');
   room.handle('guest', { v, type: 'ready', ready: true }, 0);
   assert.equal(room.handle('guest', { v, type: 'aircraft', archetype: 'swift' }, 0), undefined);
   snapshot = room.snapshot();
-  assert.deepEqual(snapshot.plan.aircraft, ['trainer', 'swift'], 'two pilots fly different aircraft on one sortie');
+  assert.deepEqual(snapshot.plan.aircraft, ['trainer', 'swift'], 'two pilots fly different aircraft on one mission');
   assert.equal(snapshot.seats.find(({ id }) => id === 'orange/pilot')?.occupant, 'guest');
   assert.equal(snapshot.seats.some(({ ready }) => ready), false, 'a change of aircraft clears readiness');
   assert.match(room.handle('guest', { v, type: 'aircraft', archetype: 'bulwark' }, 0)!, /Only the host/);

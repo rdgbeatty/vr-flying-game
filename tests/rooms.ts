@@ -1,8 +1,7 @@
 import type { Archetype } from '../src/shared/aircraft.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../src/shared/missions/defense.ts';
-import { fromSortie, type FlightPlan } from '../src/shared/missions/plan.ts';
-import type { Sortie } from '../src/shared/progression.ts';
+import type { FlightPlan } from '../src/shared/missions/plan.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { Room } from '../src/server/room.ts';
@@ -26,11 +25,13 @@ export function plan(preset: Preset, activity = defaultMission(preset), intensit
   };
 }
 
-/** A room that has already launched its plan, so players can claim seats aboard straight away. */
+/**
+ * A room that has already launched its plan, so players can claim seats aboard straight away. With `award` it is a
+ * scored Arcade room.
+ */
 export function flyingRoom(code: string, preset: Preset, activity?: Activity, intensity?: DefenseIntensity,
-  sortie?: Sortie, award?: (run: number, award: Award) => void) {
-  const room = sortie ? new Room(code, { mode: 'arcade', plan: { ...fromSortie(sortie), aircraft: [...presets[preset]] }, award }) :
-    new Room(code, { mode: 'sandbox', plan: plan(preset, activity, intensity) });
+  award?: (run: number, award: Award) => void) {
+  const room = new Room(code, { mode: award ? 'arcade' : 'sandbox', plan: plan(preset, activity, intensity), award });
   room.begin();
   return room;
 }

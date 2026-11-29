@@ -1,7 +1,7 @@
 import { aircraftCapabilities, aircraftDefinitions, type Archetype } from '../aircraft.ts';
 import type { Vec3 } from '../flight-math.ts';
 import type { MapId } from '../maps.ts';
-import type { Sortie } from '../progression.ts';
+import type { RewardBucket } from '../rewards.ts';
 import type { Activity } from '../strike.ts';
 import { weapons, type WeaponId } from '../weapons.ts';
 import { defenseApproach, defenseDrones } from './defense.ts';
@@ -10,8 +10,9 @@ import { arcPracticeTargets, outerTargets } from './outer-island.ts';
 import { crewApproach, rangeApproach, rangeMarkerHeight, rangeTargets } from './range.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.ts';
 
-// Missions: where they are flown, what the crew must do, and what an aircraft needs to take part.
-// Requirements name capabilities rather than aircraft, so new aircraft join every mission they can fly.
+// Missions: where they are flown, what the crew must do, what an aircraft needs to take part, how they open and what
+// they pay. Requirements name capabilities rather than aircraft, so new aircraft join every mission they can fly.
+// Arcade missions open by completing the mission named in `after`; `practice` missions are for test rooms only.
 
 /** How the server runs the mission. Each kind has an objective in `server/objectives/`. */
 export type ObjectiveKind = 'flight' | 'targets' | 'range' | 'escort' | 'defense';
@@ -29,6 +30,14 @@ export type Loadout = 'full' | 'none' | 'unlimited' | number;
 
 export interface MissionDefinition {
   label: string;
+  /** Only in unscored practice rooms, which tests reach with `?practice`. */
+  practice?: true;
+  /** Arcade opens this mission once the crew has completed `after`. Without it the mission is open from the start. */
+  after?: Activity;
+  /** Aircraft that suit the mission, best first. The first is suggested and preselected; any compatible one can fly. */
+  suited: readonly [Archetype, ...Archetype[]];
+  /** Arcade reward buckets. Without any, the mission is unscored. */
+  rewards: readonly RewardBucket[];
   map: MapId;
   objective: ObjectiveKind;
   targets: readonly MissionTarget[];
@@ -40,8 +49,8 @@ export interface MissionDefinition {
   /** A circuit for Route Assist. */
   route?: readonly Vec3[];
   maxAircraft: number;
-  /** What every aircraft on the mission must carry. */
-  needs: { weapon?: true; gunner?: true; bomb?: true; pilotWeapon?: WeaponId };
+  /** What every aircraft on the mission must carry. Only what the mission cannot work without. */
+  needs: { weapon?: true; bomb?: true; pilotWeapon?: WeaponId };
   /** The mission and its shots pause while the lead aircraft has no pilot. */
   needsPilot?: true;
   /** Resetting the lead aircraft restarts the mission, because the objective follows it. */
@@ -57,52 +66,76 @@ const outerSpawn: MissionDefinition['spawn'] = {
   position: [0, 65, 505], heading: 0, spacing: [40, 0, 0], rotaryPosition: [0, 48, 420],
 };
 
+const kills = (credits = 10, max?: number): RewardBucket => ({ kind: 'kills', credits, ...(max ? { max } : {}) });
+const clear = (credits: number): RewardBucket => ({ kind: 'clear', credits });
+/** Completion times that pay a bonus. Playtest values. */
+const time = (...seconds: number[]): RewardBucket => ({ kind: 'time', thresholds: seconds.map((limit) => ({ seconds: limit, credits: 20 })) });
+
 export const missions = {
   flight: {
-    label: 'Flight practice', map: 'island', objective: 'flight', targets: [], loadout: { gun: 'none', bomb: 'none' },
+    label: 'Flight practice', practice: true, suited: ['trainer'], rewards: [],
+    map: 'island', objective: 'flight', targets: [], loadout: { gun: 'none', bomb: 'none' },
     spawn: { position: [0, 284, 195], heading: 0, spacing: [16, 4, 0], rotaryPosition: [0, 94, 120] },
     maxAircraft: 2, needs: {},
   },
-  strike: {
-    label: 'Strike mission', map: 'island', objective: 'targets', targets: rangeTargets, markerHeight: rangeMarkerHeight,
-    loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
-  },
   range: {
-    label: 'Free play range', map: 'island', objective: 'range', targets: rangeTargets, markerHeight: rangeMarkerHeight,
+    label: 'Free play range', practice: true, suited: ['trainer'], rewards: [],
+    map: 'island', objective: 'range', targets: rangeTargets, markerHeight: rangeMarkerHeight,
     loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
   },
+  starter: {
+    label: 'Training strike', suited: ['trainer', 'swift'], rewards: [kills(), time(90, 45), clear(40)],
+    map: 'island', objective: 'targets', targets: rangeTargets.slice(0, 2), markerHeight: rangeMarkerHeight,
+    loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
+  },
+  strike: {
+    label: 'Island strike', after: 'starter', suited: ['trainer', 'swift', 'bulwark'],
+    rewards: [kills(), time(150, 90), clear(60)],
+    map: 'island', objective: 'targets', targets: rangeTargets, markerHeight: rangeMarkerHeight,
+    loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
+  },
   crew: {
-    label: 'Crew training', map: 'island', objective: 'targets', markerHeight: rangeMarkerHeight,
+    label: 'Crew training', after: 'starter', suited: ['bulwark', 'helicopter'], rewards: [kills(), time(150, 90), clear(60)],
+    map: 'island', objective: 'targets', markerHeight: rangeMarkerHeight,
     targets: rangeTargets.map(({ crewHealth, ...target }) => ({ ...target, health: crewHealth ?? target.health })),
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: crewApproach, heading: 0, spacing: [30, 4, 0] },
-    maxAircraft: 2, needs: { gunner: true },
-  },
-  escort: {
-    label: 'Convoy escort', map: 'island', objective: 'escort', targets: escortEnemies, markerHeight: 61,
-    loadout: { gun: 'full', bomb: 'full' }, spawn: { position: escortApproach, heading: 0, spacing: [30, 6, 0] },
-    route: escortRoute, maxAircraft: 2, needs: { weapon: true }, needsPilot: true,
-  },
-  defense: {
-    label: 'Bombing sortie', map: 'island', objective: 'defense', targets: defenseDrones,
-    loadout: { gun: 'none', bomb: 1 }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 0] },
-    maxAircraft: 1, needs: { gunner: true, bomb: true }, needsPilot: true, followsLead: true, intensity: 'drones',
-  },
-  endless: {
-    label: 'Endless defense', map: 'island', objective: 'defense', targets: defenseDrones,
-    loadout: { gun: 'none', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 0] },
-    maxAircraft: 1, needs: { gunner: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
+    maxAircraft: 2, needs: { weapon: true },
   },
   'rotor-strike': {
-    label: 'Helicopter strike', map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
+    label: 'Low-level strike', after: 'strike', suited: ['helicopter', 'bulwark'], rewards: [kills(), time(180, 110), clear(80)],
+    map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: rotorApproach, heading: 0, spacing: [24, 0, 0] },
     maxAircraft: 2, needs: { weapon: true },
   },
   'outer-strike': {
-    label: 'Outer Island strike', map: 'outer-island', objective: 'targets', targets: outerTargets, markerHeight: 54,
+    label: 'Outer Island strike', after: 'strike', suited: ['swift'], rewards: [kills(), time(180, 120), clear(100)],
+    map: 'outer-island', objective: 'targets', targets: outerTargets, markerHeight: 54,
     loadout: { gun: 'full', bomb: 'full' }, spawn: outerSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'armor',
   },
+  // The convoy sets the pace, so there is no time bucket.
+  escort: {
+    label: 'Convoy escort', after: 'crew', suited: ['fortress', 'helicopter'], rewards: [kills(), clear(80)],
+    map: 'island', objective: 'escort', targets: escortEnemies, markerHeight: 61,
+    loadout: { gun: 'full', bomb: 'full' }, spawn: { position: escortApproach, heading: 0, spacing: [30, 6, 0] },
+    route: escortRoute, maxAircraft: 2, needs: { weapon: true }, needsPilot: true,
+  },
+  // Drones hold station behind the lead. A gunner covers them, or a wingman flying behind the lead.
+  defense: {
+    label: 'Bombing sortie', after: 'crew', suited: ['bomber'], rewards: [kills(), time(60, 40), clear(80)],
+    map: 'island', objective: 'defense', targets: defenseDrones,
+    loadout: { gun: 'full', bomb: 1 }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
+    maxAircraft: 2, needs: { bomb: true }, needsPilot: true, followsLead: true, intensity: 'drones',
+  },
+  endless: {
+    label: 'Endless defense', after: 'defense', suited: ['bomber', 'fortress'], rewards: [kills(5, 24)],
+    map: 'island', objective: 'defense', targets: defenseDrones,
+    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
+    maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
+  },
+  // The Swift's weapon lesson: open whenever the crew has a Swift, and unscored.
   'arc-practice': {
-    label: 'Arc repeater practice', map: 'outer-island', objective: 'range', targets: arcPracticeTargets, markerHeight: 54,
+    label: 'Arc repeater practice', suited: ['swift'], rewards: [],
+    map: 'outer-island', objective: 'range', targets: arcPracticeTargets, markerHeight: 54,
     loadout: { gun: 'unlimited', bomb: 'none' }, spawn: { ...outerSpawn, position: [0, 44, 650] },
     maxAircraft: 2, needs: { pilotWeapon: 'arc-repeater' },
   },
@@ -115,7 +148,6 @@ export function missionBlocker(id: Activity, archetype: Archetype): string | und
   const { needs } = mission(id);
   const aircraft = aircraftDefinitions[archetype];
   const can = aircraftCapabilities(aircraft);
-  if (needs.gunner && !can.gunner) return 'needs a gunner station';
   if (needs.bomb && !can.bombs) return 'needs a bomb mount';
   if (needs.weapon && !can.pilotGuns && !can.gunner) return 'needs a weapon';
   if (needs.pilotWeapon && needs.pilotWeapon !== aircraft.weaponMounts?.gun.id && needs.pilotWeapon !== aircraft.weaponMounts?.bomb.id) {
@@ -155,34 +187,3 @@ export const armsPilots = (id: Activity) => {
   const { gun, bomb } = mission(id).loadout;
   return gun !== 'none' || bomb !== 'none';
 };
-
-// Arcade sorties are scored missions unlocked through progression.
-
-export interface SortieDefinition {
-  label: string;
-  mission: Activity;
-  /** The aircraft the briefing suggests and starts with. Any compatible aircraft can fly the sortie. */
-  suggested: Archetype;
-  /** Fly only the first targets of the mission. */
-  targetCount?: number;
-}
-
-export const sortieCatalog = {
-  starter: { label: 'Training strike', mission: 'strike', suggested: 'trainer', targetCount: 2 },
-  'second-shift': { label: 'Second Shift', mission: 'strike', suggested: 'trainer' },
-  bulwark: { label: 'Bulwark crew sortie', mission: 'crew', suggested: 'bulwark' },
-  kestrel: { label: 'Kestrel crew sortie', mission: 'rotor-strike', suggested: 'helicopter' },
-  convoy: { label: 'Convoy escort', mission: 'escort', suggested: 'fortress' },
-  bomber: { label: 'Lantern bombing sortie', mission: 'defense', suggested: 'bomber' },
-  endless: { label: 'Endless defense', mission: 'endless', suggested: 'bomber' },
-  'outer-strike': { label: 'Outer Island strike', mission: 'outer-strike', suggested: 'swift' },
-  'arc-practice': { label: 'Arc repeater practice · Unscored', mission: 'arc-practice', suggested: 'swift' },
-} satisfies Record<Sortie, SortieDefinition>;
-
-export const sortieDefinition = (id: Sortie): SortieDefinition => sortieCatalog[id];
-
-/** The mission's targets, limited for sorties that fly only some of them. */
-export function missionTargets(id: Activity, targetCount?: number) {
-  const { targets } = mission(id);
-  return targetCount ? targets.slice(0, targetCount) : targets;
-}

@@ -2,7 +2,7 @@ import { fireBlocked, muzzlePoint, wrapAngle, type AimMount } from '../shared/ai
 import type { FlightPose } from '../shared/flight-state.ts';
 import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { SIM_HZ, STEP } from '../shared/flight.ts';
-import { mission, missionTargets, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
+import { mission, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../shared/missions/defense.ts';
 import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import type { AimCommand } from '../shared/protocol.ts';
@@ -92,6 +92,12 @@ function createObjective(definition: MissionDefinition, intensity: DefenseIntens
   }
 }
 
+/** Reports what Arcade pays for: each target destroyed, and completing the mission. */
+export interface StrikeRewards {
+  kill(): void;
+  complete(): void;
+}
+
 /**
  * Combat for one mission run: weapons, projectiles, drops, damage, events and score.
  * The mission's objective decides how targets move and when the run completes or fails.
@@ -107,8 +113,7 @@ export class StrikeRange {
   private readonly projectiles: Projectile[] = [];
   private readonly events: StrikeEvent[] = [];
   private readonly host: ObjectiveHost;
-  private readonly creditTarget?: (id: string, completed: boolean) => void;
-  private readonly creditObjective?: (id: string, completed: boolean) => void;
+  private readonly rewards?: StrikeRewards;
   private readonly armor: number;
   /** Air targets are hit with drone boxes and marked where they fly. */
   private readonly airTargets: boolean;
@@ -120,18 +125,15 @@ export class StrikeRange {
   aborted = false;
   run = 0;
 
-  constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard',
-    creditTarget?: (id: string, completed: boolean) => void, targetCount?: number, run = 0,
-    creditObjective?: (id: string, completed: boolean) => void) {
+  constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard', run = 0, rewards?: StrikeRewards) {
     this.activity = activity;
     this.run = run;
     this.definition = mission(activity);
-    this.creditTarget = creditTarget;
-    this.creditObjective = creditObjective;
+    this.rewards = rewards;
     this.armor = outerArmor[intensity];
     this.objective = createObjective(this.definition, intensity);
     this.airTargets = this.definition.markerHeight === undefined;
-    this.targets = missionTargets(activity, targetCount).map((definition) => ({
+    this.targets = this.definition.targets.map((definition) => ({
       definition, position: [...definition.position], health: definition.health, renewAt: 0, nextShot: 0,
     }));
     for (const target of this.targets) this.objective.prepare?.(target);
@@ -139,7 +141,6 @@ export class StrikeRange {
       targets: this.targets,
       addScore: (points) => { this.score += points; },
       complete: () => { this.complete = true; },
-      ...(creditObjective ? { awardObjective: (id: string) => creditObjective(id, false) } : {}),
       fireAtLead: (from, damage) => this.fireAtLead(from, damage),
       clearDrops: () => { this.drops.length = 0; },
       holdDrops: () => {
@@ -452,9 +453,10 @@ export class StrikeRange {
     }
     this.score += target.definition.points;
     this.event(tick, 'destroyed', aircraftId, point, undefined, station, shot);
+    const complete = this.complete;
     this.objective.destroyed(this.host, target, tick);
-    const { id } = target.definition;
-    this.creditTarget?.(this.definition.endless ? `${id}/${target.wave}` : id, this.complete);
+    this.rewards?.kill();
+    if (!complete && this.complete) this.rewards?.complete();
   }
 
   /** Advances one tick. `lead` is the first aircraft, which defense missions protect. */
@@ -463,7 +465,7 @@ export class StrikeRange {
     this.lead = lead ? { id: leadId, pose: lead } : undefined;
     const complete = this.complete;
     this.objective.step(this.host, { tick, lead, pilotPresent, finished: this.finished });
-    if (!complete && this.complete) this.creditObjective?.('complete', true);
+    if (!complete && this.complete) this.rewards?.complete();
     if (!this.finished) this.stepProjectiles(tick);
     if (!this.finished) this.stepGlides(tick);
     for (let i = 0; i < this.drops.length;) {

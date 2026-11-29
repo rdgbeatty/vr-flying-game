@@ -1,9 +1,15 @@
-import { unlocks, type Profile, type SortieEarnings, type Unlock } from '../shared/progression.ts';
+import { unlocks, type Profile, type Unlock } from '../shared/progression.ts';
+import type { RewardKind } from '../shared/rewards.ts';
+import { activities, type Activity } from '../shared/strike.ts';
 
+/** One payment to one profile. The id is globally unique and pays at most once, ever. */
 export interface Award {
   id: string;
-  profiles: string[];
-  earnings: SortieEarnings;
+  profile: string;
+  kind: RewardKind;
+  credits: number;
+  /** A completed run: records the mission as completed and keeps the best time, whether or not the award pays. */
+  cleared?: { mission: Activity; seconds: number };
 }
 
 interface ProfileDatabase {
@@ -11,27 +17,47 @@ interface ProfileDatabase {
   transaction<T>(write: () => T): T;
 }
 
+/**
+ * Bumping the schema erases every saved profile. Version 2 (ADR 31) started progression over when missions began
+ * opening by completion rather than purchase.
+ */
+const SCHEMA = 2;
+
 export class Profiles {
   private readonly db: ProfileDatabase;
 
   constructor(db: ProfileDatabase) {
     this.db = db;
-    db.exec('CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, balance INTEGER NOT NULL DEFAULT 0, owned TEXT NOT NULL DEFAULT \'[]\')');
-    db.exec('CREATE TABLE IF NOT EXISTS sortie_awards (id TEXT PRIMARY KEY)');
+    db.transaction(() => {
+      db.exec('CREATE TABLE IF NOT EXISTS profile_schema (version INTEGER NOT NULL)');
+      const [row] = db.exec('SELECT version FROM profile_schema');
+      if (Number(row?.version) === SCHEMA) return;
+      for (const table of ['profiles', 'sortie_awards', 'awards', 'cleared']) db.exec(`DROP TABLE IF EXISTS ${table}`);
+      db.exec('CREATE TABLE profiles (id TEXT PRIMARY KEY, balance INTEGER NOT NULL DEFAULT 0, owned TEXT NOT NULL DEFAULT \'[]\')');
+      db.exec('CREATE TABLE awards (id TEXT PRIMARY KEY)');
+      db.exec('CREATE TABLE cleared (profile TEXT NOT NULL, mission TEXT NOT NULL, best REAL NOT NULL, PRIMARY KEY (profile, mission))');
+      db.exec('DELETE FROM profile_schema');
+      db.exec('INSERT INTO profile_schema (version) VALUES (?)', SCHEMA);
+    });
   }
 
   create(id: string): Profile {
     this.db.exec('INSERT INTO profiles (id) VALUES (?)', id);
-    return { balance: 0, owned: [] };
+    return { balance: 0, owned: [], cleared: {} };
   }
 
   get(id: string): Profile | undefined {
     const [row] = this.db.exec('SELECT balance, owned FROM profiles WHERE id = ?', id);
     if (!row) return undefined;
     const owned: unknown[] = JSON.parse(String(row.owned));
+    const cleared: Profile['cleared'] = {};
+    for (const { mission, best } of this.db.exec('SELECT mission, best FROM cleared WHERE profile = ?', id)) {
+      if (activities.some((entry) => entry === mission)) cleared[mission as Activity] = Number(best);
+    }
     return {
       balance: Number(row.balance),
       owned: owned.filter((value): value is Unlock => typeof value === 'string' && Object.hasOwn(unlocks, value)),
+      cleared,
     };
   }
 
@@ -48,19 +74,25 @@ export class Profiles {
     });
   }
 
+  /** Saves a batch of awards. Returns the awards that paid, and every profile that changed. */
   award(batch: readonly Award[]) {
     const changed = new Set<string>();
+    const paid: Award[] = [];
     return this.db.transaction(() => {
-      for (const { id, profiles, earnings } of batch) {
-        const inserted = this.db.exec('INSERT OR IGNORE INTO sortie_awards VALUES (?) RETURNING id', id);
-        if (!inserted.length) continue;
-        const amount = earnings.targets + earnings.objectives + earnings.completion;
-        for (const profile of profiles) {
-          this.db.exec('UPDATE profiles SET balance = balance + ? WHERE id = ?', amount, profile);
+      for (const award of batch) {
+        const { id, profile, credits, cleared } = award;
+        if (cleared) {
+          this.db.exec('INSERT INTO cleared (profile, mission, best) VALUES (?, ?, ?) ' +
+            'ON CONFLICT (profile, mission) DO UPDATE SET best = MIN(best, excluded.best)', profile, cleared.mission, cleared.seconds);
           changed.add(profile);
         }
+        if (!this.db.exec('INSERT OR IGNORE INTO awards VALUES (?) RETURNING id', id).length) continue;
+        paid.push(award);
+        if (!credits) continue;
+        this.db.exec('UPDATE profiles SET balance = balance + ? WHERE id = ?', credits, profile);
+        changed.add(profile);
       }
-      return new Map([...changed].map((id) => [id, this.get(id)!]));
+      return { paid, profiles: new Map([...changed].map((id) => [id, this.get(id)!])) };
     });
   }
 }

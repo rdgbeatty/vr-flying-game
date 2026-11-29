@@ -6,8 +6,8 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 
 | Path | Owns |
 | --- | --- |
-| `src/shared/` | Protocol and message validation (`protocol.ts`), flight models (`flight.ts`, `fixed-wing.ts`, `rotary-wing.ts`), combat state types (`strike.ts`) and progression (`progression.ts`). No DOM or Three.js. |
-| `src/shared/` catalogs | `aircraft.ts` defines airframes, seats, weapon mounts and liveries. `weapons.ts` defines weapon systems, and `maps.ts` defines play areas. `missions/catalog.ts` defines maps, objectives, targets, spawns, loadouts and requirements for each mission. `missions/plan.ts` defines the briefing choices and validates plans against the catalogs. |
+| `src/shared/` | Protocol and message validation (`protocol.ts`), flight models (`flight.ts`, `fixed-wing.ts`, `rotary-wing.ts`), combat state types (`strike.ts`), progression (`progression.ts`: aircraft and weapon purchases) and reward buckets (`rewards.ts`). No DOM or Three.js. |
+| `src/shared/` catalogs | `aircraft.ts` defines airframes, seats, weapon mounts and liveries. `weapons.ts` defines weapon systems, and `maps.ts` defines play areas. `missions/catalog.ts` defines each mission's map, objective, targets, spawn, loadout and requirements, the mission that opens it (`after`), the aircraft that suit it and its reward buckets ([ADR 31](adr/31-mission-tree.md)). `missions/plan.ts` defines the briefing choices and validates plans against the catalogs. |
 | `src/server/` | `room-server.ts` routes connections, profiles and listed games. `room.ts` handles the briefing, flight and debrief, along with seat ownership, input authority and stepping. `strike.ts` handles weapons, projectiles, drops, damage and score. `objectives/` holds one rule set per objective kind (targets, range, escort, defense). `socket.ts` and `start.ts` are the Node transport. |
 | `cloudflare/worker.ts` | The Worker and Durable Object that host `RoomServer`. |
 | `src/client/` | The browser client, described below. |
@@ -51,7 +51,7 @@ Server messages arrive through `connection.ts` into `ClientSession.receive()`. T
 | HUD or control-guide text | `flight-text.ts` |
 | Controller or keyboard mapping | `input.ts` and `cockpit-layout.ts` |
 | A new client-to-server message | `shared/protocol.ts` (type, `readClientMessage`, `PROTOCOL_VERSION`), `server/room-server.ts` or `server/room.ts`, and `client/session.ts`. Deploy the Worker with Wrangler. |
-| A new mission on an existing objective | An entry in `shared/missions/catalog.ts` and its id in `shared/strike.ts` `activities`. Add a data file in `missions/` if it has new targets or routes. Both briefing menus use the shared catalog to populate Sandbox choices. |
+| A new mission on an existing objective | An entry in `shared/missions/catalog.ts` and its id in `shared/strike.ts` `activities`. Give it `after`, `suited` and `rewards`. Add a data file in `missions/` if it has new targets or routes. Both lobbies list the catalog in `activities` order, which follows the mission tree. |
 | A new objective kind | A class in `server/objectives/` implementing `Objective`, a case in `createObjective` in `server/strike.ts`, and any world cue in `client/objective-views.ts`. |
 | A new aircraft | An entry in `shared/aircraft.ts` with its mounts from `shared/weapons.ts`, an exterior model in `src/scene-assets/` registered in `src/assets.ts`, and its gunner interior in `client/cockpit.ts` if it has a new one. The model groups the parts around the crew as `Cabin shell` and builds a `Cabin` for the seats with `scene-assets/cabin.ts` ([ADR 25](adr/25-airframes-from-the-seat.md)); `tests/airframe.test.ts` checks the eyes, forward views and muzzles. |
 | A new weapon | An entry in `shared/weapons.ts`, then mount it on aircraft. |

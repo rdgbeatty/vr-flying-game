@@ -1,10 +1,10 @@
 import { aimPitch, aimYaw, aircraftDefinitions, archetypes, seatId } from '../shared/aircraft.ts';
 import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
 import { maps } from '../shared/maps.ts';
-import { mission, missionBlocker, sortieDefinition, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
+import { mission, missionBlocker, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
 import {
-  aircraftOptions, aircraftSlots, crewedAircraft, crewUnlocks, defaultPlan, normalize, ownsAircraft, planProblem, samePlan,
-  sharedCrew, type FlightPlan, type RoomMode,
+  aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, normalize, ownsAircraft, planProblem,
+  samePlan, sharedCrew, union, type CrewAccess, type FlightPlan, type RoomMode,
 } from '../shared/missions/plan.ts';
 import { INPUT_TIMEOUT_MS, neutralFlight, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
 import type { FlightCommand, FlightState } from '../shared/flight-state.ts';
@@ -17,7 +17,8 @@ import { clamp, orientationFromEuler } from '../shared/flight-math.ts';
 import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../shared/crew-pose.ts';
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
-import { emptyEarnings, type Profile, type SortieEarnings, type Unlock } from '../shared/progression.ts';
+import { clearedMissions, type Profile, type Unlock } from '../shared/progression.ts';
+import { completionPayouts, emptyEarnings, killPayout, type Payout, type RunEarnings } from '../shared/rewards.ts';
 import type { Award } from './profiles.ts';
 
 interface Player {
@@ -25,6 +26,8 @@ interface Player {
   payload?: boolean;
   /** The profile's unlocks. In arcade the crew may fly anything one of its players has unlocked. */
   owned: readonly Unlock[];
+  /** Missions the profile has completed. In arcade the crew may fly any mission one of its players has opened. */
+  cleared: readonly Activity[];
   /** The chosen seat. In briefing it is a reservation; while flying the player is aboard. */
   seat: SeatSnapshot | null;
   /** The single-seater this player chose to bring when the host flies one. A mission that cannot use it gets a substitute. */
@@ -102,11 +105,13 @@ export class Room {
   private suggestion?: { by: string; plan: FlightPlan };
   private definition: MissionDefinition;
   private strike?: StrikeRange;
-  /** Each launch and retry is a new run, starting at 0. Reward ids include it so no event is paid twice. */
+  /** Each launch and retry is a new run, starting at 0. */
   private run = -1;
-  private readonly roomId = crypto.randomUUID();
+  /** Targets destroyed and the tick the current run began, for the kills and time reward buckets. */
+  private kills = 0;
+  private runStart = 0;
   private readonly award?: (run: number, award: Award) => void;
-  private readonly earnings = new Map<string, SortieEarnings>();
+  private readonly earnings = new Map<string, RunEarnings>();
   tick = 0;
   emptySince: number | null = null;
 
@@ -198,12 +203,18 @@ export class Room {
 
   /** Every unlock held by a player in the room. */
   private crewOwned() {
-    return crewUnlocks([...this.players.values()].map((player) => player.owned));
+    return union([...this.players.values()].map((player) => player.owned));
+  }
+
+  /** Every unlock and completed mission held by a player in the room. */
+  private crewAccess(): CrewAccess {
+    const players = [...this.players.values()];
+    return { owned: union(players.map((player) => player.owned)), cleared: union(players.map((player) => player.cleared)) };
   }
 
   /** Why this crew cannot fly the plan, such as the only player who unlocked it having left. */
   private accessProblem() {
-    return this.mode === 'arcade' ? planProblem(this.plan, 'arcade', this.crewOwned()) : undefined;
+    return this.mode === 'arcade' ? planProblem(this.plan, 'arcade', this.crewAccess()) : undefined;
   }
 
   /** Starts a run of the plan: spawns the aircraft and the mission, and boards every seated player. */
@@ -213,12 +224,10 @@ export class Room {
     this.definition = mission(plan.mission);
     this.aircraft.clear();
     this.run++;
-    this.earnings.clear();
-    const scored = this.award && this.definition.objective !== 'range';
-    this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, plan.intensity,
-      scored ? (id, completed) => this.credit(`target/${id}`, 10, completed) : undefined,
-      plan.sortie && sortieDefinition(plan.sortie).targetCount, this.run,
-      scored ? (id, completed) => this.credit(`objective/${id}`, 0, completed) : undefined);
+    this.startRun();
+    const scored = this.award && this.definition.rewards.length > 0;
+    this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, plan.intensity, this.run,
+      scored ? { kill: () => this.payKill(), complete: () => this.payCompletion() } : undefined);
     const positions = spawnPoints(plan.mission, plan.aircraft);
     for (const [index, archetype] of plan.aircraft.entries()) this.spawnAircraft(index, archetype, positions[index]);
     for (const player of this.players.values()) {
@@ -263,12 +272,32 @@ export class Room {
     this.spawnAircraft(index, archetype, spawnPoints(this.plan.mission, this.plan.aircraft)[index]);
   }
 
-  private credit(id: string, targets: number, completed: boolean) {
-    const profiles = [...this.players.values()].flatMap((player) => player.profileId && player.seat ? [player.profileId] : []);
-    if (profiles.length) this.award?.(this.run, {
-      id: `${this.roomId}/${this.run}/${id}`, profiles,
-      earnings: { targets, objectives: completed || !targets ? 20 : 0, completion: completed ? 20 : 0 },
-    });
+  private startRun() {
+    this.earnings.clear();
+    this.kills = 0;
+    this.runStart = this.tick;
+  }
+
+  /** Pays every seated player. Payout ids are per mission, so prefixing the profile makes each one once-only. */
+  private pay(payouts: readonly Payout[], cleared?: Award['cleared']) {
+    for (const player of this.players.values()) {
+      if (!player.profileId || !player.seat) continue;
+      for (const { id, kind, credits } of payouts) {
+        this.award?.(this.run, { id: `${player.profileId}/${id}`, profile: player.profileId, kind, credits,
+          ...(cleared && kind === 'clear' ? { cleared } : {}) });
+      }
+    }
+  }
+
+  /** A run's nth kill pays only when no earlier run of this profile reached n kills. */
+  private payKill() {
+    const payout = killPayout(this.plan.mission, this.definition.rewards, ++this.kills, this.definition.targets.length);
+    if (payout) this.pay([payout]);
+  }
+
+  private payCompletion() {
+    const seconds = Math.round((this.tick - this.runStart) * STEP * 10) / 10;
+    this.pay(completionPayouts(this.plan.mission, this.definition.rewards, seconds), { mission: this.plan.mission, seconds });
   }
 
   private payloadAvailable(player?: Player) {
@@ -279,7 +308,7 @@ export class Room {
   private retry() {
     if (!this.strike) return;
     this.strike.restart(++this.run);
-    this.earnings.clear();
+    this.startRun();
     this.phase = 'flying';
     for (const aircraft of this.aircraft.values()) this.reset(aircraft);
   }
@@ -301,7 +330,7 @@ export class Room {
   join(id: string): boolean {
     if (this.players.size >= 2 || this.players.has(id)) return false;
     this.players.set(id, {
-      owned: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false,
+      owned: [], cleared: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false,
     });
     this.emptySince = null;
     this.arrange();
@@ -314,22 +343,19 @@ export class Room {
     if (!player || [...this.players.values()].some((other) => other !== player && other.profileId === profileId)) return false;
     player.profileId = profileId;
     player.owned = [...profile.owned];
+    player.cleared = clearedMissions(profile);
     player.payload = profile.owned.includes('payload');
     this.arrange();
     this.dropIn(player);
     return true;
   }
 
-  recordAward(run: number, award: Award) {
+  /** A saved award that paid. The debrief adds it to the player's earnings for this run. */
+  recordAward(run: number, { profile, kind, credits }: Award) {
     if (run !== this.strike?.run) return;
-    for (const id of award.profiles) {
-      const previous = this.earnings.get(id) ?? emptyEarnings();
-      this.earnings.set(id, {
-        targets: previous.targets + award.earnings.targets,
-        objectives: previous.objectives + award.earnings.objectives,
-        completion: previous.completion + award.earnings.completion,
-      });
-    }
+    const earnings = this.earnings.get(profile) ?? emptyEarnings();
+    earnings[kind] += credits;
+    this.earnings.set(profile, earnings);
   }
 
   debrief(profile: string) {
@@ -460,7 +486,7 @@ export class Room {
     }
     if (message.type === 'plan') {
       if (!host) return 'Only the host chooses the mission. Suggest one instead.';
-      const problem = planProblem(message.plan, this.mode, arcade ? this.crewOwned() : undefined);
+      const problem = planProblem(message.plan, this.mode, arcade ? this.crewAccess() : undefined);
       if (problem) return problem;
       this.setPlan(message.plan);
       this.arrange();
@@ -472,7 +498,7 @@ export class Room {
         if (this.suggestion?.by === id) this.suggestion = undefined;
         return;
       }
-      const problem = planProblem(message.plan, this.mode, arcade ? this.crewOwned() : undefined);
+      const problem = planProblem(message.plan, this.mode, arcade ? this.crewAccess() : undefined);
       if (problem) return problem;
       if (sameMission(message.plan, this.plan)) return 'That mission is already chosen.';
       this.suggestion = { by: id, plan: message.plan };
@@ -523,15 +549,15 @@ export class Room {
     if (message.type === 'restart') {
       if (!this.strike || message.run !== this.strike.run) return;
       if (!host) return 'Only the room host can restart the range.';
-      // A launched sortie keeps its aircraft if a crewmate leaves, but a new attempt needs the crew's own unlocks.
+      // A launched mission keeps its aircraft if a crewmate leaves, but a new attempt needs the crew's own unlocks.
       const problem = this.accessProblem();
       if (problem) return problem;
       this.retry();
       return;
     }
-    if (message.type === 'end-sortie') {
+    if (message.type === 'end-mission') {
       if (message.run !== this.strike?.run) return;
-      if (!host) return 'Only the room host can end the sortie.';
+      if (!host) return 'Only the room host can end the mission.';
       this.strike.abort();
       for (const craft of this.aircraft.values()) this.clearGunner(craft);
       return;
@@ -780,7 +806,8 @@ export class Room {
       ...(briefing && suggestion ? { suggestion: { by: suggestion.by, plan: { ...suggestion.plan, aircraft: [...suggestion.plan.aircraft] } } } : {}),
       ...(issue ? { issue } : {}),
       ...(briefing && this.mode === 'arcade' ?
-        { crewAircraft: archetypes.filter((archetype) => ownsAircraft(archetype, this.crewOwned())) } : {}),
+        { crewAircraft: archetypes.filter((archetype) => ownsAircraft(archetype, this.crewOwned())),
+          crewMissions: arcadeMissions.filter((id) => missionOpen(id, this.crewAccess().cleared)) } : {}),
       ...(this.listed ? { listed: true as const } : {}),
       seats: [...this.seats.values()].map((seat) => ({
         ...seat, ...(briefing && seat.occupant && this.players.get(seat.occupant)?.ready ? { ready: true as const } : {}),
@@ -798,5 +825,5 @@ export class Room {
   }
 }
 
-/** Whether two plans fly the same mission and sortie. */
-const sameMission = (a: FlightPlan, b: FlightPlan) => a.mission === b.mission && a.sortie === b.sortie;
+/** Whether two plans fly the same mission. */
+const sameMission = (a: FlightPlan, b: FlightPlan) => a.mission === b.mission;

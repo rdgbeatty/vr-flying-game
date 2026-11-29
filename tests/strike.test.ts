@@ -143,7 +143,7 @@ test('combat messages validate action flags, sequence and compatible layouts', (
   const read = (message: object) => readClientMessage(JSON.stringify({ v, ...message }));
   assert.equal(planProblem(plan('separate', 'strike'), 'sandbox'), undefined);
   assert.equal(planProblem(plan('shared', 'range'), 'sandbox'), undefined);
-  assert.match(planProblem(plan('separate', 'endless'), 'sandbox')!, /takes one aircraft/);
+  assert.equal(planProblem(plan('separate', 'endless'), 'sandbox'), undefined, 'a wingman escorts the lead');
   assert.equal(read({ type: 'restart', seq: 0, run: -1 }), null);
   assert.equal(read({ type: 'drop', generation: 0, seq: 1.5 }), null);
   assert.equal(read({

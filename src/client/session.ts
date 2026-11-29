@@ -18,6 +18,8 @@ export interface SessionTransport {
 export interface SavedProfile {
   load(): string | null;
   save(code: string): void;
+  /** Forgets a saved code the server no longer knows, such as after a progression reset. */
+  forget(): void;
 }
 
 export interface SessionEvents {
@@ -129,6 +131,16 @@ export class ClientSession {
           this.requestPending = false;
           this.create(mode, listed);
         }
+        break;
+      case 'profile-missing':
+        this.profileRequested = false;
+        // A saved code the server no longer knows, such as after a progression reset: start a fresh profile.
+        if (message.code === this.savedProfile.load()) {
+          this.savedProfile.forget();
+          if (this.pendingStart || this.requestPending || this.code) this.openProfile();
+          break;
+        }
+        this.progressMessage = 'Flight profile code was not found.';
         break;
       case 'progress-error':
         this.requestPending = false;
@@ -252,9 +264,9 @@ export class ClientSession {
   claim(seat: string) { this.send({ type: 'claim', seat }); }
   release() { this.send({ type: 'release' }); }
 
-  endSortie() {
+  endMission() {
     const strike = this.snapshot?.strike;
-    if (strike) this.send({ type: 'end-sortie', run: strike.run });
+    if (strike) this.send({ type: 'end-mission', run: strike.run });
   }
 
   restart() {
@@ -276,9 +288,10 @@ function lobbyChanged(previous: Snapshot, next: Snapshot) {
     previous.seats.length !== next.seats.length) return true;
   const a = previous.plan;
   const b = next.plan;
-  if (a.mission !== b.mission || a.sortie !== b.sortie || a.intensity !== b.intensity ||
+  if (a.mission !== b.mission || a.intensity !== b.intensity ||
     a.aircraft.length !== b.aircraft.length || a.aircraft.some((archetype, index) => archetype !== b.aircraft[index])) return true;
-  if ((previous.crewAircraft ?? []).join() !== (next.crewAircraft ?? []).join()) return true;
+  if ((previous.crewAircraft ?? []).join() !== (next.crewAircraft ?? []).join() ||
+    (previous.crewMissions ?? []).join() !== (next.crewMissions ?? []).join()) return true;
   if (previous.issue !== next.issue || previous.suggestion?.by !== next.suggestion?.by ||
     (previous.suggestion && next.suggestion && !samePlan(previous.suggestion.plan, next.suggestion.plan))) return true;
   return next.seats.some((seat, index) => {

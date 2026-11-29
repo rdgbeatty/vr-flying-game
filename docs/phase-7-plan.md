@@ -8,7 +8,7 @@ Delivery step 1 is complete. Two profiles earn and keep credits from the starter
 
 Step 4 adds the Swift, Outer Island strike, an unscored Arc repeater drill, and Arcade unlocks for the Kestrel, Portside Gunship and Lantern Bomber. Physical-headset timing and pacing remain playtest gates. [Outer Island ADR](adr/20-outer-island-expansion.md)
 
-Owner decision 7 is still open in the catalog. Crew training, the bombing sortie and endless defense require a gunner station, so a solo player in a single-seater cannot fly them yet.
+Sorties and missions are now one list. Missions open by completing the one before on a tree, credits buy only aircraft and weapons, and rewards are paid once per profile in buckets. Owner decision 7 is settled: no mission requires a gunner station, and on the defense missions a wingman flies behind the lead to cover it. [Mission tree ADR](adr/31-mission-tree.md)
 
 ## Owner decisions
 

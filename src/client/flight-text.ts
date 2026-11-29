@@ -12,7 +12,7 @@ import type { SeatCapabilities } from './seat-context.ts';
 export function strikeProgress(strike: StrikeSnapshot) {
   if (strike.defense) {
     const { stage, hull, wave } = strike.defense;
-    if (stage === 'secured') return 'Sortie complete';
+    if (stage === 'secured') return 'Mission complete';
     if (stage === 'lost') return 'Bomber lost';
     return `Hull ${hull}% · Wave ${wave}${mission(strike.activity).endless ? '' : '/2'}`;
   }
@@ -53,7 +53,7 @@ export function defenseCue(strike: StrikeSnapshot, ready: boolean) {
     case 'payload': return ready ? 'Drop payload now' : 'Fly to payload gate';
     case 'delivery': return 'Payload away';
     case 'exit': return 'Fly through exit gate';
-    default: return 'Retry sortie';
+    default: return 'Retry mission';
   }
 }
 
@@ -91,7 +91,7 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
   if (seat.flies) {
     const lines = [seat.rotaryPilot ? 'Grip the cyclic to fly and the collective for lift.' :
       'Grip the stick to fly and the throttle for power.'];
-    if (seat.armedAircraft && !seat.payloadPilot) lines.push('Trigger on the held stick fires the guns.');
+    if (seat.armedAircraft) lines.push('Trigger on the held stick fires the guns.');
     if (seat.armedAircraft && !seat.payloadLocked && (!seat.crewPilot || seat.payloadPilot)) {
       lines.push(`A or X on the stick hand ${seat.payloadPilot ? 'drops the payload' : 'drops a bomb'}: the guarded BOMB switch.`);
     }
@@ -115,7 +115,7 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
 
 function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
   if (strike && mission(strike.activity).endless) return ' Keep the aircraft inside the island flight area. Use R to retry.';
-  if (seat.payloadPilot) return ' Follow the gates. B drops the payload when the display is ready. R retries the sortie.';
+  if (seat.payloadPilot) return ' Follow the gates. Space fires guns. B drops the payload when the display is ready. R retries the mission.';
   if (flight?.route) {
     const faces = flight && aircraftDefinitions[flight.archetype].gunner?.faces;
     const view = faces && faces !== 'forward' ? ` Give the gunner a clear view to ${faces}.` : '';

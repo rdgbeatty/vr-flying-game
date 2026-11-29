@@ -3,7 +3,7 @@ import { switchVisible } from './cockpit-actions.ts';
 import { crewHelp, stationTitle, flightMode } from './flight-text.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import type { MenuSection, MenuTile, MenuView } from './lobby/lobby-menu.ts';
-import { canEndSortie } from './lobby/lobby-text.ts';
+import { canEndMission } from './lobby/lobby-text.ts';
 import type { ClientSession } from './session.ts';
 import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type ComfortRow, type Store } from './settings.ts';
 
@@ -139,8 +139,8 @@ export class CrewMenu {
       mission.push(blocked ? { id: 'retry', label: 'Retry mission', detail: blocked, size: 'tile' } :
         this.confirmed('retry', 'Retry mission', 'Restart for the crew', () => actions.action('restart')));
     }
-    if (canEndSortie(session) && snapshot?.mode === 'arcade') {
-      mission.push(this.confirmed('end', 'End mission', 'For the whole crew', () => session.endSortie()));
+    if (canEndMission(session) && snapshot?.mode === 'arcade') {
+      mission.push(this.confirmed('end', 'End mission', 'For the whole crew', () => session.endMission()));
     }
     const exiting = actions.exiting();
     mission.push({ id: 'lobby', label: exiting ? 'Returning…' : 'Return to lobby', detail: 'Leave your seat', size: 'tile',

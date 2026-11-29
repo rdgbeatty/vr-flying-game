@@ -266,7 +266,7 @@ export class CockpitInput {
       this.flight.throttle = clamp(this.flight.throttle + (Number(more) - Number(less)) * dt * 0.36, 0, 1);
     }
     if (!this.flyingGlide && (seat.armedAircraft || seat.gunner)) {
-      this.gun = !seat.payloadPilot && (k.has('Space') || use(0));
+      this.gun = k.has('Space') || use(0);
       if (use(1) && !this.padBomb) this.action(seat.gunner ? 'cycle' : 'drop');
       if (seat.gunner && use(0) && !this.padFire) this.action('launch');
     }
@@ -385,7 +385,7 @@ export class CockpitInput {
       if ((seat.crewPilot || seat.rotaryPilot) && side !== stickSide && face) this.action('hold');
       if (seat.scopeAvailable && hand.armed && pad.getButtonDown(InputComponent.Thumbstick)) this.action('zoom');
       if (hand.held === 'Stick') {
-        this.gun = seat.armedAircraft && !seat.payloadPilot && hand.armed && trigger;
+        this.gun = seat.armedAircraft && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
         this.flight.pitch = deadZone((hand.pose.z - hand.origin.z) * sensitivity / 0.13);
       } else if (hand.held === 'Throttle') {

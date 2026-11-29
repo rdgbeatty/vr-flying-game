@@ -24,8 +24,6 @@ export interface ObjectiveHost {
   addScore(points: number): void;
   /** Completes the mission. */
   complete(): void;
-  /** Awards one repeatable objective using the identity for this attempt. */
-  awardObjective?(id: string): void;
   /** Fires an enemy shot at the lead aircraft. */
   fireAtLead(from: Vec3, damage: number): void;
   clearDrops(): void;

@@ -4,26 +4,30 @@ import { aircraftDefinitions, archetypes } from '../src/shared/aircraft.ts';
 import { Room } from '../src/server/room.ts';
 import { loadWeapons, StrikeRange } from '../src/server/strike.ts';
 import { maps } from '../src/shared/maps.ts';
-import { fromSortie, ownedSorties, planProblem, withMission } from '../src/shared/missions/plan.ts';
+import { arcadeMissions, fromMission, missionOpen, planProblem, withMission } from '../src/shared/missions/plan.ts';
 import { PROTOCOL_VERSION as v, type ClientMessage } from '../src/shared/protocol.ts';
-import type { Sortie } from '../src/shared/progression.ts';
-import type { StrikeActivity } from '../src/shared/strike.ts';
+import { completionPayouts, killPayout } from '../src/shared/rewards.ts';
+import type { Activity, StrikeActivity } from '../src/shared/strike.ts';
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { presets } from './rooms.ts';
 import {
-  missionAccepts, missionBlocker, missions, missionTargets, sortieCatalog, spawnPoints, startingRounds,
+  mission, missionAccepts, missionBlocker, missions, spawnPoints, startingRounds,
 } from '../src/shared/missions/catalog.ts';
 import { activities } from '../src/shared/strike.ts';
 import { weapons } from '../src/shared/weapons.ts';
 
 test('missions state requirements, not aircraft', () => {
-  assert.equal(missionBlocker('crew', 'trainer'), 'needs a gunner station');
+  for (const id of ['crew', 'defense', 'endless'] as const) {
+    assert.equal(missionBlocker(id, 'trainer'), undefined, `a single-seater can fly ${id}`);
+  }
   assert.equal(missionBlocker('defense', 'fortress'), 'needs a bomb mount');
   assert.equal(missionBlocker('defense', 'bulwark'), undefined);
   assert.ok(missionAccepts('strike', ['helicopter', 'bomber']), 'different aircraft can fly together');
   assert.equal(missionBlocker('arc-practice', 'trainer'), 'needs the Arc repeater');
   assert.ok(missionAccepts('arc-practice', ['swift']));
-  assert.equal(missionAccepts('defense', ['bomber', 'bomber']), false, 'the defense objective follows one aircraft');
+  assert.ok(missionAccepts('defense', ['trainer', 'swift']), 'a wingman escorts the lead');
+  assert.match(planProblem({ mission: 'defense', aircraft: ['bomber', 'bomber'] }, 'sandbox')!, /two-seater carries the whole crew/);
+  assert.deepEqual(spawnPoints('defense', ['trainer', 'trainer']), [[-65, 118, 310], [-65, 118, 350]], 'the wingman starts behind');
   assert.equal(missionAccepts('flight', []), false);
   // Every aircraft can fly at least practice and one armed mission.
   for (const archetype of archetypes) {
@@ -49,7 +53,8 @@ test('loadouts, targets and weapons come from their catalogs', () => {
   assert.equal(startingRounds('unlimited', 80), null);
   assert.equal(startingRounds('none', 80), 0);
   assert.equal(startingRounds(1, 4), 1);
-  assert.equal(missionTargets('strike', sortieCatalog.starter.targetCount).length, 2);
+  assert.equal(missions.starter.targets.length, 2);
+  assert.deepEqual(missions.starter.targets, missions.strike.targets.slice(0, 2));
   assert.deepEqual(missions.crew.targets.map(({ health }) => health), [48, 48, 120, 120]);
   const bulwark = aircraftDefinitions.bulwark.crewMounts;
   assert.deepEqual(bulwark.order, ['turret', 'pulse', 'glide']);
@@ -65,21 +70,58 @@ test('aircraft carry no mission data', () => {
   }
 });
 
-test('each advanced arcade unlock provides compatible equipment and relaunches on the same invite', () => {
+test('missions open along the tree, and practice missions stay out of Arcade', () => {
+  assert.deepEqual(arcadeMissions,
+    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice']);
+  const open = (cleared: Activity[]) => arcadeMissions.filter((id) => missionOpen(id, cleared));
+  assert.deepEqual(open([]), ['starter', 'arc-practice']);
+  assert.deepEqual(open(['starter']), ['starter', 'strike', 'crew', 'arc-practice']);
+  assert.deepEqual(open(['starter', 'strike']), ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'arc-practice']);
+  assert.deepEqual(open(['starter', 'crew', 'defense']),
+    ['starter', 'strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice']);
+  assert.equal(missionOpen('range', ['starter']), false);
+  assert.match(planProblem(fromMission('flight'), 'arcade')!, /Arcade mission/);
+  for (const id of activities) {
+    const { after, suited, rewards } = mission(id);
+    if (after) assert.ok(arcadeMissions.includes(after), `${id} opens from an Arcade mission`);
+    assert.ok(suited.every((archetype) => !missionBlocker(id, archetype)), `${id} suits only aircraft that can fly it`);
+    if (id !== 'arc-practice' && arcadeMissions.includes(id)) {
+      assert.equal(missionBlocker(id, 'trainer'), undefined, `the starting trainer can fly ${id}`);
+      assert.ok(rewards.length, `${id} is scored`);
+    }
+  }
+});
+
+test('reward buckets pay kills up to the target count, each time threshold, and a first clear', () => {
+  const { rewards } = missions.strike;
+  assert.deepEqual(killPayout('strike', rewards, 1, 4), { id: 'strike/kills/1', kind: 'kills', credits: 10 });
+  assert.equal(killPayout('strike', rewards, 5, 4), undefined, 'kills beyond every target pay nothing');
+  assert.equal(killPayout('arc-practice', missions['arc-practice'].rewards, 1, 2), undefined);
+  assert.equal(killPayout('endless', missions.endless.rewards, 24, 4)?.credits, 5);
+  assert.equal(killPayout('endless', missions.endless.rewards, 25, 4), undefined);
+  assert.deepEqual(completionPayouts('strike', rewards, 100).map(({ id, credits }) => [id, credits]),
+    [['strike/time/150', 20], ['strike/clear', 60]]);
+  assert.deepEqual(completionPayouts('strike', rewards, 80).map(({ id }) => id), ['strike/time/150', 'strike/time/90', 'strike/clear']);
+  assert.deepEqual(completionPayouts('strike', rewards, 150).map(({ id }) => id), ['strike/clear'], 'a threshold is strict');
+  assert.deepEqual(completionPayouts('endless', missions.endless.rewards, 30), [{ id: 'endless/clear', kind: 'clear', credits: 0 }],
+    'a completion is recorded even without a clear bonus');
+});
+
+test('each mission launches on the same invite with its suggested aircraft once the crew has opened it', () => {
   const code = 'ABC1234567';
   const room = new Room(code, { mode: 'arcade' });
-  const owned = ['kestrel', 'gunship', 'bomber', 'swift'] as const;
-  assert.deepEqual(ownedSorties([]), ['starter']);
+  const owned = ['kestrel', 'gunship', 'bomber', 'swift', 'bulwark'] as const;
+  const cleared = Object.fromEntries(arcadeMissions.map((id) => [id, 60]));
   room.join('host');
-  room.setProfile('host', 'pilot', { balance: 0, owned: [...owned] });
+  room.setProfile('host', 'pilot', { balance: 0, owned: [...owned], cleared });
   const send = (message: Extract<ClientMessage, { type: 'plan' | 'claim' | 'ready' | 'launch' | 'briefing' }>) =>
     assert.equal(room.handle('host', message, 0), undefined);
-  const sorties: Sortie[] = ['starter', 'kestrel', 'convoy', 'bomber', 'endless', 'arc-practice', 'outer-strike', 'starter'];
-  for (const [run, sortie] of sorties.entries()) {
-    const plan = withMission(room.plan, sortie, 'arcade', owned);
-    assert.equal(planProblem(plan, 'arcade', owned), undefined);
-    if (sortie !== 'starter') assert.ok(planProblem(plan, 'arcade', []));
-    assert.deepEqual(plan.aircraft, fromSortie(sortie).aircraft);
+  const flown: Activity[] = ['starter', 'rotor-strike', 'escort', 'defense', 'endless', 'arc-practice', 'outer-strike', 'crew', 'starter'];
+  for (const [run, id] of flown.entries()) {
+    const plan = withMission(room.plan, id, 'arcade', owned);
+    assert.equal(planProblem(plan, 'arcade', { owned, cleared: arcadeMissions }), undefined);
+    if (mission(id).after) assert.match(planProblem(plan, 'arcade', { owned, cleared: [] })!, /completed/);
+    assert.deepEqual(plan.aircraft, fromMission(id).aircraft);
     send({ v, type: 'plan', plan });
     send({ v, type: 'claim', seat: 'blue/pilot' });
     send({ v, type: 'ready', ready: true });
@@ -87,8 +129,8 @@ test('each advanced arcade unlock provides compatible equipment and relaunches o
     const snapshot = room.snapshot();
     assert.equal(snapshot.code, code);
     assert.equal(snapshot.strike?.run, run);
-    if (sortie === 'bomber') assert.equal(snapshot.aircraft[0].weapons?.bomb, 1, 'mission payload comes with the aircraft');
-    if (sortie === 'outer-strike') assert.ok(Math.hypot(...snapshot.aircraft[0].velocity) > 60);
+    if (id === 'defense') assert.equal(snapshot.aircraft[0].weapons?.bomb, 1, 'mission payload comes with the aircraft');
+    if (id === 'outer-strike') assert.ok(Math.hypot(...snapshot.aircraft[0].velocity) > 60);
     send({ v, type: 'briefing' });
   }
   assert.ok(maps['outer-island'].bounds.radius > maps.island.bounds.radius);
@@ -106,10 +148,10 @@ function testFire(range: StrikeRange, activity: StrikeActivity, point: Vec3, gun
   }
 }
 
-test('Outer Island armor changes with difficulty and the finite sortie reaches completion', () => {
+test('Outer Island armor changes with difficulty and the finite mission reaches completion', () => {
   const activity = 'outer-strike';
-  const kills: [string, boolean][] = [];
-  const range = new StrikeRange(activity, 'standard', (id, completed) => kills.push([id, completed]));
+  const kills: string[] = [];
+  const range = new StrikeRange(activity, 'standard', 0, { kill: () => kills.push('kill'), complete: () => kills.push('complete') });
   const hard = new StrikeRange(activity, 'hard');
   const relaxed = new StrikeRange(activity, 'relaxed');
   const [scout, shield, vault] = missions[activity].targets;
@@ -125,7 +167,7 @@ test('Outer Island armor changes with difficulty and the finite sortie reaches c
   assert.equal(range.snapshot(null).targets[2].health, 60, 'The shell deflects half the incoming gun damage');
   testFire(range, activity, shotPosition(vault), 'swift', 3, 140);
   assert.equal(range.snapshot(null).complete, true);
-  assert.deepEqual(kills, [['scout', false], ['shield', false], ['vault', true]]);
+  assert.deepEqual(kills, ['kill', 'kill', 'kill', 'complete']);
 });
 
 test('Arc practice provides unlimited rounds and replenishes its shield target', () => {

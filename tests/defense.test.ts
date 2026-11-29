@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
-import { fromSortie, planProblem, readPlan } from '../src/shared/missions/plan.ts';
+import { fromMission, planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { Room } from '../src/server/room.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { aircraftDefinitions, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
@@ -16,7 +16,7 @@ import { tracerSpeed } from '../src/shared/weapons.ts';
 function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense', awards?: Award[],
   gunnerAboard = true) {
   const room = awards ? new Room('ABCD123456', {
-    mode: 'arcade', plan: { ...fromSortie(activity === 'defense' ? 'bomber' : 'endless'), intensity },
+    mode: 'arcade', plan: { ...fromMission(activity), intensity },
     award: (_run, award) => awards.push(award),
   }) : flyingRoom('ABCD123456', 'bomber', activity, intensity);
   if (awards) room.begin();
@@ -29,7 +29,7 @@ function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 
   const claimPilot = () => send('pilot', { v, type: 'claim', seat: 'blue/pilot' });
   for (const id of ['pilot', 'gunner']) {
     room.join(id);
-    if (awards) room.setProfile(id, id, { balance: 0, owned: ['bomber'] });
+    if (awards) room.setProfile(id, id, { balance: 0, owned: ['bomber'], cleared: {} });
   }
   if (gunnerAboard) send('gunner', { v, type: 'claim', seat: 'blue/observer' });
   const step = (count = 1) => {
@@ -111,8 +111,15 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
   assert.equal(strike().defense!.wave, 2);
   assert.equal(strike().complete, true);
   assert.equal(strike().score, 850);
-  assert.deepEqual(awards.map(({ earnings }) => earnings.completion), [0, 0, 0, 0, 20]);
-  assert.deepEqual(awards.at(-1)?.profiles, ['pilot', 'gunner']);
+  // Both seated players earn each of the four kills, then the first clear (which records the time) and any time bonus.
+  const kills = awards.filter(({ kind }) => kind === 'kills');
+  assert.deepEqual(kills.map(({ id }) => id), [1, 2, 3, 4].flatMap((n) => [`pilot/defense/kills/${n}`, `gunner/defense/kills/${n}`]));
+  const clears = awards.filter(({ kind }) => kind === 'clear');
+  assert.deepEqual(clears.map(({ profile, credits }) => [profile, credits]), [['pilot', 80], ['gunner', 80]]);
+  assert.ok(clears.every(({ cleared }) => cleared?.mission === 'defense' && cleared.seconds > 0));
+  const seconds = clears[0].cleared!.seconds;
+  assert.deepEqual(awards.filter(({ kind }) => kind === 'time').map(({ id }) => id),
+    ['pilot', 'gunner'].flatMap((profile) => [60, 40].filter((limit) => seconds < limit).map((limit) => `${profile}/defense/time/${limit}`)));
   assert.equal(room.phase, 'debrief');
   step(150);
   assert.equal(strike().score, 850);
@@ -180,8 +187,8 @@ test('endless defense repeats waves and replenishes gunner ammo while keeping th
   assert.equal(strike().score, 700);
   assert.equal(strike().complete, false);
   assert.equal(ship().crew!.ammo.burst, 4);
-  assert.equal(awards.length, 9);
-  assert.equal(new Set(awards.map(({ id }) => id)).size, 9);
-  assert.equal(awards.filter(({ earnings }) => earnings.objectives === 20).length, 3);
-  assert.ok(awards.every(({ earnings }) => earnings.completion === 0));
+  // Six kills for each seated player. Endless defense never completes and pays only for kills.
+  assert.equal(awards.length, 12);
+  assert.equal(new Set(awards.map(({ id }) => id)).size, 12);
+  assert.ok(awards.every(({ kind, credits }) => kind === 'kills' && credits === 5));
 });

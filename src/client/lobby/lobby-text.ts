@@ -1,12 +1,11 @@
 import { aircraftDefinitions } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
-import { mission, sortieCatalog } from '../../shared/missions/catalog.ts';
+import { mission } from '../../shared/missions/catalog.ts';
 import { defenseIntensities, defenseIntensityHelp, type DefenseIntensity } from '../../shared/missions/defense.ts';
 import { outerArmorHelp } from '../../shared/missions/outer-island.ts';
-import {
-  crewUnlocks, ownedSorties, ownsAircraft, ownsSortie, planUnlocks, sharedCrew, withMission, type FlightPlan,
-} from '../../shared/missions/plan.ts';
-import { emptyEarnings, sorties, unlocks, type Profile, type Sortie, type Unlock } from '../../shared/progression.ts';
+import { missionOpen, ownsAircraft, planUnlocks, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
+import { clearedMissions, unlocks, type Profile, type Unlock } from '../../shared/progression.ts';
+import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
 import { activities, type Activity } from '../../shared/strike.ts';
 import type { ClientSession, Earnings } from '../session.ts';
@@ -19,10 +18,7 @@ export interface LobbyChoice<T extends string> {
   readonly enabled: boolean;
 }
 
-export const sortieNames = Object.fromEntries(sorties.map((id) => [id, sortieCatalog[id].label])) as Record<Sortie, string>;
-
-/** The sortie name in arcade, or the mission name in sandbox. */
-export const planTitle = ({ mission: id, sortie }: FlightPlan) => sortie ? sortieNames[sortie] : mission(id).label;
+export const planTitle = ({ mission: id }: FlightPlan) => mission(id).label;
 
 export const aircraftSummary = ({ aircraft }: FlightPlan) =>
   aircraft.map((archetype) => aircraftDefinitions[archetype].name).join(' + ');
@@ -51,11 +47,12 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
 
 const goals: Record<Activity, string> = {
   flight: 'Free flight, no targets',
-  strike: 'Destroy the marked ground targets',
   range: 'Unlimited practice on the range',
-  crew: 'Pilot and gunner clear the range together',
+  starter: 'Destroy two marked ground targets',
+  strike: 'Destroy all four range targets',
+  crew: 'Clear the range\'s tougher targets',
   escort: 'Protect the convoy along its route',
-  defense: 'Bomb the target while the gunner holds off drones',
+  defense: 'Bomb the target while drones attack from behind',
   endless: 'Hold off drone waves for score',
   'rotor-strike': 'Hover and strike the valley targets',
   'outer-strike': 'Clear the scout, shield robot and vault',
@@ -103,6 +100,11 @@ export function crewReady({ seats, players, issue, host }: Snapshot, playerId = 
 }
 
 const ownedUnlocks = ({ profile }: ClientSession): Unlock[] => profile?.owned ?? [];
+const ownCleared = ({ profile }: ClientSession) => clearedMissions(profile);
+
+/** Whether this player opened the mission themselves, rather than through a crewmate. */
+export const ownsMission = (session: ClientSession, id: Activity) =>
+  session.snapshot?.mode !== 'arcade' || missionOpen(id, ownCleared(session));
 const sharedSuffix = ' · Shared by your crewmate';
 
 /**
@@ -111,7 +113,7 @@ const sharedSuffix = ' · Shared by your crewmate';
  */
 export function crewUnlocksSeen(session: ClientSession): Unlock[] {
   const { snapshot } = session;
-  return crewUnlocks([ownedUnlocks(session), snapshot ? planUnlocks(snapshot.plan) : [],
+  return union([ownedUnlocks(session), snapshot ? planUnlocks(snapshot.plan) : [],
     snapshot?.suggestion ? planUnlocks(snapshot.suggestion.plan) : []]);
 }
 
@@ -120,19 +122,19 @@ const ownSuggestion = ({ snapshot, playerId }: ClientSession) =>
   snapshot?.suggestion && snapshot.suggestion.by === playerId ? snapshot.suggestion.plan : undefined;
 
 /** The mission choice that is selected: the plan for the host, or the guest's own pending suggestion. */
-export function selectedMission(session: ClientSession): Activity | Sortie | undefined {
+export function selectedMission(session: ClientSession): Activity | undefined {
   const plan = session.hosting ? session.snapshot?.plan : ownSuggestion(session) ?? session.snapshot?.plan;
-  return plan && (plan.sortie ?? plan.mission);
+  return plan?.mission;
 }
 
 /**
  * The plan to send when this player picks a mission. The host changes the plan; a guest suggests one built from
  * their own unlocks, or withdraws their suggestion by picking the current mission. Undefined means withdraw.
  */
-export function missionRequest(session: ClientSession, choice: Activity | Sortie): FlightPlan | undefined {
+export function missionRequest(session: ClientSession, choice: Activity): FlightPlan | undefined {
   const { plan, mode } = session.snapshot!;
   if (session.hosting) return withMission(plan, choice, mode, crewUnlocksSeen(session));
-  if ((plan.sortie ?? plan.mission) === choice) return undefined;
+  if (plan.mission === choice) return undefined;
   return withMission(plan, choice, mode, ownedUnlocks(session));
 }
 
@@ -145,7 +147,7 @@ export function sharedSummary(session: ClientSession): string | undefined {
   // The aircraft this player flies: the shared two-seater, the host's lead, or a guest's own single-seater.
   const flown = sharedCrew(plan) || session.hosting ? plan.aircraft.slice(0, 1) : plan.aircraft.slice(1);
   const shared = [
-    plan.sortie && !ownsSortie(plan.sortie, owned) ? sortieNames[plan.sortie] : undefined,
+    ownsMission(session, plan.mission) ? undefined : mission(plan.mission).label,
     ...[...new Set(flown)].filter((archetype) => !ownsAircraft(archetype, owned))
       .map((archetype) => aircraftDefinitions[archetype].name),
   ].filter(Boolean);
@@ -158,14 +160,8 @@ export function suggestionText(session: ClientSession): string | undefined {
   if (!suggestion || session.snapshot?.phase !== 'briefing') return undefined;
   if (suggestion.by === session.playerId) return `Suggested to the host · ${planTitle(suggestion.plan)}`;
   if (!session.hosting) return undefined;
-  const owned = ownedUnlocks(session);
-  const shared = suggestion.plan.sortie && !ownsSortie(suggestion.plan.sortie, owned) ? sharedSuffix : '';
+  const shared = ownsMission(session, suggestion.plan.mission) ? '' : sharedSuffix;
   return `Your crewmate suggests ${planSummary(suggestion.plan)}${shared}`;
-}
-
-/** Arcade sorties the profile owns, for the home page. */
-export function sortieChoices({ profile, online, requestPending }: ClientSession): LobbyChoice<Sortie>[] {
-  return ownedSorties(profile?.owned ?? []).map((id) => ({ id, label: sortieNames[id], enabled: online && !requestPending }));
 }
 
 export function unlockChoices({ profile, online }: ClientSession): LobbyChoice<Unlock>[] {
@@ -183,15 +179,30 @@ export function unlockChoices({ profile, online }: ClientSession): LobbyChoice<U
 /** The personal debrief for an arcade run, or undefined outside one. */
 export function earningsSummary(snapshot: Snapshot | undefined, earnings: Earnings | undefined) {
   if (snapshot?.mode !== 'arcade' || !snapshot.strike) return undefined;
-  if (mission(snapshot.plan.mission).objective === 'range') return 'Unscored practice';
+  const { rewards } = mission(snapshot.plan.mission);
+  if (!rewards.length) return 'Unscored practice';
   const earned = earnings?.room === snapshot.code && earnings.run === snapshot.strike.run ? earnings.earnings : emptyEarnings();
   const { convoy, defense, complete } = snapshot.strike;
   const outcome = complete ? 'Mission complete' : convoy?.failed ? 'Convoy lost' : defense?.stage === 'lost' ? 'Bomber lost' :
-    snapshot.phase === 'debrief' ? 'Sortie ended' : 'Saved rewards';
-  return `${outcome} · Targets +${earned.targets} · Objectives +${earned.objectives} · Completion +${earned.completion}`;
+    snapshot.phase === 'debrief' ? 'Mission ended' : 'Saved rewards';
+  const lines = rewardKinds.filter((kind) => rewards.some((bucket) => bucket.kind === kind))
+    .map((kind) => `${rewardNames[kind]} +${earned[kind]}`);
+  return [outcome, ...lines].join(' · ');
+}
+
+/**
+ * A mission's progress for its tile: the best time once completed, New when open, or what opens it. Missions
+ * without scoring show nothing.
+ */
+export function missionProgress(profile: Profile | undefined, id: Activity): string | undefined {
+  const definition = mission(id);
+  const best = profile?.cleared[id];
+  if (best !== undefined) return definition.rewards.some((bucket) => bucket.kind === 'time') ? `Completed · best ${formatTime(best)}` : 'Completed';
+  if (!definition.rewards.length) return undefined;
+  return missionOpen(id, clearedMissions(profile)) ? 'New' : `Complete ${mission(definition.after!).label} to open`;
 }
 
 /** The host may end a mission that is still flying. */
-export const canEndSortie = ({ snapshot, hosting }: ClientSession) => Boolean(hosting && snapshot?.strike && snapshot.phase === 'flying');
+export const canEndMission = ({ snapshot, hosting }: ClientSession) => Boolean(hosting && snapshot?.strike && snapshot.phase === 'flying');
 
 export const isHost = ({ hosting }: ClientSession) => hosting;

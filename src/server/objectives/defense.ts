@@ -131,14 +131,7 @@ export class DefenseObjective implements Objective {
     }
   }
 
-  destroyed(host: ObjectiveHost, target: Target) {
-    const wave = target.wave;
-    if (!this.sortie.endless || !wave || !host.awardObjective) return;
-    const pattern = (wave - 1) % 2 + 1;
-    if (host.targets.every((drone, index) => defenseDrones[index].wave !== pattern || (drone.wave === wave && !drone.health))) {
-      host.awardObjective(`wave/${wave}`);
-    }
-  }
+  destroyed() {}
 
   release(position: Vec3) {
     return this.sortie.release(position) ? 'payload' as const : false;

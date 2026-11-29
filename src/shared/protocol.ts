@@ -5,10 +5,11 @@ import { readCrewPose, type CrewPose } from './crew-pose.ts';
 
 import { crewActions, type CrewAction, type CrewReadout } from './weapons.ts';
 import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/plan.ts';
-import type { StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
-import { unlocks, type Profile, type SortieEarnings, type Unlock } from './progression.ts';
+import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
+import { unlocks, type Profile, type Unlock } from './progression.ts';
+import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -54,7 +55,7 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'ready'; ready: boolean } |
   { type: 'launch' } |
   { type: 'briefing' } |
-  { type: 'end-sortie'; run: number } |
+  { type: 'end-mission'; run: number } |
   { type: 'join'; code: string } |
   { type: 'join-game'; code: string } |
   { type: 'watch-games'; watching: boolean } |
@@ -116,6 +117,8 @@ export interface Snapshot {
   issue?: string;
   /** In an Arcade briefing, the aircraft someone in the crew has unlocked, so the host can choose a crewmate's two-seater. */
   crewAircraft?: Archetype[];
+  /** In an Arcade briefing, the missions someone in the crew has opened by completing the one before. */
+  crewMissions?: Activity[];
   listed?: true;
   players: number;
   seats: SeatSnapshot[];
@@ -131,7 +134,9 @@ export type ServerMessage =
   { type: 'pong'; sent: number } |
   { type: 'profile'; profile: Profile; code?: string } |
   { type: 'progress-error'; message: string } |
-  { type: 'earnings'; room: string; run: number; earnings: SortieEarnings } |
+  /** No profile has this code. */
+  { type: 'profile-missing'; code: string } |
+  { type: 'earnings'; room: string; run: number; earnings: RunEarnings } |
   Snapshot;
 
 const validSequence = (value: unknown): value is number =>
@@ -188,7 +193,7 @@ export function readClientMessage(json: string): ClientMessage | null {
     case 'launch':
     case 'briefing':
       return { v, type: data.type };
-    case 'end-sortie':
+    case 'end-mission':
       return validSequence(data.run) ? { v, type: data.type, run: data.run } : null;
     case 'create':
       return roomModes.some((mode) => mode === data.mode) && (data.listed === undefined || data.listed === true) ?

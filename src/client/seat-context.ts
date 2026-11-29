@@ -1,7 +1,7 @@
 import { aircraftDefinitions, poweredStation, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
 import type { AircraftSnapshot, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
 import type { Profile } from '../shared/progression.ts';
-import { armsPilots } from '../shared/missions/catalog.ts';
+import { armsPilots, mission } from '../shared/missions/catalog.ts';
 import { showsCrewmate } from '../shared/crew-pose.ts';
 
 /**
@@ -12,9 +12,9 @@ export interface SeatCapabilities {
   readonly role: SeatRole | undefined;
   /** The station flies the aircraft. Otherwise it aims a gun mount. */
   readonly flies: boolean;
-  /** A pilot with fixed guns and bombs, except in Endless defense. */
+  /** A pilot whose mission arms their fixed guns or bombs. */
   readonly armedAircraft: boolean;
-  /** A scored sortie where this profile has not bought Arcade payload. */
+  /** No bombs to drop: the mission carries none, or it is scored and this profile has not bought Arcade payload. */
   readonly payloadLocked: boolean;
   /** The pilot of an aircraft with a gunner station. */
   readonly crewPilot: boolean;
@@ -61,7 +61,9 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   if (!snapshot) return unseated;
   const chosen = snapshot.seats.find((entry) => entry.occupant === playerId);
   const host = snapshot.host === playerId;
-  const payloadLocked = Boolean(snapshot.mode === 'arcade' && snapshot.plan.mission !== 'defense' && !profile?.owned.includes('payload'));
+  const bombs = mission(snapshot.plan.mission).loadout.bomb !== 'none';
+  const payloadLocked = !bombs ||
+    Boolean(snapshot.mode === 'arcade' && snapshot.plan.mission !== 'defense' && !profile?.owned.includes('payload'));
   const flight = chosen && snapshot.aircraft.find((craft) => craft.id === chosen.aircraftId);
   // A seat chosen in the briefing has no aircraft yet. The player stays in the lobby until launch.
   if (!chosen || !flight) return { capabilities: { ...noCapabilities, payloadLocked, host } };
@@ -82,7 +84,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       armedAircraft,
       payloadLocked,
       crewPilot: Boolean(flight.crew && role === 'pilot'),
-      payloadPilot: Boolean(armedAircraft && snapshot.strike?.defense),
+      payloadPilot: Boolean(armedAircraft && bombs && snapshot.strike?.defense),
       rotaryPilot: definition.model === 'rotary-wing' && role === 'pilot',
       gunner,
       glideAvailable: gunner && Boolean(definition.crewMounts?.glide),
