@@ -15,7 +15,7 @@
     "start": "node --experimental-strip-types src/server/start.ts",
     "preview": "node --experimental-strip-types src/server/start.ts --host 127.0.0.1",
     "dev:lan": "node --experimental-strip-types src/server/start.ts",
-    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/flight.test.ts tests/room.test.ts tests/socket.test.ts tests/strike.test.ts tests/crew.test.ts tests/escort.test.ts tests/defense.test.ts tests/rotary.test.ts tests/progression.test.ts tests/client.test.ts tests/catalog.test.ts tests/airframe.test.ts",
+    "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test tests/flight.test.ts tests/room.test.ts tests/socket.test.ts tests/strike.test.ts tests/crew.test.ts tests/escort.test.ts tests/defense.test.ts tests/rotary.test.ts tests/progression.test.ts tests/client.test.ts tests/catalog.test.ts tests/airframe.test.ts tests/scenery.test.ts",
     "test:browser": "node --experimental-strip-types tests/browser.ts"
   },
   "dependencies": {
