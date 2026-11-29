@@ -14,6 +14,7 @@ import type { Activity, WeaponCommand, WeaponReadout } from '../shared/strike.ts
 import { cycleRotaryHold } from '../shared/rotary-wing.ts';
 import type { CrewReadout } from '../shared/weapons.ts';
 import { clamp, orientationFromEuler } from '../shared/flight-math.ts';
+import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../shared/crew-pose.ts';
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
 import { emptyEarnings, type Profile, type SortieEarnings, type Unlock } from '../shared/progression.ts';
@@ -33,6 +34,8 @@ interface Player {
   turretUntil: number;
   turretArmed: boolean;
   flight: { command: FlightCommand; expires: number; weapons?: WeaponCommand } | null;
+  /** The latest tracked head and hands from a VR player, relayed to a crewmate in the same cabin. */
+  pose?: { value: CrewPose; expires: number };
 }
 
 interface Aircraft {
@@ -380,6 +383,7 @@ export class Room {
     player.seat.occupant = null;
     player.seat = null;
     player.flight = null;
+    player.pose = undefined;
     player.turretUntil = 0;
     player.turretArmed = false;
     if (!switching) this.updateAutopilot(aircraft);
@@ -534,6 +538,7 @@ export class Room {
     }
     if (message.type === 'idle') {
       player.flight = null;
+      player.pose = undefined;
       player.turretUntil = 0;
       player.turretArmed = false;
       if (player.seat?.role === 'observer') this.strike?.idleGlide(player.seat.aircraftId);
@@ -543,6 +548,9 @@ export class Room {
     const aircraft = this.aircraft.get(player.seat.aircraftId);
     if (!aircraft) return;
     const station = aircraft.config.stations.find((station) => station.role === player.seat!.role)!;
+    if ((message.type === 'aim' || message.type === 'flight') && message.pose) {
+      player.pose = { value: message.pose, expires: now + POSE_TIMEOUT_MS };
+    }
     if (message.type === 'crew') {
       if (message.generation !== aircraft.generation) return;
       if (message.action === 'hold') {
@@ -670,6 +678,7 @@ export class Room {
 
   step(now: number) {
     this.tick++;
+    for (const player of this.players.values()) if (player.pose && now >= player.pose.expires) player.pose = undefined;
     const { definition } = this;
     const { bounds: { ceiling, radius }, runway } = maps[definition.map];
     const lead = this.lead;
@@ -745,6 +754,20 @@ export class Room {
 
   private owner() { return this.players.keys().next().value ?? null; }
 
+  /**
+   * The crew's tracked poses, for each other's figures. Only a two-seater whose crew share a cabin carries them,
+   * and only while both seats are taken, because nobody else is placed to see them.
+   */
+  private crewPoses({ spawn, pilot, gunner }: Aircraft): AircraftSnapshot['poses'] {
+    if (!gunner?.occupant || !pilot.occupant || !showsCrewmate(spawn.archetype)) return undefined;
+    let poses: AircraftSnapshot['poses'];
+    for (const seat of [pilot, gunner]) {
+      const pose = this.players.get(seat.occupant!)?.pose;
+      if (pose) (poses ??= {})[seat.role] = copyCrewPose(pose.value);
+    }
+    return poses;
+  }
+
   get activity(): Activity { return this.plan.mission; }
 
   snapshot(): Snapshot {
@@ -766,6 +789,8 @@ export class Room {
         const snapshot = aircraftSnapshot(craft, this.definition);
         const occupant = craft.pilot.occupant;
         if (snapshot.weapons && !this.payloadAvailable(occupant ? this.players.get(occupant) : undefined)) snapshot.weapons.bomb = 0;
+        const poses = this.crewPoses(craft);
+        if (poses) snapshot.poses = poses;
         return snapshot;
       }),
       ...(this.strike ? { strike: this.strike.snapshot(this.owner()) } : {}),

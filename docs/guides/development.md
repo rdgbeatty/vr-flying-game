@@ -25,5 +25,5 @@ To check a physical control in emulation, claim a pilot seat, open **Diagnostics
 
 Playwright's Chromium needs system libraries that a minimal WSL Ubuntu lacks (`libnspr4`, `libnss3`, `libasound2t64`). Install them once with `sudo npx playwright install-deps chromium`. Without root access, `apt-get download` the three packages, unpack them with `dpkg -x` into a scratch directory, and set `LD_LIBRARY_PATH` to its `usr/lib/x86_64-linux-gnu` folder.
 
-Under WSL, the IWSDK managed browser can fail to create a WebGL context with the hardware GL backend. Start it with `IWSDK_GPU=swiftshader npx @iwsdk/cli dev up --ai-mode agent --foreground`. The dev server needs port 8081. If another session already holds it, run from a copy of the project with a different `server.port`.
+Under WSL, the IWSDK managed browser can fail to create a WebGL context with the hardware GL backend. Start it with `IWSDK_GPU=swiftshader npx @iwsdk/cli dev up --ai-mode agent --foreground`. The dev server uses port 8081 by default and does not move off a busy port. If another session already holds it, set another with `FLIGHT_DEV_PORT=8186 npx @iwsdk/cli dev up`.
 

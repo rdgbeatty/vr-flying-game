@@ -12,9 +12,11 @@ import { helicopter } from './scene-assets/helicopter.scene-asset.ts';
 import { bluePlane, orangePlane, swiftPlane, bulwarkPlane } from './scene-assets/aircraft.scene-asset.ts';
 import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior, poweredYoke } from './scene-assets/powered-nose.scene-asset.ts';
 import { gunnerStations } from './scene-assets/gunner-stations.scene-asset.ts';
+import { crewFigure } from './scene-assets/crew-figure.scene-asset.ts';
 
 export default defineAssets({
   island, outerIsland, bluePlane, orangePlane, swiftPlane, helicopter, cockpitShell, rangeTarget, crewTurret,
   fortress, convoyTruck, portGun, bomber, defenseDrone, gunnerStations, controlPanel,
   bulwarkPlane, poweredNose, poweredNoseInterior, poweredYoke, ballTurretInterior, bellyTurret, armoredTarget, bunkerTarget,
+  crewFigure,
 });

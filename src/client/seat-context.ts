@@ -2,6 +2,7 @@ import { aircraftDefinitions, poweredStation, type AircraftDefinition, type Seat
 import type { AircraftSnapshot, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
 import type { Profile } from '../shared/progression.ts';
 import { armsPilots } from '../shared/missions/catalog.ts';
+import { showsCrewmate } from '../shared/crew-pose.ts';
 
 /**
  * What the local player's seat may do. Derived from server state by `deriveSeat`;
@@ -38,6 +39,12 @@ export interface SeatContext {
   readonly flight?: AircraftSnapshot;
   readonly definition?: AircraftDefinition;
   readonly station?: Station;
+  /**
+   * The other station in a cabin the crew share, drawn as a figure while someone is in it: the other player, or
+   * the Assisted Crew autopilot in an empty pilot seat. `tracked` is set when that seat is a player's, whose VR
+   * head and hands the snapshot may carry.
+   */
+  readonly crewmate?: { readonly station: Station; readonly tracked: boolean };
   readonly capabilities: SeatCapabilities;
 }
 
@@ -62,10 +69,11 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const definition: AircraftDefinition = aircraftDefinitions[flight.archetype];
   const station = definition.stations.find((entry) => entry.role === seat.role);
   const role = seat.role;
+  const crewmate = crewmateOf(flight, definition, alternateSeat);
   const armedAircraft = Boolean(flight.weapons && role === 'pilot' && (!snapshot.strike || armsPilots(snapshot.strike.activity)));
   const gunner = Boolean(flight.crew && role === 'observer');
   return {
-    seat, alternateSeat, flight, definition, station,
+    seat, alternateSeat, flight, definition, station, ...(crewmate ? { crewmate } : {}),
     capabilities: {
       role,
       flies: station?.input === 'flight',
@@ -81,6 +89,13 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       host,
     },
   };
+}
+
+function crewmateOf(flight: AircraftSnapshot, definition: AircraftDefinition, other: SeatSnapshot | undefined) {
+  if (!other || !showsCrewmate(flight.archetype)) return undefined;
+  const station = definition.stations.find((entry) => entry.role === other.role);
+  const autopilot = other.role === 'pilot' && Boolean(flight.autopilot);
+  return station && (other.occupant || autopilot) ? { station, tracked: Boolean(other.occupant) } : undefined;
 }
 
 /** The Assisted Crew seat change offered on the desktop panel and the crew screen. */

@@ -1,12 +1,14 @@
 import { createSystem, Vector3, type Group, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import { ROOM_CODE, type Snapshot } from '../shared/protocol.ts';
+import type { CrewPose } from '../shared/crew-pose.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import type { GlidePose } from '../shared/strike.ts';
 import { aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand } from '../shared/aircraft.ts';
 import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
+import { CrewFigure } from './crew-figure.ts';
 import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { gunnerLesson } from './flight-text.ts';
@@ -31,18 +33,19 @@ const DISPLAY_MS = 125;
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts] = await Promise.all([
+  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
     world.assets.instantiate<Group>('poweredYoke'),
     world.assets.instantiate<Group>('outerIsland'), world.assets.instantiate<Group>('controlPanel'),
+    world.assets.instantiate<Group>('crewFigure'),
   ]);
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const starterIsland = world.scene.getObjectByName('Island airfield');
   outerIsland.visible = false;
   world.createTransformEntity(outerIsland);
-  const game = new FlightGame(world, surface, views, cockpit, range, (outer) => {
+  const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), (outer) => {
     if (starterIsland) starterIsland.visible = !outer;
     outerIsland.visible = outer;
   });
@@ -99,14 +102,16 @@ class FlightGame {
   private readonly views: AircraftViews;
   private readonly cockpit: CockpitView;
   private readonly range: StrikeView;
+  private readonly crewmate: CrewFigure;
   private readonly showOuterIsland: (visible: boolean) => void;
 
   constructor(world: World, surface: HTMLElement, views: AircraftViews, cockpit: CockpitView, range: StrikeView,
-    showOuterIsland: (visible: boolean) => void) {
+    crewmate: CrewFigure, showOuterIsland: (visible: boolean) => void) {
     this.world = world;
     this.views = views;
     this.cockpit = cockpit;
     this.range = range;
+    this.crewmate = crewmate;
     this.showOuterIsland = showOuterIsland;
     this.lessonMenu.root.position.set(0, -0.06, -0.84);
     this.lessonMenu.root.scale.setScalar(0.72);
@@ -384,6 +389,7 @@ class FlightGame {
     this.showOuterIsland(false);
     this.desktopLobby.afterRoomCleared();
     this.cockpit.root.visible = false;
+    this.crewmate.hide();
     for (const view of this.views.values()) view.clear();
     this.immersiveLobby.afterRoomCleared();
     this.rig.recenterPending = this.xr.active;
@@ -476,6 +482,7 @@ class FlightGame {
     const glideRide = this.glideView.update(now, this.localGlide, !monitor, immersive);
     this.immersiveLobby.root.visible = immersive && !flight;
     if (!flight || !station || !definition) {
+      this.crewmate.hide();
       this.glideView.clear();
       this.inputActive = false;
       if (immersive) {
@@ -507,6 +514,11 @@ class FlightGame {
       view.showExterior(!own || !seated, own && capabilities.gunner, own && ball, own && seated && !ball);
     }
 
+    const mate = this.session.seat.crewmate;
+    const { from, to, alpha } = craft.playback;
+    if (mate && seated && from && to) this.crewmate.render(craft.root, definition, mate.station, from, to, alpha);
+    else this.crewmate.hide();
+
     const active = this.enabled();
     if (!active && this.inputActive) this.suspend();
     this.inputActive = active;
@@ -521,7 +533,11 @@ class FlightGame {
     const yaw = mount ? aimYaw(mount, this.input.aim.yaw) : 0;
     const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
     if (!pilot && mount) craft.aim(yaw, pitch);
-    if (this.inputActive && now >= this.sendAt) this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner);
+    if (this.inputActive && now >= this.sendAt) {
+      // A VR player's head and hands go to a crewmate who can see them, but not while riding a bomb.
+      const pose = immersive && !glideRide && mate?.tracked ? this.rig.sampleCrewPose(craft.root, station, this.input.hands) : undefined;
+      this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner, pose);
+    }
 
     if (capabilities.poweredTurret && mount) {
       this.mountOffset.set(...mount.position).sub(this.eye.set(...station.eye));
@@ -546,16 +562,17 @@ class FlightGame {
   }
 
   /** Sends the pilot's flight command or the gunner's aim at the input rate. */
-  private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean) {
+  private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean, pose?: CrewPose) {
     this.sendAt = now + SEND_MS;
     const seq = this.session.nextSequence();
+    const tracked = pose ? { pose } : {};
     if (pilot) {
       this.session.send({ type: 'flight', seq, generation, command: this.input.flight,
-        ...(armed ? { weapons: { gun: this.input.gun, assist: false } } : {}) });
+        ...(armed ? { weapons: { gun: this.input.gun, assist: false } } : {}), ...tracked });
     } else if (this.localGlide) {
-      this.session.send({ type: 'aim', seq, generation, command: this.input.glide, glide: this.localGlide.id });
+      this.session.send({ type: 'aim', seq, generation, command: this.input.glide, glide: this.localGlide.id, ...tracked });
     } else {
-      this.session.send({ type: 'aim', seq, generation, command: this.input.aim, ...(gunner ? { fire: this.input.gun } : {}) });
+      this.session.send({ type: 'aim', seq, generation, command: this.input.aim, ...(gunner ? { fire: this.input.gun } : {}), ...tracked });
     }
   }
 

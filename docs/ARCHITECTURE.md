@@ -21,7 +21,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | Module | Role |
 | --- | --- |
 | `session.ts` | `ClientSession`: everything the server has said, plus every player request. It derives the seat context on each snapshot. Pure. |
-| `seat-context.ts` | `deriveSeat()`: the player's seat, aircraft, station and `SeatCapabilities`, which say what the seat may do. Also the Assisted Crew seat-switch offer. Pure. |
+| `seat-context.ts` | `deriveSeat()`: the player's seat, aircraft, station and `SeatCapabilities`, which say what the seat may do. Also the crewmate to draw and the Assisted Crew seat-switch offer. Pure. |
 | `cockpit-actions.ts` | Cockpit action ids, the console `panelSwitches` and `switchVisible()`. Pure. |
 | `cockpit-menu.ts`, `crew-screen.ts` | `CrewMenu`: the crew screen's Mission, Comfort, Help and Performance pages as tiles, pure. The VR cockpit draws it on a console screen with the lobby renderer; the desktop flight panel draws its Mission tiles as buttons ([ADR 29](adr/29-control-panels.md)). |
 | `settings.ts` | `Store` plus comfort settings, the `comfortRows` every menu lists, and lobby options. Pure. |
@@ -32,7 +32,8 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `thumbnails.ts` | Aircraft pictures for the lobby tiles, rendered once at load from the procedural models. |
 | `input.ts` | `CockpitInput`: keyboard, mouse, gamepad and tracked controllers to commands and actions. It reads capabilities and settings and never sets them. |
 | `cockpit.ts`, `cockpit-layout.ts`, `instruments.ts`, `strike-panel.ts`, `gunner-scope.ts` | The local cockpit: control positions, each seat's consoles (`panelSpec`, built from `scene-assets/control-panel.scene-asset.ts`), instruments and displays. |
-| `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering. |
+| `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering, and samples the seat-local head and hand poses sent for the crewmate's figure. |
+| `crew-figure.ts` | `CrewFigure`: the crewmate seated in a shared cabin, from snapshot poses (`shared/crew-pose.ts`) or posed at the controls ([ADR 28](adr/28-crewmate-figures.md)). |
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
 | `visuals.ts`, `strike-view.ts`, `objective-views.ts` | Aircraft, targets, effects and audio in the world, plus the convoy and bomber-gate cues. |

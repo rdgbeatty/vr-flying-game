@@ -1,13 +1,14 @@
 import { archetypes, type Archetype, type SeatRole } from './aircraft.ts';
 import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-state.ts';
 import { clamp } from './flight-math.ts';
+import { readCrewPose, type CrewPose } from './crew-pose.ts';
 
 import { crewActions, type CrewAction, type CrewReadout } from './weapons.ts';
 import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/plan.ts';
 import type { StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
 import { unlocks, type Profile, type SortieEarnings, type Unlock } from './progression.ts';
 
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -64,8 +65,9 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'ping'; sent: number } |
   { type: 'headset-timing'; report: HeadsetReport } |
   { type: 'idle'; seq: number } |
-  { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand } |
-  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true } |
+  /** A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. */
+  { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose } |
+  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose } |
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
@@ -85,6 +87,8 @@ export interface AircraftSnapshot extends FlightPose {
   autopilot?: 'active' | 'take-controls';
   rotaryHold?: 'hover' | 'altitude';
   route?: { leg: number; total: number };
+  /** The tracked poses of a two-seat crew sharing a cabin, sent while both seats are occupied. */
+  poses?: Partial<Record<SeatRole, CrewPose>>;
 }
 
 export interface SeatSnapshot {
@@ -230,7 +234,9 @@ export function readClientMessage(json: string): ClientMessage | null {
       if (!command || !validSequence(data.seq) || !validSequence(data.generation) ||
         !finite(command.pitch) || !finite(command.yaw)) return null;
       const motion = { pitch: clamp(command.pitch), yaw: clamp(command.yaw) };
-      const header = { v, seq: data.seq, generation: data.generation } as const;
+      const pose = data.pose === undefined ? undefined : readCrewPose(data.pose);
+      if (pose === null) return null;
+      const header = { v, seq: data.seq, generation: data.generation, ...(pose ? { pose } : {}) } as const;
       if (data.type === 'aim') {
         if (data.fire !== undefined && typeof data.fire !== 'boolean') return null;
         if (data.glide !== undefined && !validSequence(data.glide)) return null;

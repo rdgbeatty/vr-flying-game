@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flyingRoom, type Preset } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { fromSortie, withMission } from '../src/shared/missions/plan.ts';
 import type { Unlock } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
@@ -109,6 +110,21 @@ test('Assisted Crew offers the open seat and blocks it while a change is pending
   const full = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'a', undefined);
   assert.equal(seatSwitchOffer(full, false).label, 'Seat occupied');
   assert.equal(seatSwitchOffer(unseated, false), noSeatSwitch);
+});
+
+test('the crewmate figure is the other seat in a shared cabin, a player or the autopilot', () => {
+  const full = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
+  assert.deepEqual(deriveSeat(full, 'a', undefined).crewmate, { station: aircraftDefinitions.bulwark.stations[1], tracked: true });
+  assert.equal(deriveSeat(full, 'b', undefined).crewmate?.station.role, 'pilot');
+  // Alone in the gunner seat, the autopilot flies and is drawn posed; alone as pilot, the gunner seat is empty.
+  const gunner = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }), 'a', undefined).crewmate;
+  assert.deepEqual(gunner, { station: aircraftDefinitions.bulwark.stations[0], tracked: false });
+  assert.equal(deriveSeat(seated('shared', 'crew', { a: 'blue/pilot' }), 'a', undefined).crewmate, undefined);
+  assert.equal(deriveSeat(seated('rotary', 'flight', { a: 'blue/pilot', b: 'blue/observer' }), 'a', undefined).crewmate?.tracked, true);
+  assert.equal(deriveSeat(seated('fortress', 'escort', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).crewmate?.tracked, true);
+  // The Lantern ball is sealed off, and wingmen fly separate aircraft.
+  assert.equal(deriveSeat(seated('bomber', 'defense', { a: 'blue/pilot', b: 'blue/observer' }), 'a', undefined).crewmate, undefined);
+  assert.equal(deriveSeat(seated('separate', 'flight', { a: 'blue/pilot', b: 'orange/pilot' }), 'a', undefined).crewmate, undefined);
 });
 
 function session(online = true, saved: string | null = null) {

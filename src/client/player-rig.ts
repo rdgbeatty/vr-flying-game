@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3, type Object3D, type World } from '@iwsdk/core';
 import { pitchCommand, yawCommand, type AircraftDefinition, type Station } from '../shared/aircraft.ts';
 import { clamp } from '../shared/flight-math.ts';
+import { quantizePose, type CrewPose, type QuantizedPose } from '../shared/crew-pose.ts';
 import type { CockpitInput } from './input.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
@@ -30,6 +31,13 @@ export class PlayerRig {
   private readonly desktopRotation = new Euler(0, 0, 0, 'YXZ');
   private readonly turretAngles = new Euler(0, 0, 0, 'YXZ');
   private readonly turn = new Quaternion();
+  private readonly seatOrigin = new Vector3();
+  private readonly poseOffset = new Vector3();
+  private readonly seatInverse = new Quaternion();
+  private readonly poseRotation = new Quaternion();
+  private readonly crewPose = { head: [0, 0, 0, 0, 0, 0, 1] as QuantizedPose,
+    left: undefined as QuantizedPose | undefined, right: undefined as QuantizedPose | undefined };
+  private readonly handPoses = { left: [0, 0, 0, 0, 0, 0, 1] as QuantizedPose, right: [0, 0, 0, 0, 0, 0, 1] as QuantizedPose };
   private readonly world: World;
   private readonly surface: HTMLElement;
   private readonly settings: Store<CockpitSettings>;
@@ -122,6 +130,37 @@ export class PlayerRig {
     look.yaw = clamp(look.yaw, -station.desktopView.yaw, station.desktopView.yaw);
     camera.quaternion.setFromEuler(this.desktopRotation.set(look.pitch - (input.chase ? 0.27 : 0.13), look.yaw, 0));
     if (active && station.input === 'aim' && !input.flyingGlide) this.aimAtPointer(input, mount);
+  }
+
+  /**
+   * The tracked head and hands for the crewmate's figure of this player, relative to the station's eye with the
+   * seat facing -Z. Riding a turret or levelling the horizon turns the view, so poses are measured against the
+   * airframe, not the rig. Call after `updateXR`. The result is reused on the next call.
+   */
+  sampleCrewPose(aircraft: Object3D, station: Station, hands: Record<'left' | 'right', { tracked: boolean }>): CrewPose | undefined {
+    const frame = this.world.xrFrame;
+    const reference = this.world.xrReferenceSpace;
+    const viewer = frame && reference && !this.recenterPending ? frame.getViewerPose(reference) : undefined;
+    if (!frame || !reference || !viewer) return undefined;
+    this.seatOrigin.set(...station.eye).applyQuaternion(aircraft.quaternion).add(aircraft.position);
+    this.seatInverse.setFromAxisAngle(vertical, station.heading).premultiply(aircraft.quaternion).invert();
+    const pose = this.crewPose;
+    this.seatLocal(viewer.transform, pose.head);
+    for (const side of ['left', 'right'] as const) {
+      const space = hands[side].tracked ? this.world.input.xr.gamepads[side]?.inputSource?.gripSpace : undefined;
+      const grip = space && frame.getPose(space, reference);
+      pose[side] = grip ? this.seatLocal(grip.transform, this.handPoses[side]) : undefined;
+    }
+    return pose;
+  }
+
+  private seatLocal(transform: XRRigidTransform, out: QuantizedPose) {
+    const { position: p, orientation: q } = transform;
+    const player = this.world.player;
+    const offset = this.poseOffset.set(p.x, p.y, p.z).applyQuaternion(player.quaternion).add(player.position)
+      .sub(this.seatOrigin).applyQuaternion(this.seatInverse);
+    const rotation = this.poseRotation.set(q.x, q.y, q.z, q.w).premultiply(player.quaternion).premultiply(this.seatInverse);
+    return quantizePose(offset.x, offset.y, offset.z, rotation.x, rotation.y, rotation.z, rotation.w, out);
   }
 
   /** Points a desktop gunner's mount at the mouse cursor. */

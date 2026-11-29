@@ -25,7 +25,8 @@ export default defineConfig(({ mode }) => {
         },
       },
     ],
-    server: { host: '127.0.0.1', port: 8081, open: false },
+    // Parallel worktrees each take their own port; the IWSDK runtime does not move off a busy one.
+    server: { host: '127.0.0.1', port: Number(process.env.FLIGHT_DEV_PORT) || 8081, open: false },
     resolve: { dedupe: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide'] },
     optimizeDeps: { exclude: ['@babylonjs/havok'], esbuildOptions: { target: 'esnext' } },
     build: { target: 'esnext' },

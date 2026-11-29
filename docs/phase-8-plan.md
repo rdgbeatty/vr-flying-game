@@ -11,7 +11,7 @@
 | [8.3 Airframes you can see from the seat](#83-airframes-you-can-see-from-the-seat) | 1, 2 | 1 | [25](adr/25-airframes-from-the-seat.md) | Done |
 | [8.4 Control panels and the crew screen](#84-control-panels-and-the-crew-screen) | 5 | 2 | [29](adr/29-control-panels.md) | Done |
 | [8.5 Flown glide bomb](#85-flown-glide-bomb) | 4 | 2 | [27](adr/27-flown-glide-bomb.md) | Done |
-| [8.6 Crewmate figures](#86-crewmate-figures) | 6 | 3 | 28 | Open |
+| [8.6 Crewmate figures](#86-crewmate-figures) | 6 | 3 | [28](adr/28-crewmate-figures.md) | Done |
 | Gunner comfort toggles | 8 | — | [22](adr/22-ride-the-turret.md) | Done in `6b38a83`; headset check open. On the crew screen's Comfort page since 8.4. |
 
 Tasks in a wave can run in parallel. A later wave starts after the tasks it depends on are merged to `main`. The ADR numbers are reserved so that parallel branches do not collide.
@@ -174,7 +174,7 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem, with 
 | Merge | main repo | `main` | 8443 | 8081 |
 
 - **Browser regression:** `npm run build`, then `npm run preview -- --port <port>`, then `FLIGHT_TEST_URL=http://127.0.0.1:<port>/ npm run test:browser`.
-- **IWSDK dev server:** `vite.config.ts` sets port 8081. When that port is busy, Vite takes the next free one, so read the actual URL from `npx @iwsdk/cli dev status`. Run `npx @iwsdk/cli dev down` before finishing.
+- **IWSDK dev server:** the IWSDK runtime does not move off a busy port, so start each worktree's server on its own port with `FLIGHT_DEV_PORT=<port> npx @iwsdk/cli dev up` (the default is 8081). Read the URL from `npx @iwsdk/cli dev status`. Run `npx @iwsdk/cli dev down` before finishing.
 
 ## Delegating to Codex
 

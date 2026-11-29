@@ -10,14 +10,14 @@ import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
 
-class AircraftView {
+export class AircraftView {
   readonly root = new Group();
   readonly from = new Vector3();
   readonly to = new Vector3();
   readonly q0 = new Quaternion();
   readonly q1 = new Quaternion();
   readonly mount = new Group();
-  private readonly playback = new SnapshotPlayback<AircraftSnapshot>();
+  readonly playback = new SnapshotPlayback<AircraftSnapshot>();
   private marker?: Group;
   private swivel?: Group;
   private rotor?: Group;
