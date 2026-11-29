@@ -8,9 +8,7 @@ import { sorties, unlocks, type Sortie } from '../../shared/progression.ts';
 import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
 import { activities, type Activity } from '../../shared/strike.ts';
 import type { ClientSession } from '../session.ts';
-import {
-  nextOf, sliders, stepSlider, vrRefreshRates, vrResolutions, type CockpitSettings, type LobbyOptions, type Store,
-} from '../settings.ts';
+import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
   canEndSortie, crewReady, crewUnlocksSeen, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel,
   missionBrief, missionGoal, missionRequest, phaseNames, planTitle, roomTitle, selectedMission, sharedSummary, sortieNames,
@@ -51,6 +49,8 @@ export interface MenuView {
   readonly detail: string;
   /** Extra lines under the title, such as the mission brief or a problem with the plan. */
   readonly notes: readonly string[];
+  /** Page tabs drawn in a fixed strip under the title, such as the crew screen's pages. */
+  readonly tabs?: readonly MenuTile[];
   readonly sections: readonly MenuSection[];
   readonly back?: () => void;
   readonly entry?: CodeEntry;
@@ -249,31 +249,14 @@ export class LobbyMenu {
     const notes: string[] = [];
     if (vr) {
       const value = settings.value;
-      const resolution = vrResolutions.find((entry) => entry.value === value.vrResolution) ?? vrResolutions[1];
-      const refresh = vrRefreshRates.find((entry) => entry.value === value.vrRefresh) ?? vrRefreshRates[0];
-      const toggle = (on: boolean) => on ? 'On' : 'Off';
       const comfort: MenuTile[] = [
         { id: 'recenter', label: 'Recenter view', size: 'tile', run: this.actions.recenter },
-        { id: 'mirror', label: 'Stick on left', detail: toggle(value.mirror), size: 'tile',
-          run: () => settings.update({ mirror: !value.mirror }) },
-        { id: 'large-hud', label: 'Larger readouts', detail: toggle(value.largeHud), size: 'tile',
-          run: () => settings.update({ largeHud: !value.largeHud }) },
-        { id: 'ride-turret', label: 'Gunner seat turns', detail: value.rideTurret ? 'On · rides the turret' : 'Off · fixed to the airframe',
-          size: 'tile', run: () => settings.update({ rideTurret: !value.rideTurret }) },
-        { id: 'level-horizon', label: 'Gunner level horizon', detail: value.levelHorizon ? 'On · cancels the bank' : 'Off · rolls with the aircraft',
-          size: 'tile', run: () => settings.update({ levelHorizon: !value.levelHorizon }) },
-        { id: 'resolution', label: 'Resolution', detail: `${resolution.label} · next entry`, size: 'tile',
-          run: () => settings.update({ vrResolution: nextOf(vrResolutions, resolution).value }) },
-        { id: 'refresh', label: 'Refresh rate', detail: `${refresh.label} · next entry`, size: 'tile',
-          run: () => settings.update({ vrRefresh: nextOf(vrRefreshRates, refresh).value }) },
-        ...(['sensitivity', 'seatHeight'] as const).map((key): MenuTile => ({
-          id: key, label: sliders[key].label, detail: value[key].toFixed(2), size: 'tile',
-          run: () => settings.update({ [key]: stepSlider(key, value[key]) }),
-        })),
+        ...comfortRows.map((row): MenuTile => ({ id: row.id, label: row.label, detail: comfortDetail(row, value), size: 'tile',
+          run: () => settings.update(comfortStep(row, settings.value)) })),
       ];
       sections.push({ heading: 'Comfort', tiles: comfort });
       notes.push('Pilot · grip the stick, squeeze trigger to fire', 'Gunner · aim with the amber grips, squeeze trigger to fire',
-        'Lobby · reach for the lap tablet in flight');
+        'In flight · the crew screen low beside your free hand has Return to lobby');
     }
     return {
       title: 'Settings', detail: status, notes, back: () => this.open('home'), sections,

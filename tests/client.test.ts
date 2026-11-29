@@ -6,7 +6,8 @@ import { fromSortie, withMission } from '../src/shared/missions/plan.ts';
 import type { Unlock } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
-import { cockpitSwitches, switchVisible } from '../src/client/cockpit-actions.ts';
+import { panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
+import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
 import { controlGuide, holdLabel, telemetry, weaponStatus } from '../src/client/flight-text.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
@@ -15,7 +16,7 @@ import {
 } from '../src/client/lobby/lobby-text.ts';
 import { deriveSeat, noSeatSwitch, seatSwitchOffer, unseated } from '../src/client/seat-context.ts';
 import { ClientSession, type OutgoingMessage, type SessionEvents } from '../src/client/session.ts';
-import { defaultCockpitSettings, defaultLobbyOptions, stepSlider, Store } from '../src/client/settings.ts';
+import { comfortRows, defaultCockpitSettings, defaultLobbyOptions, stepSlider, Store } from '../src/client/settings.ts';
 
 const code = '0123456789';
 
@@ -90,8 +91,7 @@ test('cockpit switches match the seat', () => {
   assert.equal(switchVisible(controls(strike, 'a'), 'hold'), false);
   const crew = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
   assert.equal(switchVisible(controls(crew, 'a'), 'hold'), true);
-  assert.ok(!cockpitSwitches.some((action: string) => action === 'mark' || action === 'cycle'));
-  assert.equal(switchVisible(controls(crew, 'b'), 'reach'), true);
+  assert.deepEqual([...panelSwitches], ['assist', 'hold', 'drop', 'zoom'], 'only frequent actions are console switches');
   assert.equal(switchVisible(controls(crew, 'b'), 'assist'), false);
   assert.equal(switchVisible(controls(crew, 'b'), 'switch-seat'), false, 'no seat change without Assisted Crew');
 });
@@ -100,7 +100,7 @@ test('Assisted Crew offers the open seat and blocks it while a change is pending
   const alone = seated('shared', 'crew', { a: 'blue/pilot' });
   const context = deriveSeat(alone, 'a', undefined);
   assert.equal(context.alternateSeat?.id, 'blue/observer');
-  assert.deepEqual(seatSwitchOffer(context, false), { label: 'Switch to gunner', tabletLabel: 'SWITCH TO GUNNER', available: true });
+  assert.deepEqual(seatSwitchOffer(context, false), { label: 'Switch to gunner', available: true });
   assert.equal(seatSwitchOffer(context, true).available, false);
   assert.equal(seatSwitchOffer(context, true).label, 'Switching…');
   const gunner = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }), 'a', undefined);
@@ -324,6 +324,127 @@ test('home offers start and join as large tiles and hangar and settings as small
   assert.equal(menu.view().entry, undefined, 'the VR panel shows no recovery code');
   menu.open('restore');
   assert.equal(tiles(menu.view()).filter(({ id }) => id.startsWith('key-')).length, 16, 'VR types codes on a keypad');
+});
+
+/** A crew menu for one seated player, with a clock the test moves and the actions it took. */
+function crew(snapshot: Snapshot, player: string, timing?: { fps: number; longestMs: number; slowFrames: number; targetHz: number }) {
+  const { client } = session();
+  client.playerId = player;
+  client.code = code;
+  client.snapshot = snapshot;
+  client.seat = deriveSeat(snapshot, player, undefined);
+  const settings = new Store(defaultCockpitSettings);
+  const taken: string[] = [];
+  let clock = 1000;
+  const seat = controls(snapshot, player);
+  const menu = new CrewMenu(client, seat, settings, {
+    action: (action: CockpitAction) => taken.push(action), returnToLobby: () => taken.push('lobby'),
+    switchSeat: () => taken.push('switch-seat'), changed: () => undefined, exiting: () => false,
+  }, { platform: 'vr', timing, now: () => clock });
+  const page = (name: Parameters<CrewMenu['open']>[0]) => {
+    menu.open(name);
+    return menu.view();
+  };
+  return { menu, settings, taken, page, client, tick: (ms: number) => { clock += ms; } };
+}
+
+test('the crew screen gives a host pilot the aircraft and mission choices, and confirms destructive ones', () => {
+  const strike = seated('separate', 'strike', { a: 'blue/pilot', b: 'orange/pilot' });
+  const host = crew(strike, 'a');
+  const view = host.menu.view();
+  assert.deepEqual(view.tabs?.map(({ id, selected }) => [id, Boolean(selected)]),
+    [['tab-mission', true], ['tab-comfort', false], ['tab-help', false], ['tab-performance', false]]);
+  assert.deepEqual(tiles(view).map(({ id }) => id), ['assist', 'reset', 'retry', 'lobby']);
+  assert.equal(tile(view, 'assist')!.detail, strike.aircraft[0].assist ? 'On · Assist' : 'Off · Direct');
+  tile(view, 'assist')!.run!();
+  assert.deepEqual(host.taken, ['assist'], 'assist toggles at once');
+
+  tile(host.menu.view(), 'retry')!.run!();
+  assert.deepEqual(host.taken, ['assist'], 'the first press only asks');
+  const asking = tile(host.menu.view(), 'retry')!;
+  assert.equal(asking.label, 'Confirm retry');
+  assert.equal(asking.primary, true);
+  host.tick(CONFIRM_MS - 1);
+  asking.run!();
+  assert.deepEqual(host.taken, ['assist', 'restart'], 'the second press within the window retries');
+  assert.equal(tile(host.menu.view(), 'retry')!.label, 'Retry mission');
+
+  tile(host.menu.view(), 'reset')!.run!();
+  host.tick(CONFIRM_MS);
+  assert.equal(host.menu.expire(), true, 'an unanswered confirmation lapses');
+  assert.equal(tile(host.menu.view(), 'reset')!.label, 'Reset aircraft');
+  tile(host.menu.view(), 'reset')!.run!();
+  assert.deepEqual(host.taken, ['assist', 'restart'], 'a press after the lapse asks again');
+
+  const comfort = host.page('comfort');
+  assert.deepEqual(tiles(comfort).map(({ id }) => id), ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'large-hud']);
+  tile(comfort, 'mirror')!.run!();
+  assert.equal(host.settings.value.mirror, true);
+  assert.equal(tile(host.menu.view(), 'mirror')!.detail, 'On');
+  assert.ok(host.page('help').notes.some((line) => /drops a bomb/.test(line)));
+  assert.deepEqual(tiles(host.page('help')), []);
+
+  const guest = crew(strike, 'b');
+  assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['assist', 'reset', 'lobby'], 'a guest pilot cannot retry');
+});
+
+test('the crew screen gives gunners their turret comfort, the lesson and the seat offer', () => {
+  const bulwark = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
+  const guest = crew(bulwark, 'b');
+  assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['lobby', 'switch-seat'], 'a guest gunner only leaves');
+  assert.equal(tile(guest.menu.view(), 'switch-seat')!.label, 'Seat occupied');
+  assert.equal(tile(guest.menu.view(), 'switch-seat')!.run, undefined);
+  const comfort = guest.page('comfort');
+  assert.deepEqual(tiles(comfort).map(({ id }) => id),
+    ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach']);
+  assert.equal(tile(comfort, 'yoke-reach')!.detail, 'Standard');
+  tile(comfort, 'yoke-reach')!.run!();
+  assert.equal(guest.settings.value.yokeReach, 0.065);
+  assert.equal(tile(guest.menu.view(), 'yoke-reach')!.detail, 'Near');
+  tile(guest.menu.view(), 'recenter')!.run!();
+  const help = guest.page('help');
+  assert.ok(help.notes.some((line) => /yoke/.test(line)));
+  tile(help, 'lesson')!.run!();
+  assert.deepEqual(guest.taken, ['recenter', 'gunner-help']);
+
+  const host = crew(seated('shared', 'crew', { a: 'blue/observer', b: 'blue/pilot' }), 'a');
+  assert.deepEqual(tiles(host.menu.view()).map(({ id }) => id), ['retry', 'lobby', 'switch-seat'], 'a host gunner can retry');
+
+  const alone = crew(seated('shared', 'crew', { a: 'blue/pilot' }), 'a');
+  const offer = tile(alone.menu.view(), 'switch-seat')!;
+  assert.equal(offer.label, 'Switch to gunner');
+  offer.run!();
+  assert.deepEqual(alone.taken, ['switch-seat']);
+
+  const port = crew(seated('fortress', 'escort', { a: 'blue/observer' }), 'a');
+  assert.ok(port.page('help').notes.some((line) => /ZOOM/.test(line)));
+  assert.deepEqual(tiles(port.page('comfort')).map(({ id }) => id), ['recenter', 'mirror', 'sensitivity', 'seatHeight'],
+    'the turret rows stay off a window gunner\'s screen');
+  assert.deepEqual(tiles(port.page('help')), [], 'the lesson is for powered turrets');
+});
+
+test('the crew screen shows frame timing on its Performance page', () => {
+  const snapshot = seated('separate', 'flight', { a: 'blue/pilot' });
+  assert.deepEqual(crew(snapshot, 'a').page('performance').notes, ['Measuring frame time…']);
+  const timed = crew(snapshot, 'a', { fps: 71.6, longestMs: 18.25, slowFrames: 2, targetHz: 72 });
+  assert.deepEqual(timed.page('performance').notes.slice(0, 2), ['72 FPS  ·  18.3 ms peak', '72 Hz target  ·  2 slow frames']);
+  timed.menu.reset();
+  assert.equal(timed.menu.page, 'mission');
+});
+
+test('one comfort row reaches the lobby, the crew screen and its scoped seats', () => {
+  const room = new Room(code, { mode: 'arcade' });
+  const { menu } = lobby(room, 'host');
+  menu.open('settings');
+  const settings = tiles(menu.view()).map(({ id }) => id);
+  for (const row of comfortRows) assert.ok(settings.includes(row.id), `${row.id} is in the VR lobby settings`);
+  const pilot = deriveSeat(seated('separate', 'flight', { a: 'blue/pilot' }), 'a', undefined).capabilities;
+  const turret = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }), 'a', undefined).capabilities;
+  for (const row of comfortRows) {
+    const shown = [comfortRowsFor(pilot), comfortRowsFor(turret)].map((rows) => rows.includes(row));
+    const expected = { any: [true, true], pilot: [true, false], turret: [false, true], entry: [false, false] }[row.scope];
+    assert.deepEqual(shown, expected, row.id);
+  }
 });
 
 test('VR settings toggle riding the turret and levelling the horizon separately', () => {

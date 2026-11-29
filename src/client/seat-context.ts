@@ -81,22 +81,20 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   };
 }
 
-/** The Assisted Crew seat change offered on the desktop panel and the lap tablet. */
+/** The Assisted Crew seat change offered on the desktop panel and the crew screen. */
 export interface SeatSwitchOffer {
   /** Desktop button text, or empty when no seat change is offered. */
   readonly label: string;
-  /** Upper-case text for the lap tablet. */
-  readonly tabletLabel: string;
   readonly available: boolean;
 }
 
-export const noSeatSwitch: SeatSwitchOffer = Object.freeze({ label: '', tabletLabel: '', available: false });
+export const noSeatSwitch: SeatSwitchOffer = Object.freeze({ label: '', available: false });
 
 export function seatSwitchOffer({ alternateSeat: target, flight }: SeatContext, pending: boolean): SeatSwitchOffer {
   if (!target) return noSeatSwitch;
   const label = pending ? 'Switching…' : target.occupant ? 'Seat occupied' :
     target.role === 'pilot' ? 'Take controls' : flight?.crew ? 'Switch to gunner' : 'Switch to observer';
-  return { label, tabletLabel: label.toUpperCase(), available: !pending && !target.occupant };
+  return { label, available: !pending && !target.occupant };
 }
 
 /** Whether a pilot is flying, including the Assisted Crew autopilot. */

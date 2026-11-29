@@ -17,9 +17,17 @@ export interface MenuPanelSize {
   pixels: readonly [number, number];
   /** Draw over everything, for a panel inside a cockpit that objective markers must not cover. */
   overlay?: boolean;
+  /**
+   * Read thumbsticks and buttons only from a controller held at the panel, for a screen in a cockpit whose controllers
+   * fly the aircraft the rest of the time. `near` reports which hands are there.
+   */
+  nearOnly?: boolean;
+  /** The help line in the footer. */
+  hint?: string;
 }
 
 interface Rect { x: number; y: number; w: number; h: number }
+/** `page` is -1 for tabs, which show on every page. */
 interface Placed extends Rect { tile: MenuTile; page: number }
 interface Heading { text: string; y: number; page: number }
 
@@ -30,6 +38,10 @@ const FOOTER = 50;
 const spans: Record<TileSize, number> = { hero: 6, card: 4, tile: 4, small: 3, wide: 12 };
 const heights: Record<TileSize, number> = { hero: 140, card: 150, tile: 122, small: 76, wide: 62 };
 const IMAGE_HEIGHT = 120;
+const TAB_HEIGHT = 62;
+/** A fingertip or controller tip this close in front of the panel, or just past its edges, is at the panel. */
+const NEAR_DEPTH = 0.14;
+const NEAR_MARGIN = 0.05;
 /** A fingertip this close in front of the panel highlights the tile under it. */
 const HOVER_DEPTH = 0.07;
 /** It must back this far away before it can press again. */
@@ -69,6 +81,10 @@ export class ImmersiveMenu {
   private readonly armed = { left: false, right: false };
   private readonly tip = new Vector3();
   private dirty = true;
+  private readonly nearOnly: boolean;
+  private readonly hint: string;
+  /** Hands whose fingertip or controller tip is at the panel, updated while it is active. */
+  readonly near = { left: false, right: false };
 
   constructor(name: string, size: MenuPanelSize = { width: 0.64, pixels: [1024, 768] }) {
     [this.canvas.width, this.canvas.height] = size.pixels;
@@ -87,6 +103,8 @@ export class ImmersiveMenu {
     this.root.name = name;
     this.root.visible = false;
     this.root.add(this.face);
+    this.nearOnly = size.nearOnly ?? false;
+    this.hint = size.hint ?? 'Touch a tile  ·  Stick to move, A to select, B to go back';
   }
 
   /** Pictures for aircraft tiles. */
@@ -113,7 +131,7 @@ export class ImmersiveMenu {
     if (!sameTitle || !placed.some(({ tile }) => tile.id === this.focus)) {
       this.focus = (placed.find(({ tile }) => tile.primary && tile.run) ?? placed.find(({ tile }) => tile.run) ?? placed[0])?.tile.id ?? '';
     }
-    this.page = Math.min(this.pages - 1, placed.find(({ tile }) => tile.id === this.focus)?.page ?? 0);
+    this.page = Math.max(0, Math.min(this.pages - 1, placed.find(({ tile }) => tile.id === this.focus)?.page ?? 0));
     this.dirty = true;
   }
 
@@ -122,6 +140,7 @@ export class ImmersiveMenu {
     this.stickHeld = true;
     this.buttonsReady = false;
     this.armed.left = this.armed.right = false;
+    this.near.left = this.near.right = false;
   }
 
   update(world: World, active: boolean) {
@@ -139,7 +158,7 @@ export class ImmersiveMenu {
     for (const side of controllerSides) {
       const pad = world.input.xr.gamepads[side];
       this.poke(world, side, pad?.inputSource?.gamepad);
-      if (!pad?.inputSource) continue;
+      if (!pad?.inputSource || (this.nearOnly && !this.near[side])) continue;
       const axes = pad.getAxesValues(InputComponent.Thumbstick);
       if (axes && Math.hypot(axes.x, axes.y) > Math.hypot(x, y)) {
         x = axes.x;
@@ -150,6 +169,12 @@ export class ImmersiveMenu {
       held ||= pad.getButtonPressed(a) || pad.getButtonPressed(b);
       select ||= pad.getButtonDown(a);
       back ||= pad.getButtonDown(b);
+    }
+    if (this.nearOnly && !this.near.left && !this.near.right) {
+      // A controller arriving at the panel must center its stick and release its buttons before they count.
+      this.stickHeld = true;
+      this.buttonsReady = false;
+      return;
     }
     if (Math.hypot(x, y) < 0.3) this.stickHeld = false;
     else if (!this.stickHeld && Math.max(Math.abs(x), Math.abs(y)) > 0.6) {
@@ -173,6 +198,8 @@ export class ImmersiveMenu {
     const u = (tip.x / this.width + 0.5) * canvas.width;
     const v = (0.5 - tip.y / this.height) * canvas.height;
     const inside = u >= 0 && u <= canvas.width && v >= 0 && v <= canvas.height;
+    this.near[side] = Math.abs(tip.x) < this.width / 2 + NEAR_MARGIN && Math.abs(tip.y) < this.height / 2 + NEAR_MARGIN &&
+      tip.z > -0.06 && tip.z < NEAR_DEPTH;
     if (!inside || tip.z > REARM_DEPTH) {
       // Arm only from in front of the panel, so a hand coming round from behind cannot press.
       this.armed[side] = inside && tip.z < 0.3;
@@ -214,7 +241,7 @@ export class ImmersiveMenu {
   }
 
   private hit(u: number, v: number) {
-    return this.placed.find((entry) => entry.page === this.page && inRect(entry, u, v));
+    return this.placed.find((entry) => (entry.page === this.page || entry.page < 0) && inRect(entry, u, v));
   }
 
   private turn(step: number) {
@@ -235,7 +262,7 @@ export class ImmersiveMenu {
     let best: Placed | undefined;
     let score = Infinity;
     for (const entry of this.placed) {
-      if (entry === from || entry.page !== from.page) continue;
+      if (entry === from || (entry.page !== this.page && entry.page >= 0)) continue;
       const ex = entry.x + entry.w / 2 - cx;
       // Pushing the stick forward reports negative y, which is up on the canvas too.
       const ey = entry.y + entry.h / 2 - cy;
@@ -253,13 +280,21 @@ export class ImmersiveMenu {
     } else if (dy) this.turn(dy);
   }
 
+  /** Room taken by the tab strip under the title. */
+  private get tabSpace() { return this.view.tabs?.length ? TAB_HEIGHT + GAP : 0; }
+
   private layout() {
     const { canvas, view } = this;
     const column = (canvas.width - PAD * 2 + GAP) / 12;
-    const top = 132 + view.notes.length * 30;
+    const top = 132 + this.tabSpace + view.notes.length * 30;
     const bottom = canvas.height - FOOTER;
     this.placed = [];
     this.headings = [];
+    const tabs = view.tabs ?? [];
+    tabs.forEach((tile, index) => {
+      const w = (canvas.width - PAD * 2 - GAP * (tabs.length - 1)) / tabs.length;
+      this.placed.push({ tile, x: PAD + index * (w + GAP), y: 124, w, h: TAB_HEIGHT, page: -1 });
+    });
     let page = 0;
     let y = top;
     for (const section of view.sections) {
@@ -320,14 +355,14 @@ export class ImmersiveMenu {
     ink.font = '24px system-ui';
     ink.fillText(view.detail, PAD, 110, canvas.width - PAD * 2);
     ink.font = '22px system-ui';
-    view.notes.forEach((note, index) => ink.fillText(note, PAD, 140 + index * 30, canvas.width - PAD * 2));
+    view.notes.forEach((note, index) => ink.fillText(note, PAD, 140 + this.tabSpace + index * 30, canvas.width - PAD * 2));
     for (const heading of this.headings) {
       if (heading.page !== this.page) continue;
       ink.fillStyle = colors.muted;
       ink.font = 'bold 22px system-ui';
       ink.fillText(heading.text.toUpperCase(), PAD, heading.y);
     }
-    for (const entry of this.placed) if (entry.page === this.page) this.drawTile(entry);
+    for (const entry of this.placed) if (entry.page === this.page || entry.page < 0) this.drawTile(entry);
     this.drawFooter();
     this.texture.needsUpdate = true;
   }
@@ -382,7 +417,7 @@ export class ImmersiveMenu {
     const y = canvas.height - FOOTER;
     ink.fillStyle = colors.muted;
     ink.font = '20px system-ui';
-    ink.fillText('Touch a tile  ·  Stick to move, A to select, B to go back', PAD, y + 32, canvas.width - 400);
+    ink.fillText(this.hint, PAD, y + 32, this.pages < 2 ? canvas.width - PAD * 2 : canvas.width - 400);
     this.prevRect = this.nextRect = null;
     if (this.pages < 2) return;
     this.prevRect = { x: canvas.width - PAD - 222, y: y + 4, w: 104, h: 42 };
@@ -406,7 +441,8 @@ const tileHeight = (tile: MenuTile) => heights[tile.size] + (tile.image ? IMAGE_
 const inRect = (rect: Rect, u: number, v: number) => u >= rect.x && u <= rect.x + rect.w && v >= rect.y && v <= rect.y + rect.h;
 
 /** Everything a redraw depends on, so showing an unchanged view costs nothing. */
-const describe = (view: MenuView) => [view.title, view.detail, Boolean(view.back), ...view.notes, ...view.sections.flatMap((section) =>
+const describe = (view: MenuView) => [view.title, view.detail, Boolean(view.back), ...view.notes,
+  ...[{ heading: 'tabs', tiles: view.tabs ?? [] }, ...view.sections].flatMap((section) =>
   [section.heading ?? '', ...section.tiles.map((tile) =>
     `${tile.id}|${tile.label}|${tile.detail ?? ''}|${tile.badge ?? ''}|${tile.image ?? ''}|${tile.size}|${tile.selected ? 1 : 0}|` +
     `${tile.primary ? 1 : 0}|${tile.run ? 1 : 0}`)])].join('\n');

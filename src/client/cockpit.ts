@@ -1,17 +1,19 @@
 import {
-  BoxGeometry, CanvasTexture, CapsuleGeometry, CylinderGeometry, Euler, Group, LinearFilter, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
+  CanvasTexture, CapsuleGeometry, CylinderGeometry, Euler, Group, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, type Object3D, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import { aircraftDefinitions, type GunnerStation } from '../shared/aircraft.ts';
+import { aircraftDefinitions, archetypes, type GunnerStation } from '../shared/aircraft.ts';
 import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
-import { cockpitSwitches, switchVisible, type CockpitAction, type CockpitSwitch, type SeatControls } from './cockpit-actions.ts';
-import { controlLocations, switchLocation } from './cockpit-layout.ts';
+import { panelSwitches, switchVisible, type CockpitAction, type PanelSwitch, type SeatControls } from './cockpit-actions.ts';
+import { controlLocations, panelSpec, scopePlacement } from './cockpit-layout.ts';
+import {
+  assemblePanel, lampOff, lampOn, panelMaterials, placardLegends, type AssembledPanel,
+} from '../scene-assets/control-panel.scene-asset.ts';
 import type { CockpitSettings } from './settings.ts';
 import { GunnerScope } from './gunner-scope.ts';
 import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
-import type { FrameTiming } from './frame-timing.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { StrikePanel } from './strike-panel.ts';
 
@@ -24,15 +26,6 @@ const highlight = new MeshLambertMaterial({ color: 0xffd186, emissive: 0xaa6519,
 const active = new MeshLambertMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
 const rubber = paint(0x283235);
 const steel = paint(0x8b9997);
-const buttonColors = {
-  recenter: paint(0x60aca9), assist: paint(0x7ba883), reset: paint(0xc36349),
-  drop: paint(0xeaaa57), restart: paint(0x648aa4),
-  hold: paint(0x65ba9e),
-  zoom: paint(0x648aa4),
-  reach: paint(0xc7b076), 'gunner-help': paint(0x60aca9),
-};
-const capGeometry = new CylinderGeometry(0.029, 0.030, 0.019, 18);
-const bezelGeometry = new CylinderGeometry(0.040, 0.042, 0.014, 20);
 const handGeometry = new SphereGeometry(0.037, 12, 8);
 const noseReady = new MeshBasicMaterial({ color: 0xb5c984 });
 /** Names of the interiors in `scene-assets/gunner-stations.scene-asset.ts`. Powered turrets have their own models. */
@@ -67,119 +60,27 @@ class TurretInterior {
   }
 }
 
-const legends: Record<CockpitSwitch, string> = {
-  recenter: 'CENTER', assist: 'ASSIST', reset: 'RESET', drop: 'BOMB', restart: 'RETRY',
-  hold: 'HOLD', zoom: 'ZOOM', reach: 'REACH', 'gunner-help': 'HELP',
-};
-
-function controlButton(parent: Group, action: CockpitSwitch) {
-  const position = controlLocations[action];
-  const body = new Group();
-  body.name = `${legends[action]} button`;
-  body.position.copy(position);
-  const bezel = new Mesh(bezelGeometry, rubber);
-  bezel.rotation.x = Math.PI / 2;
-  bezel.position.z = -0.016;
-  const cap = new Mesh(capGeometry, buttonColors[action]);
-  cap.name = 'Switch cap';
-  cap.rotation.x = Math.PI / 2;
-
+/** The placard legends, one per row, as a texture shared by every console. */
+function placardMaterial() {
   const canvas = document.createElement('canvas');
-  canvas.width = 216;
-  canvas.height = 64;
-  const context = canvas.getContext('2d', { alpha: false })!;
-  context.fillStyle = '#202d30';
-  context.fillRect(0, 0, 216, 64);
-  context.fillStyle = '#eef3e8';
-  context.font = '700 42px system-ui, sans-serif';
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillText(legends[action], 108, 33, 188);
+  const row = 64;
+  canvas.width = 256;
+  canvas.height = row * placardLegends.length;
+  const ink = canvas.getContext('2d', { alpha: false })!;
+  ink.fillStyle = '#1b2325';
+  ink.fillRect(0, 0, canvas.width, canvas.height);
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
+  placardLegends.forEach((legend, index) => {
+    const short = legend.length <= 3;
+    ink.fillStyle = '#eef3e8';
+    ink.font = `700 ${short ? 40 : 44}px system-ui, sans-serif`;
+    ink.fillText(legend, 128, index * row + row / 2 + 2, short ? 96 : 236);
+  });
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
-  const legend = new Mesh(new PlaneGeometry(0.125, 0.037), new MeshBasicMaterial({ map: texture, toneMapped: false }));
-  legend.name = `${legends[action]} placard`;
-  legend.position.set(0, -0.060, 0.014);
-  body.add(bezel, cap, legend);
-  parent.add(body);
-  return { body, cap };
-}
-
-class LobbyTablet {
-  private readonly canvas = document.createElement('canvas');
-  private readonly ink = this.canvas.getContext('2d', { alpha: false })!;
-  private readonly texture = new CanvasTexture(this.canvas);
-  readonly root = new Group();
-  private readonly face = new Mesh(new PlaneGeometry(0.265, 0.152),
-    new MeshBasicMaterial({ map: this.texture, toneMapped: false }));
-  private lastFps = -1;
-  private lastPeak = 0;
-  private lastSlow = 0;
-  private lastHz = 0;
-  private lastHover = false;
-  private lastExiting = false;
-  private lastSeatLabel = '';
-  private lastSeatHover = false;
-  private lastSeatAvailable = false;
-  private lastAutopilot?: AircraftSnapshot['autopilot'];
-
-  constructor(parent: Group) {
-    this.canvas.width = 424;
-    this.canvas.height = 244;
-    this.texture.colorSpace = SRGBColorSpace;
-    this.texture.generateMipmaps = false;
-    this.texture.minFilter = LinearFilter;
-    this.root.name = 'Lap tablet';
-    this.root.position.copy(controlLocations.lobby);
-    this.root.rotation.x = -0.88;
-    this.root.visible = false;
-    const bezel = new Mesh(new BoxGeometry(0.286, 0.174, 0.018), rubber);
-    bezel.position.z = -0.011;
-    this.face.name = 'Back to lobby';
-    this.root.add(bezel, this.face);
-    parent.add(this.root);
-  }
-
-  draw(timing: FrameTiming, hover: boolean, exiting: boolean, seatLabel: string, seatHover: boolean,
-    seatAvailable: boolean, autopilot: AircraftSnapshot['autopilot']) {
-    if (this.lastFps === timing.fps && this.lastPeak === timing.longestMs && this.lastSlow === timing.slowFrames &&
-      this.lastHz === timing.targetHz && this.lastHover === hover && this.lastExiting === exiting &&
-      this.lastSeatLabel === seatLabel && this.lastSeatHover === seatHover &&
-      this.lastSeatAvailable === seatAvailable && this.lastAutopilot === autopilot) return;
-    this.lastFps = timing.fps;
-    this.lastPeak = timing.longestMs;
-    this.lastSlow = timing.slowFrames;
-    this.lastHz = timing.targetHz;
-    this.lastHover = hover;
-    this.lastExiting = exiting;
-    this.lastSeatLabel = seatLabel;
-    this.lastSeatHover = seatHover;
-    this.lastSeatAvailable = seatAvailable;
-    this.lastAutopilot = autopilot;
-    const status = timing.fps ? `${Math.round(timing.fps)} FPS   ${timing.longestMs.toFixed(1)} ms peak` : 'Measuring frame time';
-    const { ink } = this;
-    ink.fillStyle = '#14272c';
-    ink.fillRect(0, 0, 424, 244);
-    ink.textAlign = 'center';
-    ink.textBaseline = 'middle';
-    const button = (label: string, x: number, width: number, bright: boolean, enabled: boolean) => {
-      ink.fillStyle = bright ? '#b0ead6' : enabled ? '#31665f' : '#344148';
-      ink.fillRect(x, 40, width, 103);
-      ink.fillStyle = bright ? '#14272c' : enabled ? '#f4fff8' : '#adbdc0';
-      ink.font = `bold ${seatLabel ? 26 : 41}px system-ui`;
-      ink.fillText(label, x + width / 2, 92, width - 12);
-    };
-    button(exiting ? 'RETURNING…' : 'BACK TO LOBBY', 18, seatLabel ? 188 : 388, hover, !exiting);
-    if (seatLabel) button(seatLabel, 218, 188, seatHover, seatAvailable);
-    ink.fillStyle = '#e0eee2';
-    ink.font = '26px system-ui';
-    ink.fillText(status, 212, 178);
-    ink.font = '21px system-ui';
-    if (autopilot === 'take-controls') ink.fillStyle = '#ffcf79';
-    ink.fillText(autopilot === 'take-controls' ? 'TAKE CONTROLS' : autopilot === 'active' ? 'STRAIGHT & LEVEL' :
-      timing.fps ? `${Math.round(timing.targetHz)} Hz target   ·   ${timing.slowFrames} slow frames` : 'Reach here and press trigger', 212, 220);
-    this.texture.needsUpdate = true;
-  }
+  texture.anisotropy = 4;
+  return new MeshBasicMaterial({ map: texture, toneMapped: false });
 }
 
 function leverControl(parent: Group, name: string, location: Vector3, color: MeshLambertMaterial, crossbar = false) {
@@ -216,19 +117,18 @@ export class CockpitView {
   private readonly stick = leverControl(this.root, 'Flight stick / cyclic', controlLocations.stick, knob);
   private readonly throttle = leverControl(this.root, 'Throttle / collective', controlLocations.throttle, lever, true);
   private readonly aiming = leverControl(this.root, 'Observer aiming grip', controlLocations.aim, lever);
-  private readonly buttons = {
-    recenter: controlButton(this.root, 'recenter'), assist: controlButton(this.root, 'assist'),
-    reset: controlButton(this.root, 'reset'), drop: controlButton(this.root, 'drop'),
-    restart: controlButton(this.root, 'restart'),
-    hold: controlButton(this.root, 'hold'), zoom: controlButton(this.root, 'zoom'),
-    reach: controlButton(this.root, 'reach'), 'gunner-help': controlButton(this.root, 'gunner-help'),
-  };
   private readonly left = new Mesh(handGeometry, knob);
   private readonly right = new Mesh(handGeometry, lever);
   private readonly instruments: InstrumentPanel;
   readonly strike = new StrikePanel(this.root);
   readonly scope = new GunnerScope(this.root);
-  private readonly tablet = new LobbyTablet(this.root);
+  private readonly placards = placardMaterial();
+  private panel?: AssembledPanel;
+  private panelKey = -1;
+  /** Where each visible console switch is pressed, in the seat's frame; input reads it. */
+  readonly switchPoints: { action: PanelSwitch; point: Vector3 }[] = [];
+  /** The crew screen, mounted in the screen console of each seat's panel. */
+  screen?: Object3D;
   private readonly turrets: Record<'powered-nose' | 'ball-turret', TurretInterior>;
   private turret?: TurretInterior;
   private readonly leftGrip;
@@ -236,7 +136,7 @@ export class CockpitView {
   private pressed?: { action: CockpitAction; until: number };
 
   constructor(world: World, private shell: Group, private gunnerStations: Group,
-    nose: Group, ball: Group, private yoke: Group) {
+    nose: Group, ball: Group, private yoke: Group, private panelParts: Group) {
     this.root.name = 'Local cockpit';
     this.root.visible = false;
     this.root.add(shell, gunnerStations, nose, ball, yoke, this.left, this.right);
@@ -280,9 +180,9 @@ export class CockpitView {
   }
 
   render(input: CockpitInput, controls: SeatControls, settings: Readonly<CockpitSettings>, flight: AircraftSnapshot,
-    attitude: Quaternion, altitude: number, immersive: boolean, now: number, timing: FrameTiming, exiting: boolean) {
+    attitude: Quaternion, altitude: number, immersive: boolean, now: number) {
     if (!this.root.visible) return;
-    const { capabilities: seat, seatSwitch } = controls;
+    const { capabilities: seat } = controls;
     const pilot = seat.flies;
     const side = settings.mirror ? -1 : 1;
     const left = input.hands.left;
@@ -304,10 +204,7 @@ export class CockpitView {
     const interiors = this.gunnerStations.children;
     for (let i = 0; i < interiors.length; i++) interiors[i].visible = interiors[i].name === interior;
     this.scope.screen.visible = seat.scopeAvailable;
-    this.tablet.root.visible = immersive;
-    if (immersive) this.tablet.draw(timing, left.hover === 'lobby' || right.hover === 'lobby', exiting,
-      seatSwitch.tabletLabel, left.hover === 'switch-seat' || right.hover === 'switch-seat',
-      seatSwitch.available, flight.autopilot);
+    this.renderPanel(controls, settings.mirror, flight, input, now);
     this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
     this.aiming.assembly.visible = !pilot && !seat.poweredTurret;
     this.stick.assembly.position.x = controlLocations.stick.x * side;
@@ -322,15 +219,6 @@ export class CockpitView {
       left.hover === 'Throttle' || right.hover === 'Throttle' ? highlight : lever;
     this.aiming.handle.material = left.held === 'Aim Grip' || right.held === 'Aim Grip' ? active :
       left.hover === 'Aim Grip' || right.hover === 'Aim Grip' ? highlight : lever;
-    for (const action of cockpitSwitches) {
-      const { body, cap } = this.buttons[action];
-      body.visible = switchVisible(controls, action);
-      if (!body.visible) continue;
-      body.position.copy(switchLocation(controls, action));
-      const clicked = this.pressed?.action === action && now < this.pressed.until;
-      cap.material = clicked || (action === 'hold' && (flight.headingHold || flight.rotaryHold)) ? active : left.hover === action || right.hover === action ? highlight : buttonColors[action];
-      cap.position.z = clicked ? -0.009 : 0;
-    }
     this.left.visible = immersive && left.tracked;
     this.right.visible = immersive && right.tracked;
     this.left.position.copy(left.pose);
@@ -349,5 +237,56 @@ export class CockpitView {
     this.left.material = left.held ? active : knob;
     this.right.material = right.held ? active : lever;
     if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now);
+  }
+
+  /** Rebuilds the consoles when the seat, its switches or the Stick on left side change, then poses the switches. */
+  private renderPanel(controls: SeatControls, mirror: boolean, flight: AircraftSnapshot, input: CockpitInput, now: number) {
+    const role = controls.capabilities.role ?? 'pilot';
+    let mask = 0;
+    for (let i = 0; i < panelSwitches.length; i++) if (switchVisible(controls, panelSwitches[i])) mask |= 1 << i;
+    const key = ((archetypes.indexOf(flight.archetype) * 2 + (role === 'pilot' ? 0 : 1)) * 2 + (mirror ? 1 : 0)) * 32 + mask;
+    if (key !== this.panelKey) {
+      this.panelKey = key;
+      this.buildPanel(flight.archetype, role, mask, mirror);
+    }
+    const panel = this.panel!;
+    const { left, right } = input.hands;
+    for (let i = 0; i < panelSwitches.length; i++) {
+      const action = panelSwitches[i];
+      const lever = panel.levers[action];
+      if (!lever) continue;
+      const hovered = left.hover === action || right.hover === action;
+      const clicked = this.pressed?.action === action && now < this.pressed.until;
+      const on = action === 'assist' ? flight.assist : action === 'hold' ? Boolean(flight.headingHold || flight.rotaryHold) :
+        action === 'zoom' ? input.scopeZoom > 1 : false;
+      const resting = action === 'zoom' ? (on ? lampOn : panelMaterials.capPaint) : panelMaterials.chrome;
+      lever.material = clicked ? active : hovered ? highlight : resting;
+      if (action === 'zoom') lever.position.z = clicked ? 0.003 : 0.007;
+      else if (action === 'drop') lever.rotation.x = clicked ? -0.5 : 0.5;
+      else lever.rotation.x = on ? -0.5 : 0.5;
+      const lamp = panel.lamps[action];
+      if (lamp) lamp.material = on ? lampOn : lampOff;
+      // The guard lifts while a hand is at the bomb switch.
+      if (action === 'drop' && panel.guard) panel.guard.rotation.x = hovered || clicked ? -1.35 : 0;
+    }
+  }
+
+  private buildPanel(archetype: AircraftSnapshot['archetype'], role: 'pilot' | 'observer', mask: number, mirror: boolean) {
+    const old = this.panel;
+    if (old) {
+      old.root.removeFromParent();
+      for (const geometry of old.geometries) geometry.dispose();
+    }
+    const switches = panelSwitches.filter((_, index) => mask & (1 << index));
+    const panel = this.panel = assemblePanel(this.panelParts, panelSpec(archetype, role, switches, mirror), this.placards);
+    if (this.screen) panel.screenMount.add(this.screen);
+    this.root.add(panel.root);
+    this.switchPoints.length = 0;
+    for (const { action, point } of panel.points) this.switchPoints.push({ action, point });
+    // The port scope and its shelf move to the free hand's side with the rest of the layout.
+    const side = mirror ? -1 : 1;
+    this.scope.screen.position.set(scopePlacement.position[0] * side, scopePlacement.position[1], scopePlacement.position[2]);
+    this.scope.screen.rotation.set(scopePlacement.pitch, scopePlacement.yaw * side, 0, 'YXZ');
+    this.gunnerStations.scale.x = side;
   }
 }

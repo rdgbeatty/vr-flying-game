@@ -3,8 +3,8 @@ import { clamp, deadZone, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import { immersiveSwitches, switchVisible, type CockpitAction, type SeatControls, type SwitchAction } from './cockpit-actions.ts';
-import { controlLocations, noseGrip, switchLocation } from './cockpit-layout.ts';
+import type { CockpitAction, PanelSwitch, SeatControls } from './cockpit-actions.ts';
+import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
 const SIDES = ['left', 'right'] as const;
@@ -67,6 +67,10 @@ export class CockpitInput {
   private yokeSafe = false;
   scopeZoom = 1;
   gun = false;
+  /** The console switches in the seat's frame, set by the cockpit for the current seat. */
+  switchPoints: readonly { action: PanelSwitch; point: Vector3 }[] = [];
+  /** Hands at the crew screen, which takes their buttons and thumbstick while they are there. */
+  atScreen: { readonly left: boolean; readonly right: boolean } = { left: false, right: false };
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
@@ -291,7 +295,9 @@ export class CockpitInput {
       const axes = pad.getAxesValues(InputComponent.Thumbstick);
       const x = axes?.x ?? 0;
       const y = axes?.y ?? 0;
-      if (Math.abs(x) < 0.14 && Math.abs(y) < 0.14) hand.stickReady = true;
+      const atScreen = this.atScreen[side];
+      if (atScreen) hand.stickReady = false;
+      else if (Math.abs(x) < 0.14 && Math.abs(y) < 0.14) hand.stickReady = true;
       hand.thumbX = hand.stickReady ? deadZone(x, 0.14) : 0;
       hand.thumbY = hand.stickReady ? deadZone(y, 0.14) : 0;
       const control: Control = !pilot ? 'Aim Grip' : side === stickSide ? 'Stick' : 'Throttle';
@@ -303,27 +309,24 @@ export class CockpitInput {
       if (control === 'Throttle') this.goal.z -= (this.flight.throttle - 0.5) * 0.22;
       const grabRadius = seat.poweredTurret ? 0.135 : 0.17;
       hand.hover = hand.pose.distanceToSquared(this.goal) < grabRadius ** 2 ? control : null;
-      let switchNear: SwitchAction | undefined;
+      let switchNear: PanelSwitch | undefined;
       let nearest = Infinity;
-      for (const action of immersiveSwitches) {
-        if (!switchVisible(this.controls, action)) continue;
-        const distance = hand.pose.distanceToSquared(switchLocation(this.controls, action));
-        const radius = action === 'lobby' && !this.controls.seatSwitch.label ? 0.10 : 0.085;
-        if (distance >= nearest || distance >= radius ** 2) continue;
+      for (const { action, point } of this.switchPoints) {
+        const distance = hand.pose.distanceToSquared(point);
+        if (distance >= nearest || distance >= 0.085 ** 2) continue;
         nearest = distance;
         switchNear = action;
       }
       if (switchNear && !hand.held) {
         // Let squeeze pick up a nearby grip even if the same hand can reach a switch.
         if (!squeeze || !hand.hover) hand.hover = switchNear;
-        if (hand.armed && !squeeze && pad.getButtonDown(InputComponent.Trigger)) {
-          this.action(switchNear);
-          if (switchNear === 'lobby' || switchNear === 'switch-seat' || switchNear === 'gunner-help') return;
-        }
+        if (hand.armed && !squeeze && pad.getButtonDown(InputComponent.Trigger)) this.action(switchNear);
       }
       if (!squeeze && !trigger && !pad.getButtonPressed(InputComponent.B_Button) &&
         !pad.getButtonPressed(InputComponent.Y_Button) &&
         !pad.getButtonPressed(InputComponent.A_Button) && !pad.getButtonPressed(InputComponent.X_Button)) hand.armed = true;
+      // At the crew screen, A, B, X and Y work the menu; they count again once released away from it.
+      if (atScreen) hand.armed = false;
       if (!squeeze) hand.held = null;
       if (hand.armed && squeeze && !hand.squeeze && hand.hover === control) {
         hand.held = control;
@@ -338,8 +341,11 @@ export class CockpitInput {
       if (hand.armed && (pad.getButtonDown(InputComponent.B_Button) || pad.getButtonDown(InputComponent.Y_Button))) {
         this.action('recenter');
       }
-      if (seat.armedAircraft && side === stickSide && hand.armed &&
-        (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('drop');
+      const face = hand.armed && (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button));
+      if (seat.armedAircraft && side === stickSide && face) this.action('drop');
+      // The throttle hand's A or X works the hold, so neither frequent pilot action needs a reach.
+      if ((seat.crewPilot || seat.rotaryPilot) && side !== stickSide && face) this.action('hold');
+      if (seat.scopeAvailable && hand.armed && pad.getButtonDown(InputComponent.Thumbstick)) this.action('zoom');
       if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && !seat.payloadPilot && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);

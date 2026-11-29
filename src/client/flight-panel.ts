@@ -1,20 +1,19 @@
 import { rotateVector } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import { cockpitSwitches, switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
+import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
+import { CrewMenu, type CrewMenuActions } from './cockpit-menu.ts';
 import { element } from './dom.ts';
 import {
   controlGuide, dropLabel, gunnerLesson, holdLabel, showsStrikePanel, stationTitle, strikeProgress, telemetry, weaponStatus,
 } from './flight-text.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import type { CockpitInput } from './input.ts';
-import { canEndSortie, earningsSummary } from './lobby/lobby-text.ts';
+import type { MenuTile } from './lobby/lobby-menu.ts';
+import { earningsSummary } from './lobby/lobby-text.ts';
 import type { ClientSession } from './session.ts';
-import type { CockpitSettings, Store } from './settings.ts';
+import { comfortRows, sliders, type CockpitSettings, type ComfortRow, type Store } from './settings.ts';
 
-export interface FlightPanelActions {
-  action(action: CockpitAction): void;
-  returnToLobby(): void;
-  switchSeat(): void;
+export interface FlightPanelActions extends Omit<CrewMenuActions, 'changed'> {
   advanceLesson(): void;
   dismissLesson(): void;
 }
@@ -26,52 +25,106 @@ export class FlightPanel {
   private readonly session: ClientSession;
   private readonly controls: SeatControls;
   private readonly settings: Store<CockpitSettings>;
+  /** The crew screen's menu, drawn here as buttons so desktop and VR offer the same choices. */
+  private readonly crew: CrewMenu;
+  private crewLayout = '';
+  private readonly crewButtons = new Map<string, HTMLButtonElement>();
+  private crewTiles: MenuTile[] = [];
+  private readonly comfortFields = new Map<ComfortRow, HTMLInputElement | HTMLSelectElement>();
 
   constructor(session: ClientSession, controls: SeatControls, settings: Store<CockpitSettings>, actions: FlightPanelActions) {
     this.session = session;
     this.controls = controls;
     this.settings = settings;
-    element('lobby-button').onclick = () => actions.returnToLobby();
-    element('switch-seat').onclick = () => actions.switchSeat();
-    element('end-sortie').onclick = () => session.endSortie();
+    this.crew = new CrewMenu(session, controls, settings, { ...actions, changed: () => this.renderCrew() }, { platform: 'desktop' });
     element('gunner-lesson-next').onclick = () => actions.advanceLesson();
     element('gunner-lesson-skip').onclick = () => actions.dismissLesson();
-    for (const action of cockpitSwitches) element(action).onclick = () => actions.action(action);
+    for (const action of ['drop', 'hold', 'zoom'] as const) element(action).onclick = () => actions.action(action);
     this.bindSettings();
   }
 
+  /** One control per comfort row: a checkbox for a toggle, a list for choices and a slider otherwise. */
   private bindSettings() {
-    const checkbox = (id: string, key: 'mirror' | 'largeHud' | 'rideTurret' | 'levelHorizon') => {
-      const box = element<HTMLInputElement>(id);
-      box.onchange = () => this.settings.update({ [key]: box.checked });
-    };
-    const number = (id: string, key: 'sensitivity' | 'seatHeight' | 'vrResolution' | 'vrRefresh', event: 'oninput' | 'onchange') => {
-      const field = element<HTMLInputElement | HTMLSelectElement>(id);
-      field[event] = () => this.settings.update({ [key]: Number(field.value) });
-    };
-    checkbox('mirror', 'mirror');
-    checkbox('large-hud', 'largeHud');
-    checkbox('ride-turret', 'rideTurret');
-    checkbox('level-horizon', 'levelHorizon');
-    number('sensitivity', 'sensitivity', 'oninput');
-    number('seat-height', 'seatHeight', 'oninput');
-    number('vr-resolution', 'vrResolution', 'onchange');
-    number('vr-refresh', 'vrRefresh', 'onchange');
+    const rows = element('comfort-rows');
+    for (const row of comfortRows) {
+      const id = `comfort-${row.id}`;
+      const label = document.createElement('label');
+      let field: HTMLInputElement | HTMLSelectElement;
+      const choices = row.choices as readonly { value: unknown; label: string }[] | undefined;
+      if (choices && typeof choices[0].value === 'boolean') {
+        field = document.createElement('input');
+        field.type = 'checkbox';
+        field.onchange = () => this.settings.update({ [row.key]: (field as HTMLInputElement).checked });
+        label.append(field, ` ${row.desktop}`);
+        rows.append(label);
+      } else {
+        label.htmlFor = id;
+        label.textContent = row.desktop;
+        if (choices) {
+          const select = field = document.createElement('select');
+          for (const [index, choice] of choices.entries()) select.append(new Option(choice.label, String(index)));
+          select.onchange = () => this.settings.update({ [row.key]: choices[Number(select.value)].value });
+        } else {
+          const slider = sliders[row.key as keyof typeof sliders];
+          const range = field = document.createElement('input');
+          range.type = 'range';
+          range.min = String(slider.min);
+          range.max = String(slider.max);
+          range.step = String(slider.step);
+          range.oninput = () => this.settings.update({ [row.key]: Number(range.value) });
+        }
+        rows.append(label, field);
+      }
+      field.id = id;
+      this.comfortFields.set(row, field);
+    }
     this.settings.subscribe(() => this.showSettings());
     this.showSettings();
   }
 
-  /** Mirrors settings changed from the VR menu. */
+  /** Mirrors settings changed from the VR menus. */
   private showSettings() {
     const value = this.settings.value;
-    element<HTMLInputElement>('mirror').checked = value.mirror;
-    element<HTMLInputElement>('large-hud').checked = value.largeHud;
-    element<HTMLInputElement>('ride-turret').checked = value.rideTurret;
-    element<HTMLInputElement>('level-horizon').checked = value.levelHorizon;
-    element<HTMLInputElement>('sensitivity').value = String(value.sensitivity);
-    element<HTMLInputElement>('seat-height').value = String(value.seatHeight);
-    element<HTMLSelectElement>('vr-resolution').value = String(value.vrResolution);
-    element<HTMLSelectElement>('vr-refresh').value = String(value.vrRefresh);
+    for (const [row, field] of this.comfortFields) {
+      const current = value[row.key];
+      if (field instanceof HTMLSelectElement) {
+        const index = (row.choices as readonly { value: unknown }[]).findIndex((choice) => choice.value === current);
+        field.value = String(Math.max(0, index));
+      } else if (field.type === 'checkbox') field.checked = Boolean(current);
+      else field.value = String(current);
+    }
+    this.renderCrew();
+  }
+
+  /** The crew screen's Mission page, Center view and the gunner lesson, as buttons. */
+  private renderCrew() {
+    const tiles = this.crewTiles = [
+      ...this.crew.sections('mission').flatMap((section) => section.tiles),
+      ...this.crew.sections('comfort')[0].tiles.slice(0, 1),
+      ...this.crew.sections('help').flatMap((section) => section.tiles),
+    ];
+    const layout = tiles.map((tile) => tile.id).join('|');
+    const container = element('crew-actions');
+    if (layout !== this.crewLayout) {
+      this.crewLayout = layout;
+      this.crewButtons.clear();
+      container.replaceChildren(...tiles.map((tile) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.tile = tile.id;
+        button.onclick = () => this.crewTiles.find((entry) => entry.id === tile.id)?.run?.();
+        this.crewButtons.set(tile.id, button);
+        return button;
+      }));
+    }
+    for (const tile of tiles) {
+      const button = this.crewButtons.get(tile.id)!;
+      if (button.textContent !== tile.label) button.textContent = tile.label;
+      button.title = tile.detail ?? '';
+      button.disabled = !tile.run;
+      button.classList.toggle('primary', Boolean(tile.primary));
+      button.setAttribute('aria-pressed', String(Boolean(tile.selected)));
+    }
   }
 
   /** Updates everything that changes with the seat, the room or a pending seat change. */
@@ -79,24 +132,17 @@ export class FlightPanel {
     const { session, controls } = this;
     const { seat, station, definition, flight, capabilities } = session.seat;
     element('flight-panel').hidden = !seat;
-    const offer = controls.seatSwitch;
-    const switchSeat = element<HTMLButtonElement>('switch-seat');
-    switchSeat.hidden = !offer.label;
-    switchSeat.disabled = !offer.available;
-    if (offer.label) switchSeat.textContent = offer.label;
+    if (!seat) this.crew.reset();
+    this.renderCrew();
 
     const snapshot = session.snapshot;
     element('arcade-flight').hidden = snapshot?.mode !== 'arcade';
     const summary = earningsSummary(snapshot, session.earnings);
-    if (summary !== undefined) {
-      element('flight-earnings').textContent = summary;
-      element('end-sortie').hidden = !canEndSortie(session);
-    }
+    if (summary !== undefined) element('flight-earnings').textContent = summary;
     if (!station || !definition) return;
     element('station').textContent = stationTitle(definition, station, capabilities);
-    element('reset').hidden = element('assist').hidden = !capabilities.flies;
     element('strike-panel').hidden = !showsStrikePanel(capabilities);
-    for (const action of ['drop', 'hold', 'zoom', 'reach'] as const) {
+    for (const action of ['drop', 'hold', 'zoom'] as const) {
       element(action).hidden = !switchVisible(controls, action);
     }
     element('drop').textContent = dropLabel(capabilities);
@@ -109,7 +155,6 @@ export class FlightPanel {
     if (step === undefined && panel.contains(document.activeElement)) {
       element('scene-container').focus({ preventScroll: true });
     }
-    element('gunner-help').hidden = !available || step !== undefined;
     panel.hidden = step === undefined;
     if (step === undefined) return;
     const lesson = gunnerLesson[step];
@@ -122,10 +167,6 @@ export class FlightPanel {
   }
 
   setZoom(zoom: number) { element('zoom').textContent = `Scope ${zoom}×`; }
-
-  setReach(reach: number) {
-    element('reach').textContent = `Yoke reach · ${reach > 0 ? 'Near' : reach < 0 ? 'Far' : 'Standard'}`;
-  }
 
   cursor(visible: boolean, pointer: CockpitInput['pointer']) {
     const cursor = element('aim-cursor');
@@ -149,8 +190,10 @@ export class FlightPanel {
       element('weapon-status').textContent = weaponStatus(strike, flight, seat, tick, pilotPresent, hit, dropReady);
       element<HTMLButtonElement>('drop').disabled = strike.complete || bomb === 0 || bombReadyAt > tick ||
         (seat.payloadPilot && !dropReady);
-      element('restart').hidden = !seat.host;
     }
+    // Refreshes assist, a lapsed confirmation and the seat offer.
+    this.crew.expire();
+    this.renderCrew();
     element('hold').setAttribute('aria-pressed', String(Boolean(flight.headingHold || flight.rotaryHold)));
     if (!element<HTMLDetailsElement>('diagnostics').open) return;
     const { pitch, roll, yaw, throttle } = input.flight;
