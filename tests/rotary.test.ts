@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
-import { aircraftDefinitions, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, pitchCommand, wrapAngle, yawCommand } from '../src/shared/aircraft.ts';
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
 const hoverSpawn = { id: 'hover', archetype: 'helicopter' as const, position: spawnPoints('flight', ['helicopter'])[0], heading: 0 };
 import type { CrewAction } from '../src/shared/weapons.ts';
 import { neutralFlight, rotaryWing, spawnFlight, STEP } from '../src/shared/flight.ts';
-import { rotateVector } from '../src/shared/flight-math.ts';
+import { clamp, rotateVector } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
 import { cycleRotaryHold } from '../src/shared/rotary-wing.ts';
@@ -74,11 +74,25 @@ function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
       yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d))),
     } });
   };
-  return { room, craft, strike, step, action, aim, send, pilot, clock };
+  const flyGlide = (index: number) => {
+    for (let i = 0; i < 200; i++) {
+      const glide = strike().glides?.[0];
+      if (!glide) return;
+      const [x, , z] = rotorTargets[index].position;
+      const dx = x - glide.position[0], dz = z - glide.position[2];
+      const yaw = wrapAngle(Math.atan2(dx, -dz) - glide.yaw);
+      const pitch = Math.atan2(1 - glide.position[1], Math.hypot(dx, dz)) - glide.pitch;
+      send('gunner', { v, type: 'aim', seq: ++seq, generation: craft().generation, glide: glide.id,
+        command: { yaw: clamp(yaw * 6), pitch: clamp(pitch * 6) } });
+      step();
+    }
+    assert.fail('The Glide should land on the range');
+  };
+  return { room, craft, strike, step, action, aim, send, pilot, clock, flyGlide };
 }
 
 test('pilot movement and fixed guns coexist with automatic locks and both guided weapons on one helicopter', () => {
-  const { craft, strike, step, action, aim, pilot, send } = helicopterRoom();
+  const { room, craft, strike, step, action, aim, pilot, send, flyGlide } = helicopterRoom();
   assert.deepEqual(craft().position, rotorApproach);
   action('gunner', 'hold');
   assert.equal(craft().rotaryHold, undefined);
@@ -108,7 +122,9 @@ test('pilot movement and fixed guns coexist with automatic locks and both guided
     step();
     assert.equal(craft().crew?.designation, rotorTargets[index].id);
     action('gunner', 'launch');
-    step(75);
+    assert.ok(strike().glides?.length);
+    flyGlide(index);
+    step(Math.max(0, craft().crew!.readyAt.glide - room.tick));
     assert.equal(strike().targets[index].health, 0);
   }
   assert.equal(strike().complete, true);

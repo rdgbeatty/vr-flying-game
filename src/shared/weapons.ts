@@ -1,4 +1,4 @@
-import type { Vec3 } from './flight-math.ts';
+import { radians, type Vec3 } from './flight-math.ts';
 
 // Weapon systems. Aircraft mount them at stations; missions decide how much ammunition each mount starts with.
 
@@ -24,7 +24,7 @@ export const weapons = {
   'side-turret': { label: 'Turret', kind: 'turret', cooldown: 4, ammo: 100, damage: 15 },
   'burst-cannon': { label: 'Burst cannon', kind: 'burst', cooldown: 28, ammo: 7, damage: 84 },
   pulse: { label: 'Pulse', kind: 'guided', cooldown: 40, ammo: 3, damage: 96, travelTicks: 30 },
-  'glide-bomb': { label: 'Glide bomb', kind: 'guided', cooldown: 55, ammo: 3, damage: 120, travelTicks: 75 },
+  'glide-bomb': { label: 'Glide bomb', kind: 'guided', cooldown: 55, ammo: 3, damage: 120 },
 } satisfies Record<string, WeaponDefinition>;
 
 export type WeaponId = keyof typeof weapons;
@@ -33,6 +33,9 @@ export type WeaponId = keyof typeof weapons;
 export const tracerSpeed = 720;
 export const bombTravel = 82;
 export const bombRadius = 29;
+export const glideFlight = {
+  speed: 60, turnRate: radians(25), minPitch: radians(-65), seconds: 20, radius: bombRadius,
+};
 
 export function bombPoint(from: Vec3, heading: Vec3): Vec3 {
   const length = Math.hypot(heading[0], heading[2]);
@@ -59,7 +62,6 @@ export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): Pilo
 
 export const crewWeapons = ['turret', 'pulse', 'glide', 'burst'] as const;
 export type CrewWeapon = typeof crewWeapons[number];
-export type GuidedWeapon = 'pulse' | 'glide';
 export const crewWeaponLabels: Record<CrewWeapon, string> = {
   turret: 'Turret', pulse: 'Pulse', glide: 'Glide bomb', burst: 'Burst cannon',
 };
@@ -70,7 +72,7 @@ export interface CrewMounts {
   turret: CrewSlot;
   burst?: CrewSlot;
   pulse?: CrewSlot & { travelTicks: number };
-  glide?: CrewSlot & { travelTicks: number };
+  glide?: CrewSlot;
 }
 
 /** Fills a gunner station's slots from the weapon catalog. The turret slot is required. */

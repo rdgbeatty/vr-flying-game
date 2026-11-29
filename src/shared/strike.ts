@@ -1,4 +1,4 @@
-import type { CrewReadout, GuidedWeapon } from './weapons.ts';
+import type { CrewReadout } from './weapons.ts';
 import type { DefenseSnapshot } from './missions/defense.ts';
 import type { ConvoySnapshot } from './missions/escort.ts';
 import type { Vec3 } from './flight-math.ts';
@@ -32,6 +32,16 @@ export interface StrikeEvent {
   shot?: number;
 }
 
+export interface GlidePose {
+  id: number;
+  aircraftId: string;
+  position: Vec3;
+  /** Positive yaw turns right, positive pitch raises the nose. */
+  yaw: number;
+  pitch: number;
+  turnRate: number;
+}
+
 export interface StrikeSnapshot {
   activity: StrikeActivity;
   run: number;
@@ -41,6 +51,7 @@ export interface StrikeSnapshot {
   targets: { id: string; health: number; position?: Vec3; active?: boolean }[];
   convoy?: ConvoySnapshot;
   defense?: DefenseSnapshot;
-  drops: { id: number; from: Vec3; to: Vec3; start: number; impact: number; style?: GuidedWeapon | 'enemy' | 'payload' }[];
+  drops: { id: number; from: Vec3; to: Vec3; start: number; impact: number; style?: 'pulse' | 'enemy' | 'payload' }[];
+  glides?: GlidePose[];
   events: StrikeEvent[];
 }

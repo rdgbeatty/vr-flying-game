@@ -7,7 +7,7 @@ import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/
 import type { StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
 import { unlocks, type Profile, type SortieEarnings, type Unlock } from './progression.ts';
 
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -65,7 +65,7 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'headset-timing'; report: HeadsetReport } |
   { type: 'idle'; seq: number } |
   { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand } |
-  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean } |
+  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true } |
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
@@ -233,7 +233,10 @@ export function readClientMessage(json: string): ClientMessage | null {
       const header = { v, seq: data.seq, generation: data.generation } as const;
       if (data.type === 'aim') {
         if (data.fire !== undefined && typeof data.fire !== 'boolean') return null;
-        return { ...header, type: data.type, command: motion, ...(data.fire === true ? { fire: true } : {}) };
+        if (data.glide !== undefined && !validSequence(data.glide)) return null;
+        if (data.detonate !== undefined && (data.detonate !== true || data.glide === undefined)) return null;
+        return { ...header, type: data.type, command: motion, ...(data.fire === true ? { fire: true } : {}),
+          ...(data.glide !== undefined ? { glide: data.glide } : {}), ...(data.detonate === true ? { detonate: true } : {}) };
       }
       if (!finite(command.roll) || !finite(command.throttle)) return null;
       const weapons = record(data.weapons);

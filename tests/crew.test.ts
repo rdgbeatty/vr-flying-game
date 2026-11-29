@@ -4,21 +4,22 @@ import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, fireBlocked, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
-import type { CrewAction } from '../src/shared/weapons.ts';
+import { glideFlight, type CrewAction } from '../src/shared/weapons.ts';
 const crewMounts = aircraftDefinitions.bulwark.crewMounts;
-import { neutralFlight, STEP } from '../src/shared/flight.ts';
+import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { loadCrew, StrikeRange } from '../src/server/strike.ts';
 
-function training() {
+function training(solo = false) {
   const room = flyingRoom('ABCDE12345', 'shared', 'crew');
   const state = () => room.snapshot().aircraft[0];
   const strike = () => room.snapshot().strike!;
   const time = () => room.tick * STEP * 1000;
   const send = (id: string, message: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, message, time());
   for (const [id, role] of [['pilot', 'pilot'], ['gunner', 'observer']]) {
+    if (solo && role === 'pilot') continue;
     room.join(id);
     send(id, { v, type: 'claim', seat: 'blue/' + role });
   }
@@ -130,36 +131,140 @@ test('Pulse acquires the nearest sight angle, retains it between cones and spend
   assert.equal(state().crew?.designation, null);
 });
 
-test('locks are shared state and guided styles resolve by arrival time without double scoring', () => {
+test('Pulse keeps its lock-and-launch timing and acquires another live target after impact', () => {
   const { state, strike, gunner, aim, step } = training();
-  gunner('cycle');
-  gunner('launch');
-  assert.equal(state().crew!.ammo.pulse, 3);
-  gunner('cycle');
-  aim(0);
-  step();
-  assert.equal(state().crew?.designation, 'west-1');
-  gunner('launch');
-  gunner('launch');
-  assert.equal(state().crew!.ammo.glide, 2);
-  assert.equal(strike().drops[0].style, 'glide');
-  assert.equal(strike().targets[0].health, 48);
-
-  step(2);
-  gunner('cycle');
   gunner('cycle');
   aim(1);
   step();
   assert.equal(state().crew?.designation, 'east-1');
   gunner('launch');
-  assert.equal(strike().drops.length, 2);
-  step(30);
-  assert.equal(strike().targets[0].health, 48);
+  const shot = strike().drops[0];
+  assert.equal(shot.style, 'pulse');
+  assert.equal(shot.impact - shot.start, 30);
+  step(29);
+  assert.equal(strike().targets[1].health, 48);
+  step();
   assert.equal(strike().targets[1].health, 0);
-  assert.equal(state().crew!.designation, 'east-2', 'a destroyed target is released and the next eligible target can lock');
-  step(48);
-  assert.equal(strike().score, 200);
-  assert.equal(strike().drops.length, 0);
+  assert.equal(strike().score, 100);
+  assert.equal(state().crew!.designation, 'east-2', 'the next eligible target acquires lock');
+});
+
+function glideRange(position: Vec3, pitch: number) {
+  const range = new StrikeRange('crew');
+  const crew = loadCrew(crewMounts);
+  crew.weapon = 'glide';
+  const pose = { position, velocity: [0, 0, 0] as Vec3,
+    orientation: [0, 0, 0, 1] as [number, number, number, number], throttle: 0.5, assist: true };
+  const mount = { ...aircraftDefinitions.bulwark.aimMount, position: [0, 0, 0] as Vec3 };
+  const aim = { yaw: 0, pitch };
+  range.updateLock('blue', pose, mount, aim, crewMounts, crew);
+  assert.ok(crew.designation, 'the launch ray locks a game target');
+  range.fireCrew('blue', pose, mount, aim, crewMounts, crew, 0, false);
+  const snapshot = () => range.snapshot(null);
+  const bomb = snapshot().glides![0];
+  return { range, snapshot, bomb };
+}
+
+test('steering a flown Glide left lands left of the same unsteered shot', () => {
+  const land = (yaw: number) => {
+    const { range, snapshot, bomb } = glideRange([-81, 90, 85], -0.14);
+    for (let tick = 1; tick <= glideFlight.seconds * SIM_HZ; tick++) {
+      if (tick <= 45) range.steerGlide('blue', bomb.id, { yaw, pitch: 0 }, tick - 1);
+      range.step(tick);
+      const impact = snapshot().events.find((event) => event.kind === 'impact' && event.shot === bomb.id);
+      if (impact) return impact.position;
+    }
+    assert.fail('The shot should land');
+  };
+  const straight = land(0);
+  const left = land(-1);
+  assert.ok(Math.abs(straight[1]) < 1e-9 && Math.abs(left[1]) < 1e-9);
+  assert.ok(left[0] < straight[0] - 25, 'world -X is left of the initial -Z heading');
+  assert.deepEqual(land(-1), left, 'the same steps and commands produce the same impact');
+});
+
+test('a level Glide expires on its timeout tick', () => {
+  const { range, snapshot } = glideRange([-63, targetMarkerHeight, 85], 0);
+  const timeout = glideFlight.seconds * SIM_HZ;
+  for (let tick = 1; tick < timeout; tick++) range.step(tick);
+  assert.ok(snapshot().glides?.length);
+  range.step(timeout);
+  assert.equal(snapshot().glides, undefined);
+  assert.equal(snapshot().score, 0);
+});
+
+test('an early Glide detonation releases control and applies splash to nearby targets only', () => {
+  const { range, snapshot, bomb } = glideRange([-63, 3, -45], 0.21);
+  for (let tick = 1; tick <= 100; tick++) range.step(tick);
+  assert.deepEqual(snapshot().targets.map(({ health }) => health), [48, 48, 120, 120]);
+  range.steerGlide('blue', bomb.id + 1, { yaw: 0, pitch: 0 }, 100, true);
+  assert.ok(snapshot().glides?.length, 'a stale flight id cannot detonate a live shot');
+  range.steerGlide('blue', bomb.id, { yaw: 0, pitch: 0 }, 100, true);
+  assert.equal(snapshot().glides, undefined);
+  assert.equal(snapshot().events.filter((event) => event.kind === 'impact').length, 1);
+  assert.deepEqual(snapshot().targets.map(({ health }) => health), [0, 0, 120, 120]);
+});
+
+function launchGlide(fixture: ReturnType<typeof training>) {
+  const { state, strike, gunner, aim, step } = fixture;
+  gunner('cycle');
+  gunner('cycle');
+  gunner('launch');
+  assert.equal(state().crew!.ammo.glide, 3, 'no lock spends no ammunition');
+  aim(0);
+  step();
+  gunner('launch');
+  const glide = strike().glides?.[0];
+  assert.ok(glide);
+  return glide;
+}
+
+test('launch spends one Glide round and suppresses the turret and other launches during flight', () => {
+  const fixture = training();
+  const { state, strike, gunner, aim, step } = fixture;
+  launchGlide(fixture);
+  assert.equal(state().crew!.ammo.glide, 2);
+  for (let i = 0; i < 60; i++) {
+    gunner('cycle');
+    gunner('launch');
+    aim(1, true);
+    step();
+  }
+  assert.equal(state().crew!.weapon, 'glide');
+  assert.equal(state().crew!.ammo.glide, 2);
+  assert.equal(state().crew!.ammo.turret, crewMounts.turret.ammo);
+  assert.equal(strike().glides?.length, 1);
+  assert.ok(!strike().events.some((event) => event.kind === 'gun'));
+});
+
+test('Assisted Crew keeps flying during Glide and taking controls cancels the flight', () => {
+  const fixture = training(true);
+  const { room, state, strike, send, step, next } = fixture;
+  const glide = launchGlide(fixture);
+  const start = state().position;
+  send('gunner', { v, type: 'aim', seq: next(), generation: state().generation,
+    glide: glide.id, command: { yaw: -1, pitch: 0 } });
+  step(6);
+  assert.equal(state().autopilot, 'active');
+  assert.notDeepEqual(state().position, start);
+  assert.ok(strike().glides![0].yaw < glide.yaw);
+  assert.equal(send('gunner', { v, type: 'switch-seat', seq: next(), from: 'blue/observer', seat: 'blue/pilot' }), undefined);
+  assert.equal(room.snapshot().seats.find((seat) => seat.id === 'blue/pilot')!.occupant, 'gunner');
+  assert.equal(strike().glides, undefined);
+  assert.equal(strike().score, 0);
+});
+
+test('gunner disconnect and a mission restart cancel a Glide without detonating it', () => {
+  const disconnected = training();
+  launchGlide(disconnected);
+  disconnected.room.leave('gunner', 0);
+  assert.equal(disconnected.strike().glides, undefined);
+  const restarted = training();
+  launchGlide(restarted);
+  restarted.send('pilot', { v, type: 'restart', seq: restarted.next(), run: restarted.strike().run });
+  assert.equal(restarted.strike().glides, undefined);
+  assert.equal(restarted.strike().score, 0);
+  assert.equal(restarted.state().crew!.ammo.glide, 3);
 });
 
 test('heading hold yields to the pilot and release, disconnect, and shared reset clear armed state', () => {
@@ -209,6 +314,10 @@ test('crew actions reject aircraft without a gunner, malformed requests and stal
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'pilot-reset' }), null);
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'mark' }), null);
   assert.equal(read({ type: 'aim', seq: 1, generation: 0, fire: 'yes', command: { pitch: 0, yaw: 0 } }), null);
+  const steering = { type: 'aim', seq: 1, generation: 0, glide: 2, detonate: true, command: { pitch: 0, yaw: -1 } };
+  assert.deepEqual(read(steering), { ...steering, v });
+  assert.equal(read({ ...steering, glide: undefined }), null);
+  assert.equal(read({ ...steering, glide: 1.5 }), null);
   const { send, state, gunner, aim } = training();
   aim(0);
   send('pilot', { v, type: 'reset' });

@@ -129,6 +129,7 @@ export class CockpitView {
   readonly switchPoints: { action: PanelSwitch; point: Vector3 }[] = [];
   /** The crew screen, mounted in the screen console of each seat's panel. */
   screen?: Object3D;
+  glideMonitor?: Object3D;
   private readonly turrets: Record<'powered-nose' | 'ball-turret', TurretInterior>;
   private turret?: TurretInterior;
   private readonly leftGrip;
@@ -197,7 +198,7 @@ export class CockpitView {
       if (turret) turret.root.visible = true;
       this.turret = turret;
     }
-    if (turret) turret.lockBox.visible = Boolean(flight.crew?.designation);
+    if (turret) turret.lockBox.visible = !input.flyingGlide && Boolean(flight.crew?.designation);
     this.yoke.visible = Boolean(turret);
     this.gunnerStations.visible = !pilot && !seat.poweredTurret;
     const interior = definition.gunner ? gunnerInteriors[definition.gunner.station] : undefined;
@@ -280,6 +281,10 @@ export class CockpitView {
     const switches = panelSwitches.filter((_, index) => mask & (1 << index));
     const panel = this.panel = assemblePanel(this.panelParts, panelSpec(archetype, role, switches, mirror), this.placards);
     if (this.screen) panel.screenMount.add(this.screen);
+    if (this.glideMonitor) {
+      this.glideMonitor.removeFromParent();
+      panel.glideMount?.add(this.glideMonitor);
+    }
     this.root.add(panel.root);
     this.switchPoints.length = 0;
     for (const { action, point } of panel.points) this.switchPoints.push({ action, point });

@@ -22,6 +22,7 @@ function facing(position: Vec3, scale = 1): Placement {
 interface SeatPanel {
   /** The crew screen's centre, before mirroring: on the free hand's side, which is the left. */
   readonly screen: Vec3;
+  readonly glideScreen?: Vec3;
   readonly scale?: number;
   readonly mount: 'console' | 'bracket';
   /** The free hand's console (left) and the stick hand's (right), before mirroring. */
@@ -61,13 +62,14 @@ const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
   'swift/pilot': narrowPilot, 'swift/observer': gunnerPanel,
   'bulwark/pilot': narrowPilot,
   // The nose and ball gunners ride their turrets, so the screen is bracketed to the seat inside the glazing.
-  'bulwark/observer': { screen: [-0.43, -0.36, -0.08], scale: 0.8, mount: 'bracket' },
+  'bulwark/observer': { screen: [-0.43, -0.36, -0.08], glideScreen: [0.38, -0.40, -0.18], scale: 0.8, mount: 'bracket' },
   'fortress/pilot': widePilot, 'fortress/observer': gunnerPanel,
   'bomber/pilot': widePilot,
   'bomber/observer': { screen: [-0.34, -0.33, -0.06], scale: 0.62, mount: 'bracket' },
   // The Kestrel's seats sit side by side, each close to its own door.
   'helicopter/pilot': narrowPilot,
-  'helicopter/observer': { ...gunnerPanel, screen: [-0.42, -0.44, -0.04], scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.36) },
+  'helicopter/observer': { ...gunnerPanel, screen: [-0.42, -0.44, -0.04], glideScreen: [0.30, -0.43, -0.28],
+    scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.36) },
 };
 
 const scopeTurn = new Euler();
@@ -100,6 +102,7 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
   }
   return {
     screen: facing(flip(seat.screen), seat.scale ?? 1), mount: seat.mount, switches,
+    glideScreen: seat.glideScreen && facing(flip(seat.glideScreen)),
     free: flipConsole(seat.free), stick: flipConsole(seat.stick),
     toggles: seat.toggles?.map((entry) => flipPoint(entry)!), bomb: flipPoint(seat.bomb),
     gate: seat.gate ? flipPoint([controlLocations.throttle.x, controlLocations.throttle.z]) : undefined,

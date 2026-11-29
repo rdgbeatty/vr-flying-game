@@ -12,6 +12,8 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 | Aim as observer | Squeeze the amber grip and move sideways/up/down, or hold the trigger and point with either controller. | Move the mouse over the flight view. | Left stick |
 | Cycle gunner weapons | A or X | G | Button 1 (B or Circle) |
 | Fire as gunner | Squeeze trigger while aiming with the grip or yoke. Hold for the turret. | Space | Button 0 (A or Cross) |
+| Steer a launched Glide | Stick hand's thumbstick. Left/right turns, forward dives, back raises the nose. | Move the mouse away from the centre of the flight view, or use WASD or arrow keys. | Left stick |
+| Release and detonate Glide | B/Y away from the crew screen | X | Button 3 (Y or Triangle) |
 | Look | Move your head. | Right-drag to look. C toggles chase view. | X or Square toggles chase view |
 | Recenter | B/Y, or **Center view** on the crew screen's Comfort page. | V or **Center view** | Y or Triangle |
 | Assist / reset | Flip the **ASSIST** toggle on the throttle-side console with trigger, or use the crew screen. **Reset aircraft** on the crew screen needs a second press. | F toggles assist. R resets your aircraft. | Both bumpers toggle assist. Start resets. |
@@ -19,6 +21,8 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. Two VR gunner settings are on by default: the seat turns with a powered turret, and the view keeps the horizon level while the aircraft banks. Turn either off there or in the VR **Settings**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
 
 With **Pulse** or **Glide bomb** selected, aim near a target's marker. The lock box and tone confirm the lock. Squeeze the trigger to launch. If the readout says **No lock**, firing spends no ammunition.
+
+Once Glide is airborne, centre the stick or mouse to hold its heading and pitch. The lock box follows the sight as a target cue. **Glide bomb view** defaults to **Ride the bomb**. In VR, choose **Cockpit monitor** in the crew screen's Comfort tab, the VR lobby's Settings, or the desktop **Controls and comfort** panel before entering VR. The monitor is low on the stick-hand side in the Bulwark and Kestrel. B/Y in VR and Y/Triangle on gamepad return to recentering after the flight ends.
 
 ## Cockpit instruments
 

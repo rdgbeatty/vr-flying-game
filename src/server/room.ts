@@ -356,6 +356,7 @@ export class Room {
       player.seat = null;
       return;
     }
+    this.strike?.cancelGlide(aircraft.spawn.id);
     if (player.seat.role === 'pilot') {
       const { state } = aircraft;
       aircraft.hold = null;
@@ -535,6 +536,7 @@ export class Room {
       player.flight = null;
       player.turretUntil = 0;
       player.turretArmed = false;
+      if (player.seat?.role === 'observer') this.strike?.idleGlide(player.seat.aircraftId);
       return;
     }
     if (!player.seat) return;
@@ -556,16 +558,23 @@ export class Room {
       if (!aircraft.crew || !this.strike) return;
       const { aimMount, crewMounts } = aircraft.config;
       if (station.role !== 'observer' || !aimMount || !crewMounts) return;
+      if (this.strike.hasGlide(aircraft.spawn.id)) return;
       if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts);
       if (!this.hasPilot(aircraft)) return;
       if (message.action === 'launch') {
         this.strike.fireCrew(aircraft.spawn.id, aircraft.state, aimMount, aircraft.aim, crewMounts, aircraft.crew, this.tick, false);
+        if (this.strike.hasGlide(aircraft.spawn.id)) this.stopGunnerFire(aircraft);
       }
       return;
     }
     if (message.type === 'aim') {
       const mount = aircraft.config.aimMount;
       if (station.input === 'aim' && mount && message.generation === aircraft.generation) {
+        if (message.glide !== undefined) {
+          this.strike?.steerGlide(aircraft.spawn.id, message.glide, message.command, this.tick, message.detonate);
+          return;
+        }
+        if (this.strike?.hasGlide(aircraft.spawn.id)) return;
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         if (aircraft.crew && this.hasPilot(aircraft)) {
           if (!message.fire) player.turretArmed = true;
@@ -641,6 +650,7 @@ export class Room {
     this.updateAutopilot(aircraft);
     this.clearGunner(aircraft);
     if (aircraft.crew && aircraft.config.crewMounts) {
+      this.strike?.cancelGlide(aircraft.spawn.id);
       this.strike?.cancelCrewShots(aircraft.spawn.id);
       aircraft.crew = loadCrew(aircraft.config.crewMounts);
     }
@@ -728,7 +738,7 @@ export class Room {
           this.strike.fireCrew(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts,
             aircraft.crew, this.tick, true);
         }
-        if (gunner) this.strike.updateLock(state, config.aimMount, aircraft.aim, config.crewMounts, aircraft.crew);
+        if (gunner) this.strike.updateLock(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts, aircraft.crew);
       }
     }
   }

@@ -22,6 +22,7 @@ export interface SeatCapabilities {
   readonly rotaryPilot: boolean;
   /** The observer seat of an aircraft with crew weapons. */
   readonly gunner: boolean;
+  readonly glideAvailable: boolean;
   /** The observer seat of a powered turret slewed with the two-handed yoke: the Bulwark nose or the Lantern ball. */
   readonly poweredTurret: boolean;
   /** A gunner with the Portside Gunship scope. */
@@ -42,7 +43,7 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, poweredTurret: false, scopeAvailable: false, host: false,
+  rotaryPilot: false, gunner: false, glideAvailable: false, poweredTurret: false, scopeAvailable: false, host: false,
 });
 
 export const unseated: SeatContext = Object.freeze({ capabilities: noCapabilities });
@@ -74,6 +75,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       payloadPilot: Boolean(armedAircraft && snapshot.strike?.defense),
       rotaryPilot: definition.model === 'rotary-wing' && role === 'pilot',
       gunner,
+      glideAvailable: gunner && Boolean(definition.crewMounts?.glide),
       poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),
       scopeAvailable: gunner && Boolean(definition.gunner?.scope),
       host,

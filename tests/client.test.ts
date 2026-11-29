@@ -43,12 +43,13 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, poweredTurret: false, scopeAvailable: false, host: true,
+    rotaryPilot: false, gunner: false, glideAvailable: false, poweredTurret: false, scopeAvailable: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 
   const bulwark = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
   assert.equal(bulwark.gunner, true);
+  assert.equal(bulwark.glideAvailable, true);
   assert.equal(bulwark.poweredTurret, true);
   assert.equal(bulwark.flies, false);
   assert.equal(bulwark.host, false);
@@ -396,7 +397,10 @@ test('the crew screen gives gunners their turret comfort, the lesson and the sea
   assert.equal(tile(guest.menu.view(), 'switch-seat')!.run, undefined);
   const comfort = guest.page('comfort');
   assert.deepEqual(tiles(comfort).map(({ id }) => id),
-    ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach']);
+    ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach', 'glide-view']);
+  assert.equal(tile(comfort, 'glide-view')!.detail, 'Ride the bomb');
+  tile(comfort, 'glide-view')!.run!();
+  assert.equal(guest.settings.value.glideView, 'monitor');
   assert.equal(tile(comfort, 'yoke-reach')!.detail, 'Standard');
   tile(comfort, 'yoke-reach')!.run!();
   assert.equal(guest.settings.value.yokeReach, 0.065);
@@ -442,7 +446,8 @@ test('one comfort row reaches the lobby, the crew screen and its scoped seats', 
   const turret = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }), 'a', undefined).capabilities;
   for (const row of comfortRows) {
     const shown = [comfortRowsFor(pilot), comfortRowsFor(turret)].map((rows) => rows.includes(row));
-    const expected = { any: [true, true], pilot: [true, false], turret: [false, true], entry: [false, false] }[row.scope];
+    const expected = { any: [true, true], pilot: [true, false], turret: [false, true], glide: [false, true],
+      entry: [false, false] }[row.scope];
     assert.deepEqual(shown, expected, row.id);
   }
 });
