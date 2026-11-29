@@ -1,0 +1,99 @@
+import {
+  BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial,
+  Object3D, Vector3,
+} from '@iwsdk/core';
+import type { TheaterData, UnitKind } from '../shared/missions/theater/types.ts';
+import type { StrikeSnapshot } from '../shared/strike.ts';
+
+/** Bake the existing colored model parts into one vertex-colored draw per kind. */
+function instanceGeometry(prototype: Group) {
+  const positions: number[] = [], colors: number[] = [];
+  prototype.updateMatrixWorld(true);
+  const vertex = new Vector3();
+  prototype.traverse(part => {
+    if (!(part instanceof Mesh)) return;
+    const geometry = part.geometry;
+    const attribute = geometry.getAttribute('position');
+    const color: Color = part.material.color;
+    for (let i = 0; i < (geometry.index?.count ?? attribute.count); i++) {
+      vertex.fromBufferAttribute(attribute, geometry.index?.getX(i) ?? i).applyMatrix4(part.matrixWorld);
+      positions.push(vertex.x, vertex.y, vertex.z);
+      colors.push(color.r, color.g, color.b);
+    }
+  });
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  return geometry;
+}
+
+export class TheaterView {
+  readonly root = new Group();
+  private readonly placement = new Object3D();
+  private readonly batches;
+  private readonly slots;
+  private readonly live = new Color(0xffffff);
+  private readonly wreck = new Color(0x45403c);
+  private readonly locked = new Color(0x71ffff);
+
+  constructor(data: TheaterData, prototypes: Record<UnitKind, Group>) {
+    this.root.name = 'Theater units';
+    const material = new MeshBasicMaterial({ vertexColors: true });
+    const kinds = Object.keys(prototypes) as UnitKind[];
+    const byKind = new Map<UnitKind, InstancedMesh>();
+    for (const kind of kinds) {
+      const capacity = data.units.filter(unit => unit.kind === kind).length;
+      if (!capacity) continue;
+      const batch = new InstancedMesh(instanceGeometry(prototypes[kind]), material, capacity);
+      batch.name = 'Theater ' + kind;
+      batch.frustumCulled = false;
+      batch.count = 0;
+      this.root.add(batch);
+      byKind.set(kind, batch);
+    }
+    this.batches = [...byKind.values()];
+    this.slots = data.units.map(unit => ({ batch: byKind.get(unit.kind)!, index: -1, from: new Vector3(),
+      position: new Vector3(), to: new Vector3(), yaw: 0, moving: unit.behavior.kind !== 'hold' }));
+  }
+
+  dispose() {
+    for (const batch of this.batches) { batch.dispose(); batch.geometry.dispose(); }
+    (this.batches[0]?.material as MeshBasicMaterial | undefined)?.dispose();
+    this.root.removeFromParent();
+  }
+
+  receive(snapshot: StrikeSnapshot, fresh: boolean, designation?: string | null) {
+    for (const batch of this.batches) batch.count = 0;
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i];
+      const target = snapshot.targets[i];
+      const visible = slot.index >= 0;
+      slot.index = -1;
+      if (!target.active) continue;
+      slot.index = slot.batch.count++;
+      slot.to.set(...target.position!);
+      slot.from.copy(fresh || !visible ? slot.to : slot.position);
+      const dx = slot.to.x - slot.from.x, dz = slot.to.z - slot.from.z;
+      if (dx * dx + dz * dz > 0.0001) slot.yaw = Math.atan2(-dx, -dz);
+      else if (fresh || !visible) slot.yaw = 0;
+      slot.batch.setColorAt(slot.index, !target.health ? this.wreck : designation === target.id ? this.locked : this.live);
+    }
+    for (const batch of this.batches) {
+      if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+      batch.visible = batch.count > 0;
+    }
+    this.render(0, true);
+  }
+
+  render(blend: number, all = false) {
+    for (const slot of this.slots) {
+      if (slot.index < 0 || (!all && !slot.moving)) continue;
+      slot.position.lerpVectors(slot.from, slot.to, blend);
+      this.placement.position.copy(slot.position);
+      this.placement.rotation.y = slot.yaw;
+      this.placement.updateMatrix();
+      slot.batch.setMatrixAt(slot.index, this.placement.matrix);
+      slot.batch.instanceMatrix.needsUpdate = true;
+    }
+  }
+}

@@ -7,7 +7,7 @@ import type { Vec3 } from './flight-math.ts';
 export const airMarkerHeight = 8;
 // Mission and combat state shared by the server and client. Mission definitions are in missions/catalog.ts.
 
-export const activities = ['flight', 'range', 'starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice'] as const;
+export const activities = ['flight', 'range', 'starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice', 'runtime-practice'] as const;
 export type Activity = typeof activities[number];
 export type StrikeActivity = Exclude<Activity, 'flight'>;
 
@@ -49,6 +49,7 @@ export interface StrikeSnapshot {
   complete: boolean;
   owner: string | null;
   targets: { id: string; health: number; position?: Vec3; active?: boolean }[];
+  theater?: import('./missions/theater/types.ts').TheaterSnapshot;
   convoy?: ConvoySnapshot;
   defense?: DefenseSnapshot;
   drops: { id: number; from: Vec3; to: Vec3; start: number; impact: number; style?: 'pulse' | 'enemy' | 'payload' }[];

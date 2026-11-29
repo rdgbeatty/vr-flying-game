@@ -1,3 +1,4 @@
+import type { HealthCursor } from './scripted.ts';
 import type { Vec3 } from '../../shared/flight-math.ts';
 import type { FlightPose } from '../../shared/flight-state.ts';
 import type { MissionTarget } from '../../shared/missions/catalog.ts';
@@ -21,6 +22,7 @@ export interface EnemyShot { from: Vec3; damage: number }
 /** What the shared combat core lets an objective do. */
 export interface ObjectiveHost {
   readonly targets: readonly Target[];
+  achieve?(id: string): void;
   addScore(points: number): void;
   /** Completes the mission. */
   complete(): void;
@@ -35,6 +37,7 @@ export interface ObjectiveStep {
   tick: number;
   /** The aircraft the objective follows: the first one in the room. */
   lead?: FlightPose;
+  wingman?: FlightPose;
   /** False when the mission needs a pilot and the lead aircraft has none. */
   pilotPresent: boolean;
   /** The mission is complete, aborted or failed. */
@@ -63,5 +66,5 @@ export interface Objective {
   payloadDelivered?(host: ObjectiveHost): void;
   /** The lead aircraft crashed or left the play area. */
   leadLost?(): void;
-  snapshot(): Pick<StrikeSnapshot, 'convoy' | 'defense'>;
+  snapshot(cursor?: HealthCursor, run?: number): Pick<StrikeSnapshot, 'convoy' | 'defense' | 'theater'>;
 }

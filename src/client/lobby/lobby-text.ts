@@ -46,6 +46,7 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
 }
 
 const goals: Record<Activity, string> = {
+  'runtime-practice': 'Enter the range, destroy the relay and follow the convoy',
   flight: 'Free flight, no targets',
   range: 'Unlimited practice on the range',
   starter: 'Destroy two marked ground targets',
@@ -183,7 +184,7 @@ export function earningsSummary(snapshot: Snapshot | undefined, earnings: Earnin
   if (!rewards.length) return 'Unscored practice';
   const earned = earnings?.room === snapshot.code && earnings.run === snapshot.strike.run ? earnings.earnings : emptyEarnings();
   const { convoy, defense, complete } = snapshot.strike;
-  const outcome = complete ? 'Mission complete' : convoy?.failed ? 'Convoy lost' : defense?.stage === 'lost' ? 'Bomber lost' :
+  const outcome = complete ? 'Mission complete' : snapshot.strike?.theater?.failed ? 'Mission failed' : convoy?.failed ? 'Convoy lost' : defense?.stage === 'lost' ? 'Bomber lost' :
     snapshot.phase === 'debrief' ? 'Mission ended' : 'Saved rewards';
   const lines = rewardKinds.filter((kind) => rewards.some((bucket) => bucket.kind === kind))
     .map((kind) => `${rewardNames[kind]} +${earned[kind]}`);

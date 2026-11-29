@@ -1,3 +1,5 @@
+import type { HealthCursor } from './objectives/scripted.ts';
+import { mission } from '../shared/missions/catalog.ts';
 import { STEP } from '../shared/flight.ts';
 import { PROTOCOL_VERSION, readClientMessage, type GameListing, type ServerMessage } from '../shared/protocol.ts';
 import { Room } from './room.ts';
@@ -18,7 +20,8 @@ function randomHex(bytes: number) {
 
 interface Connection {
   send: (message: string) => void;
-  membership?: { room: Room; playerId: string };
+  canSendSnapshot?: () => boolean;
+  membership?: { room: Room; playerId: string; cursor: HealthCursor };
   headset?: { id: string; nextReportAt: number; nextHeadlineAt: number };
   profile?: string;
   openingProfile?: boolean;
@@ -50,8 +53,8 @@ export class RoomServer {
     this.carry = 0;
   }
 
-  connect(send: Connection['send'], watchingGames = false) {
-    const connection: Connection = { send, watchingGames };
+  connect(send: Connection['send'], watchingGames = false, canSendSnapshot?: Connection['canSendSnapshot']) {
+    const connection: Connection = { send, watchingGames, canSendSnapshot };
     this.connections.add(connection);
     return {
       receive: (text: string | null) => this.receive(connection, text),
@@ -226,13 +229,13 @@ export class RoomServer {
         room.leave(playerId, now);
         return error('This flight profile is already in the room.');
       }
-      connection.membership = { room, playerId };
+      connection.membership = { room, playerId, cursor: { health: [] } };
       connection.watchingGames = false;
       send({ type: 'welcome', v: PROTOCOL_VERSION, playerId, code: room.code,
         ...(this.diagnostics ? { headsetLogging: true } : {}),
       });
       this.sendEarnings(connection, room);
-      send(room.snapshot());
+      if (connection.canSendSnapshot?.() !== false) send(room.snapshot(connection.membership.cursor));
       if (room.listed) this.publishGames();
       return;
     }
@@ -290,8 +293,13 @@ export class RoomServer {
     this.published += SNAPSHOT_MS * Math.floor((now - this.published) / SNAPSHOT_MS);
     const snapshots = new Map<Room, string>();
     for (const connection of this.connections) {
-      const room = connection.membership?.room;
-      if (!room) continue;
+      const membership = connection.membership;
+      if (!membership || connection.canSendSnapshot?.() === false) continue;
+      const { room, cursor } = membership;
+      if (mission(room.activity).theater) {
+        connection.send(JSON.stringify(room.snapshot(cursor)));
+        continue;
+      }
       let snapshot = snapshots.get(room);
       if (!snapshot) {
         snapshot = JSON.stringify(room.snapshot());

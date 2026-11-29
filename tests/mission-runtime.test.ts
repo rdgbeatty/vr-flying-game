@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ScriptedObjective, type HealthCursor } from '../src/server/objectives/scripted.ts';
+import type { ObjectiveHost, Target } from '../src/server/objectives/objective.ts';
+import { practiceScript } from '../src/server/mission-runtime/script.ts';
+import { practiceTheater as data } from '../src/shared/missions/theater/practice.ts';
+import { theaterTargets } from '../src/client/theater-targets.ts';
+import { killPayout, objectivePayout, type RewardBucket } from '../src/shared/rewards.ts';
+import { openLocalProfiles } from '../src/server/local-profiles.ts';
+import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import type { FlightPose } from '../src/shared/flight-state.ts';
+import { loadWeapons, StrikeRange } from '../src/server/strike.ts';
+import { fromMission, planProblem } from '../src/shared/missions/plan.ts';
+import { RoomServer } from '../src/server/room-server.ts';
+import { PROTOCOL_VERSION as v, type ClientMessage, type ServerMessage } from '../src/shared/protocol.ts';
+
+const activity = 'runtime-practice';
+const pose: FlightPose = { position: [0, 42, 180], orientation: [0, 0, 0, 1], velocity: [0, 0, 0], throttle: 0, assist: true };
+
+test('practice timeline replays zone entry, destruction, route progress and a timed wait tick for tick', () => {
+  const targets: Target[] = data.units.map(definition => ({ definition, health: definition.health,
+    position: [...definition.position], renewAt: 0, nextShot: 0 }));
+  let finished = false, score = 0;
+  const awards: string[] = [];
+  const host: ObjectiveHost = {
+    targets, complete: () => { finished = true; }, achieve: id => awards.push(id), addScore: points => { score += points; },
+    clearDrops() {}, holdDrops() {}, fireAtLead() {},
+  };
+  const heightAt = (x: number, z: number) => (x + z) / 100;
+  const script = new ScriptedObjective(data, practiceScript, host, heightAt);
+  const run = (start: number) => {
+    finished = false;
+    score = 0;
+    awards.length = 0;
+    const history = [];
+    let thresholdTick = -1;
+    for (let tick = 0; tick < 1000 && !finished; tick++) {
+      if (tick === 12) for (const target of targets.slice(0, 2)) target.health = 0;
+      script.step(host, { tick: start + tick, lead: pose, wingman: tick === 6 ? { ...pose, position: data.zones.entrance.center } : undefined,
+        finished, pilotPresent: true });
+      const state = script.snapshot().theater;
+      if (tick === 0) {
+        assert.equal(state.positions.length, 30);
+        assert.equal(state.groups.length, 5);
+        script.complete();
+        assert.equal(finished, false, 'cannot bypass primary objectives');
+      }
+      assert.equal(state.stage, tick < 6 ? 'ingress' : tick < 12 ? 'strike' : 'convoy');
+      assert.deepEqual(state.waypoints, data.stages[state.stage].waypoints);
+      if (tick >= 12) assert.ok(!state.groups.includes('patrol'));
+      const truck = targets[50].position;
+      assert.equal(truck[1], heightAt(truck[0], truck[2]));
+      assert.equal(targets[2].position[1], heightAt(targets[2].position[0], targets[2].position[2]));
+      if (tick === 1) {
+        assert.equal(targets[50].position[2] - targets[51].position[2], -12);
+        assert.ok(targets[70].position[1] > 62, 'air route follows altitude');
+      }
+      if (thresholdTick < 0 && script.progress('column') >= 0.3) thresholdTick = tick;
+      if (finished) assert.equal(tick, thresholdTick + 3);
+      history.push(state);
+    }
+    assert.equal(finished, true);
+    assert.equal(score, 25);
+    assert.deepEqual(awards, ['bonus', 'relay', 'convoy']);
+    return history;
+  };
+  const first = run(0);
+  script.restart();
+  assert.deepEqual(run(22000), first);
+});
+
+test('practice is excluded from Arcade and the abort zone fails the run', () => {
+  assert.ok(planProblem(fromMission(activity), 'arcade'));
+  const strike = new StrikeRange(activity);
+  strike.step(1, true, { ...pose, position: data.zones.abort.center });
+  assert.equal(strike.failed, true);
+  assert.equal(strike.ended, false);
+  strike.restart();
+  strike.step(2, true, pose);
+  assert.equal(strike.failed, false);
+  assert.equal(strike.snapshot(null).theater?.stage, 'ingress');
+});
+
+test('static health travels once per connection, survives late join, and resets on retry', () => {
+  const strike = new StrikeRange(activity);
+  const cursor: HealthCursor = { health: [] };
+  strike.step(1, true, pose);
+  const first = strike.snapshot(null, cursor);
+  const initial = theaterTargets(first, data);
+  assert.deepEqual(first.targets, []);
+  assert.deepEqual(first.theater!.health, []);
+  assert.equal(first.theater!.positions.length, 30);
+  assert.equal(initial.filter(t => t.active).length, 80);
+  const mount = aircraftDefinitions.trainer.weaponMounts!;
+  const ammo = loadWeapons(mount, activity);
+  const [x, , z] = data.units[0].position;
+  strike.fire('gun', 'blue', { ...pose, position: [x, 2, z + 30] }, mount, ammo, 2);
+  for (let tick = 2; tick <= 14; tick++) strike.step(tick, true, pose);
+  const hit = strike.snapshot(null, cursor);
+  assert.equal(hit.theater!.health.length, 1);
+  const hp = hit.theater!.health[0][1];
+  assert.ok(hp < data.units[0].health);
+  const hitTargets = theaterTargets(hit, data, { ...first, targets: initial });
+  const late = strike.snapshot(null, { health: [] });
+  assert.deepEqual(theaterTargets(late, data), hitTargets);
+  const next = strike.snapshot(null, cursor);
+  assert.deepEqual(next.theater!.health, []);
+  assert.equal(theaterTargets(next, data, { ...hit, targets: hitTargets })[0].health, hp);
+  strike.restart();
+  strike.step(200, true, pose);
+  const reset = strike.snapshot(null, cursor);
+  assert.equal(theaterTargets(reset, data, { ...hit, targets: hitTargets })[0].health, data.units[0].health);
+});
+
+test('a blocked transport skips snapshots until it can send again', t => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const rooms = new RoomServer();
+  let writable = false;
+  const received: ServerMessage[] = [];
+  const host = rooms.connect(message => received.push(JSON.parse(message)), false, () => writable);
+  const send = (message: ClientMessage) => host.receive(JSON.stringify(message));
+  send({ v, type: 'create', mode: 'sandbox' });
+  send({ v, type: 'plan', plan: fromMission(activity) });
+  send({ v, type: 'claim', seat: 'blue/pilot' });
+  send({ v, type: 'ready', ready: true });
+  send({ v, type: 'launch' });
+  now += 100;
+  rooms.advance();
+  assert.equal(received.some(entry => entry.type === 'snapshot'), false);
+  writable = true;
+  now += 100;
+  rooms.advance();
+  const snapshot = received.find(entry => entry.type === 'snapshot');
+  assert.equal(snapshot?.phase, 'flying');
+  assert.equal(snapshot?.strike?.theater?.positions.length, 30);
+});
+
+test('primary and secondary rewards persist once per profile and mission across replays', () => {
+  const rewards: RewardBucket[] = [{ kind: 'objective', amounts: { relay: 9, bonus: 3 } },
+    { kind: 'kills', perTarget: { 'relay-0': 2 } }];
+  const store = openLocalProfiles(':memory:');
+  try {
+    for (const profile of ['pilot', 'wing']) store.profiles.create(profile);
+    const awards = ['pilot', 'wing'].flatMap(profile => ['relay', 'bonus'].map(id => {
+      const payout = objectivePayout(activity, rewards, id)!;
+      assert.equal(payout.id, activity + '/objective/' + id);
+      return { ...payout, profile, id: profile + '/' + payout.id };
+    }));
+    assert.equal(store.profiles.award(awards).paid.length, 4);
+    assert.equal(store.profiles.award(awards).paid.length, 0);
+    assert.equal(store.profiles.get('pilot')?.balance, 12);
+    assert.equal(store.profiles.get('wing')?.balance, 12);
+    assert.equal(killPayout(activity, rewards, 1, 80, 'relay-0')?.credits, 2);
+    assert.equal(killPayout(activity, rewards, 2, 80, 'other'), undefined);
+  } finally { store.close(); }
+});

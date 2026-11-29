@@ -28,9 +28,10 @@ export function attachFlightServer(server: EventEmitter, diagnostics?: HeadsetDi
   });
 
   sockets.on('connection', (socket) => {
+    const canSend = () => socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 64_000;
     const connection = rooms.connect((message) => {
-      if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 64_000) socket.send(message);
-    });
+      if (canSend()) socket.send(message);
+    }, false, canSend);
     alive.add(socket);
     socket.on('pong', () => { alive.add(socket); });
     socket.on('error', () => socket.terminate());

@@ -1,3 +1,4 @@
+import type { HealthCursor } from './objectives/scripted.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, archetypes, seatId } from '../shared/aircraft.ts';
 import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
 import { maps } from '../shared/maps.ts';
@@ -18,7 +19,7 @@ import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
 import { clearedMissions, type Profile, type Unlock } from '../shared/progression.ts';
-import { completionPayouts, emptyEarnings, killPayout, type Payout, type RunEarnings } from '../shared/rewards.ts';
+import { completionPayouts, emptyEarnings, killPayout, objectivePayout, type Payout, type RunEarnings } from '../shared/rewards.ts';
 import type { Award } from './profiles.ts';
 
 interface Player {
@@ -227,7 +228,14 @@ export class Room {
     this.startRun();
     const scored = this.award && this.definition.rewards.length > 0;
     this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, plan.intensity, this.run,
-      scored ? { kill: () => this.payKill(), complete: () => this.payCompletion() } : undefined);
+      scored ? {
+        kill: (target) => this.payKill(target),
+        objective: (id) => {
+          const payout = objectivePayout(plan.mission, this.definition.rewards, id);
+          if (payout) this.pay([payout]);
+        },
+        complete: () => this.payCompletion(),
+      } : undefined);
     const positions = spawnPoints(plan.mission, plan.aircraft);
     for (const [index, archetype] of plan.aircraft.entries()) this.spawnAircraft(index, archetype, positions[index]);
     for (const player of this.players.values()) {
@@ -290,8 +298,8 @@ export class Room {
   }
 
   /** A run's nth kill pays only when no earlier run of this profile reached n kills. */
-  private payKill() {
-    const payout = killPayout(this.plan.mission, this.definition.rewards, ++this.kills, this.definition.targets.length);
+  private payKill(target: string) {
+    const payout = killPayout(this.plan.mission, this.definition.rewards, ++this.kills, this.definition.targets.length, target);
     if (payout) this.pay([payout]);
   }
 
@@ -711,7 +719,10 @@ export class Room {
     const followed = definition.followsLead ? lead : undefined;
     const pilotPresent = !definition.needsPilot || Boolean(lead && this.hasPilot(lead));
     const wave = this.strike?.wave;
-    this.strike?.step(this.tick, pilotPresent, followed?.state, followed?.spawn.id);
+    const observed = definition.theater ? (lead && this.hasPilot(lead) ? lead : undefined) : followed;
+    const wingman = definition.theater ? this.aircraft.get('orange') : undefined;
+    this.strike?.step(this.tick, pilotPresent, observed?.state, observed?.spawn.id,
+      wingman && this.hasPilot(wingman) ? wingman.state : undefined);
     // Endless defense restocks the gunner at each new wave.
     if (definition.endless && this.strike?.wave !== wave && followed?.crew && followed.config.crewMounts) {
       followed.crew.ammo = loadCrew(followed.config.crewMounts).ammo;
@@ -796,7 +807,7 @@ export class Room {
 
   get activity(): Activity { return this.plan.mission; }
 
-  snapshot(): Snapshot {
+  snapshot(cursor?: HealthCursor): Snapshot {
     const briefing = this.phase === 'briefing';
     const issue = this.phase !== 'flying' ? this.accessProblem() : undefined;
     const { suggestion } = this;
@@ -820,7 +831,7 @@ export class Room {
         if (poses) snapshot.poses = poses;
         return snapshot;
       }),
-      ...(this.strike ? { strike: this.strike.snapshot(this.owner()) } : {}),
+      ...(this.strike ? { strike: this.strike.snapshot(this.owner(), cursor) } : {}),
     };
   }
 }

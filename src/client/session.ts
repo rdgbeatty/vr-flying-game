@@ -1,3 +1,5 @@
+import { theaterTargets } from './theater-targets.ts';
+import { mission } from '../shared/missions/catalog.ts';
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
 import type { ClientMessage, GameListing, ServerMessage, Snapshot } from '../shared/protocol.ts';
 import type { Profile, Unlock } from '../shared/progression.ts';
@@ -186,6 +188,9 @@ export class ClientSession {
     const previous = this.snapshot;
     if (previous && snapshot.tick < previous.tick) return;
     const before = this.seat;
+    if (snapshot.strike?.theater) {
+      snapshot.strike.targets = theaterTargets(snapshot.strike, mission(snapshot.strike.activity).theater!, previous?.strike);
+    }
     this.snapshot = snapshot;
     this.seat = deriveSeat(snapshot, this.playerId, this.profile);
     this.events.snapshot(previous, before);

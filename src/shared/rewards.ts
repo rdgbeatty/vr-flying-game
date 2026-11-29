@@ -11,16 +11,18 @@ import type { Activity } from './strike.ts';
  */
 export type RewardBucket =
   | { kind: 'kills'; credits: number; max?: number }
+  | { kind: 'kills'; perTarget: Readonly<Record<string, number>> }
+  | { kind: 'objective'; amounts: Readonly<Record<string, number>> }
   | { kind: 'time'; thresholds: readonly { seconds: number; credits: number }[] }
   | { kind: 'clear'; credits: number };
 
 export type RewardKind = RewardBucket['kind'];
-export const rewardKinds = ['kills', 'time', 'clear'] as const satisfies readonly RewardKind[];
-export const rewardNames: Record<RewardKind, string> = { kills: 'Kills', time: 'Time', clear: 'First clear' };
+export const rewardKinds = ['kills', 'time', 'clear', 'objective'] as const satisfies readonly RewardKind[];
+export const rewardNames: Record<RewardKind, string> = { kills: 'Kills', time: 'Time', clear: 'First clear', objective: 'Objectives' };
 
 /** Credits one profile earned in one run, by bucket. */
 export type RunEarnings = Record<RewardKind, number>;
-export const emptyEarnings = (): RunEarnings => ({ kills: 0, time: 0, clear: 0 });
+export const emptyEarnings = (): RunEarnings => ({ kills: 0, time: 0, clear: 0, objective: 0 });
 
 /** One credit payment. `id` is unique per profile once prefixed with the profile, which makes the payment once-only. */
 export interface Payout {
@@ -30,10 +32,20 @@ export interface Payout {
 }
 
 /** The payment for a run's `kills`th kill. Kills beyond the bucket's limit pay nothing. */
-export function killPayout(mission: Activity, rewards: readonly RewardBucket[], kills: number, targets: number): Payout | undefined {
+export function killPayout(mission: Activity, rewards: readonly RewardBucket[], kills: number, targets: number, target?: string): Payout | undefined {
   const bucket = rewards.find((entry) => entry.kind === 'kills');
+  if (bucket && 'perTarget' in bucket) {
+    const credits = target && bucket.perTarget[target];
+    return credits ? { id: `${mission}/kills/${target}`, kind: 'kills', credits } : undefined;
+  }
   if (!bucket || kills > (bucket.max ?? targets)) return undefined;
   return { id: `${mission}/kills/${kills}`, kind: 'kills', credits: bucket.credits };
+}
+
+export function objectivePayout(mission: Activity, rewards: readonly RewardBucket[], id: string): Payout | undefined {
+  const bucket = rewards.find(entry => entry.kind === 'objective');
+  const credits = bucket?.amounts[id];
+  if (credits !== undefined) return { id: `${mission}/objective/${id}`, kind: 'objective', credits };
 }
 
 /** Payments for a completed run: the first clear, which also records the completion, and each time beaten. */

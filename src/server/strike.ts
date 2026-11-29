@@ -1,3 +1,5 @@
+import { ScriptedObjective, type HealthCursor } from './objectives/scripted.ts';
+import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
 import { fireBlocked, muzzlePoint, wrapAngle, type AimMount } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
 import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
@@ -83,8 +85,11 @@ function mountPosition(pose: FlightPose, position: Vec3, out?: Vec3): Vec3 {
   return offset;
 }
 
-function createObjective(definition: MissionDefinition, intensity: DefenseIntensity): Objective {
+const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = { 'runtime-practice': practiceScript };
+
+function createObjective(activity: StrikeActivity, definition: MissionDefinition, intensity: DefenseIntensity, host: ObjectiveHost): Objective {
   switch (definition.objective) {
+    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host);
     case 'range': return new RangeObjective();
     case 'escort': return new EscortObjective();
     case 'defense': return new DefenseObjective(intensity, Boolean(definition.endless));
@@ -94,7 +99,8 @@ function createObjective(definition: MissionDefinition, intensity: DefenseIntens
 
 /** Reports what Arcade pays for: each target destroyed, and completing the mission. */
 export interface StrikeRewards {
-  kill(): void;
+  kill(target: string): void;
+  objective?(id: string): void;
   complete(): void;
 }
 
@@ -131,14 +137,13 @@ export class StrikeRange {
     this.definition = mission(activity);
     this.rewards = rewards;
     this.armor = outerArmor[intensity];
-    this.objective = createObjective(this.definition, intensity);
     this.airTargets = this.definition.markerHeight === undefined;
     this.targets = this.definition.targets.map((definition) => ({
       definition, position: [...definition.position], health: definition.health, renewAt: 0, nextShot: 0,
     }));
-    for (const target of this.targets) this.objective.prepare?.(target);
     this.host = {
       targets: this.targets,
+      achieve: (id) => this.rewards?.objective?.(id),
       addScore: (points) => { this.score += points; },
       complete: () => { this.complete = true; },
       fireAtLead: (from, damage) => this.fireAtLead(from, damage),
@@ -150,6 +155,8 @@ export class StrikeRange {
         }
       },
     };
+    this.objective = createObjective(activity, this.definition, intensity, this.host);
+    for (const target of this.targets) this.objective.prepare?.(target);
   }
 
   /** Starts the next run; `run` numbers it when the room keeps its own count. */
@@ -324,7 +331,7 @@ export class StrikeRange {
 
   private targetCollision(target: Target, from: Vec3, direction: Vec3, traveled: number, end: number) {
     const position = target.position;
-    if (this.airTargets) return collisionDistance(from, direction, position, droneLow, droneHigh, traveled, end);
+    if (this.airTargets || target.definition.kind === 'air') return collisionDistance(from, direction, position, droneLow, droneHigh, traveled, end);
     if (target.definition.kind === 'armored') return collisionDistance(from, direction, position, armorLow, armorHigh, traveled, end);
     if (target.definition.kind === 'bunker') return collisionDistance(from, direction, position, bunkerLow, bunkerHigh, traveled, end);
     return Math.min(collisionDistance(from, direction, position, hullLow, hullHigh, traveled, end),
@@ -365,7 +372,7 @@ export class StrikeRange {
 
   private aimPoint(target: Target): Vec3 {
     const [x, y, z] = target.position;
-    return [x, y + 2, z];
+    return [x, target.definition.kind === 'air' ? y : y + 2, z];
   }
 
   private glideHeading({ pose: { yaw, pitch }, ray: { heading } }: Glide) {
@@ -382,7 +389,8 @@ export class StrikeRange {
     for (const target of this.targets) {
       if (!target.health || target.active === false) continue;
       const [x, y, z] = target.position;
-      if (Math.hypot(x - point[0], y + (this.airTargets ? 0 : 2) - point[1], z - point[2]) <= glideFlight.radius) {
+      const air = this.airTargets || target.definition.kind === 'air';
+      if (Math.hypot(x - point[0], y + (air ? 0 : 2) - point[1], z - point[2]) <= glideFlight.radius) {
         this.damage(target, glide.damage, aircraftId, tick, 'observer', undefined, id);
       }
     }
@@ -423,7 +431,8 @@ export class StrikeRange {
       const retained = target.definition.id === held;
       if ((!acquire && !retained) || !target.health || target.active === false) continue;
       const [x, y, z] = target.position;
-      const cueHeight = flying ? y + (this.airTargets ? 0 : 2) : markerHeight ?? y + airMarkerHeight;
+      const air = this.airTargets || target.definition.kind === 'air';
+      const cueHeight = flying ? y + (air ? 0 : 2) : air ? y + airMarkerHeight : (this.definition.theater ? y : 0) + markerHeight!;
       const dx = x - from[0], dy = cueHeight - from[1], dz = z - from[2];
       const along = dx * heading[0] + dy * heading[1] + dz * heading[2];
       if (along < 10 || along > 480) continue;
@@ -445,7 +454,7 @@ export class StrikeRange {
 
   private damage(target: Target, amount: number, aircraftId: string, tick: number, station?: 'observer',
     point = this.aimPoint(target), shot?: number) {
-    if (!target.health || this.finished) return;
+    if (!target.health || target.active === false || this.finished) return;
     target.health = Math.max(0, target.health - amount);
     if (target.health) {
       this.event(tick, 'hit', aircraftId, point, undefined, station, shot);
@@ -455,16 +464,16 @@ export class StrikeRange {
     this.event(tick, 'destroyed', aircraftId, point, undefined, station, shot);
     const complete = this.complete;
     this.objective.destroyed(this.host, target, tick);
-    this.rewards?.kill();
+    this.rewards?.kill(target.definition.id);
     if (!complete && this.complete) this.rewards?.complete();
   }
 
   /** Advances one tick. `lead` is the first aircraft, which defense missions protect. */
-  step(tick: number, pilotPresent = true, lead?: FlightPose, leadId = '') {
+  step(tick: number, pilotPresent = true, lead?: FlightPose, leadId = '', wingman?: FlightPose) {
     this.tick = tick;
     this.lead = lead ? { id: leadId, pose: lead } : undefined;
     const complete = this.complete;
-    this.objective.step(this.host, { tick, lead, pilotPresent, finished: this.finished });
+    this.objective.step(this.host, { tick, lead, wingman, pilotPresent, finished: this.finished });
     if (!complete && this.complete) this.rewards?.complete();
     if (!this.finished) this.stepProjectiles(tick);
     if (!this.finished) this.stepGlides(tick);
@@ -491,6 +500,7 @@ export class StrikeRange {
         continue;
       }
       for (const target of this.targets) {
+        if (target.definition.kind === 'air') continue;
         const [x, , z] = target.position;
         if (Math.hypot(x - drop.to[0], z - drop.to[2]) <= bombRadius) {
           this.damage(target, drop.damage, drop.aircraftId, tick);
@@ -501,14 +511,14 @@ export class StrikeRange {
     while (this.events.length > 0 && this.events[0].tick < tick - 30) this.events.shift();
   }
 
-  snapshot(owner: string | null): StrikeSnapshot {
+  snapshot(owner: string | null, cursor?: HealthCursor): StrikeSnapshot {
     const moving = this.definition.objective === 'escort' || this.definition.objective === 'defense';
     return {
       activity: this.activity, run: this.run, score: this.score, complete: this.complete, owner,
-      targets: this.targets.map(({ definition, health, position, active }) =>
+      targets: this.definition.theater ? [] : this.targets.map(({ definition, health, position, active }) =>
         ({ id: definition.id, health, ...(moving ? { position: [...position] as Vec3 } : {}),
           ...(active !== undefined ? { active } : {}) })),
-      ...this.objective.snapshot(),
+      ...this.objective.snapshot(cursor, this.run),
       drops: this.drops.map(({ aircraftId, damage, target, ...drop }) => drop), events: this.events.slice(),
       ...(this.glides.size ? { glides: [...this.glides.values()].map(({ pose }) =>
         ({ ...pose, position: [...pose.position] as Vec3 })) } : {}),
