@@ -1,6 +1,6 @@
 # PLAN.md — Cooperative VR Air Combat Sandbox
 
-**Status.** Phases 1–6 are complete. Phase 7 has saved Arcade progression, host-led mission changes within the same room, a mission tree opened by flying with aircraft bought separately, and a second island with the Swift. See the [Phase 7 plan](docs/phase-7-plan.md) for the remaining work. Phase 8 deployment is in place on GitHub Pages and Cloudflare Workers, with polish still open.
+**Status.** Phases 1–6 are complete. Phase 7 has saved Arcade progression, host-led mission changes within the same room, a mission tree opened by flying with aircraft bought separately, and a second island with the Swift. Phase 8 deployment is in place on GitHub Pages and Cloudflare Workers, and its cockpit, crew and weapon polish tasks are done; physical-headset checks remain. Phase 9 builds a large theater map with terrain cover, longer missions, AA threats, resupply and a cockpit map: see the [Phase 9 plan](docs/phase-9-plan.md).
 **Target:** Meta Quest 2 and Quest 3 (standalone WebXR), plus conventional desktop browsers  
 **Stack:** TypeScript, Meta Immersive Web SDK (IWSDK), Three.js, Vite, and a lightweight TypeScript multiplayer server  
 **Working title:** Cooperative Air Combat Sandbox (placeholder; no branding work yet)
@@ -30,7 +30,7 @@ If an SDK API or dependency differs from this plan, consult its official current
 
 Build a cooperative, approachable arcade air combat game inspired by the accessibility of War Thunder's arcade modes, the tactile cockpits of VTOL VR, and the variety of crewed aircraft in aerial combat games. It should offer enjoyable flying and shooting within minutes, not hours of aircraft familiarization.
 
-The primary use case is two people playing together on a home network, either in separate aircraft or as crew members of one aircraft. Either player can choose either role. One player may be more experienced with aviation than the other. The game must be fun even when the skill levels of the two players are very different.
+The primary use case is two people playing together, on the hosted game or on a home network, either in separate aircraft or as crew members of one aircraft. Either player can choose either role. One player may be more experienced with aviation than the other. The game must be fun even when the skill levels of the two players are very different.
 
 Use fictional, stylized vehicles and environments. Combat is against vehicles, robots, drones, turrets, and installations; avoid graphic injury, civilian targets, real-world targeting data, and realistic weapons procedures. Weapons are deliberately arcade abstractions, not simulations of real equipment.
 
@@ -42,7 +42,7 @@ Use fictional, stylized vehicles and environments. Combat is against vehicles, r
 4. **Satisfying combat:** Responsive arcade weapons, clear visual feedback, readable targets, sound, hit confirmation, and visible destruction.
 5. **Meaningful crew roles:** Both players have independent responsibilities, controls, and opportunities to contribute, with shared rewards.
 6. **Variety through reuse:** Different aircraft, seats and missions build on common infrastructure rather than becoming separate games.
-7. **Easy distribution:** Open a URL, join a private session, and play. No app-store submission, installation, accounts, or paid services for the core home-LAN experience.
+7. **Easy distribution:** Open a URL, join a private session, and play. No app-store submission, installation, accounts, or paid services.
 8. **Performance and comfort:** A modest, well-running game on Quest 2 is preferable to a visually impressive game that stutters. Support non-VR desktop play and mixed desktop/VR sessions.
 
 ## 2. The four flagship experiences
@@ -187,28 +187,40 @@ Initially use simple procedural meshes and primitive collision volumes. Do not b
 
 ### Mission types
 
-- Free play / training range: unlimited or generous ammunition, respawning targets, instant restart; always available.
-- Ground strike: destroy clearly marked enemy vehicle and installation props.
-- Moving targets: engage fictional convoys or ground drones following simple routes.
-- Convoy protection: keep friendly vehicles safe until they reach an objective.
-- Bomber defense / survival: protect a shared aircraft from waves of AI aircraft or drones.
-- Island campaign: a sequence of short missions, eventually unlocking aircraft and upgrades.
-- Non-combat optional challenges: formation checkpoints, landing practice, and races if the core is successful.
+The game has two tiers of missions.
+
+- **Training** on the two small islands: short exercises of 1 to 3 minutes that teach flying, each weapon and each crew role. They stay short, replayable and forgiving, with instant resets. Free play and the weapon drills are part of this tier.
+- **Theater** missions on large maps: 10 to 20 minutes, with dozens of targets spread over several sites, AA threats that can shoot the crew down, landing to rearm and repair, and a cockpit map. One large map comes first, and more maps may follow.
+
+Mission kinds include:
+- ground strike against sites of mixed targets, completed when the primary objectives are destroyed
+- convoy escort, where attackers start far away and approach so the crew can stop them before they reach attack range
+- convoy interdiction
+- close air support of a friendly position
+- intercepting enemy bombers
+- searching for targets hidden among decoys
+- helicopter landing-zone supply runs
+- a valley run through a canyon
+- bomber defense against waves of drones
+
+Formation, landing and race challenges remain possible later additions.
 
 ### Mission design principles
 
-- Aim for short, replayable sessions with minimal setup and minimal idle time.
-- Clearly show what the team must do next. Avoid text-heavy cockpit UI.
-- Support quick mission retry, quick aircraft respawn, and optional easy mode. No long punishment after a crash.
-- Reuse the same low-poly island environment, airfield, roads, targets, and mission state machine across early missions.
-- Keep AI deliberately simple: waypoint motion, readable enemy waves, basic attack/retreat behaviors, clear difficulty scaling. No sophisticated simulation is required.
-- Pilot and gunner should both contribute. Add optional route hold and assisted flight when the aircraft is otherwise too demanding; add pilot-side activities when the gunner would otherwise have all the fun.
+- **Terrain is cover.** Valleys, ridges, buildings and rock pillars block shots and line of sight, for the crew and for enemy guns alike. The pilot's flying sets the gunner up: flying along or above a valley gives long firing windows, while crossing it at a right angle gives almost none. Targets that move around obstructions reward the same teamwork.
+- **No general penalty for flying high.** There are no radar mechanics. Individual missions, such as the valley run, may set their own altitude rule as a challenge.
+- **Clearly show what the team must do next.** Use the cockpit map, waypoints and world markers rather than text-heavy cockpit UI.
+- **Keep failure recoverable.** Training resets instantly. In theater missions a destroyed aircraft respawns at a friendly airfield while the mission carries on, and difficulty sets how many losses the crew can take.
+- **Keep AI simple and readable:** route following, holding, orbiting, attacking within range, and readable waves. No sophisticated tactics.
+- **Both players contribute.** Give the pilot activities of their own (navigation, landing, positioning for the gunner) when the gunner would otherwise have all the fun.
+- **Write missions as TypeScript scripts.** Each is a small data file plus a deterministic script on a shared mission runtime that runs unchanged on Node and in the Worker. Do not use an embedded interpreter or a visual scripting engine ([Phase 9 plan, task 9.2](docs/phase-9-plan.md#92-mission-runtime)). The training missions keep their simpler objective classes.
 
-### Progression (later, not MVP)
+### Progression
 
-- Complete missions → earn credits → purchase upgrades/unlock aircraft → try more challenging missions. Credits are saved per player, and each participating player earns the full value of a crew accomplishment (Phase 7 owner decision).
-- Both players get credit for cooperative success, not just the player delivering the final hit.
-- Upgrades may alter arcade durability, cooldowns, ammunition, handling, and unlocked weapon categories. Avoid complex inventory and economy systems.
+- Completing missions earns credits, which buy aircraft and weapons. Missions open by completing the mission before them on a tree ([ADR 31](docs/adr/31-mission-tree.md)). Credits are saved per player, and each participating player earns the full value of a crew accomplishment.
+- Rewards are paid once per profile and mission, in buckets such as kills, time, objectives and first clear. Reward rules are catalog data, so they can be reworked.
+- The progression system is due for a rework, informed by the theater missions. The [Phase 9 plan, task 9.10](docs/phase-9-plan.md#910-progression-rework-interview) gathers the owner's direction.
+- Avoid complex inventory and economy systems.
 - Profiles are anonymous and remembered by the browser, with a private recovery code. They are stored in local SQLite for Node and in the room service's Durable Object storage when hosted. No external user accounts or microtransactions.
 
 ---
@@ -288,7 +300,7 @@ Gameplay content is defined in separate, typed catalogs that can grow independen
 
 ## 9. Rendering and performance
 
-- Build a simple low-poly island/airfield with a visible horizon, enough landmarks to navigate, stylized trees/buildings/roads, and readable target geometry. Use a small world initially; avoid photorealism, external maps, complex shaders, or procedural terrain systems until gameplay works.
+- Build a simple low-poly island/airfield with a visible horizon, enough landmarks to navigate, stylized trees/buildings/roads, and readable target geometry. Training islands stay small. Theater maps are larger, around 14 × 10 km, and are drawn as terrain tiles whose detail drops with distance, under fog that matches the far plane. One shared, deterministic height function defines the ground for both the server (collision and line of sight) and the client (drawing). Avoid photorealism, external maps and complex shaders.
 - Use procedural meshes or appropriately licensed simple assets, with consistent attribution. No dependence on a paid asset store or network-hosted assets at runtime.
 - Reuse meshes/materials and use instancing/pooling where profiling shows a benefit. Limit real-time shadows, expensive transparencies, particles, postprocessing, draw calls and garbage allocation in per-frame loops.
 - Set a nominal Quest 2 target of smooth 72 Hz operation where supported; use measured frame time, not a desktop FPS estimate, to assess. Add quality controls and adjust the environment/effects as needed. Quest 3 improvements are secondary to Quest 2 usability.
@@ -472,7 +484,7 @@ The bulwark station uses a powered glazed nose with a steady gunner seat and a r
 
 **Goal:** Turn the set of prototypes into a cohesive game with reasons to replay.
 
-- Generalize the working mission logic into simple reusable mission definitions with objectives, waves, spawn rules, and shared completion/failure conditions. Avoid a heavy visual scripting engine.
+- Generalize the working mission logic into simple reusable mission definitions with objectives, waves, spawn rules, and shared completion/failure conditions. Phase 9 adds scripted theater missions on a shared runtime (see §6).
 - Add a mission/aircraft/seat selection menu, difficulty settings, short tutorials and clear controls reference in both XR and desktop.
 - Add saved personal credits, a small upgrade list, and unlockable aircraft, weapons or missions. Point players toward Arcade. Keep Sandbox practice available for testing; it may be removed once Arcade covers practice, because it bypasses progression.
 - Add basic resupply/repair, return-to-base or mission transition mechanics if they improve pacing. Implement takeoff and landing challenges if desired and practical.
@@ -492,7 +504,7 @@ The bulwark station uses a powered glazed nose with a steady gunner seat and a r
 
 **Goal:** Improve the actual play experience and simplify repeated distribution rather than adding complexity indiscriminately.
 
-**Status: deployment done, polish remaining.** The production build deploys to GitHub Pages from `main`, and the room service runs on Cloudflare Workers Free. Headset timing reports reach Workers Logs. Physical-device profiling, comfort and ergonomics polish, and the extended test pass below are still open; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+**Status: deployment and polish tasks done, device checks remaining.** The production build deploys to GitHub Pages from `main`, and the room service runs on Cloudflare Workers Free. Headset timing reports reach Workers Logs. The [Phase 8 plan](docs/phase-8-plan.md) delivered seat interiors, auto-lock, console controls with a crew screen, the flown glide bomb and crewmate figures. Physical-device profiling and the extended test pass below are still open; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 - Profile and optimize on physical Quest 2 and Quest 3. Reduce unnecessary scene complexity, effects and allocations. Tune settings with measured data.
 - Polish cockpit ergonomics, controller feedback, readable indicators, sound, effects, art consistency, crash/restart transitions, and network resilience.
@@ -508,6 +520,31 @@ The bulwark station uses a powered glazed nose with a steady gunner seat and a r
 
 ---
 
+## Phase 9 — The theater
+
+**Depends on:** The mission tree and Phase 8 polish.
+
+**Status: planned.** The design, the owner decisions and the task briefs are in the [Phase 9 plan](docs/phase-9-plan.md).
+
+**Goal:** Grow from island exercises to longer missions on a large map, where the terrain shapes how the crew fights.
+
+- Make terrain and obstacles solid and shared by the server and client. Shots, locks and AA fire need a clear line of sight.
+- Add a mission runtime for scripted missions with sites, moving groups, stages, and primary and secondary objectives.
+- Build one large theater map with valleys, a canyon, a town, rock pillars, airfields and a forward helipad.
+- Add aircraft health, AA guns and a respawn rule. Let helicopters land, and let aircraft land to rearm and repair.
+- Add a moving map on a cockpit screen, with waypoints.
+- Write theater missions: strike, valley run, close air support, search, convoy escort, interdiction, intercept and supply run.
+- Rework the existing convoy escort so its attackers start far away.
+- Then interview the owner to rework progression.
+
+### Acceptance criteria
+
+- [ ] Terrain and obstacles stop aircraft, rounds, bombs and locks on every map, and the training missions still work.
+- [ ] Two players can fly a 10 to 20 minute theater mission together: navigating by the cockpit map, landing to rearm and repair, recovering from a loss, and completing it for rewards.
+- [ ] Convoy escort attackers can be destroyed before they reach attack range.
+- [ ] The theater runs within the Outer Island frame budget in emulation, and a physical-headset check is listed.
+- [ ] The room server stays within Cloudflare Workers Free limits with 80 mission units, measured.
+
 ## Phase ordering rationale and gates
 
 | Phase | First playable result | Key risk retired | Status |
@@ -519,12 +556,13 @@ The bulwark station uses a powered glazed nose with a steady gunner seat and a r
 | 5 | Defensive bomber | Enemy aircraft AI, survival and defensive turret play | Done |
 | 6 | Refined attack helicopter | Rotary-wing flight feel and tactile control tuning | Done |
 | 7 | Replayable game | Mission pacing, progression, role flexibility | In progress |
-| 8 | Reliable, polished distribution | Actual device performance, comfort and deployment robustness | Deployment done; polish open |
+| 8 | Reliable, polished distribution | Actual device performance, comfort and deployment robustness | Deployment and polish done; device checks open |
+| 9 | Long missions on a large map | Terrain cover, scale, resupply and navigation within free hosting | Planned |
 
 Phases 4–6 can be reprioritized after Phase 3 based on playtest results. The suggested order deliberately reuses fixed-wing flight for early crew experiments, develops combat before AI air combat, and postpones sophisticated helicopter tuning without postponing the helicopter architecture. If Phase 1 physical controls or networking are not enjoyable/reliable, fix them before moving on. If a later experience is not fun, improve or cut it rather than mechanically implementing every feature in this plan.
 
-## Explicit non-goals for the early project
+## Explicit non-goals
 
-Photorealistic simulation; realistic combat tactics, real-world weapon systems or weapon guidance; avionics replicas; accurate aircraft aerodynamics; detailed fuel or engine modeling; realistic startup procedures; a seamless open world (larger per-mission maps are planned); MMO architecture; public matchmaking; account systems; paid services; native APK packaging; external asset pipelines; and production-scale infrastructure.
+Photorealistic simulation; realistic combat tactics, real-world weapon systems or weapon guidance; avionics replicas; accurate aircraft aerodynamics; detailed fuel or engine modeling; realistic startup procedures; a seamless open world or free-roam mode (large per-mission maps are in Phase 9); radar and stealth mechanics; dogfighting AI fighters, weather, night and carrier operations (candidates for later phases); MMO architecture; public matchmaking; account systems; paid services; native APK packaging; external asset pipelines; and production-scale infrastructure.
 
 The success criterion is a small game two people genuinely enjoy playing together, with satisfying physical controls and a variety of cooperative flying and shooting experiences. Keep every phase pointed toward that outcome.
