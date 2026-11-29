@@ -706,7 +706,7 @@ export class Room {
     this.tick++;
     for (const player of this.players.values()) if (player.pose && now >= player.pose.expires) player.pose = undefined;
     const { definition } = this;
-    const { bounds: { ceiling, radius }, runway } = maps[definition.map];
+    const { bounds: { ceiling, radius }, runway, terrain } = maps[definition.map];
     const lead = this.lead;
     const followed = definition.followsLead ? lead : undefined;
     const pilotPresent = !definition.needsPilot || Boolean(lead && this.hasPilot(lead));
@@ -755,11 +755,11 @@ export class Room {
       // Lost input and Heading Hold use the existing stabilized flight mode.
       const preferredAssist = state.assist;
       if (!pilot?.flight || aircraft.hold !== null) state.assist = true;
-      const crashed = stepFlight(state, command, config, STEP, runway);
+      const crashed = stepFlight(state, command, config, STEP, runway, terrain);
       state.assist = preferredAssist;
       if (safeCollective) state.throttle = leverSetting;
       const [x, y, z] = state.position;
-      if (crashed || y < config.floor || y > ceiling || Math.hypot(x, z) > radius) {
+      if (crashed || y > ceiling || Math.hypot(x, z) > radius) {
         if (aircraft === followed) this.strike?.leadLost();
         this.reset(aircraft);
         continue;

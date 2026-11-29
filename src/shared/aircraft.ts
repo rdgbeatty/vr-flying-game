@@ -83,8 +83,6 @@ interface Airframe {
   /** Exterior model asset ids. A second aircraft of the same type uses the next livery. */
   liveries: readonly string[];
   stations: readonly Station[];
-  /** Below this altitude in metres the aircraft resets. */
-  floor: number;
   bankLimit: number;
   weaponMounts?: PilotMounts;
   crewMounts?: CrewMounts;
@@ -146,7 +144,7 @@ const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
 
 const trainer: FixedWingDefinition = {
   name: 'Trainer', model: 'fixed-wing', liveries: ['bluePlane', 'orangePlane'], stations: [pilot],
-  weaponMounts: fixedGuns, floor: 0, bankLimit: radians(30),
+  weaponMounts: fixedGuns, bankLimit: radians(30),
   aerodynamics: {
     mass: 850, wingArea: 17.5, chord: 1.55, span: 10,
     inertia: [1250, 1900, 1350], maxThrust: 2300, cruiseSpeed: 85 / KNOTS_PER_MPS,
@@ -214,7 +212,7 @@ export const aircraftDefinitions = {
     stations: [{ ...pilot, eye: [-0.43, 0.8, -1.05] }, { ...observer, eye: [0.43, 0.8, -0.8] }],
     gunner: { station: 'helicopter-glazing', turret: 'crewTurret', faces: 'forward' },
     aimMount: { position: [0, 0.18, -2.47], yawLimit: 1.05, pitchLimit: 0.6 },
-    floor: 5, defaultThrottle: 0.5,
+    defaultThrottle: 0.5,
     bankLimit: radians(17), pitchLimit: radians(15),
     turnRate: 0.90, response: 3.5, speed: { max: 24, vertical: 13 },
   },

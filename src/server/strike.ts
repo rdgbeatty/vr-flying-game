@@ -1,3 +1,5 @@
+import { maps } from '../shared/maps.ts';
+import type { Terrain } from '../shared/terrain/index.ts';
 import { fireBlocked, muzzlePoint, wrapAngle, type AimMount } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
 import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
@@ -8,7 +10,7 @@ import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import { airMarkerHeight, type GlidePose, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout } from '../shared/strike.ts';
 import {
-  bombPoint, bombRadius, glideFlight, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
+  bombLanding, bombRadius, glideFlight, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
 } from '../shared/weapons.ts';
 import { DefenseObjective } from './objectives/defense.ts';
 import { EscortObjective } from './objectives/escort.ts';
@@ -20,7 +22,7 @@ const releaseLock = Math.cos(radians(12));
 
 type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; target?: string };
 type Projectile = {
-  id: number; from: Vec3; direction: Vec3; distance: number; traveled: number;
+  id: number; from: Vec3; direction: Vec3; distance: number; traveled: number; blocked: boolean;
   aircraftId: string; damage: number; effect: 'gun' | 'arc' | 'burst'; station?: 'observer';
 };
 type Glide = {
@@ -83,10 +85,10 @@ function mountPosition(pose: FlightPose, position: Vec3, out?: Vec3): Vec3 {
   return offset;
 }
 
-function createObjective(definition: MissionDefinition, intensity: DefenseIntensity): Objective {
+function createObjective(definition: MissionDefinition, intensity: DefenseIntensity, terrain: Terrain): Objective {
   switch (definition.objective) {
     case 'range': return new RangeObjective();
-    case 'escort': return new EscortObjective();
+    case 'escort': return new EscortObjective(terrain);
     case 'defense': return new DefenseObjective(intensity, Boolean(definition.endless));
     default: return new TargetsObjective();
   }
@@ -104,6 +106,8 @@ export interface StrikeRewards {
  */
 export class StrikeRange {
   private readonly ray = { from: [0, 0, 0] as Vec3, heading: [0, 0, 0] as Vec3 };
+  private readonly terrain: Terrain;
+  private readonly end: Vec3 = [0, 0, 0];
   readonly activity: StrikeActivity;
   private readonly definition: MissionDefinition;
   private readonly objective: Objective;
@@ -125,18 +129,20 @@ export class StrikeRange {
   aborted = false;
   run = 0;
 
-  constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard', run = 0, rewards?: StrikeRewards) {
+  constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard', run = 0, rewards?: StrikeRewards,
+    terrain = maps[mission(activity).map].terrain) {
+    this.terrain = terrain;
     this.activity = activity;
     this.run = run;
     this.definition = mission(activity);
     this.rewards = rewards;
     this.armor = outerArmor[intensity];
-    this.objective = createObjective(this.definition, intensity);
+    this.objective = createObjective(this.definition, intensity, terrain);
     this.airTargets = this.definition.markerHeight === undefined;
     this.targets = this.definition.targets.map((definition) => ({
       definition, position: [...definition.position], health: definition.health, renewAt: 0, nextShot: 0,
     }));
-    for (const target of this.targets) this.objective.prepare?.(target);
+    for (const target of this.targets) this.prepare(target);
     this.host = {
       targets: this.targets,
       addScore: (points) => { this.score += points; },
@@ -166,8 +172,13 @@ export class StrikeRange {
       target.health = target.definition.health;
       target.renewAt = target.nextShot = 0;
       target.position = [...target.definition.position];
-      this.objective.prepare?.(target);
+      this.prepare(target);
     }
+  }
+
+  private prepare(target: Target) {
+    if (!this.airTargets) target.position[1] = this.terrain.heightAt(target.position[0], target.position[2]);
+    this.objective.prepare?.(target);
   }
 
   private get finished() { return this.aborted || this.complete || this.objective.failed; }
@@ -207,9 +218,10 @@ export class StrikeRange {
       this.fireGun(aircraftId, from, heading, mount.damage, tick, mount.id === 'arc-repeater' ? 'arc' : 'gun');
     } else {
       const id = this.event(tick, 'drop', aircraftId, from);
+      const landing = payload ? { to: [...this.objective.payloadTarget!] as Vec3, ticks: 35 } :
+        bombLanding(from, heading, this.terrain);
       this.drops.push({
-        id, from, to: payload ? [...this.objective.payloadTarget!] : bombPoint(from, heading), start: tick,
-        impact: tick + 35, aircraftId, damage: mount.damage, ...(payload ? { style: 'payload' as const } : {}),
+        id, from, to: landing.to, start: tick, impact: tick + landing.ticks, aircraftId, damage: mount.damage, ...(payload ? { style: 'payload' as const } : {}),
       });
     }
   }
@@ -316,10 +328,11 @@ export class StrikeRange {
   private fireGun(aircraftId: string, from: Vec3, heading: Vec3, damage: number, tick: number,
     effect: Projectile['effect'], station?: 'observer') {
     const range = station ? 480 : 360;
-    const distance = heading[1] < 0 ? Math.max(0, Math.min(range, -from[1] / heading[1])) : range;
-    if (!distance) return;
-    const id = this.event(tick, effect, aircraftId, from, alongShot(from, heading, distance), station);
-    this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction: heading, distance, traveled: 0 });
+    const end = alongShot(from, heading, range);
+    const blocked = this.terrain.segmentBlocked(from, end, end);
+    const distance = blocked ? Math.hypot(end[0]-from[0], end[1]-from[1], end[2]-from[2]) : range;
+    const id = this.event(tick, effect, aircraftId, from, end, station);
+    this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction: heading, distance, traveled: 0, blocked });
   }
 
   private targetCollision(target: Target, from: Vec3, direction: Vec3, traveled: number, end: number) {
@@ -346,7 +359,7 @@ export class StrikeRange {
       for (const target of this.targets) {
         if (!target.health || target.active === false) continue;
         const near = this.targetCollision(target, shot.from, shot.direction, shot.traveled, Math.min(end, distance));
-        if (near < distance) {
+        if (near < distance && (!shot.blocked || near < shot.distance)) {
           hit = target;
           distance = near;
         }
@@ -354,6 +367,9 @@ export class StrikeRange {
       if (hit) {
         this.damage(hit, this.projectileDamage(hit, shot), shot.aircraftId, tick, shot.station,
           alongShot(shot.from, shot.direction, distance), shot.id);
+      }
+      if (!hit && shot.blocked && end >= shot.distance) {
+        this.event(tick, 'impact', shot.aircraftId, alongShot(shot.from, shot.direction, end), undefined, shot.station, shot.id);
       }
       if (hit || end >= shot.distance) this.projectiles.splice(i, 1);
       else {
@@ -403,8 +419,10 @@ export class StrikeRange {
       pose.pitch = pitch;
       this.glideHeading(glide);
       const distance = glideFlight.speed * STEP;
-      const ground = heading[1] < 0 ? Math.max(0, -pose.position[1] / heading[1]) : Infinity;
-      let hit = ground;
+      for (let axis = 0; axis < 3; axis++) this.end[axis] = pose.position[axis] + heading[axis]*distance;
+      let hit = this.terrain.segmentBlocked(pose.position, this.end, this.end)
+        ? Math.min(distance, Math.hypot(this.end[0]-pose.position[0], this.end[1]-pose.position[1], this.end[2]-pose.position[2]))
+        : Infinity;
       for (const target of this.targets) {
         if (!target.health || target.active === false) continue;
         hit = Math.min(hit, this.targetCollision(target, pose.position, heading, 0, Math.min(distance, hit)));
@@ -423,13 +441,18 @@ export class StrikeRange {
       const retained = target.definition.id === held;
       if ((!acquire && !retained) || !target.health || target.active === false) continue;
       const [x, y, z] = target.position;
-      const cueHeight = flying ? y + (this.airTargets ? 0 : 2) : markerHeight ?? y + airMarkerHeight;
+      const cueHeight = flying ? y + (this.airTargets ? 0 : 2) : y + (markerHeight ?? airMarkerHeight);
       const dx = x - from[0], dy = cueHeight - from[1], dz = z - from[2];
       const along = dx * heading[0] + dy * heading[1] + dz * heading[2];
       if (along < 10 || along > 480) continue;
       const alignment = along / Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (retained && alignment >= releaseLock) return target;
-      if (acquire && alignment >= acquireLock && (!best || alignment > bestAlignment)) {
+      if (alignment < (retained ? releaseLock : acquireLock)) continue;
+      this.end[0] = x;
+      this.end[1] = y + (this.airTargets ? 0 : 2);
+      this.end[2] = z;
+      if (this.terrain.segmentBlocked(from, this.end)) continue;
+      if (retained) return target;
+      if (acquire && (!best || alignment > bestAlignment)) {
         best = target;
         bestAlignment = alignment;
       }

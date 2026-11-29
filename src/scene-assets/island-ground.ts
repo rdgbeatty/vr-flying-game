@@ -4,51 +4,11 @@ import {
 } from '@iwsdk/core';
 import { airstrip } from '../shared/runway.ts';
 
-export const islandCenterZ = -130;
-export const grassRadius = 615;
-export const islandStretch = 1.12;
+import { maps } from '../shared/maps.ts';
+import { islandCenterZ, grassRadius, islandStretch } from '../shared/terrain/islands.ts';
+import { smoothstep, terrainNoise } from '../shared/terrain/shapes.ts';
 
-// Keep the existing hill landmarks, with a gradual slope into the surrounding grass.
-const hills = [
-  [-302, -381, 93, 28],
-  [385, -245, 118, 35],
-  [-390, 52, 78, 23],
-  [235, -562, 74, 22],
-] as const;
-
-export function islandElevation(x: number, z: number) {
-  let y = 0;
-  for (const [hillX, hillZ, radius, height] of hills) {
-    const distance = Math.hypot(x - hillX, z - hillZ);
-    const slope = Math.max(0, 1 - (distance / radius) ** 2);
-    y += height * slope ** 2;
-  }
-  return y;
-}
-
-export function terrainSeed(x: number, z: number) {
-  const value = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
-  return value - Math.floor(value);
-}
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export function smoothstep(start: number, end: number, value: number) {
-  const t = Math.min(1, Math.max(0, (value - start) / (end - start)));
-  return t * t * (3 - 2 * t);
-}
-
-export function terrainNoise(x: number, z: number, period?: number) {
-  const left = Math.floor(x);
-  const top = Math.floor(z);
-  const sx = smoothstep(0, 1, x - left);
-  const sz = smoothstep(0, 1, z - top);
-  const sample = (u: number, v: number) => terrainSeed(period ? u % period : u, period ? v % period : v);
-  return lerp(
-    lerp(sample(left, top), sample(left + 1, top), sx),
-    lerp(sample(left, top + 1), sample(left + 1, top + 1), sx),
-    sz,
-  );
-}
+export const islandElevation = (x: number, z: number) => maps.island.terrain.heightAt(x, z);
 
 function grassDetail() {
   // Tile only the close detail. The underlying field colours vary over the whole island.

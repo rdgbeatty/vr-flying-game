@@ -23,10 +23,12 @@ const normalContact = {
 };
 
 /** Return true for a contact that requires a respawn. */
-export function checkRunwayContact(state: FixedWingState, config: FixedWingDefinition, airstrip: Runway): boolean {
+export function checkRunwayContact(state: FixedWingState, config: FixedWingDefinition, airstrip: Runway, terrainContact = false): boolean {
   const height = airstrip.surface + config.aerodynamics.gearHeight;
   if (state.position[1] > height) return false;
   const [x, , z] = state.position;
+  if (terrainContact && (Math.abs(x - airstrip.x) > airstrip.width / 2 ||
+    Math.abs(z - airstrip.z) > airstrip.length / 2)) return false;
   const [vx, vy, vz] = state.velocity;
   const speed = Math.hypot(vx, vz);
   const forward = rotateVector(state.orientation, 0, 0, -1);

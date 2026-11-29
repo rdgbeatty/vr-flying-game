@@ -4,7 +4,8 @@ import {
 } from '@iwsdk/core';
 import { airstrip } from '../shared/runway.ts';
 import { box } from './geometry.ts';
-import { islandCenterZ, islandStretch, makeGrass } from './island-ground.ts';
+import { beachRadius, beachHeight, islandCenterZ, islandStretch, seaLevel } from '../shared/terrain/islands.ts';
+import { makeGrass } from './island-ground.ts';
 import { makeAirfieldVegetation, makeRunwayDetails } from './island-landmarks.ts';
 
 const material = (color: number) => new MeshBasicMaterial({ color });
@@ -47,7 +48,6 @@ const white = material(0xe8dfc7);
 const rust = material(0xb75d45);
 const stone = material(0x49665c);
 const seaMaterial = makeSea();
-export const seaLevel = -5;
 
 export function makeOcean(radius: number, z: number, shorelines: Vector2[][] = []) {
   let geometry;
@@ -86,7 +86,7 @@ function disk(radius: number, y: number, color: MeshBasicMaterial, stretch = 1) 
 }
 // Render the beach and sea after the opaque ground so covered pixels can fail the depth test.
 island.add(makeOcean(5300, islandCenterZ));
-disk(658, -1.8, sand, islandStretch).renderOrder = 1;
+disk(beachRadius, beachHeight, sand, islandStretch).renderOrder = 1;
 island.add(makeGrass());
 island.add(makeAirfieldVegetation(), makeRunwayDetails(pavementPaint, white));
 box(island, [airstrip.width, airstrip.thickness, airstrip.length], road,

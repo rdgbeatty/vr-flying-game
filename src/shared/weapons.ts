@@ -1,3 +1,4 @@
+import type { Terrain } from './terrain/index.ts';
 import { radians, type Vec3 } from './flight-math.ts';
 
 // Weapon systems. Aircraft mount them at stations; missions decide how much ammunition each mount starts with.
@@ -94,4 +95,21 @@ export interface CrewReadout {
   weapon: CrewWeapon;
   ammo: Record<CrewWeapon, number>;
   readyAt: Record<CrewWeapon, number>;
+}
+
+/** First contact on the arcade bomb's 35-tick parabola. Used for both the sight and the authoritative drop. */
+export function bombLanding(from: Vec3, heading: Vec3, terrain: Terrain) {
+  const to = bombPoint(from, heading);
+  to[1] = terrain.heightAt(to[0], to[2]);
+  const previous: Vec3 = [...from], next: Vec3 = [0, 0, 0];
+  const ticks = 35;
+  for (let tick = 1; tick <= ticks; tick++) {
+    const t = tick/ticks;
+    next[0] = from[0] + (to[0]-from[0])*t;
+    next[1] = from[1] + (to[1]-from[1])*t*t;
+    next[2] = from[2] + (to[2]-from[2])*t;
+    if (terrain.segmentBlocked(previous, next, next)) return { to: next, ticks: tick };
+    previous[0] = next[0]; previous[1] = next[1]; previous[2] = next[2];
+  }
+  return { to, ticks };
 }

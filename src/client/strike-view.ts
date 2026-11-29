@@ -1,3 +1,4 @@
+import { maps } from '../shared/maps.ts';
 import {
   BufferGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial,
   Vector3, type World,
@@ -8,7 +9,7 @@ import { mission, missions, type MissionTarget } from '../shared/missions/catalo
 import { armorUp } from '../shared/missions/outer-island.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
-import { bombPoint, bombRadius, tracerSpeed } from '../shared/weapons.ts';
+import { bombLanding, bombRadius, tracerSpeed } from '../shared/weapons.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 import type { AircraftView } from './visuals.ts';
@@ -198,6 +199,7 @@ export class StrikeView {
     this.movePeriod = clamp(now - this.arrivedAt, 33, 140);
     this.arrivedAt = now;
     const definition = mission(snapshot.activity);
+    const terrain = maps[definition.map].terrain;
     const air = definition.markerHeight === undefined;
     const markerHeight = glide ? (air ? 0 : 2) : definition.markerHeight ?? airMarkerHeight;
     this.defenseCue.receive(snapshot, fresh, flight, observer);
@@ -217,6 +219,7 @@ export class StrikeView {
       const intact = armorUp(hp, spec.health);
       target.root.name = `Range target ${info.id}`;
       target.to.set(...(info.position ?? spec.position));
+      if (!info.position && !air) target.to.y = terrain.heightAt(target.to.x, target.to.z);
       target.from.copy(fresh || newlyVisible ? target.to : target.root.position);
       target.root.position.copy(target.from);
       target.diamond.position.y = target.lockBox.position.y = markerHeight;
@@ -247,14 +250,14 @@ export class StrikeView {
     if (!air && !snapshot.defense && bombMount && !observer && !snapshot.complete && flight?.weapons &&
       flight.weapons.bomb !== 0 && flight.weapons.bombReadyAt <= tick) {
       const offset = rotateVector(flight.orientation, ...bombMount.position);
-      const point = bombPoint([flight.position[0] + offset[0], flight.position[1] + offset[1], flight.position[2] + offset[2]],
-        rotateVector(flight.orientation, 0, 0, -1));
+      const { to: point } = bombLanding([flight.position[0] + offset[0], flight.position[1] + offset[1], flight.position[2] + offset[2]],
+        rotateVector(flight.orientation, 0, 0, -1), terrain);
       this.dropReady = snapshot.targets.some(({ id, health, position }) => {
         const [x, , z] = position ?? this.targetSpec(snapshot, id)?.position ?? [Infinity, 0, Infinity];
         return health > 0 && Math.hypot(x - point[0], z - point[2]) <= bombRadius;
       });
       this.dropCue.visible = true;
-      this.dropCue.position.set(point[0], 0.28, point[2]);
+      this.dropCue.position.set(point[0], point[1] + 0.28, point[2]);
       this.dropCue.material.color.setHex(this.dropReady ? cueReady : cueGold);
     }
     for (const event of snapshot.events) {
@@ -342,7 +345,7 @@ export class StrikeView {
       const t = clamp((tick - drop.start) / (drop.impact - drop.start), 0, 1);
       const height = drop.style ?
         drop.from[1] + (drop.to[1] - drop.from[1]) * t :
-        drop.from[1] * (1 - t * t);
+        drop.from[1] + (drop.to[1] - drop.from[1]) * t * t;
       mesh.material.color.setHex(drop.style === 'enemy' ? 0xff6c48 :
         drop.style === 'pulse' ? 0x80eaff : 0xffbc68);
       mesh.scale.setScalar(drop.style === 'enemy' ? 1.4 : 0.85);

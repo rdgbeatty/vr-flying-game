@@ -5,9 +5,10 @@ import {
 import { maps } from '../shared/maps.ts';
 import { outerTargets } from '../shared/missions/outer-island.ts';
 import { box } from './geometry.ts';
-import { terrainNoise, terrainSeed } from './island-ground.ts';
+import { terrainNoise, terrainSeed } from '../shared/terrain/shapes.ts';
 import { makeOcean } from './island.scene-asset.ts';
-import { makeOuterLand, outerLandmasses, outerUpland } from './outer-island-ground.ts';
+import { outerLandmasses } from '../shared/terrain/islands.ts';
+import { makeOuterLand } from './outer-island-ground.ts';
 
 const { runway } = maps['outer-island'];
 const concrete = new MeshLambertMaterial({ color: 0x8d9082 });
@@ -116,7 +117,7 @@ function makeLandmarks() {
   towerSection(lighthouse, 0, 0, 40.2, 2.2, 6.8, 6.8, steel);
   towerSection(lighthouse, 0, 0, 42.2, 5.8, 5.3, 5.3, glass);
   towerSection(lighthouse, 0, 0, 47.8, 5.3, 7.1, 0.5, roof);
-  lighthouse.position.set(1433, outerUpland(1433, -937), -937);
+  lighthouse.position.set(1433, maps['outer-island'].terrain.heightAt(1433, -937), -937);
   landmarks.add(lighthouse);
   return landmarks;
 }
@@ -142,7 +143,7 @@ function makePines() {
       const distance = Math.sqrt(terrainSeed(i, 24)) * 57;
       const x = east + Math.cos(angle) * distance;
       const z = south + Math.sin(angle) * distance;
-      const y = outerUpland(x, z) - 0.9;
+      const y = maps['outer-island'].terrain.heightAt(x, z) - 0.9;
       const height = 6 + terrainSeed(i, 29) * 7;
       const width = height * (0.17 + 0.07 * terrainSeed(i, 31));
       placement.position.set(x, y + height * 0.31, z);
