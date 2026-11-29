@@ -1,36 +1,110 @@
-import { Vector3 } from '@iwsdk/core';
-import type { SeatControls, SwitchAction } from './cockpit-actions.ts';
+import { Euler, Vector3 } from '@iwsdk/core';
+import type { Archetype, SeatRole } from '../shared/aircraft.ts';
+import type { Vec3 } from '../shared/flight-math.ts';
+import type { ConsoleSwitch, PanelSpec, Placement, SideConsole } from '../scene-assets/control-panel.scene-asset.ts';
 
-// Seat-local positions of cockpit controls in metres, relative to the eye point.
+// Seat-local positions of cockpit controls in metres, relative to the eye point, with the seat facing -Z.
 
 export const controlLocations = {
   stick: new Vector3(0.25, -0.42, -0.53),
   throttle: new Vector3(-0.31, -0.43, -0.48),
   aim: new Vector3(0.22, -0.38, -0.39),
-  recenter: new Vector3(-0.075, -0.31, -0.50),
-  assist: new Vector3(-0.23, -0.31, -0.50),
-  reset: new Vector3(0.09, -0.31, -0.50),
-  drop: new Vector3(0.42, -0.33, -0.47),
-  restart: new Vector3(-0.42, -0.34, -0.50),
-  hold: new Vector3(0.42, -0.47, -0.42),
-  zoom: new Vector3(0.02, -0.30, -0.48),
-  reach: new Vector3(0.33, -0.39, -0.43),
-  'gunner-help': new Vector3(0.39, -0.27, -0.49),
-  lobby: new Vector3(0.015, -0.56, -0.29),
-  'switch-seat': new Vector3(0.093, -0.56, -0.29),
 };
-const gunnerRestart = new Vector3(-0.32, -0.44, -0.43);
-const gunnerRecenter = new Vector3(-0.15, -0.44, -0.43);
-/** The lobby half of the lap tablet when it also offers a seat change. */
-const assistedLobby = new Vector3(-0.063, -0.56, -0.29);
 
-export function switchLocation({ capabilities, seatSwitch }: SeatControls, action: SwitchAction) {
-  if (action === 'lobby' && seatSwitch.label) return assistedLobby;
-  if (capabilities.role === 'observer') {
-    if (action === 'restart') return gunnerRestart;
-    if (action === 'recenter') return gunnerRecenter;
+/** The Portside gunner's scope, low on the right below the port window. Mirrored with Stick on left. */
+export const scopePlacement = { position: [0.50, -0.36, -0.40] as Vec3, pitch: -0.55, yaw: -0.85 };
+
+/** A screen at `position` with its face turned toward the eye. */
+function facing(position: Vec3, scale = 1): Placement {
+  return { position, normal: [-position[0], -position[1], -position[2]], scale };
+}
+
+interface SeatPanel {
+  /** The crew screen's centre, before mirroring: on the free hand's side, which is the left. */
+  readonly screen: Vec3;
+  readonly scale?: number;
+  readonly mount: 'console' | 'bracket';
+  /** The free hand's console (left) and the stick hand's (right), before mirroring. */
+  readonly free?: SideConsole;
+  readonly stick?: SideConsole;
+  /** The toggles, x and z on the free console's top, and the bomb switch on the stick console's. */
+  readonly toggles?: readonly (readonly [number, number])[];
+  readonly bomb?: readonly [number, number];
+  /** Pilots' throttles run in a gate on the free console. */
+  readonly gate?: boolean;
+}
+
+const deck = (inner: number, outer: number, top: number, front = -0.68, back = 0.14): SideConsole =>
+  ({ inner, outer, top, rise: 0.03, front, back, floor: -0.80 });
+
+/**
+ * Single-seat tubs are about a metre wide at the hip, so their consoles are narrow and the screen is smaller. The
+ * throttle comes up through the free console; the stick stands just inboard of the other. Every console sits well
+ * below the 12° lower edge of the clear forward view.
+ */
+const narrowPilot: SeatPanel = {
+  screen: [-0.395, -0.44, -0.04], scale: 0.8, mount: 'console', gate: true,
+  free: deck(-0.27, -0.50, -0.53), stick: deck(0.34, 0.50, -0.53),
+  toggles: [[-0.435, -0.40], [-0.435, -0.31]], bomb: [0.42, -0.42],
+};
+const widePilot: SeatPanel = {
+  screen: [-0.50, -0.40, -0.04], mount: 'console', gate: true,
+  free: deck(-0.27, -0.70, -0.51), stick: deck(0.34, 0.70, -0.51),
+  toggles: [[-0.50, -0.42], [-0.50, -0.33]], bomb: [0.50, -0.42],
+};
+const gunnerPanel: SeatPanel = {
+  screen: [-0.46, -0.42, -0.04], scale: 0.9, mount: 'console', free: deck(-0.30, -0.62, -0.53, -0.36),
+};
+
+const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
+  'trainer/pilot': narrowPilot, 'trainer/observer': gunnerPanel,
+  'swift/pilot': narrowPilot, 'swift/observer': gunnerPanel,
+  'bulwark/pilot': narrowPilot,
+  // The nose and ball gunners ride their turrets, so the screen is bracketed to the seat inside the glazing.
+  'bulwark/observer': { screen: [-0.43, -0.36, -0.08], scale: 0.8, mount: 'bracket' },
+  'fortress/pilot': widePilot, 'fortress/observer': gunnerPanel,
+  'bomber/pilot': widePilot,
+  'bomber/observer': { screen: [-0.34, -0.33, -0.06], scale: 0.62, mount: 'bracket' },
+  // The Kestrel's seats sit side by side, each close to its own door.
+  'helicopter/pilot': narrowPilot,
+  'helicopter/observer': { ...gunnerPanel, screen: [-0.42, -0.44, -0.04], scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.36) },
+};
+
+const scopeTurn = new Euler();
+const zoomOffset = new Vector3();
+const zoomNormal = new Vector3();
+const zoomUp = new Vector3();
+
+/**
+ * Where one seat's consoles go and which switches they carry. Stick on left mirrors the layout, so the screen and
+ * the toggles stay under the free hand and the bomb switch beside the stick.
+ */
+export function panelSpec(archetype: Archetype, role: SeatRole, switches: readonly ConsoleSwitch[], mirror: boolean): PanelSpec {
+  const seat = panels[`${archetype}/${role}`];
+  const side = mirror ? -1 : 1;
+  const flip = ([x, y, z]: Vec3): Vec3 => [x * side, y, z];
+  const flipConsole = (entry?: SideConsole) => entry && { ...entry, inner: entry.inner * side, outer: entry.outer * side };
+  const flipPoint = (entry?: readonly [number, number]) => entry && [entry[0] * side, entry[1]] as const;
+  let zoom: Placement | undefined;
+  if (switches.includes('zoom')) {
+    // Below the scope's inboard corner, on its shelf and at its angle.
+    const { position, pitch, yaw } = scopePlacement;
+    scopeTurn.set(pitch, yaw, 0, 'YXZ');
+    zoomOffset.set(-0.12, -0.16, 0.01).applyEuler(scopeTurn);
+    zoomNormal.set(0, 0, 1).applyEuler(scopeTurn);
+    zoomUp.set(0, 1, 0).applyEuler(scopeTurn);
+    zoom = {
+      position: flip([position[0] + zoomOffset.x, position[1] + zoomOffset.y, position[2] + zoomOffset.z]),
+      normal: flip(zoomNormal.toArray() as Vec3), up: flip(zoomUp.toArray() as Vec3),
+    };
   }
-  return controlLocations[action];
+  return {
+    screen: facing(flip(seat.screen), seat.scale ?? 1), mount: seat.mount, switches,
+    free: flipConsole(seat.free), stick: flipConsole(seat.stick),
+    toggles: seat.toggles?.map((entry) => flipPoint(entry)!), bomb: flipPoint(seat.bomb),
+    gate: seat.gate ? flipPoint([controlLocations.throttle.x, controlLocations.throttle.z]) : undefined,
+    zoom,
+  };
 }
 
 /** The powered-nose yoke handle for one hand, moved fore or aft by the Reach setting. */

@@ -22,15 +22,16 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | --- | --- |
 | `session.ts` | `ClientSession`: everything the server has said, plus every player request. It derives the seat context on each snapshot. Pure. |
 | `seat-context.ts` | `deriveSeat()`: the player's seat, aircraft, station and `SeatCapabilities`, which say what the seat may do. Also the Assisted Crew seat-switch offer. Pure. |
-| `cockpit-actions.ts` | Cockpit action ids and `switchVisible()`. Pure. |
-| `settings.ts` | `Store` plus comfort settings and lobby options shared by the desktop page and the VR menu. Pure. |
+| `cockpit-actions.ts` | Cockpit action ids, the console `panelSwitches` and `switchVisible()`. Pure. |
+| `cockpit-menu.ts`, `crew-screen.ts` | `CrewMenu`: the crew screen's Mission, Comfort, Help and Performance pages as tiles, pure. The VR cockpit draws it on a console screen with the lobby renderer; the desktop flight panel draws its Mission tiles as buttons ([ADR 26](adr/26-control-panels.md)). |
+| `settings.ts` | `Store` plus comfort settings, the `comfortRows` every menu lists, and lobby options. Pure. |
 | `flight-text.ts`, `lobby/lobby-text.ts` | Text and choices for the HUD and both lobbies. Pure. |
 | `lobby/lobby-menu.ts` | `LobbyMenu`: every lobby page as tiles (home, join, hangar, settings, the briefing hub and its mission, aircraft and seat pickers). Both lobbies draw it. Pure. |
 | `lobby/desktop-lobby.ts`, `flight-panel.ts` | DOM views of `index.html`: the lobby tiles, and the seated panel with comfort settings. |
 | `lobby/immersive-lobby.ts`, `immersive-menu.ts` | The VR lobby: a touch panel within reach, drawn on a canvas. Touch, thumbstick with A/X, and B/Y for back. |
 | `thumbnails.ts` | Aircraft pictures for the lobby tiles, rendered once at load from the procedural models. |
 | `input.ts` | `CockpitInput`: keyboard, mouse, gamepad and tracked controllers to commands and actions. It reads capabilities and settings and never sets them. |
-| `cockpit.ts`, `cockpit-layout.ts`, `instruments.ts`, `strike-panel.ts`, `gunner-scope.ts` | The local cockpit: control positions, meshes, instruments and displays. |
+| `cockpit.ts`, `cockpit-layout.ts`, `instruments.ts`, `strike-panel.ts`, `gunner-scope.ts` | The local cockpit: control positions, each seat's consoles (`panelSpec`, built from `scene-assets/control-panel.scene-asset.ts`), instruments and displays. |
 | `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering. |
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
@@ -44,8 +45,8 @@ Server messages arrive through `connection.ts` into `ClientSession.receive()`. T
 | Task | Files |
 | --- | --- |
 | Lobby behavior on desktop or in VR | `session.ts` for requests and state, `lobby/lobby-menu.ts` for pages and tiles, `lobby/lobby-text.ts` for shared labels. The renderers in `lobby/desktop-lobby.ts` and `immersive-menu.ts` rarely change. Test in `tests/client.test.ts`. |
-| What a seat may do, or which switches appear | `seat-context.ts`, `cockpit-actions.ts`, then `cockpit-layout.ts` for positions and `cockpit.ts` for meshes. |
-| A comfort setting | `settings.ts`, the control in `index.html` and `flight-panel.ts`, the row in `lobby/immersive-lobby.ts`, and whichever module uses it. |
+| What a seat may do, or which switches appear | `seat-context.ts`, `cockpit-actions.ts`, then `cockpit-menu.ts` for crew-screen choices, or `cockpit-layout.ts` and `scene-assets/control-panel.scene-asset.ts` for console switches. |
+| A comfort setting | A field in `CockpitSettings` and one entry in `comfortRows` (`settings.ts`), then whichever module uses it. The VR lobby, the crew screen and the desktop panel list the rows. |
 | HUD or control-guide text | `flight-text.ts` |
 | Controller or keyboard mapping | `input.ts` and `cockpit-layout.ts` |
 | A new client-to-server message | `shared/protocol.ts` (type, `readClientMessage`, `PROTOCOL_VERSION`), `server/room-server.ts` or `server/room.ts`, and `client/session.ts`. Deploy the Worker with Wrangler. |

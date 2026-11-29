@@ -86,6 +86,29 @@ export const gunnerLesson = [
   },
 ] as const;
 
+/** Short VR control reminders for the crew screen's Help page. */
+export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): string[] {
+  if (seat.flies) {
+    const lines = [seat.rotaryPilot ? 'Grip the cyclic to fly and the collective for lift.' :
+      'Grip the stick to fly and the throttle for power.'];
+    if (seat.armedAircraft && !seat.payloadPilot) lines.push('Trigger on the held stick fires the guns.');
+    if (seat.armedAircraft && !seat.payloadLocked && (!seat.crewPilot || seat.payloadPilot)) {
+      lines.push(`A or X on the stick hand ${seat.payloadPilot ? 'drops the payload' : 'drops a bomb'}: the guarded BOMB switch.`);
+    }
+    if (seat.crewPilot || seat.rotaryPilot) {
+      lines.push(`A or X on the other hand: ${holdLabel(seat, flight)}, the HOLD switch.`);
+    }
+    lines.push('The ASSIST switch flies a steadier, assisted aircraft.', 'B or Y recenters the view.');
+    return lines;
+  }
+  if (!seat.gunner) return ['Grab the amber grip to point, or hold trigger and point.', 'B or Y recenters the view.'];
+  const lines = [seat.poweredTurret ? 'Hold either yoke handle and push it the way to turn.' : 'Grab the amber grip to aim.',
+    'Squeeze the trigger to fire. A or X cycles weapons.', 'Pulse and Glide bomb lock on: wait for the box and tone.'];
+  if (seat.scopeAvailable) lines.push('Press the thumbstick or the ZOOM button for 1×, 2× and 4×.');
+  lines.push('B or Y recenters the view.');
+  return lines;
+}
+
 function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
   if (strike && mission(strike.activity).endless) return ' Keep the aircraft inside the island flight area. Use R to retry.';
   if (seat.payloadPilot) return ' Follow the gates. B drops the payload when the display is ready. R retries the sortie.';

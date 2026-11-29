@@ -1,0 +1,179 @@
+import type { CockpitAction, SeatControls } from './cockpit-actions.ts';
+import { switchVisible } from './cockpit-actions.ts';
+import { crewHelp, stationTitle, flightMode } from './flight-text.ts';
+import type { FrameTiming } from './frame-timing.ts';
+import type { MenuSection, MenuTile, MenuView } from './lobby/lobby-menu.ts';
+import { canEndSortie } from './lobby/lobby-text.ts';
+import type { ClientSession } from './session.ts';
+import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type ComfortRow, type Store } from './settings.ts';
+
+// The crew screen: every seated choice that is not a console switch, as pages of tiles. The VR cockpit draws it on a
+// screen built into a side console with the lobby's tile renderer, and the desktop flight panel draws the same tiles
+// as buttons, so both always offer the same choices.
+
+export type CrewPage = 'mission' | 'comfort' | 'help' | 'performance';
+export const crewPages: readonly CrewPage[] = ['mission', 'comfort', 'help', 'performance'];
+const pageNames: Record<CrewPage, string> = { mission: 'Mission', comfort: 'Comfort', help: 'Help', performance: 'Performance' };
+
+/** A destructive choice must be pressed a second time within this many milliseconds. */
+export const CONFIRM_MS = 4000;
+
+export interface CrewMenuActions {
+  /** A seat action: assist, reset, restart, recenter or gunner-help. */
+  action(action: CockpitAction): void;
+  returnToLobby(): void;
+  switchSeat(): void;
+  /** The page or a pending confirmation changed: redraw. */
+  changed(): void;
+  /** The player is leaving their seat for the lobby. */
+  exiting(): boolean;
+}
+
+export interface CrewMenuOptions {
+  platform: 'desktop' | 'vr';
+  /** Frame timing for the Performance page. */
+  timing?: Pick<FrameTiming, 'fps' | 'longestMs' | 'slowFrames' | 'targetHz'>;
+  now?: () => number;
+}
+
+/** Which comfort rows a seat sees. The lobby shows them all. */
+export function comfortRowsFor(seat: SeatControls['capabilities']): ComfortRow[] {
+  return comfortRows.filter((row) => row.scope === 'any' || (row.scope === 'pilot' && seat.flies) ||
+    (row.scope === 'turret' && seat.poweredTurret));
+}
+
+export class CrewMenu {
+  page: CrewPage = 'mission';
+  /** The tile waiting for its second press, and when the offer lapses. */
+  private confirm?: { id: string; until: number };
+  private readonly session: ClientSession;
+  private readonly controls: SeatControls;
+  private readonly settings: Store<CockpitSettings>;
+  private readonly actions: CrewMenuActions;
+  private readonly options: CrewMenuOptions;
+  private readonly now: () => number;
+
+  constructor(session: ClientSession, controls: SeatControls, settings: Store<CockpitSettings>, actions: CrewMenuActions,
+    options: CrewMenuOptions) {
+    this.session = session;
+    this.controls = controls;
+    this.settings = settings;
+    this.actions = actions;
+    this.options = options;
+    this.now = options.now ?? (() => performance.now());
+  }
+
+  /** Drops a confirmation offer that has lapsed. Returns true when one did, so a view showing it is stale. */
+  expire() {
+    if (!this.confirm || this.now() < this.confirm.until) return false;
+    this.confirm = undefined;
+    return true;
+  }
+
+  open(page: CrewPage) {
+    this.page = page;
+    this.confirm = undefined;
+    this.actions.changed();
+  }
+
+  /** Back to the Mission page with nothing pending, for a new seat. */
+  reset() {
+    this.page = 'mission';
+    this.confirm = undefined;
+  }
+
+  view(): MenuView {
+    const { session, controls } = this;
+    const { definition, station, flight } = session.seat;
+    const title = definition && station ? stationTitle(definition, station, controls.capabilities) : 'Crew screen';
+    const detail = session.notice || (flight ? `${pageNames[this.page]} · ${flightMode(flight)}` : pageNames[this.page]);
+    const tabs: MenuTile[] = crewPages.map((page) => ({
+      id: `tab-${page}`, label: pageNames[page], size: 'small', selected: page === this.page, run: () => this.open(page),
+    }));
+    return { title, detail, notes: this.notes(this.page), tabs, sections: this.sections(this.page) };
+  }
+
+  /** Lines of text above a page's tiles. */
+  notes(page: CrewPage): string[] {
+    if (page === 'help') return crewHelp(this.controls.capabilities, this.session.seat.flight);
+    if (page !== 'performance') return [];
+    const timing = this.options.timing;
+    if (!timing?.fps) return ['Measuring frame time…'];
+    return [`${Math.round(timing.fps)} FPS  ·  ${timing.longestMs.toFixed(1)} ms peak`,
+      `${Math.round(timing.targetHz)} Hz target  ·  ${timing.slowFrames} slow frames`,
+      'Browser frame timing over about one second.', 'Resolution and refresh rate change in the lobby Settings.'];
+  }
+
+  sections(page: CrewPage): MenuSection[] {
+    switch (page) {
+      case 'comfort': return [{ tiles: this.comfortTiles() }];
+      case 'help': return this.controls.capabilities.gunner && switchVisible(this.controls, 'gunner-help') ?
+        [{ tiles: [{ id: 'lesson', label: 'Gunner lesson', detail: 'Show it again', size: 'tile',
+          run: () => this.actions.action('gunner-help') }] }] : [];
+      case 'performance': return [];
+      default: return this.missionSections();
+    }
+  }
+
+  private missionSections(): MenuSection[] {
+    const { session, controls, actions } = this;
+    const { capabilities: seat, seatSwitch } = controls;
+    const snapshot = session.snapshot;
+    const flight = session.seat.flight;
+    const sections: MenuSection[] = [];
+    if (seat.flies && flight) {
+      sections.push({ tiles: [
+        { id: 'assist', label: 'Flight assist', detail: flight.assist ? 'On · Assist' : 'Off · Direct', size: 'tile',
+          selected: flight.assist, run: () => actions.action('assist') },
+        this.confirmed('reset', 'Reset aircraft', 'Back to the start', () => actions.action('reset')),
+      ] });
+    }
+    const mission: MenuTile[] = [];
+    if (snapshot?.strike && switchVisible(controls, 'restart')) {
+      const blocked = snapshot.mode === 'arcade' ? snapshot.issue : undefined;
+      mission.push(blocked ? { id: 'retry', label: 'Retry mission', detail: blocked, size: 'tile' } :
+        this.confirmed('retry', 'Retry mission', 'Restart for the crew', () => actions.action('restart')));
+    }
+    if (canEndSortie(session) && snapshot?.mode === 'arcade') {
+      mission.push(this.confirmed('end', 'End mission', 'For the whole crew', () => session.endSortie()));
+    }
+    const exiting = actions.exiting();
+    mission.push({ id: 'lobby', label: exiting ? 'Returning…' : 'Return to lobby', detail: 'Leave your seat', size: 'tile',
+      run: exiting ? undefined : () => actions.returnToLobby() });
+    if (seatSwitch.label) {
+      mission.push({ id: 'switch-seat', label: seatSwitch.label, detail: 'Assisted Crew', size: 'tile',
+        run: seatSwitch.available ? () => actions.switchSeat() : undefined });
+    }
+    sections.push({ tiles: mission });
+    return sections;
+  }
+
+  private comfortTiles(): MenuTile[] {
+    const { settings } = this;
+    const value = settings.value;
+    return [
+      { id: 'recenter', label: 'Center view', detail: this.options.platform === 'vr' ? 'Or press B / Y' : 'Or press V',
+        size: 'small', run: () => this.actions.action('recenter') },
+      ...comfortRowsFor(this.controls.capabilities).map((row): MenuTile => ({
+        id: row.id, label: row.label, detail: comfortDetail(row, value), size: 'small',
+        run: () => settings.update(comfortStep(row, settings.value)),
+      })),
+    ];
+  }
+
+  /** A destructive choice: the first press asks for a second within `CONFIRM_MS`, which runs it. */
+  private confirmed(id: string, label: string, detail: string, run: () => void): MenuTile {
+    const pending = this.confirm?.id === id && this.now() < this.confirm.until;
+    return {
+      id, label: pending ? `Confirm ${label.split(' ')[0].toLowerCase()}` : label,
+      detail: pending ? 'Press again to confirm' : detail, size: 'tile', primary: pending,
+      run: () => {
+        if (this.confirm?.id === id && this.now() < this.confirm.until) {
+          this.confirm = undefined;
+          run();
+        } else this.confirm = { id, until: this.now() + CONFIRM_MS };
+        this.actions.changed();
+      },
+    };
+  }
+}

@@ -8,7 +8,11 @@ import { bomber } from '../src/scene-assets/bomber.scene-asset.ts';
 import { crewTurret } from '../src/scene-assets/crew-turret.scene-asset.ts';
 import { fortress, portGun } from '../src/scene-assets/fortress.scene-asset.ts';
 import { helicopter } from '../src/scene-assets/helicopter.scene-asset.ts';
-import { bellyTurret, poweredNose } from '../src/scene-assets/powered-nose.scene-asset.ts';
+import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior } from '../src/scene-assets/powered-nose.scene-asset.ts';
+import {
+  assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, type ConsoleSwitch,
+} from '../src/scene-assets/control-panel.scene-asset.ts';
+import { panelSpec } from '../src/client/cockpit-layout.ts';
 
 // Airframe geometry from the seats: every eye is inside its hull, every forward view is clear, crew can see
 // each other, and the drawn gun barrels are where the server fires from.
@@ -185,6 +189,83 @@ test('crew in shared cabins can see each other', () => {
       const raycaster = new Raycaster(start, direction.clone().normalize(), 0, direction.length());
       const hit = raycaster.intersectObjects(meshes, false)[0];
       if (hit) failures.push(`${archetype} ${from.label} to ${to.label}: ${hit.object.name} at ${hit.distance.toFixed(2)} m`);
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+/** The consoles one seat gets, with every switch it can show, in the seat's frame. */
+function seatPanel(archetype: Archetype, role: 'pilot' | 'observer', mirror: boolean) {
+  const definition: AircraftDefinition = aircraftDefinitions[archetype];
+  const switches: ConsoleSwitch[] = role === 'pilot' ? ['assist', 'hold', 'drop'] : definition.gunner?.scope ? ['zoom'] : [];
+  const panel = assemblePanel(controlPanel, panelSpec(archetype, role, switches, mirror));
+  panel.root.updateMatrixWorld(true);
+  return panel;
+}
+
+function shellOf(archetype: Archetype) {
+  const model = exteriors[archetype].clone();
+  model.updateMatrixWorld(true);
+  return model.getObjectByName('Cabin shell')!;
+}
+
+/** The crew screen's corners and centre, in the seat's frame. */
+function screenPoints(mount: Object3D) {
+  const w = crewScreenSize.width / 2;
+  const h = crewScreenHeight / 2;
+  return [[0, 0], [-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => mount.localToWorld(new Vector3(x, y, 0)));
+}
+
+const everySeat = archetypes.flatMap((archetype) => aircraftDefinitions[archetype].stations.map((station) =>
+  ({ archetype, station, powered: station.role === 'observer' && poweredStation(aircraftDefinitions[archetype].gunner?.station) })));
+
+test('the crew screen and console switches stay out of every forward view, either way round', () => {
+  const failures: string[] = [];
+  const raycaster = new Raycaster();
+  for (const { archetype, station } of everySeat) {
+    for (const mirror of [false, true]) {
+      const meshes = visibleMeshes(seatPanel(archetype, station.role, mirror).root);
+      for (let az = -50; az <= 50; az += 2.5) {
+        for (let el = -12; el <= 35; el += 2.5) {
+          const a = az * Math.PI / 180;
+          const e = el * Math.PI / 180;
+          raycaster.set(new Vector3(), new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)));
+          const hit = raycaster.intersectObjects(meshes, false)[0];
+          if (hit) failures.push(`${archetype} ${station.label}${mirror ? ' mirrored' : ''}: ${hit.object.name} at ${az}°, ${el}°`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(failures.slice(0, 8), []);
+});
+
+test('each crew screen sits inside its cabin or turret with a clear line from the eye', () => {
+  const failures: string[] = [];
+  for (const { archetype, station, powered } of everySeat) {
+    const definition: AircraftDefinition = aircraftDefinitions[archetype];
+    const interior = definition.gunner?.station === 'ball-turret' ? ballTurretInterior : poweredNoseInterior;
+    const enclosure = powered ? visibleMeshes(interior).filter((mesh) => /bubble|ball glazing/i.test(mesh.name)) :
+      visibleMeshes(shellOf(archetype));
+    const cabin = powered ? [] : visibleMeshes(fromInside(archetype)).filter((mesh) => !allowed(mesh));
+    for (const mirror of [false, true]) {
+      const panel = seatPanel(archetype, station.role, mirror);
+      const label = `${archetype} ${station.label}${mirror ? ' mirrored' : ''}`;
+      // In aircraft coordinates, as the airframe meshes are; a turret interior is already in the seat's frame.
+      const placed = (point: Vector3) => powered ? point : seatPoint(station.eye, station.heading, point.toArray() as Vec3);
+      const points = [...screenPoints(panel.screenMount), ...panel.points.map(({ point }) => point)];
+      for (const point of points) {
+        if (!enclosure.some((mesh) => insideMesh(mesh, placed(point)))) {
+          failures.push(`${label}: ${point.toArray().map((v) => v.toFixed(2))} is outside`);
+        }
+      }
+      if (powered) continue;
+      const eye = new Vector3(...station.eye);
+      for (const point of points.slice(0, 1).concat(panel.points.map(({ point }) => point))) {
+        const target = placed(point);
+        const direction = target.clone().sub(eye);
+        const hit = new Raycaster(eye, direction.clone().normalize(), 0, direction.length() - 0.03).intersectObjects(cabin, false)[0];
+        if (hit) failures.push(`${label}: ${hit.object.name} hides ${point.toArray().map((v) => v.toFixed(2))}`);
+      }
     }
   }
   assert.deepEqual(failures, []);

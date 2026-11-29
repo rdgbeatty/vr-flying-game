@@ -82,6 +82,13 @@ const craft = (client: ReturnType<typeof trace>, id: string) => client.latest()?
 const bank = (aircraft: AircraftSnapshot | undefined) => aircraft ? bankAngle(aircraft.orientation) : 0;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const tile = (page: Page, id: string) => page.locator(`[data-tile="${id}"]`);
+/** A crew action on the desktop flight panel, drawn from the same menu as the VR crew screen. */
+const crew = (page: Page, id: string) => page.locator(`#crew-actions [data-tile="${id}"]`);
+/** Retry asks for a second press before it restarts the mission. */
+const retry = async (page: Page) => {
+  await crew(page, 'retry').click();
+  await crew(page, 'retry').filter({ hasText: 'Confirm retry' }).click();
+};
 /** Plans a practice game through the briefing tiles: mission (and difficulty), then the host's aircraft. */
 const create = async (layout: Preset, activity: Activity = 'flight', intensity: DefenseIntensity = 'standard',
   join: 'invite' | 'listed' | 'later' = 'invite') => {
@@ -135,7 +142,7 @@ const launch = async (host: Page, guest?: Page) => {
 };
 
 const leave = async (page: Page) => {
-  const lobby = button(page, 'Lobby');
+  const lobby = crew(page, 'lobby');
   if (await lobby.isVisible()) await lobby.click();
   await button(page, 'Leave game').click();
   await tile(page, 'start').waitFor();
@@ -293,7 +300,7 @@ try {
   assert.equal(strikeDamage.strike?.score, 200);
   const match = await until('Host should receive the same damage tick', () => aTrace.atTick(strikeDamage.tick));
   assert.deepEqual(match.strike, strikeDamage.strike);
-  await button(a, 'Restart range').click();
+  await retry(a);
   await until('Both clients should see a new strike run', () =>
     aTrace.latest()?.strike?.run === 1 && bTrace.latest()?.strike?.run === 1 && bTrace.latest()?.strike?.score === 0);
   assert.ok(bTrace.latest()?.strike?.targets.every((target) => target.health > 0));
@@ -360,7 +367,7 @@ try {
       Math.abs(bank(snap.aircraft[0])) > 0.07;
   });
   await Promise.all([a.keyboard.up('Space'), b.keyboard.up('Space'), a.keyboard.up('d')]);
-  await button(a, 'Restart range').click();
+  await retry(a);
   await until('Crew restart should resupply both stations', () =>
     bTrace.latest()?.strike?.run === 1 && craft(bTrace, 'blue')?.crew?.ammo.turret === 90);
 
@@ -394,9 +401,9 @@ try {
   const pilotCrew = await until('The pilot should receive the same completion snapshot', () => aTrace.atTick(completedCrew.tick));
   assert.deepEqual(pilotCrew.strike, completedCrew.strike);
   assert.equal(completedCrew.strike?.score, 500);
-  await button(a, 'Lobby').click();
+  await crew(a, 'lobby').click();
   await until('The autopilot should fly while only the gunner is aboard', () => bTrace.latest()?.aircraft[0].autopilot);
-  await button(b, 'Lobby').click();
+  await crew(b, 'lobby').click();
   await button(a, 'Take the gunner seat').click();
   await button(b, 'Take the pilot seat').click();
   await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
@@ -470,7 +477,7 @@ try {
   const pilotVictory = await until('Both clients should see the same escort victory', () => aTrace.atTick(victory.tick));
   assert.deepEqual(pilotVictory.strike, victory.strike);
 
-  await button(a, 'Restart range').click();
+  await retry(a);
   await until('Escorting again should reset the convoy and enemies', () => bTrace.latest()?.strike?.run === 1);
   await b.getByText('Convoy lost · 0 pts', { exact: true }).waitFor({ timeout: 35_000 });
   const defeat = bTrace.latest()!;
@@ -519,7 +526,7 @@ try {
   assert.deepEqual(pilotSortie.strike, victorySortie.strike);
   assert.equal(victorySortie.strike?.defense?.stage, 'secured');
 
-  await button(a, 'Restart range').click();
+  await retry(a);
   await until('Both crew stations should see a fresh sortie', () =>
     bTrace.latest()?.strike?.run === 1 && craft(bTrace, 'blue')?.weapons?.bomb === 1);
   await b.getByText('Bomber lost · 0 pts', { exact: true }).waitFor({ timeout: 35_000 });
@@ -595,7 +602,7 @@ try {
   });
   const rotorPilot = await until('Both helicopter stations should see the same victory tick', () => aTrace.atTick(rotorVictory.tick));
   assert.deepEqual(rotorPilot, rotorVictory);
-  await button(a, 'Restart range').click();
+  await retry(a);
   await until('Helicopter retry should reset targets, weapons, and the hold', () => {
     const snap = bTrace.latest()!;
     return snap.strike?.run === 1 && snap.strike.score === 0 && !snap.aircraft[0].rotaryHold &&
@@ -625,7 +632,7 @@ try {
       await page.getByText('Mission complete · Targets +20 · Objectives +20 · Completion +20', { exact: true }).filter({ visible: true }).waitFor();
       await page.keyboard.up('Space');
     }
-    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
     const firstRun = aTrace.latest()!;
     assert.equal(firstRun.phase, 'debrief');
     await button(a, 'Back to briefing').click();
@@ -657,7 +664,7 @@ try {
     assert.deepEqual(secondRun.aircraft.map((aircraft) => aircraft.generation),
       firstRun.aircraft.map((aircraft) => aircraft.generation + 1));
     for (const page of pages) assert.equal(page.url(), arcadeInvite);
-    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
     await button(a, 'Back to briefing').click();
     await chooseMission('starter', 'Training strike');
     await launch(a, b);
@@ -666,7 +673,7 @@ try {
     for (const page of pages) {
       await page.keyboard.up('Space');
       await page.getByText('Mission complete · Targets +20 · Objectives +20 · Completion +20', { exact: true }).filter({ visible: true }).waitFor();
-      await button(page, 'Lobby').click();
+      await crew(page, 'lobby').click();
     }
     await button(a, 'Back to briefing').click();
     await buy(a, 'swift', '0');
@@ -683,7 +690,7 @@ try {
       'The crew should see the Arc repeater break the shield target', arcPracticeTargets);
     await a.keyboard.up('Space');
     await a.getByText('Unscored practice', { exact: true }).filter({ visible: true }).waitFor();
-    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
     await button(a, 'Back to briefing').click();
     await tile(a, 'mission').click();
     await tile(a, 'outer-strike').click();
@@ -693,7 +700,7 @@ try {
     await launch(a, b);
     await b.getByText('Targets 0/3 · Vault sealed · 0 pts', { exact: true }).waitFor();
     assert.equal(bTrace.latest()?.strike?.activity, 'outer-strike');
-    await Promise.all(pages.map((page) => button(page, 'Lobby').click()));
+    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
     await button(a, 'Back to briefing').click();
     await chooseMission('starter', 'Training strike');
     await until('The guest returns to their own trainer', () => bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
@@ -738,7 +745,7 @@ try {
       const aim = aTrace.lastAim();
       return aim?.fire ? aim : undefined;
     });
-    await button(a, 'Gunner help').click();
+    await crew(a, 'lesson').click();
     await lesson.getByText('Aim the turret').waitFor();
     const idle = await until('Opening help should release the gunner input', () => aTrace.lastIdle() > firing.seq && aTrace.lastIdle());
     const pilotSequence = bTrace.lastFlight()!.seq;
@@ -752,7 +759,7 @@ try {
     await a.keyboard.up('Space');
     await a.reload();
     await button(a, 'Take the gunner seat').click();
-    await button(a, 'Gunner help').waitFor();
+    await crew(a, 'lesson').waitFor();
     assert.equal(await lesson.isVisible(), false);
     console.log('Bulwark lesson: first-use prompts, held-input release, uninterrupted pilot, and persistence on rejoin');
     console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and a guest-suggested shared aircraft');

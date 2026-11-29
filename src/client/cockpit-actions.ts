@@ -1,11 +1,13 @@
 import type { SeatCapabilities, SeatSwitchOffer } from './seat-context.ts';
 
-/** Switches with a cockpit button and a desktop button of the same id. */
-export const cockpitSwitches = ['recenter', 'assist', 'reset', 'drop', 'restart', 'hold', 'zoom', 'reach', 'gunner-help'] as const;
-/** Every switch a controller can press in the cockpit, including the lap tablet. */
-export const immersiveSwitches = [...cockpitSwitches, 'lobby', 'switch-seat'] as const;
-export type CockpitSwitch = typeof cockpitSwitches[number];
-export type SwitchAction = typeof immersiveSwitches[number];
+/**
+ * The frequent in-flight actions. Each is a flush switch built into a cockpit console, a key on desktop and, in VR,
+ * a controller button. Everything else is on the crew screen ([ADR 26](../../docs/adr/26-control-panels.md)).
+ */
+export const panelSwitches = ['assist', 'hold', 'drop', 'zoom'] as const;
+export type PanelSwitch = typeof panelSwitches[number];
+/** Every action a seat can take from a console switch, the crew screen, the desktop panel or a key. */
+export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gunner-help' | 'lobby' | 'switch-seat';
 export type CockpitAction = SwitchAction | 'view' | 'cycle' | 'launch';
 
 /** The read-only seat state shared by input, the cockpit and the flight panel. */
@@ -20,7 +22,6 @@ export function switchVisible({ capabilities: seat, seatSwitch }: SeatControls, 
     case 'lobby': return true;
     case 'switch-seat': return seatSwitch.available;
     case 'zoom': return seat.scopeAvailable;
-    case 'reach': return seat.poweredTurret;
     case 'gunner-help': return seat.gunner && seat.poweredTurret;
     case 'drop': return seat.armedAircraft && !seat.payloadLocked && (!seat.crewPilot || seat.payloadPilot);
     case 'restart': return (seat.armedAircraft || seat.crewPilot || seat.gunner) && seat.host;

@@ -6,6 +6,7 @@ import { aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand } from '../shar
 import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
+import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
@@ -24,19 +25,18 @@ import { createAircraftViews, viewKey } from './visuals.ts';
 
 const SEND_MS = 1000 / 30;
 const DISPLAY_MS = 125;
-const NOSE_REACH = 0.065;
 
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland] = await Promise.all([
+  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
     world.assets.instantiate<Group>('poweredYoke'),
-    world.assets.instantiate<Group>('outerIsland'),
+    world.assets.instantiate<Group>('outerIsland'), world.assets.instantiate<Group>('controlPanel'),
   ]);
-  const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke);
+  const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const starterIsland = world.scene.getObjectByName('Island airfield');
   outerIsland.visible = false;
   world.createTransformEntity(outerIsland);
@@ -83,6 +83,7 @@ class FlightGame {
   private readonly immersiveLobby: ImmersiveLobby;
   private readonly lessonMenu = new ImmersiveMenu('Gunner lesson', { width: 0.88, pixels: [1024, 384], overlay: true });
   private readonly panel: FlightPanel;
+  private readonly crewScreen: CrewScreen;
   private readonly mountOffset = new Vector3();
   private readonly eye = new Vector3();
   private sendAt = 0;
@@ -161,17 +162,28 @@ class FlightGame {
       exitVR: () => this.xr.exit(),
       changed: refresh,
     }, practice);
-    this.panel = new FlightPanel(this.session, this.controls, this.settings, {
-      action: (action) => this.action(action),
+    const crewActions = {
+      action: (action: CockpitAction) => this.action(action),
       returnToLobby: () => this.returnToLobby(),
       switchSeat: () => this.switchSeat(),
+      exiting: () => this.returningToLobby,
+    };
+    this.panel = new FlightPanel(this.session, this.controls, this.settings, {
+      ...crewActions,
       advanceLesson: () => this.advanceLesson(),
       dismissLesson: () => this.dismissLesson(),
     });
+    this.crewScreen = new CrewScreen(this.session, this.controls, this.settings, crewActions, this.xr.timing);
+    this.crewScreen.root.visible = true;
+    cockpit.screen = this.crewScreen.root;
+    this.input.atScreen = this.crewScreen.near;
+    this.input.switchPoints = cockpit.switchPoints;
     this.options.subscribe(refresh);
     this.settings.subscribe((changed) => {
-      if (changed.has('mirror')) this.suspend();
+      if (changed.has('mirror') || changed.has('yokeReach')) this.suspend();
+      this.input.noseReach = this.settings.value.yokeReach;
       this.immersiveLobby.invalidate();
+      this.crewScreen.invalidate(true);
     });
 
     window.addEventListener('blur', () => { if (!this.xr.active) this.suspend(); });
@@ -210,6 +222,7 @@ class FlightGame {
     this.renderLesson();
     this.xr.renderButtons(Boolean(this.session.seat.seat), this.returningToLobby || this.handoff.pending);
     this.immersiveLobby.invalidate();
+    this.crewScreen?.invalidate();
   }
 
   private get lessonAvailable() {
@@ -289,13 +302,6 @@ class FlightGame {
         if (!capabilities.scopeAvailable) return;
         this.input.cycleScopeZoom();
         return this.panel.setZoom(this.input.scopeZoom);
-      case 'reach': {
-        if (!capabilities.poweredTurret) return;
-        this.suspend();
-        const reach = this.input.noseReach;
-        this.input.noseReach = reach === 0 ? NOSE_REACH : reach > 0 ? -NOSE_REACH : 0;
-        return this.panel.setReach(this.input.noseReach);
-      }
       case 'recenter':
         this.suspend();
         this.input.recenter();
@@ -375,6 +381,7 @@ class FlightGame {
       this.showOuterIsland(mission(snapshot.plan.mission).map === 'outer-island');
     }
     this.handoff.refresh();
+    this.crewScreen.invalidate();
     this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation);
     // Hide aircraft from an earlier plan or run.
     for (const [key, view] of this.views) {
@@ -410,6 +417,7 @@ class FlightGame {
     this.input.chase = false;
     this.input.scopeZoom = 1;
     this.panel.setZoom(1);
+    this.crewScreen.reset();
     if (this.xr.active) {
       this.rig.recenterPending = true;
       this.immersiveLobby.show('home');
@@ -491,7 +499,8 @@ class FlightGame {
       this.range.slewSound(active ? this.input.slew : 0);
     }
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
-      immersive, now, this.xr.timing, this.returningToLobby);
+      immersive, now);
+    this.crewScreen.update(this.world, now, immersive && this.xr.visible && this.lessonStep === undefined && seated);
     if (capabilities.scopeAvailable && mount) {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,
         craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew);

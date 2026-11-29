@@ -44,16 +44,18 @@ export interface CockpitSettings {
   rideTurret: boolean;
   /** In VR, a powered-turret gunner's view rolls against the aircraft's bank to keep the horizon level. */
   levelHorizon: boolean;
+  /** Powered-turret yoke offset in metres: 0 standard, positive near, negative far. */
+  yokeReach: number;
 }
 
 export const defaultCockpitSettings: CockpitSettings = {
   mirror: false, sensitivity: 1, seatHeight: 0, largeHud: false, vrResolution: 0.82, vrRefresh: 72,
-  rideTurret: true, levelHorizon: true,
+  rideTurret: true, levelHorizon: true, yokeReach: 0,
 };
 
 export const sliders = {
-  sensitivity: { label: 'Control sensitivity', min: 0.55, max: 1.45, menuStep: 0.15 },
-  seatHeight: { label: 'Seat height', min: -0.2, max: 0.2, menuStep: 0.05 },
+  sensitivity: { label: 'Control sensitivity', min: 0.55, max: 1.45, step: 0.05, menuStep: 0.15 },
+  seatHeight: { label: 'Seat height', min: -0.2, max: 0.2, step: 0.01, menuStep: 0.05 },
 } as const;
 
 export const vrResolutions = [
@@ -69,6 +71,67 @@ export function stepSlider(key: keyof typeof sliders, value: number) {
   const { min, max, menuStep } = sliders[key];
   const next = Math.round((value + menuStep) * 100) / 100;
   return next > max ? min : next;
+}
+
+/** Where a comfort row applies: every seat, pilots, powered-turret gunners, or only the next VR entry (lobby only). */
+export type ComfortScope = 'any' | 'pilot' | 'turret' | 'entry';
+
+interface Choice<T> { readonly value: T; readonly label: string }
+
+/**
+ * One comfort setting as every menu shows it: the VR lobby settings page, the crew screen's Comfort page and the
+ * desktop Controls and comfort panel all list these rows, so a new setting needs only a field and a row here.
+ */
+export type ComfortRow = {
+  [K in keyof CockpitSettings]: {
+    readonly key: K;
+    /** Stable id for the menu tile and the desktop control. */
+    readonly id: string;
+    /** Short name for a VR tile. */
+    readonly label: string;
+    /** Label for the desktop control. */
+    readonly desktop: string;
+    readonly scope: ComfortScope;
+    /** A toggle or a list of choices, stepped in order. Without choices the row is a slider from `sliders`. */
+    readonly choices?: readonly Choice<CockpitSettings[K]>[];
+  }
+}[keyof CockpitSettings];
+
+const toggle = (on: string, off: string) => [{ value: true, label: on }, { value: false, label: off }] as const;
+
+export const comfortRows: readonly ComfortRow[] = [
+  { key: 'mirror', id: 'mirror', label: 'Stick on left', desktop: 'Stick on left', scope: 'any', choices: toggle('On', 'Off') },
+  { key: 'sensitivity', id: 'sensitivity', label: sliders.sensitivity.label, desktop: sliders.sensitivity.label, scope: 'any' },
+  { key: 'seatHeight', id: 'seatHeight', label: sliders.seatHeight.label, desktop: sliders.seatHeight.label, scope: 'any' },
+  { key: 'largeHud', id: 'large-hud', label: 'Larger readouts', desktop: 'Larger instrument readouts', scope: 'pilot',
+    choices: toggle('On', 'Off') },
+  { key: 'rideTurret', id: 'ride-turret', label: 'Gunner seat turns', desktop: 'VR gunner seat turns with the turret',
+    scope: 'turret', choices: toggle('On · rides the turret', 'Off · fixed to the airframe') },
+  { key: 'levelHorizon', id: 'level-horizon', label: 'Gunner level horizon', desktop: 'VR gunner view keeps the horizon level',
+    scope: 'turret', choices: toggle('On · cancels the bank', 'Off · rolls with the aircraft') },
+  { key: 'yokeReach', id: 'yoke-reach', label: 'Yoke reach', desktop: 'VR turret yoke reach', scope: 'turret',
+    choices: [{ value: 0, label: 'Standard' }, { value: 0.065, label: 'Near' }, { value: -0.065, label: 'Far' }] },
+  { key: 'vrResolution', id: 'resolution', label: 'Resolution', desktop: 'VR resolution, applied on entry', scope: 'entry',
+    choices: vrResolutions },
+  { key: 'vrRefresh', id: 'refresh', label: 'Refresh rate', desktop: 'VR refresh rate, when supported', scope: 'entry',
+    choices: vrRefreshRates },
+];
+
+/** The current value of a row as a menu shows it. */
+export function comfortDetail(row: ComfortRow, settings: Readonly<CockpitSettings>) {
+  const value = settings[row.key];
+  if (!row.choices) return (value as number).toFixed(2);
+  const choice = (row.choices as readonly Choice<unknown>[]).find((entry) => entry.value === value) ?? row.choices[0];
+  return row.scope === 'entry' ? `${choice.label} · next entry` : choice.label;
+}
+
+/** The change a menu tile makes: the next choice, or a slider raised by one step and wrapped. */
+export function comfortStep(row: ComfortRow, settings: Readonly<CockpitSettings>): Partial<CockpitSettings> {
+  const value = settings[row.key];
+  if (!row.choices) return { [row.key]: stepSlider(row.key as keyof typeof sliders, value as number) };
+  const choices = row.choices as readonly Choice<unknown>[];
+  const current = choices.find((entry) => entry.value === value) ?? choices[0];
+  return { [row.key]: nextOf(choices, current).value };
 }
 
 /** Returns the entry after `current`, wrapping, and skipping entries `allowed` rejects. */

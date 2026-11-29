@@ -13,8 +13,8 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 | Cycle gunner weapons | A or X | G | Button 1 (B or Circle) |
 | Fire as gunner | Squeeze trigger while aiming with the grip or yoke. Hold for the turret. | Space | Button 0 (A or Cross) |
 | Look | Move your head. | Right-drag to look. C toggles chase view. | X or Square toggles chase view |
-| Recenter | B/Y, or reach for the center cyan button and press trigger. | V or **Recenter view** | Y or Triangle |
-| Assist / reset | Reach to the green left or red right dashboard button and press trigger. | F toggles assist. R resets your aircraft. | Both bumpers toggle assist. Start resets. |
+| Recenter | B/Y, or **Center view** on the crew screen's Comfort page. | V or **Center view** | Y or Triangle |
+| Assist / reset | Flip the **ASSIST** toggle on the throttle-side console with trigger, or use the crew screen. **Reset aircraft** on the crew screen needs a second press. | F toggles assist. R resets your aircraft. | Both bumpers toggle assist. Start resets. |
 
 The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. Two VR gunner settings are on by default: the seat turns with a powered turret, and the view keeps the horizon level while the aircraft banks. Turn either off there or in the VR **Settings**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
 
@@ -22,7 +22,7 @@ With **Pulse** or **Glide bomb** selected, aim near a target's marker. The lock 
 
 ## Cockpit instruments
 
-Scan left to right for airspeed, attitude with heading, and altitude in feet. The rotary-wing speed dial shows metres per second. The small strip above the dials shows the current mode and pilot power, and gives priority to stall and runway cues. The three switches below the panel are **Assist**, **Center**, and **Reset**. The observer has the flight readouts, the center switch, and the aiming grip.
+Scan left to right for airspeed, attitude with heading, and altitude in feet. The rotary-wing speed dial shows metres per second. The small strip above the dials shows the current mode and pilot power, and gives priority to stall and runway cues. The throttle rises through a gate in the console under your free hand. Set into that console are the **ASSIST** and, in crewed aircraft and the Kestrel, **HOLD** toggles; aft of them is the crew screen, with Mission, Comfort, Help and Performance tabs. Touch its tiles, or hold a controller at it and use the thumbstick, A and B as in the VR lobby. The guarded **BOMB** switch is on the stick-side console. **Stick on left** mirrors the layout. Gunners have the crew screen and their aiming grip or yoke ([ADR 26](../adr/26-control-panels.md)).
 
 ## Fixed-wing flight
 

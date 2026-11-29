@@ -63,3 +63,4 @@ main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
   .tile-small { grid-column: span 6; }
 }
 [hidden] { display: none !important; }
+#crew-actions:not(:empty) { margin-top: 8px; }
