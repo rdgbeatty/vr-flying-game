@@ -411,8 +411,9 @@ export class LobbyMenu {
     const sections: MenuSection[] = [{ tiles }];
     const difficulty = difficultyChoices(plan);
     if (hosting && difficulty.length) {
+      const intensity = mission(plan.mission).intensity;
       sections.push({
-        heading: mission(plan.mission).intensity === 'drones' ? 'Drone intensity' : 'Armor difficulty',
+        heading: intensity === 'aa' ? 'AA intensity' : intensity === 'drones' ? 'Drone intensity' : 'Armor difficulty',
         tiles: difficulty.map(({ id, label }) => {
           const [name, help] = label.split(' · ');
           return { id: `intensity-${id}`, label: name, detail: help, size: 'small', selected: plan.intensity === id,

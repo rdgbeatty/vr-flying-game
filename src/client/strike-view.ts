@@ -1,15 +1,17 @@
 import {
-  BufferGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial,
+  BufferGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
+  Object3D, RingGeometry, Sprite, SpriteMaterial,
   Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
-import { clamp, rotateVector } from '../shared/flight-math.ts';
+import { clamp, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { maps } from '../shared/maps.ts';
 import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
+import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import { airMarkerHeight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
+import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { bombLanding, bombRadius, tracerSpeed } from '../shared/weapons.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
@@ -25,6 +27,7 @@ const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
 const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
 const arcCyan = 0x80eaff;
+const noFlak: readonly FlakFlight[] = [];
 
 function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
@@ -51,17 +54,20 @@ class StrikeAudio {
     window.addEventListener('keydown', enable);
   }
 
-  play(kind: StrikeEvent['kind'] | 'lock' | 'unlock') {
+  play(kind: StrikeEvent['kind'] | 'lock' | 'unlock' | 'critical') {
     const context = this.context;
     if (context?.state !== 'running') return;
     const sound = context.createOscillator();
     const level = context.createGain();
     const start = context.currentTime;
     const gun = kind === 'gun' || kind === 'arc';
-    const length = kind === 'incoming' || kind === 'hull' ? 0.18 : kind === 'burst' ? 0.23 : gun ? 0.075 : kind === 'impact' ? 0.25 : 0.13;
-    const pitch = kind === 'lock' ? 760 : kind === 'unlock' ? 460 : kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'arc' ? 310 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
+    const heavy = kind === 'aa-fire' || kind === 'flak-burst' || kind === 'aircraft-hit';
+    const length = kind === 'critical' ? 0.32 : heavy || kind === 'incoming' || kind === 'hull' ? 0.18 :
+      kind === 'burst' ? 0.23 : gun ? 0.075 : kind === 'impact' ? 0.25 : 0.13;
+    const pitch = kind === 'critical' ? 690 : kind === 'aa-fire' ? 115 : kind === 'flak-burst' ? 83 : kind === 'aircraft-hit' ? 58 :
+      kind === 'lock' ? 760 : kind === 'unlock' ? 460 : kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'arc' ? 310 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
       kind === 'hit' ? 726 : kind === 'destroyed' ? 550 : 320;
-    sound.type = kind === 'hull' || kind === 'burst' ? 'square' : gun || kind === 'impact' ? 'triangle' : 'sine';
+    sound.type = kind === 'hull' || kind === 'burst' ? 'square' : heavy || gun || kind === 'impact' || kind === 'critical' ? 'triangle' : 'sine';
     sound.frequency.setValueAtTime(pitch, start);
     sound.frequency.exponentialRampToValueAtTime(kind === 'lock' ? 1040 : kind === 'destroyed' ? 820 : pitch * 0.52, start + length);
     level.gain.setValueAtTime(kind === 'hit' ? 0.045 : 0.085, start);
@@ -105,6 +111,9 @@ export async function createStrikeView(world: World) {
 export class StrikeView {
   private readonly root = new Group();
   private readonly effects = Array.from({ length: 24 }, createEffect);
+  private readonly flakSlots = 96;
+  private readonly flak = new InstancedMesh(tracer, new MeshBasicMaterial({ color: 0xffae57, toneMapped: false }), this.flakSlots);
+  private readonly flakTransform = new Object3D();
   private readonly bombs = Array.from({ length: 8 }, () =>
     new Mesh(burst, new MeshBasicMaterial({ color: 0xffbc68, toneMapped: false })));
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
@@ -123,6 +132,9 @@ export class StrikeView {
   private arrivedAt = 0;
   private lastEvent = 0;
   private heardLock: string | null = null;
+  private warningAt = 0;
+  flakFrom?: Vec3;
+  flakUntil = 0;
   hitUntil = 0;
   dropReady = false;
   portsideAircraft?: (id: string) => AircraftView | undefined;
@@ -175,6 +187,11 @@ export class StrikeView {
       this.root.add(bomb);
     }
     for (const effect of this.effects) this.root.add(effect.mesh);
+    this.flak.name = 'Incoming flak';
+    this.flak.count = 0;
+    this.flak.frustumCulled = false;
+    this.flak.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.root.add(this.flak);
     this.root.add(this.dropCue);
     this.convoy = new ConvoyView(trucks, convoyMarkerHeight);
     this.root.add(this.convoy.root, this.defenseCue.root);
@@ -206,6 +223,11 @@ export class StrikeView {
     this.tick = tick;
     this.movePeriod = clamp(now - this.arrivedAt, 33, 140);
     this.arrivedAt = now;
+    const critical = flight && flight.health && flight.health < criticalHealth * aircraftDefinitions[flight.archetype].health;
+    if (critical && now >= this.warningAt) {
+      this.audio.play('critical');
+      this.warningAt = now + 2000;
+    } else if (!critical) this.warningAt = 0;
     const definition = mission(snapshot.activity);
     const terrain = maps[definition.map].terrain;
     const air = definition.markerHeight === undefined;
@@ -292,10 +314,17 @@ export class StrikeView {
         }
       }
       const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
+      const flak = event.kind === 'aa-fire' || event.kind === 'flak-burst' || event.kind === 'aircraft-hit';
+      if (event.aircraftId === flight?.id && (event.kind === 'aa-fire' || event.kind === 'aircraft-hit')) {
+        this.flakFrom = event.kind === 'aa-fire' ? event.position : event.end;
+        this.flakUntil = now + 1750;
+      }
       if (event.kind === 'hit' || event.kind === 'destroyed') {
         if (own) this.hitUntil = now + 480;
       }
-      if (flight && (own || event.kind === 'impact' || event.kind === 'destroyed' || event.kind === 'hull' || event.kind === 'incoming')) this.audio.play(event.kind);
+      if (flight && (own || event.kind === 'impact' || event.kind === 'destroyed' || event.kind === 'hull' || event.kind === 'incoming' ||
+        flak && event.kind !== 'aircraft-hit' && this.end.set(...flight.position).distanceToSquared(this.direction.set(...event.position)) < 700 ** 2 ||
+        event.kind === 'aircraft-hit' && event.aircraftId === flight.id)) this.audio.play(event.kind);
       if (event.kind === 'drop' || event.kind === 'incoming' || event.kind === 'hull') continue;
       const effect = this.effects[event.id % this.effects.length];
       effect.id = event.id;
@@ -305,7 +334,7 @@ export class StrikeView {
       const portside = shot && event.station ? this.portsideAircraft?.(event.aircraftId) : undefined;
       effect.portside = portside?.root.visible ? portside : undefined;
       effect.launchedAt = -Infinity;
-      effect.duration = event.kind === 'burst' ? 190 : shot ? 94 : event.kind === 'hit' ? 230 : 520;
+      effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
       const { mesh } = effect;
       mesh.visible = true;
@@ -324,7 +353,7 @@ export class StrikeView {
       } else {
         mesh.geometry = burst;
         mesh.quaternion.identity();
-        mesh.material.color.setHex(event.kind === 'hit' ? cueReady : 0xff9b50);
+        mesh.material.color.setHex(event.kind === 'hit' ? cueReady : event.kind === 'aa-fire' ? 0xffe9ac : 0xff9b50);
       }
     }
   }
@@ -337,6 +366,9 @@ export class StrikeView {
   private clearEffects() {
     for (const effect of this.effects) effect.mesh.visible = false;
     for (const bomb of this.bombs) bomb.visible = false;
+    this.flak.count = 0;
+    this.flakFrom = undefined;
+    this.flakUntil = this.warningAt = 0;
     this.hitUntil = 0;
   }
 
@@ -355,6 +387,7 @@ export class StrikeView {
       }
     }
     const tick = this.tick + Math.min(3, (now - this.arrivedAt) * 0.03);
+    this.renderFlak(tick);
     for (let i = 0; i < this.bombs.length; i++) {
       const mesh = this.bombs[i];
       const drop = this.snapshot.drops[i];
@@ -395,8 +428,31 @@ export class StrikeView {
       } else if (now >= effect.until) effect.mesh.visible = false;
       else {
         const progress = 1 - (effect.until - now) / effect.duration;
-        effect.mesh.scale.setScalar((effect.kind === 'hit' ? 2.6 : 13) * Math.sin(progress * Math.PI));
+        const size = effect.kind === 'aa-fire' ? 3.5 : effect.kind === 'flak-burst' || effect.kind === 'aircraft-hit' ? 6 :
+          effect.kind === 'hit' ? 2.6 : 13;
+        effect.mesh.scale.setScalar(size * Math.sin(progress * Math.PI));
       }
     }
+  }
+
+  private renderFlak(tick: number) {
+    const { flak, flakTransform: transform, end, direction } = this;
+    flak.count = 0;
+    for (const shell of this.snapshot?.flak ?? noFlak) {
+      if (flak.count === this.flakSlots) break;
+      if (tick >= shell.impact) continue;
+      transform.position.set(...shell.from);
+      direction.copy(end.set(...shell.to)).sub(transform.position);
+      const distance = direction.length();
+      direction.normalize();
+      const head = distance * clamp((tick - shell.start) / (shell.impact - shell.start), 0, 1);
+      const tail = Math.max(0, head - 11);
+      transform.position.addScaledVector(direction, (head + tail) / 2);
+      transform.quaternion.setFromUnitVectors(up, direction);
+      transform.scale.set(4, Math.max(0.15, head - tail), 4);
+      transform.updateMatrix();
+      flak.setMatrixAt(flak.count++, transform.matrix);
+    }
+    if (flak.count) flak.instanceMatrix.needsUpdate = true;
   }
 }

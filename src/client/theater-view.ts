@@ -52,8 +52,8 @@ export class TheaterView {
       byKind.set(kind, batch);
     }
     this.batches = [...byKind.values()];
-    this.slots = data.units.map(unit => ({ batch: byKind.get(unit.kind)!, index: -1, from: new Vector3(),
-      position: new Vector3(), to: new Vector3(), yaw: 0, moving: unit.behavior.kind !== 'hold' }));
+    this.slots = data.units.map(({ kind, behavior }) => ({ batch: byKind.get(kind)!, index: -1, from: new Vector3(),
+      position: new Vector3(), to: new Vector3(), yaw: 0, moving: behavior.kind !== 'hold' && behavior.kind !== 'aa' }));
   }
 
   dispose() {

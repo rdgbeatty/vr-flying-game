@@ -3,7 +3,7 @@ import {
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
-import { crewArsenal, defenseCue, pilotGunLabel, strikeProgress } from './flight-text.ts';
+import { aircraftStatus, crewArsenal, defenseCue, pilotGunLabel, strikeProgress } from './flight-text.ts';
 
 export class StrikePanel {
   readonly root = new Group();
@@ -17,6 +17,7 @@ export class StrikePanel {
     new MeshBasicMaterial({ color: 0xffdf99, toneMapped: false }));
   private first = '';
   private second = '';
+  private health = '';
   private lit = false;
 
   constructor(parent: Group) {
@@ -34,31 +35,34 @@ export class StrikePanel {
   }
 
   update(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
-    drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret = false) {
+    drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean) {
     const { weapons } = flight;
-    const takeControls = flight.autopilot === 'take-controls';
-    this.root.visible = Boolean(flight.autopilot || strike && (weapons || flight.crew));
+    const takeControls = flight.autopilot === 'take-controls' && !debrief;
+    this.root.visible = Boolean(flight.autopilot || strike && (weapons || flight.crew || flight.health !== undefined));
     if (!this.root.visible) return;
     if (poweredTurret) this.display.position.set(-0.34, -0.42, -0.81);
     else if (gunner) this.display.position.set(-0.32, -0.18, -0.78);
     else this.display.position.set(0, 0.28, -1.14);
-    this.display.scale.setScalar(poweredTurret ? 0.74 : 1);
+    const health = aircraftStatus(flight, direction).toUpperCase();
+    const scale = poweredTurret ? 0.74 : 1;
+    this.display.scale.set(scale, scale * (health ? 1.45 : 1), scale);
     this.reticle.visible = !gunner && Boolean(strike && weapons) && !strike?.defense;
     this.reticle.material.color.setHex(hit ? 0x9ff4c4 : 0xffdf99);
     const locked = flight.crew?.designation;
     const lost = strike?.theater?.failed || strike?.convoy?.failed || strike?.defense?.stage === 'lost';
     const top = takeControls ? 'TAKE CONTROLS' : hit && gunner && !strike?.complete && !lost ? 'HIT CONFIRMED' :
-      strike ? `${strikeProgress(strike).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
+      strike ? `${strikeProgress(strike, debrief).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
     const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
-    const bottom = strike?.complete || lost ? 'HOST CAN RETRY' : hit && !gunner ? 'HIT CONFIRMED' :
+    const bottom = strike?.complete || lost || debrief && strike?.theater ? 'HOST CAN RETRY' : hit && !gunner ? 'HIT CONFIRMED' :
       strike?.defense && !gunner ? defenseCue(strike, drop).toUpperCase() :
       flight.crew ? crewArsenal(flight, gunner, tick, pilotPresent,
         gunner && strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
         strike ? `${pilotGunLabel(flight).toUpperCase()} ${weapons?.gun ?? '∞'}   ·   BOMB ${weapons?.bomb ?? '∞'} ${state}` : 'STRAIGHT & LEVEL';
     const lit = Boolean(strike?.complete || lost || hit || drop || locked);
-    if (top === this.first && bottom === this.second && lit === this.lit) return;
+    if (top === this.first && bottom === this.second && health === this.health && lit === this.lit) return;
     this.first = top;
     this.second = bottom;
+    this.health = health;
     this.lit = lit;
     const { context } = this;
     context.fillStyle = takeControls ? '#61451c' : lost ? '#692e34' : lit ? '#164539' : '#172a30';
@@ -67,9 +71,13 @@ export class StrikePanel {
     context.font = '700 38px system-ui, sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(top, 256, 35, 474);
+    context.fillText(top, 256, health ? 22 : 35, 474);
     context.fillStyle = lit ? '#bbffdc' : '#ffdb91';
-    context.fillText(bottom, 256, 89, 474);
+    context.fillText(bottom, 256, health ? 62 : 89, 474);
+    if (health) {
+      context.fillStyle = direction || flight.boundary ? '#ffc485' : '#f0efd9';
+      context.fillText(health, 256, 102, 474);
+    }
     this.texture.needsUpdate = true;
   }
 }

@@ -59,7 +59,7 @@ export interface MissionDefinition {
   /** Resetting the lead aircraft restarts the mission, because the objective follows it. */
   followsLead?: true;
   /** The mission rule adjusted by Relaxed, Standard and Hard. */
-  intensity?: 'drones' | 'armor';
+  intensity?: 'drones' | 'armor' | 'aa';
   /** Repeats waves for score and never completes. */
   endless?: true;
 }
@@ -138,7 +138,7 @@ export const missions = {
   'runtime-practice': {
     label: 'Theater runtime practice', practice: true, suited: ['trainer'], rewards: [],
     map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
-    loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
+    loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'aa',
   },
   // The Swift's weapon lesson: open whenever the crew has a Swift, and unscored.
   'arc-practice': {

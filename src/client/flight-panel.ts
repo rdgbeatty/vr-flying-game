@@ -4,7 +4,7 @@ import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-
 import { CrewMenu, type CrewMenuActions } from './cockpit-menu.ts';
 import { element } from './dom.ts';
 import {
-  controlGuide, dropLabel, gunnerLesson, holdLabel, showsStrikePanel, stationTitle, strikeProgress, telemetry, weaponStatus,
+  aircraftStatus, controlGuide, dropLabel, gunnerLesson, holdLabel, showsStrikePanel, stationTitle, strikeProgress, telemetry, weaponStatus,
 } from './flight-text.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import type { CockpitInput } from './input.ts';
@@ -179,14 +179,15 @@ export class FlightPanel {
 
   /** Refreshes the readouts several times a second. */
   update(flight: AircraftSnapshot, pilotPresent: boolean, hit: boolean, dropReady: boolean,
-    input: CockpitInput, timing: FrameTiming, rtt: number | null) {
+    input: CockpitInput, timing: FrameTiming, rtt: number | null, direction: string) {
     const snapshot = this.session.snapshot!;
     const { strike, tick } = snapshot;
     const seat = this.controls.capabilities;
-    element('telemetry').textContent = telemetry(flight, seat.flies, input.flight.throttle);
+    const status = aircraftStatus(flight, direction);
+    element('telemetry').textContent = telemetry(flight, seat.flies, input.flight.throttle) + (status ? `  ·  ${status}` : '');
     if (strike && (flight.weapons || flight.crew)) {
       const { bomb, bombReadyAt } = flight.weapons ?? { bomb: 0, bombReadyAt: 0 };
-      element('strike-status').textContent = `${strikeProgress(strike)} · ${strike.score} pts`;
+      element('strike-status').textContent = `${strikeProgress(strike, snapshot.phase === 'debrief')} · ${strike.score} pts`;
       element('weapon-status').textContent = weaponStatus(strike, flight, seat, tick, pilotPresent, hit, dropReady);
       element<HTMLButtonElement>('drop').disabled = strike.complete || bomb === 0 || bombReadyAt > tick ||
         (seat.payloadPilot && !dropReady);

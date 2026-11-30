@@ -80,6 +80,8 @@ export const poweredStation = (station: GunnerStation | undefined) => station ==
 
 interface Airframe {
   name: string;
+  /** Maximum aircraft health in theater missions. */
+  health: number;
   /** Exterior model asset ids. A second aircraft of the same type uses the next livery. */
   liveries: readonly string[];
   stations: readonly Station[];
@@ -143,7 +145,7 @@ const noseGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'g
 const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
 
 const trainer: FixedWingDefinition = {
-  name: 'Trainer', model: 'fixed-wing', liveries: ['bluePlane', 'orangePlane'], stations: [pilot],
+  name: 'Trainer', health: 100, model: 'fixed-wing', liveries: ['bluePlane', 'orangePlane'], stations: [pilot],
   weaponMounts: fixedGuns, bankLimit: radians(30),
   aerodynamics: {
     mass: 850, wingArea: 17.5, chord: 1.55, span: 10,
@@ -156,7 +158,7 @@ const trainer: FixedWingDefinition = {
 export const aircraftDefinitions = {
   trainer,
   bulwark: {
-    ...trainer, name: 'Bulwark', liveries: ['bulwarkPlane'], stations: [
+    ...trainer, name: 'Bulwark', health: 120, liveries: ['bulwarkPlane'], stations: [
       { ...pilot, eye: [0, 1.12, -0.73] },
       { ...observer, eye: [0, 0.80, -2.84] },
     ], crewMounts: noseGunner,
@@ -168,7 +170,7 @@ export const aircraftDefinitions = {
     },
   },
   fortress: {
-    ...trainer, name: 'Portside Gunship', liveries: ['fortress'], weaponMounts: undefined, crewMounts: sideGunner,
+    ...trainer, name: 'Portside Gunship', health: 150, liveries: ['fortress'], weaponMounts: undefined, crewMounts: sideGunner,
     // The pilot sits in the glazed nose. The gunner sits aft of the wing, facing a wide port window, with the
     // twin gun on a pintle at the sill just below eye level. The cabin between them is open.
     stations: [{ ...pilot, eye: [0, 1.0, -3.6] },
@@ -187,7 +189,7 @@ export const aircraftDefinitions = {
     },
   },
   bomber: {
-    ...trainer, name: 'Lantern Bomber', liveries: ['bomber'], weaponMounts: fixedGuns, crewMounts: sideGunner,
+    ...trainer, name: 'Lantern Bomber', health: 180, liveries: ['bomber'], weaponMounts: fixedGuns, crewMounts: sideGunner,
     stations: [{ ...pilot, eye: [0, 1.52, -3.15] },
       { ...observer, eye: [...bellyBall], heading: Math.PI, desktopView: { yaw: 3.1, pitch: 1.5 } }],
     gunner: { station: 'ball-turret', turret: 'bellyTurret', faces: 'rear' },
@@ -207,7 +209,7 @@ export const aircraftDefinitions = {
     },
   },
   helicopter: {
-    name: 'Kestrel helicopter', model: 'rotary-wing', liveries: ['helicopter'],
+    name: 'Kestrel helicopter', health: 110, model: 'rotary-wing', liveries: ['helicopter'],
     weaponMounts: fixedGuns, crewMounts: noseGunner,
     stations: [{ ...pilot, eye: [-0.43, 0.8, -1.05] }, { ...observer, eye: [0.43, 0.8, -0.8] }],
     gunner: { station: 'helicopter-glazing', turret: 'crewTurret', faces: 'forward' },

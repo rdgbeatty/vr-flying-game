@@ -21,7 +21,7 @@ export function captureStraightLevel(state: FlightState): StraightLevel {
   return { heading, altitude: state.position[1], forwardSpeed: Math.abs(forwardSpeed) < 0.75 ? 0 : forwardSpeed };
 }
 
-export function straightLevelCommand(hold: StraightLevel, state: FlightState, config: AircraftDefinition): FlightCommand {
+export function straightLevelCommand(hold: StraightLevel, state: FlightState, config: AircraftDefinition, bankAuthority = 0.55): FlightCommand {
   const error = hold.heading - headingOf(state.orientation);
   const headingError = Math.atan2(Math.sin(error), Math.cos(error));
   const altitudeError = hold.altitude - state.position[1];
@@ -48,7 +48,7 @@ export function straightLevelCommand(hold: StraightLevel, state: FlightState, co
     return {
       pitch: clamp((pitchGoal - pitch) * 2.6 + (climb - state.velocity[1]) * 0.028 -
         state.angularVelocity[0] * 0.20, -0.52, 0.52),
-      roll: clamp(-headingError * 1.8, -0.55, 0.55), yaw: 0,
+      roll: clamp(-headingError * 1.8, -bankAuthority, bankAuthority), yaw: 0,
       throttle: clamp(trim.cruisePower + speedError * 0.073, 0, 1),
     };
   }

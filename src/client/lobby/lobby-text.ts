@@ -3,6 +3,7 @@ import { maps } from '../../shared/maps.ts';
 import { mission } from '../../shared/missions/catalog.ts';
 import { defenseIntensities, defenseIntensityHelp, type DefenseIntensity } from '../../shared/missions/defense.ts';
 import { outerArmorHelp } from '../../shared/missions/outer-island.ts';
+import { aaIntensityHelp } from '../../shared/missions/theater/damage.ts';
 import { missionOpen, ownsAircraft, planUnlocks, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
 import { clearedMissions, unlocks, type Profile, type Unlock } from '../../shared/progression.ts';
 import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
@@ -33,7 +34,7 @@ export function planSummary(plan: FlightPlan) {
 export function difficultyChoices(plan: FlightPlan): LobbyChoice<DefenseIntensity>[] {
   const intensity = mission(plan.mission).intensity;
   if (!intensity) return [];
-  const help = intensity === 'armor' ? outerArmorHelp : defenseIntensityHelp;
+  const help = intensity === 'aa' ? aaIntensityHelp : intensity === 'armor' ? outerArmorHelp : defenseIntensityHelp;
   return defenseIntensities.map((id) => ({ id, label: `${intensityLabels[id]} · ${help[id]}`, enabled: true }));
 }
 

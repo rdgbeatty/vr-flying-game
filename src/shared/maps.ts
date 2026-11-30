@@ -1,5 +1,6 @@
 import { Terrain, type Obstacle } from './terrain/index.ts';
 import { outerObstacles, outerRunway, outerTerrain, starterObstacles, starterTerrain } from './terrain/islands.ts';
+import type { Vec3 } from './flight-math.ts';
 import { airstrip, type Runway } from './runway.ts';
 
 // Maps that missions take place on.
@@ -9,9 +10,10 @@ const outerSolids = outerObstacles(lighthouseBase);
 
 export interface MapDefinition {
   label: string;
-  /** Aircraft that leave this space reset: a ceiling in metres and a horizontal radius from the origin. */
+  /** A ceiling in metres and a horizontal radius from the origin. */
   bounds: { ceiling: number; radius: number };
   runway: Runway;
+  helipad?: Vec3;
   terrain: Terrain;
   obstacles: readonly Obstacle[];
 }

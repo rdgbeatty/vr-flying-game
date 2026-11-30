@@ -32,6 +32,7 @@ function path(points: readonly Vec3[], speed: number, offset: number, air: boole
 
 export const behaviors: Registry = {
   hold: () => () => 0,
+  aa: () => () => 0,
   route: ({ route, speed, offset }, unit, data) => path(data.routes[route], speed, offset, unit.kind === 'air'),
   approach: ({ destination, speed }, unit) => path([unit.position, destination], speed, 0, unit.kind === 'air'),
   orbit: ({ center, radius, speed, phase }) => (age, out) => {
