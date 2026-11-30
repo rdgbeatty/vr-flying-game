@@ -4,12 +4,14 @@
 
 ## Status
 
+Current progress and the decisions waiting on the owner: [Phase 9 status](phase-9-status.md).
+
 | Task | Agent | Depends on | ADR | Status |
 | --- | --- | --- | --- | --- |
-| [9.1 Solid terrain and obstacles](#91-solid-terrain-and-obstacles) | Codex | — | 32 | Open |
-| [9.2 Mission runtime](#92-mission-runtime) | Codex | — | 33 | Open |
-| [9.3 Theater layout](#93-theater-layout) | Claude | — | 34 | Open, needs owner approval |
-| [9.4 Damage, AA guns and respawn](#94-damage-aa-guns-and-respawn) | Codex | 9.1, 9.2 | 35 | Open, respawn rule needs owner approval |
+| [9.1 Solid terrain and obstacles](#91-solid-terrain-and-obstacles) | Codex | — | 32 | Built on `p9/terrain`, not merged |
+| [9.2 Mission runtime](#92-mission-runtime) | Codex | — | 33 | Built on `p9/runtime`, not merged |
+| [9.3 Theater layout](#93-theater-layout) | Claude | — | 34 | Approved |
+| [9.4 Damage, AA guns and respawn](#94-damage-aa-guns-and-respawn) | Codex | 9.1, 9.2 | 35 | Open, respawn rule approved |
 | [9.5 Land to rearm and repair](#95-land-to-rearm-and-repair) | Codex | 9.1 | 36 | Open |
 | [9.6 Build the theater](#96-build-the-theater) | Claude | 9.1, approved 9.3 | 37 | Open |
 | [9.7 Cockpit map and waypoints](#97-cockpit-map-and-waypoints) | Claude | 9.2, 9.6 | 38 | Open |
@@ -54,6 +56,9 @@ The ADR numbers are reserved so that parallel branches do not collide.
 14. **Revise `PLAN.md`,** and use a scripting engine if it fits better. Revised alongside this plan; the scripting choice is in 9.2.
 15. **Agent assignment:** Codex for deep technical tasks such as 9.1, Claude for visuals and creative exploration.
 16. **The islands may change.** Making the island hills solid is fine; there is no reason to leave the islands untouched (owner, 29 November 2026).
+17. **Respawn rule (9.4).** Approved as proposed, except that Standard allows three lives: it fails at the third loss (owner, 29 November 2026).
+18. **Hollow Coast layout and name approved (9.3), without fog.** Distant terrain is drawn as lower-detail chunks instead (owner, 29 November 2026).
+19. **Helicopter speed.** About 35 m/s on every map. A full helicopter flight-mechanics pass comes later (owner, 29 November 2026).
 
 ## Facts this plan builds on
 
@@ -178,7 +183,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
 **Owner decisions.** 1, 2, 3, 6, 8 and 11.
 
 **What it produces.** A layout document, `docs/phase-9-theater.md`, with a top-down map drawn as SVG or as a rendered image. The owner approves it before 9.6 starts.
-- **Name and size.** The proposal is about 14 × 10 km. The Swift crosses it in about 3.5 minutes and the trainer in about 5. That leaves transits of 1 to 3 minutes inside a 10 to 20 minute mission. Fog draws in at about 3 to 4 km for the Quest.
+- **Name and size.** The proposal is about 14 × 10 km. The Swift crosses it in about 3.5 minutes and the trainer in about 5. That leaves transits of 1 to 3 minutes inside a 10 to 20 minute mission. (Owner change: no fog; distant terrain uses lower-detail tiles.)
 - **Regions:**
   - the home airfield on a coastal plain
   - a forward airstrip and a forward helipad, the resupply points
@@ -202,7 +207,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
 
 **Agent.** Codex.
 
-**Owner decision.** 5.
+**Owner decisions.** 5 and 17.
 
 **Proposed AI decisions.**
 - **Aircraft health.**
@@ -211,7 +216,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
   - The defense mission's bomber hull folds into this health if that stays simple. If not, it stays as it is and the ADR says why.
   - Training missions on the islands deal no damage, unless their objective already does.
 - **AA guns** are an `aa` unit behavior for the 9.2 runtime:
-  - range about 1.2 km
+  - range about 700 m, so crews can answer it (the player's guns reach 360 to 480 m; [ADR 34](adr/34-theater-layout.md))
   - fires only with a clear line of sight from 9.1, so terrain is cover for the crew too
   - visible tracer or flak projectiles slow enough to fly out of
   - aims with a small lead
@@ -223,11 +228,11 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
   - a health readout for the pilot and the gunner
   - a warning tone below 30 %
   - smoke from the aircraft below 30 %, visible to the other crew
-- **Respawn. Proposed; the owner confirms it before this task starts.**
+- **Respawn. Owner decision 17.**
   - When a theater aircraft is destroyed, its crew fades out. About 5 seconds later the aircraft respawns at the friendly airfield nearest the wreck, already flying on the approach. A helicopter respawns hovering over the nearest helipad.
   - It comes back with full health and the mission's starting loadout.
   - The mission carries on.
-  - The debrief counts losses. Hard fails the mission at the second loss, Standard at the fourth, and Relaxed never.
+  - The debrief counts losses. Hard fails the mission at the second loss, Standard at the third (three lives), and Relaxed never.
   - Flying off the map warns the crew first, then turns them back with Assisted Crew. It does not count as a loss.
   - The training missions keep today's instant reset.
 
@@ -248,7 +253,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
 
 **Agent.** Codex.
 
-**Owner decision.** 6.
+**Owner decisions.** 6 and 19.
 
 **Proposed AI decisions.**
 - A map lists its **service points**: runways and helipads, each friendly or not. A theater map has the home airfield, the forward airstrip and the forward helipad from 9.3.
@@ -262,6 +267,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
   - Progress shows on the HUD and the crew screen.
   - Taking off early keeps what has been loaded so far.
   - There is no fuel.
+- **Helicopter speed (owner decision 19).** Raise the helicopter's cruise speed from 24 to about 35 m/s on every map. Keep the rest of its handling; a full flight-model pass comes later.
 
 **Files.** `src/shared/maps.ts`, `src/shared/rotary-wing.ts`, `src/shared/runway.ts`, `src/server/room.ts`, `src/server/strike.ts`, `src/shared/protocol.ts`, and `src/client/flight-text.ts` and `instruments.ts`. Tests are in `tests/rotary.test.ts`, `tests/flight.test.ts` and a new `tests/service.test.ts`.
 
@@ -282,18 +288,18 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
 
 **Depends on** 9.1 and the approved 9.3 layout.
 
-**Owner decisions.** 2, 3 and 8.
+**Owner decisions.** 2, 3, 8 and 18.
 
 **Proposed AI decisions.**
 - Write the theater's terrain and obstacle data in the 9.1 format, following the approved layout. Add it to `src/shared/maps.ts`.
 - **A renderer for large terrain:**
   - a grid of tiles with a level of detail that drops with distance, built once at load from the shared height function
   - one shared material that blends grass, rock, sand and road from height and slope, as Outer Island does ([ADR 26](adr/26-outer-island-scenery.md))
-  - fog, with the far plane set to match
+  - no fog (owner decision 18): the terrain draws to the map edge, and the far plane covers the whole map
   - no allocation per frame
 - **Scenery.** Buildings, pillars, hangars, the runways, helipads, roads and bridges are procedural models instanced from parentless prototypes in `src/scene-assets/`. A drawn obstacle matches its 9.1 volume exactly, because a test compares them.
 - **Landmarks** that help navigation: a radio mast on each pass, a lighthouse on the coast, and the town's water tower.
-- **Budget.** The theater stays within the frame time of Outer Island in IWER, from the cockpit, low in the valley and high over the range. Report draw calls and triangles. Tune the tile size, level of detail and fog until it fits.
+- **Budget.** The theater stays within the frame time of Outer Island in IWER, from the cockpit, low in the valley and high over the range. Report draw calls and triangles. Tune the tile size, level of detail and scenery draw distance until it fits.
 
 **Files.** `src/shared/maps.ts`, the theater data in `src/shared/terrain/`, new scene assets, `src/assets.ts`, and `src/client/visuals.ts` or a new terrain view module. Tests are in `tests/scenery.test.ts`.
 
