@@ -9,7 +9,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -87,6 +87,8 @@ export interface AircraftSnapshot extends FlightPose {
   headingHold?: boolean;
   autopilot?: 'active' | 'take-controls';
   rotaryHold?: 'hover' | 'altitude';
+  landed?: true;
+  service?: { point: string; percent: number };
   route?: { leg: number; total: number };
   /** The tracked poses of a two-seat crew sharing a cabin, sent while both seats are occupied. */
   poses?: Partial<Record<SeatRole, CrewPose>>;

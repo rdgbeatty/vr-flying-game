@@ -1,6 +1,6 @@
 import type { CockpitAction, SeatControls } from './cockpit-actions.ts';
 import { switchVisible } from './cockpit-actions.ts';
-import { crewHelp, stationTitle, flightMode } from './flight-text.ts';
+import { crewHelp, stationTitle, flightMode, serviceStatus } from './flight-text.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import type { MenuSection, MenuTile, MenuView } from './lobby/lobby-menu.ts';
 import { canEndMission } from './lobby/lobby-text.ts';
@@ -121,6 +121,9 @@ export class CrewMenu {
     const snapshot = session.snapshot;
     const flight = session.seat.flight;
     const sections: MenuSection[] = [];
+    if (flight?.service) {
+      sections.push({ tiles: [{ id: 'service', label: serviceStatus(flight.service), detail: flight.service.point, size: 'wide' }] });
+    }
     const switchSeat: MenuTile | undefined = seatSwitch.label ? {
       id: 'switch-seat', label: seatSwitch.label, detail: 'Assisted Crew', size: 'tile',
       run: seatSwitch.available ? () => actions.switchSeat() : undefined,

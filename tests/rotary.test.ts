@@ -7,11 +7,12 @@ import { aircraftDefinitions, pitchCommand, wrapAngle, yawCommand } from '../src
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
 const hoverSpawn = { id: 'hover', archetype: 'helicopter' as const, position: spawnPoints('flight', ['helicopter'])[0], heading: 0 };
 import type { CrewAction } from '../src/shared/weapons.ts';
-import { neutralFlight, rotaryWing, spawnFlight, STEP } from '../src/shared/flight.ts';
+import { neutralFlight, rotaryWing, spawnFlight, stepFlight, STEP } from '../src/shared/flight.ts';
 import { clamp, rotateVector } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
-import { cycleRotaryHold } from '../src/shared/rotary-wing.ts';
+import { cycleRotaryHold, skidHeight } from '../src/shared/rotary-wing.ts';
+import { Terrain } from '../src/shared/terrain/index.ts';
 
 test('rotary hold brakes a moving helicopter and supports turning or translating at constant altitude', () => {
   const config = aircraftDefinitions.helicopter;
@@ -24,7 +25,7 @@ test('rotary hold brakes a moving helicopter and supports turning or translating
     }
   };
   fly(3, -1, 1);
-  assert.ok(Math.hypot(...state.velocity) > 22);
+  assert.ok(Math.abs(Math.hypot(...state.velocity) - 35) < 0.2);
   cycleRotaryHold(state);
   const anchor = [...state.position];
   fly(8, 0, 0, 0.65);
@@ -39,6 +40,38 @@ test('rotary hold brakes a moving helicopter and supports turning or translating
   fly(2, 0, 0, 0, 0.73);
   assert.equal(state.hold, undefined);
   assert.ok(state.position[1] > anchor[1] + 6);
+});
+
+test('the Kestrel lands gently on unmarked terrain and lifts off with collective', () => {
+  const config = aircraftDefinitions.helicopter;
+  const terrain = new Terrain({ extent: 256, seaLevel: -5, elevation: (x) => 6 + x * 0.1 });
+  const state = spawnFlight({ ...hoverSpawn, position: [2, 11, 3] }, config);
+  assert.equal(state.model, 'rotary-wing');
+  const height = terrain.heightAt(2, 3) + skidHeight;
+  const fly = (throttle: number, ticks: number) => {
+    for (let tick = 0; tick < ticks; tick++) {
+      assert.equal(stepFlight(state, neutralFlight(throttle), config, STEP, undefined, terrain), false);
+    }
+  };
+  fly(0.44, 120);
+  assert.equal(state.landed, true);
+  assert.deepEqual(state.position, [2, height, 3]);
+  assert.deepEqual(state.velocity, [0, 0, 0]);
+  fly(0.68, 60);
+  assert.equal(state.landed, false);
+  assert.ok(state.position[1] > height + 7);
+});
+
+test('the Kestrel crashes on a steep slope or hard touchdown', () => {
+  const config = aircraftDefinitions.helicopter;
+  for (const [slope, sink, throttle] of [[0.25, -1, 0.46], [0, -6.5, 0.25]]) {
+    const terrain = new Terrain({ extent: 256, seaLevel: -5, elevation: (x) => 6 + x * slope });
+    const state = spawnFlight({ ...hoverSpawn, position: [0, 6 + skidHeight + 0.02, 0] }, config);
+    assert.equal(state.model, 'rotary-wing');
+    state.velocity[1] = sink;
+    assert.equal(stepFlight(state, neutralFlight(throttle), config, STEP, undefined, terrain), true);
+    assert.equal(state.landed, false);
+  }
 });
 
 function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
