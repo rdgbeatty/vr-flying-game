@@ -1,6 +1,6 @@
 # Hollow Coast — the Phase 9 theater layout
 
-**Status: proposed, waiting for owner approval** (task 9.3, [ADR 34](adr/34-theater-layout.md)). Task 9.6 builds this map once it is approved. [Phase 9 plan](phase-9-plan.md#93-theater-layout)
+**Status: approved by the owner on 29 November 2026** (task 9.3, [ADR 34](adr/34-theater-layout.md)), with one change: no fog (see Coordinates and scale). Task 9.6 builds this map. [Phase 9 plan](phase-9-plan.md#93-theater-layout)
 
 Hollow Coast is a 14 × 10 km stretch of coast and mountains. You fly from the friendly coast in the south, over or through the Greyspine Range, into an enemy-held basin in the north. The terrain is built so that **how the pilot flies decides how long the gunner can shoot** (owner decision 3). There are no altitude penalties anywhere, except the one canyon used by the valley run (owner decision 4).
 
@@ -13,23 +13,23 @@ The map comes from a prototype height function in [`theater/layout.py`](theater/
 - **Axes.** The game's axes apply: x is east and z is south, so north (−z) is at the top. The origin is near Millbridge.
 - **Play area.** x from −7 to 7 km and z from −5 to 5 km. The bounds become a rectangle rather than today's radius. The ceiling is 1,500 m, with the highest peak about 1,020 m.
 - **Runways** run north–south, because the runway contact check assumes a runway along z.
-- **Fog** starts at about 3 km and is solid by about 4 km. The range, the Table and the Slot mesa are visible from anywhere on the coast as landmarks.
+- **No fog (owner decision).** The terrain draws out to the map edge, in tiles whose detail drops with distance, rather than fading into fog. The range, the Table and the Slot mesa are visible from anywhere on the coast as landmarks.
 
-Transit times at cruise speed, in minutes:
+Transit times at cruise speed, in minutes. The helicopter column uses the approved 35 m/s:
 
 | Leg | km | Swift | Trainer/Bulwark | Bomber | Gunship | Helicopter |
 | --- | --- | --- | --- | --- | --- | --- |
-| Gull Field → Gorge depot | 6.6 | 1.7 | 2.5 | 2.7 | 3.1 | 4.6 |
-| Gull Field → Needles | 6.0 | 1.5 | 2.3 | 2.4 | 2.8 | 4.1 |
-| Gull Field → North Field | 7.5 | 1.9 | 2.9 | 3.0 | 3.5 | 5.2 |
-| Ridge Strip → Gorge depot | 4.6 | 1.2 | 1.8 | 1.9 | 2.2 | 3.2 |
-| Ridge Strip → Table | 5.7 | 1.4 | 2.2 | 2.3 | 2.7 | 3.9 |
-| Ridge Strip → Slot mouth | 1.4 | 0.4 | 0.5 | 0.6 | 0.7 | 1.0 |
-| Pad Seven → Gorge depot | 3.0 | 0.7 | 1.1 | 1.2 | 1.4 | 2.1 |
-| Pad Seven → Millbridge | 0.9 | 0.2 | 0.3 | 0.4 | 0.4 | 0.6 |
-| Watch Hill → Needles | 2.9 | 0.7 | 1.1 | 1.2 | 1.3 | 2.0 |
-| Watch Hill → North Field | 3.3 | 0.8 | 1.3 | 1.3 | 1.6 | 2.3 |
-| Slot mouth → Slot relay | 5.8 | 1.4 | 2.2 | 2.3 | 2.7 | 4.0 |
+| Gull Field → Gorge depot | 6.6 | 1.7 | 2.5 | 2.7 | 3.1 | 3.1 |
+| Gull Field → Needles | 6.0 | 1.5 | 2.3 | 2.4 | 2.8 | 2.9 |
+| Gull Field → North Field | 7.5 | 1.9 | 2.9 | 3.0 | 3.5 | 3.6 |
+| Ridge Strip → Gorge depot | 4.6 | 1.2 | 1.8 | 1.9 | 2.2 | 2.2 |
+| Ridge Strip → Table | 5.7 | 1.4 | 2.2 | 2.3 | 2.7 | 2.7 |
+| Ridge Strip → Slot mouth | 1.4 | 0.4 | 0.5 | 0.6 | 0.7 | 0.7 |
+| Pad Seven → Gorge depot | 3.0 | 0.7 | 1.1 | 1.2 | 1.4 | 1.4 |
+| Pad Seven → Millbridge | 0.9 | 0.2 | 0.3 | 0.4 | 0.4 | 0.4 |
+| Watch Hill → Needles | 2.9 | 0.7 | 1.1 | 1.2 | 1.3 | 1.4 |
+| Watch Hill → North Field | 3.3 | 0.8 | 1.3 | 1.3 | 1.6 | 1.6 |
+| Slot mouth → Slot relay | 5.8 | 1.4 | 2.2 | 2.3 | 2.7 | 2.8 |
 
 Fixed-wing aircraft reach the front in 1.5 to 3 minutes from Gull Field, and in about 2 minutes from Ridge Strip. Every site is within 2 minutes of a resupply point for fixed-wing aircraft. Theater missions spawn the crew airborne near their first stage, so the opening transit is short. The long legs come when the crew flies back to rearm.
 
@@ -112,17 +112,17 @@ The Gorge's tightest bend has a radius of 410 m and the Slot's 490 m. The traine
 | **Convoy escort** | 9.9 | A friendly column from Gull Field along the Coast Road, then up the Valley Road through Millbridge and the Gorge to Camp Ferris (−0.12, −0.65). About 8 km, roughly 13 minutes at 10 m/s. Ambush groups start 2–3 km out: on the Pass Road south of Kite Pass, at the head of Hook Gully, in the north end of the Gorge, and on the plain east of the valley mouth. |
 | **Convoy interdiction** | 9.9 | An enemy column from the Slot relay west along the North Road, through a covered bridge where the road crosses the Long Valley, and past the Needles to North Field. About 6 km. |
 | **Intercept** | 9.9 | Bombers enter at the north edge at about 600 m, cross the range and head for Gull Field. The crew launches from Gull Field and meets them over the range. |
-| **Supply run** | 9.9 | A helicopter from Pad Seven to three landing zones: a bench in the Gorge (0.2, −1.0), a field on the east side of Millbridge, and Watch Hill. Each leg is under 3.5 km, about 2.5 minutes at helicopter speed. |
+| **Supply run** | 9.9 | A helicopter from Pad Seven to three landing zones: a bench in the Gorge (0.2, −1.0), a field on the east side of Millbridge, and Watch Hill. Each leg is under 3.5 km, under 2 minutes at the helicopter's 35 m/s. |
 
 ## Findings for other tasks
 
 - **AA range.** The plan proposes AA guns with a 1.2 km range (9.4). That is 2.5 to 3.3 times the reach of the player's weapons, so guns would hit crews long before the crews could answer. **About 700 m** keeps AA dangerous but lets a crew suppress it. This is an AI decision in 9.4, so it can change without approval. ADR 34 records it, and 9.4 should adopt it.
-- **The helicopter is slow** at 24 m/s. Its missions keep every leg under about 3.5 km, using Pad Seven and Watch Hill. Whether it should fly faster in the theater is a handling question for the owner.
+- **Helicopter speed.** The helicopter flew at 24 m/s. The owner raised it to about 35 m/s on every map (task 9.5). A full helicopter flight-model pass comes later.
 - **Bounds and ceiling.** The theater needs rectangular bounds and a 1,500 m ceiling in `MapDefinition` (9.6, with the leaving-the-map rule from 9.4).
 - **Obstacles.** Millbridge, the covered bridge and the Needles depend on the 9.1 obstacle volumes. Their firing windows are measured in 9.6, not here.
 
-## Decisions for the owner
+## Owner decisions (29 November 2026)
 
-1. **Approve the layout,** or say what to change. Approval lets 9.6 start.
-2. **The name, Hollow Coast.** Use it, or pick another.
-3. **Helicopter speed in the theater.** Keep 24 m/s and plan missions around it, as this layout does, or raise it, say to about 35 m/s, for every map.
+1. **The layout is approved.** The one change: no fog. Distant terrain is drawn in lower-detail tiles instead.
+2. **The name is Hollow Coast.**
+3. **The helicopter flies at about 35 m/s on every map.** A full helicopter flight-model pass comes later, outside Phase 9.
