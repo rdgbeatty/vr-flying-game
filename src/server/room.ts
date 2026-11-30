@@ -7,7 +7,7 @@ import {
   aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, normalize, ownsAircraft, planProblem,
   samePlan, sharedCrew, union, type CrewAccess, type FlightPlan, type RoomMode,
 } from '../shared/missions/plan.ts';
-import { INPUT_TIMEOUT_MS, neutralFlight, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
+import { INPUT_TIMEOUT_MS, neutralFlight, SIM_HZ, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
 import { isGrounded } from '../shared/flight-state.ts';
 import type { FlightCommand, FlightState } from '../shared/flight-state.ts';
 import type { AimCommand, AircraftSnapshot, ClientMessage, RoomPhase, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
@@ -19,6 +19,7 @@ import { clamp, orientationFromEuler } from '../shared/flight-math.ts';
 import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../shared/crew-pose.ts';
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { createService, serviceReadout, stepService } from './service.ts';
+import { approachSpawn, updateBoundary, type BoundaryRecovery } from './aircraft-recovery.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
 import { clearedMissions, type Profile, type Unlock } from '../shared/progression.ts';
 import { completionPayouts, emptyEarnings, killPayout, objectivePayout, type Payout, type RunEarnings } from '../shared/rewards.ts';
@@ -46,12 +47,14 @@ interface Player {
   pose?: { value: CrewPose; expires: number };
 }
 
-export interface Aircraft {
+export interface Aircraft extends BoundaryRecovery {
   spawn: Spawn;
   config: AircraftDefinition;
   state: FlightState;
   aim: AimCommand;
   generation: number;
+  health: number;
+  respawnAt?: number;
   pilot: SeatSnapshot;
   weapons?: WeaponReadout;
   crew?: CrewReadout;
@@ -72,7 +75,7 @@ export interface RoomOptions {
 
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
   'profile-open' | 'purchase' | 'watch-games' | 'join-game' }>;
-function aircraftSnapshot({ spawn, state, generation, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
+function aircraftSnapshot({ spawn, state, generation, health, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
   definition: MissionDefinition): AircraftSnapshot {
   const [x, , z] = state.position;
   const [vx, , vz] = state.velocity;
@@ -83,6 +86,7 @@ function aircraftSnapshot({ spawn, state, generation, aim, weapons, crew, hold, 
     id: spawn.id, archetype: spawn.archetype, generation, aim: { ...aim },
     position: [...state.position], velocity: [...state.velocity], orientation: [...state.orientation],
     throttle: state.throttle, assist: state.assist,
+    ...(definition.theater ? { health, respawnAt, boundary } : {}),
     ...(route ? { route: { leg: routeLeg + 1, total: route.length } } : {}),
     ...(autopilot ? { autopilot: needsTakeover ? 'take-controls' as const : 'active' as const } : {}),
     ...(weapons ? { weapons: { ...weapons } } : {}),
@@ -103,6 +107,7 @@ export class Room {
   readonly players = new Map<string, Player>();
   readonly seats = new Map<string, SeatSnapshot>();
   private readonly aircraft = new Map<string, Aircraft>();
+  private readonly liveTheaterAircraft: Aircraft[] = [];
   private readonly generations = new Map<string, number>();
   readonly code: string;
   readonly mode: RoomMode;
@@ -261,6 +266,7 @@ export class Room {
     const crew = this.strike && config.crewMounts ? loadCrew(config.crewMounts) : undefined;
     const aircraft: Aircraft = {
       spawn, config, pilot: this.seats.get(seatId(id, 'pilot'))!, gunner: this.seats.get(seatId(id, 'observer')),
+      health: config.health,
       state: spawnFlight(spawn, config), generation: this.nextGeneration(id), aim: { yaw: 0, pitch: 0 }, weapons, crew, hold: null, routeLeg: 0,
       service: createService(weapons, crew),
     };
@@ -587,7 +593,7 @@ export class Room {
     }
     if (!player.seat) return;
     const aircraft = this.aircraft.get(player.seat.aircraftId);
-    if (!aircraft) return;
+    if (!aircraft || this.definition.theater && (!aircraft.health || this.phase === 'debrief')) return;
     const station = aircraft.config.stations.find((station) => station.role === player.seat!.role)!;
     if ((message.type === 'aim' || message.type === 'flight') && message.pose) {
       player.pose = { value: message.pose, expires: now + POSE_TIMEOUT_MS };
@@ -651,6 +657,7 @@ export class Room {
         }
         break;
       case 'reset':
+        if (this.definition.theater) break;
         if (this.definition.followsLead && aircraft === this.lead && this.strike) {
           this.retry();
           break;
@@ -688,9 +695,14 @@ export class Room {
     this.arrange();
   }
 
-  private reset(aircraft: Aircraft) {
+  private reset(aircraft: Aircraft, spawn = aircraft.spawn) {
     if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
-    aircraft.state = spawnFlight(aircraft.spawn, aircraft.config);
+    aircraft.state = spawnFlight(spawn, aircraft.config);
+    aircraft.health = aircraft.config.health;
+    aircraft.respawnAt = undefined;
+    aircraft.boundary = undefined;
+    aircraft.warningSince = undefined;
+    aircraft.recovery = undefined;
     aircraft.service.point = undefined;
     aircraft.service.ticks = 0;
     aircraft.aim = { yaw: 0, pitch: 0 };
@@ -719,20 +731,45 @@ export class Room {
   /** The first aircraft. Missions that follow an aircraft protect or track this one. */
   private get lead() { return this.aircraft.values().next().value; }
 
+  private loseAircraft(aircraft: Aircraft) {
+    aircraft.health = 0;
+    aircraft.boundary = undefined;
+    aircraft.warningSince = undefined;
+    aircraft.recovery = undefined;
+    if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
+    this.clearGunner(aircraft);
+    this.strike!.cancelGlide(aircraft.spawn.id);
+    this.strike!.cancelCrewShots(aircraft.spawn.id);
+    this.strike!.aircraftLost();
+    if (this.strike!.failed) this.phase = 'debrief';
+    else aircraft.respawnAt = this.tick + 5 * SIM_HZ;
+  }
+
   step(now: number) {
     this.tick++;
     for (const player of this.players.values()) if (player.pose && now >= player.pose.expires) player.pose = undefined;
     const { definition } = this;
     const map = maps[definition.map];
-    const { bounds: { ceiling, radius }, terrain, servicePoints } = map;
+    const { bounds, terrain, servicePoints } = map;
+    const theater = Boolean(definition.theater);
+    const live = this.liveTheaterAircraft;
+    live.length = 0;
+    if (theater && this.phase === 'flying') {
+      for (const aircraft of this.aircraft.values()) {
+        if (aircraft.respawnAt !== undefined && this.tick >= aircraft.respawnAt) {
+          this.reset(aircraft, approachSpawn(aircraft.spawn, aircraft.state.position, aircraft.config, map));
+        }
+        if (aircraft.health && this.hasPilot(aircraft)) live.push(aircraft);
+      }
+    }
     const lead = this.lead;
     const followed = definition.followsLead ? lead : undefined;
-    const pilotPresent = !definition.needsPilot || Boolean(lead && this.hasPilot(lead));
+    const pilotPresent = !definition.needsPilot || (theater ? live.length > 0 : Boolean(lead && this.hasPilot(lead)));
     const wave = this.strike?.wave;
-    const observed = definition.theater ? (lead && this.hasPilot(lead) ? lead : undefined) : followed;
-    const wingman = definition.theater ? this.aircraft.get('orange') : undefined;
+    const observed = theater ? live[0] : followed;
     this.strike?.step(this.tick, pilotPresent, observed?.state, observed?.spawn.id,
-      wingman && this.hasPilot(wingman) ? wingman.state : undefined);
+      live[1]?.state, live);
+    for (const aircraft of live) if (!aircraft.health) this.loseAircraft(aircraft);
     // Endless defense restocks the gunner at each new wave.
     if (definition.endless && this.strike?.wave !== wave && followed?.crew && followed.config.crewMounts) {
       followed.crew.ammo = loadCrew(followed.config.crewMounts).ammo;
@@ -741,7 +778,7 @@ export class Room {
     const halted = Boolean(definition.followsLead && this.strike?.failed);
     const availableService = this.phase === 'flying' ? servicePoints : noService;
     for (const aircraft of this.aircraft.values()) {
-      if (!this.hasPilot(aircraft) || halted) {
+      if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || this.phase !== 'flying')) {
         if (aircraft.crew) aircraft.crew.designation = null;
         stepService(aircraft, availableService);
         continue;
@@ -749,11 +786,17 @@ export class Room {
       const pilot = aircraft.pilot.occupant ? this.players.get(aircraft.pilot.occupant) : undefined;
       if (pilot?.flight && now >= pilot.flight.expires) pilot.flight = null;
       const { state, config, autopilot } = aircraft;
+      if (theater) updateBoundary(aircraft, state, config, bounds, this.tick);
+      const recovery = aircraft.recovery;
       const leverSetting = state.throttle;
-      const safeCollective = !autopilot && !pilot?.flight && state.model === 'rotary-wing' && config.model === 'rotary-wing';
-      let command = autopilot ? straightLevelCommand(autopilot, state, config) :
+      const assistedCourse = recovery ?? autopilot;
+      const safeCollective = !assistedCourse && !pilot?.flight && state.model === 'rotary-wing' && config.model === 'rotary-wing';
+      let command = assistedCourse ? straightLevelCommand(assistedCourse, state, config, recovery ? 0.95 : undefined) :
         pilot?.flight?.command ?? neutralFlight(safeCollective ? state.hold?.collective ?? config.defaultThrottle : leverSetting);
-      if (aircraft.hold !== null) {
+      if (recovery) {
+        aircraft.hold = null;
+        if (state.model === 'rotary-wing') state.hold = undefined;
+      } else if (aircraft.hold !== null) {
         if (Math.max(Math.abs(command.pitch), Math.abs(command.roll), Math.abs(command.yaw)) > 0.08) {
           aircraft.hold = null;
         } else {
@@ -777,13 +820,17 @@ export class Room {
       }
       // Lost input and Heading Hold use the existing stabilized flight mode.
       const preferredAssist = state.assist;
-      if (!pilot?.flight || aircraft.hold !== null) state.assist = true;
+      if (recovery || !pilot?.flight || aircraft.hold !== null) state.assist = true;
       const runway = runwayNear(map, state.position[0], state.position[2]);
       const crashed = stepFlight(state, command, config, STEP, runway, terrain);
       state.assist = preferredAssist;
-      if (safeCollective) state.throttle = leverSetting;
+      if (safeCollective || recovery) state.throttle = leverSetting;
       const [x, y, z] = state.position;
-      if (crashed || y > ceiling || Math.hypot(x, z) > radius) {
+      if (crashed && theater) {
+        this.loseAircraft(aircraft);
+        continue;
+      }
+      if (crashed || !theater && (y > bounds.ceiling || Math.hypot(x, z) > bounds.radius)) {
         if (aircraft === followed) this.strike?.leadLost();
         this.reset(aircraft);
         continue;
@@ -839,6 +886,7 @@ export class Room {
       })),
       aircraft: [...this.aircraft.values()].map((craft) => {
         const snapshot = aircraftSnapshot(craft, this.definition);
+        if (this.phase !== 'flying') delete snapshot.respawnAt;
         const occupant = craft.pilot.occupant;
         if (snapshot.weapons && !this.payloadAvailable(occupant ? this.players.get(occupant) : undefined)) snapshot.weapons.bomb = 0;
         const poses = this.crewPoses(craft);

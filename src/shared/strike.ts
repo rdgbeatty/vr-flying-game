@@ -24,7 +24,8 @@ export interface WeaponReadout {
 export interface StrikeEvent {
   id: number;
   tick: number;
-  kind: 'gun' | 'arc' | 'burst' | 'drop' | 'impact' | 'hit' | 'destroyed' | 'incoming' | 'hull';
+  kind: 'gun' | 'arc' | 'burst' | 'drop' | 'impact' | 'hit' | 'destroyed' | 'incoming' | 'hull' |
+    'aa-fire' | 'flak-burst' | 'aircraft-hit';
   position: Vec3;
   end?: Vec3;
   aircraftId: string;
@@ -42,6 +43,13 @@ export interface GlidePose {
   turnRate: number;
 }
 
+export interface FlakFlight {
+  from: Vec3;
+  to: Vec3;
+  start: number;
+  impact: number;
+}
+
 export interface StrikeSnapshot {
   activity: StrikeActivity;
   run: number;
@@ -52,6 +60,8 @@ export interface StrikeSnapshot {
   theater?: import('./missions/theater/types.ts').TheaterSnapshot;
   convoy?: ConvoySnapshot;
   defense?: DefenseSnapshot;
+  aircraftLosses?: number;
+  flak?: FlakFlight[];
   drops: { id: number; from: Vec3; to: Vec3; start: number; impact: number; style?: 'pulse' | 'enemy' | 'payload' }[];
   glides?: GlidePose[];
   events: StrikeEvent[];

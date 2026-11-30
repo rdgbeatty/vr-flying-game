@@ -6,6 +6,7 @@ import { maps } from '../shared/maps.ts';
 import { mission, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
 import type { DefenseIntensity } from '../shared/missions/defense.ts';
 import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
+import { aaTuning } from '../shared/missions/theater/damage.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import { airMarkerHeight, type GlidePose, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout } from '../shared/strike.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
@@ -13,6 +14,7 @@ import {
   bombLanding, bombRadius, glideFlight, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
+import { AntiAir, type AATarget } from './mission-runtime/anti-air.ts';
 import { DefenseObjective } from './objectives/defense.ts';
 import { EscortObjective } from './objectives/escort.ts';
 import type { Objective, ObjectiveHost, Target } from './objectives/objective.ts';
@@ -118,6 +120,9 @@ export class StrikeRange {
   readonly activity: StrikeActivity;
   private readonly definition: MissionDefinition;
   private readonly objective: Objective;
+  private readonly antiAir?: AntiAir;
+  private readonly lossLimit: number;
+  private aircraftLosses = 0;
   private readonly targets: Target[];
   private readonly drops: Drop[] = [];
   private readonly glides = new Map<string, Glide>();
@@ -142,6 +147,9 @@ export class StrikeRange {
     this.activity = activity;
     this.run = run;
     this.definition = mission(activity);
+    this.lossLimit = aaTuning[intensity].lossLimit;
+    if (this.definition.theater) this.antiAir = new AntiAir(terrain, aaTuning[intensity],
+      (tick, kind, aircraft, position, end) => this.event(tick, kind, aircraft, position, end));
     this.rewards = rewards;
     this.armor = outerArmor[intensity];
     this.airTargets = this.definition.markerHeight === undefined;
@@ -154,6 +162,7 @@ export class StrikeRange {
       addScore: (points) => { this.score += points; },
       complete: () => { this.complete = true; },
       fireAtLead: (from, damage) => this.fireAtLead(from, damage),
+      fireAA: (gun, tick) => this.antiAir?.fire(gun, tick),
       clearDrops: () => { this.drops.length = 0; },
       holdDrops: () => {
         for (const drop of this.drops) {
@@ -172,6 +181,8 @@ export class StrikeRange {
     this.score = 0;
     this.complete = false;
     this.aborted = false;
+    this.aircraftLosses = 0;
+    if (this.antiAir) this.antiAir.shells.length = 0;
     this.objective.restart();
     this.drops.length = this.events.length = 0;
     this.glides.clear();
@@ -191,12 +202,17 @@ export class StrikeRange {
     this.objective.prepare?.(target);
   }
 
-  private get finished() { return this.aborted || this.complete || this.objective.failed; }
+  private get finished() { return this.ended || this.failed; }
 
   /** Completed or ended by the host. */
   get ended() { return this.aborted || this.complete; }
-  get failed() { return this.objective.failed; }
+  get failed() { return this.objective.failed || this.aircraftLosses >= this.lossLimit; }
   get wave() { return this.objective.wave; }
+
+  aircraftLost() {
+    this.aircraftLosses++;
+    if (this.failed && this.antiAir) this.antiAir.shells.length = 0;
+  }
 
   abort() {
     if (this.ended) return;
@@ -204,6 +220,7 @@ export class StrikeRange {
     this.drops.length = 0;
     this.glides.clear();
     this.projectiles.length = 0;
+    if (this.antiAir) this.antiAir.shells.length = 0;
   }
 
   /** The lead aircraft crashed or left the play area. Missions that follow it fail. */
@@ -496,11 +513,17 @@ export class StrikeRange {
   }
 
   /** Advances one tick. `lead` is the first aircraft, which defense missions protect. */
-  step(tick: number, pilotPresent = true, lead?: FlightPose, leadId = '', wingman?: FlightPose) {
+  step(tick: number, pilotPresent = true, lead?: FlightPose, leadId = '', wingman?: FlightPose,
+    aircraft?: readonly AATarget[]) {
     this.tick = tick;
     this.lead = lead ? { id: leadId, pose: lead } : undefined;
     const complete = this.complete;
+    if (this.antiAir && aircraft) this.antiAir.aircraft = aircraft;
     this.objective.step(this.host, { tick, lead, wingman, pilotPresent, finished: this.finished });
+    if (this.antiAir) {
+      if (this.finished) this.antiAir.shells.length = 0;
+      else this.antiAir.step(tick);
+    }
     if (!complete && this.complete) this.rewards?.complete();
     if (!this.finished) this.stepProjectiles(tick);
     if (!this.finished) this.stepGlides(tick);
@@ -540,12 +563,17 @@ export class StrikeRange {
 
   snapshot(owner: string | null, cursor?: HealthCursor): StrikeSnapshot {
     const moving = this.definition.objective === 'escort' || this.definition.objective === 'defense';
+    const objective = this.objective.snapshot(cursor, this.run);
+    if (objective.theater) objective.theater.failed = this.failed;
+    const flak = this.antiAir?.shells;
     return {
       activity: this.activity, run: this.run, score: this.score, complete: this.complete, owner,
       targets: this.definition.theater ? [] : this.targets.map(({ definition, health, position, active }) =>
         ({ id: definition.id, health, ...(moving ? { position: [...position] as Vec3 } : {}),
           ...(active !== undefined ? { active } : {}) })),
-      ...this.objective.snapshot(cursor, this.run),
+      ...objective,
+      ...(this.antiAir ? { aircraftLosses: this.aircraftLosses } : {}),
+      ...(flak?.length ? { flak: flak.map(({ from, to, start, impact }) => ({ from, to, start, impact })) } : {}),
       drops: this.drops.map(({ aircraftId, damage, target, ...drop }) => drop), events: this.events.slice(),
       ...(this.glides.size ? { glides: [...this.glides.values()].map(({ pose }) =>
         ({ ...pose, position: [...pose.position] as Vec3 })) } : {}),

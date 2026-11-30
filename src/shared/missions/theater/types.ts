@@ -12,6 +12,7 @@ export interface Unit extends MissionTarget {
 
 export interface BehaviorOptions {
   hold: { kind: 'hold' };
+  aa: { kind: 'aa' };
   route: { kind: 'route'; route: string; speed: number; offset: number };
   orbit: { kind: 'orbit'; center: Vec3; radius: number; speed: number; phase: number };
   approach: { kind: 'approach'; destination: Vec3; speed: number };

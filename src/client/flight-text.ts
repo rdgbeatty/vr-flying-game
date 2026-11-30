@@ -2,6 +2,7 @@ import { aircraftDefinitions, type AircraftDefinition, type Station } from '../s
 import { crewWeaponLabels, weapons } from '../shared/weapons.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { armorUp, outerTargets } from '../shared/missions/outer-island.ts';
+import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import { KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
@@ -9,10 +10,14 @@ import type { SeatCapabilities } from './seat-context.ts';
 
 // Text shown on the desktop flight panel and the cockpit mission display.
 
-export function strikeProgress(strike: StrikeSnapshot) {
+export function strikeProgress(strike: StrikeSnapshot, debrief = false) {
   if (strike.theater) {
-    if (strike.theater.failed) return 'Mission failed';
-    return strike.complete ? 'Mission complete' : mission(strike.activity).theater?.stages[strike.theater.stage]?.text ?? 'Starting mission';
+    const lossCount = strike.aircraftLosses ?? 0;
+    if (strike.theater.failed || strike.complete || debrief) {
+      const result = strike.theater.failed ? 'Mission failed' : strike.complete ? 'Mission complete' : 'Mission ended';
+      return `${result} · ${lossCount} ${lossCount === 1 ? 'loss' : 'losses'}`;
+    }
+    return mission(strike.activity).theater?.stages[strike.theater.stage]?.text ?? 'Starting mission';
   }
   if (strike.defense) {
     const { stage, hull, wave } = strike.defense;
@@ -77,6 +82,16 @@ const fixedWingKeys = 'W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl power · d
 const rotaryKeys = 'W/S and A/D translate · Q/E yaw · Shift/Ctrl collective · H cycles Hover Hold, Altitude Hold, and off · R reset.';
 const holdAndFire = ' In VR, hold the stick and squeeze trigger.';
 
+export function aircraftStatus(flight: AircraftSnapshot, direction: string) {
+  if (flight.health === undefined) return '';
+  const health = flight.health / aircraftDefinitions[flight.archetype].health;
+  const cue = flight.respawnAt !== undefined ? 'Respawning' : flight.health === 0 ? 'Aircraft lost' :
+    flight.boundary === 'returning' ? 'Assisted Crew turning back' :
+    flight.boundary === 'warning' ? 'Leaving flight area' :
+    direction ? `Flak ${direction}` : health < criticalHealth ? 'Critical' : '';
+  return `Health ${Math.round(health * 100)}%${cue ? ` · ${cue}` : ''}`;
+}
+
 export const gunnerLesson = [
   {
     title: 'Aim the turret',
@@ -134,9 +149,11 @@ function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, str
 export function controlGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
   if (seat.flies) {
     if (seat.rotaryPilot) {
-      return rotaryKeys + (seat.armedAircraft ? ' Space fires the fixed guns. In VR, squeeze trigger while grabbing the cyclic.' : '');
+      return (flight?.health === undefined ? rotaryKeys : rotaryKeys.replace(' · R reset', '')) +
+        (seat.armedAircraft ? ' Space fires the fixed guns. In VR, squeeze trigger while grabbing the cyclic.' : '');
     }
-    return fixedWingKeys + pilotMissionHint(seat, flight, strike);
+    return (flight?.health === undefined ? fixedWingKeys : fixedWingKeys.replace(' · R reset', '')) +
+      pilotMissionHint(seat, flight, strike);
   }
   if (!seat.gunner) {
     return 'Move mouse to aim · right-drag to look · C chase · V recenter. In VR, squeeze the amber grip or hold trigger to point.';

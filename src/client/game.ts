@@ -1,4 +1,4 @@
-import { createSystem, Vector3, type Group, type World } from '@iwsdk/core';
+import { createSystem, Quaternion, Vector3, type Group, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import { ROOM_CODE, type Snapshot } from '../shared/protocol.ts';
 import type { CrewPose } from '../shared/crew-pose.ts';
@@ -29,6 +29,7 @@ import { createAircraftViews, viewKey } from './visuals.ts';
 
 const SEND_MS = 1000 / 30;
 const DISPLAY_MS = 125;
+const flakDirections = ['ahead', 'front right', 'right', 'rear right', 'behind', 'rear left', 'left', 'front left'];
 
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
@@ -95,6 +96,8 @@ class FlightGame {
   private readonly crewScreen: CrewScreen;
   private readonly mountOffset = new Vector3();
   private readonly eye = new Vector3();
+  private readonly flakDirection = new Vector3();
+  private readonly inverseSeat = new Quaternion();
   private sendAt = 0;
   private refreshAt = 0;
   private inputActive = false;
@@ -209,7 +212,7 @@ class FlightGame {
   /** Seated input is live while the player has control of their seat. */
   private enabled() {
     return Boolean(this.session.seat.seat && !this.returningToLobby && !this.handoff.pending && this.session.online &&
-      this.lessonStep === undefined &&
+      this.lessonStep === undefined && this.session.seat.flight?.health !== 0 &&
       (this.xr.active ? this.world.session?.visibilityState === 'visible' : !document.hidden && document.hasFocus()));
   }
 
@@ -357,6 +360,7 @@ class FlightGame {
         return;
       default:
         if (station?.input !== 'flight') return;
+        if (action === 'reset' && flight?.health !== undefined) return;
         if (action === 'reset') this.suspend();
         this.session.send({ type: action });
     }
@@ -406,6 +410,7 @@ class FlightGame {
       this.showOuterIsland(mission(snapshot.plan.mission).map === 'outer-island');
     }
     this.handoff.refresh();
+    this.handoff.aircraftLoss(now, flight?.health === 0 && before.flight?.health !== 0, flight?.respawnAt !== undefined);
     this.crewScreen.invalidate();
     const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
     if (glide?.id !== this.localGlide?.id) {
@@ -585,9 +590,16 @@ class FlightGame {
     const { capabilities } = this.session.seat;
     const present = pilotPresent(snapshot, flight);
     const hit = now < this.range.hitUntil;
+    let direction = '';
+    if (this.range.flakFrom && now < this.range.flakUntil && flight.health) {
+      const source = this.flakDirection.set(...this.range.flakFrom).sub(this.rig.position)
+        .applyQuaternion(this.inverseSeat.copy(this.rig.orientation).invert());
+      const octant = Math.round(Math.atan2(source.x, -source.z) * 4 / Math.PI);
+      direction = flakDirections[(octant + 8) % 8];
+    }
     this.cockpit.strike.update(snapshot.strike, flight, snapshot.tick, hit, this.range.dropReady, !capabilities.flies, present,
-      capabilities.poweredTurret);
+      capabilities.poweredTurret, direction, snapshot.phase === 'debrief');
     if (this.xr.active) return;
-    this.panel.update(flight, present, hit, this.range.dropReady, this.input, this.xr.timing, this.connection.rtt);
+    this.panel.update(flight, present, hit, this.range.dropReady, this.input, this.xr.timing, this.connection.rtt, direction);
   }
 }

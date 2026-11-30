@@ -132,7 +132,8 @@ export class CrewMenu {
       sections.push({ tiles: [
         { id: 'assist', label: 'Flight assist', detail: flight.assist ? 'On · Assist' : 'Off · Direct', size: 'tile',
           selected: flight.assist, run: () => actions.action('assist') },
-        this.confirmed('reset', 'Reset aircraft', 'Back to the start', () => actions.action('reset')),
+        ...(flight.health === undefined ? [this.confirmed('reset', 'Reset aircraft', 'Back to the start',
+          () => actions.action('reset'))] : []),
         ...(switchSeat ? [switchSeat] : []),
       ] });
     }

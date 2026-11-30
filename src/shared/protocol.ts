@@ -81,6 +81,10 @@ export interface AircraftSnapshot extends FlightPose {
   archetype: Archetype;
   generation: number;
   aim: AimCommand;
+  /** Theater damage applies to the whole aircraft. Zero means it is destroyed. */
+  health?: number;
+  respawnAt?: number;
+  boundary?: 'warning' | 'returning';
   aero?: FixedWingTelemetry;
   weapons?: WeaponReadout;
   crew?: CrewReadout;

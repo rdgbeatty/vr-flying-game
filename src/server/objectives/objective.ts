@@ -28,6 +28,7 @@ export interface ObjectiveHost {
   complete(): void;
   /** Fires an enemy shot at the lead aircraft. */
   fireAtLead(from: Vec3, damage: number): void;
+  fireAA?(target: Target, tick: number): void;
   clearDrops(): void;
   /** Delays every drop in flight by one tick, pausing it. */
   holdDrops(): void;

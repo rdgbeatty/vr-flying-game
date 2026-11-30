@@ -1,14 +1,19 @@
 import {
-  Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, Vector3, type Object3D, type World,
+  DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, Quaternion, RingGeometry,
+  Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, poweredStation, wrapAngle, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
+import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { box } from '../scene-assets/geometry.ts';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
+const smokeGeometry = new IcosahedronGeometry(1, 1);
+const smokeMaterial = new MeshBasicMaterial({ color: 0x353b42, transparent: true, opacity: 0.53, depthWrite: false });
+const puffs = 12;
 
 export class AircraftView {
   readonly root = new Group();
@@ -18,6 +23,10 @@ export class AircraftView {
   readonly q1 = new Quaternion();
   readonly mount = new Group();
   readonly playback = new SnapshotPlayback<AircraftSnapshot>();
+  private readonly smoke = new InstancedMesh(smokeGeometry, smokeMaterial, puffs);
+  private readonly smokeTransform = new Object3D();
+  private smokeSince = 0;
+  private readonly maxHealth: number;
   private marker?: Group;
   private swivel?: Group;
   private portMuzzles?: readonly Object3D[];
@@ -31,9 +40,15 @@ export class AircraftView {
 
   constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
+    this.maxHealth = definition.health;
     this.powered = poweredStation(definition.gunner?.station);
     this.root.name = `Aircraft ${spawn.id}`;
     this.root.add(exterior);
+    this.smoke.name = 'Aircraft damage smoke';
+    this.smoke.count = 0;
+    this.smoke.frustumCulled = false;
+    this.smoke.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.root.add(this.smoke);
     if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
     this.shell = exterior.getObjectByName('Cabin shell');
     this.cabin = exterior.getObjectByName('Cabin');
@@ -77,12 +92,37 @@ export class AircraftView {
     this.q1.set(...b!.orientation);
     this.root.position.lerpVectors(this.from, this.to, alpha);
     this.root.quaternion.slerpQuaternions(this.q0, this.q1, alpha);
+    this.renderSmoke(now, b!);
     if (this.marker) {
       const from = a!.aim;
       const to = b!.aim;
       // A full-circle turret can cross from +180° to -180°; turn the short way.
       this.aim(from.yaw + wrapAngle(to.yaw - from.yaw) * alpha, from.pitch + (to.pitch - from.pitch) * alpha);
     }
+  }
+
+  private renderSmoke(now: number, pose: AircraftSnapshot) {
+    const { health } = this.playback.latest!;
+    if (!health || health >= this.maxHealth * criticalHealth) {
+      this.smoke.count = 0;
+      this.smokeSince = 0;
+      return;
+    }
+    this.smokeSince ||= now;
+    const { smoke, smokeTransform: transform } = this;
+    const elapsed = (now - this.smokeSince) / 1000;
+    const [vx, vy, vz] = pose.velocity;
+    const speed = Math.hypot(vx, vy, vz);
+    smoke.count = Math.min(puffs, 1 + Math.floor(elapsed / 0.12));
+    for (let i = 0; i < smoke.count; i++) {
+      const age = elapsed % 0.12 + i * 0.12;
+      transform.position.set(Math.sin(elapsed * 4 - i * 0.7) * (0.3 + age), 0.38 + age * 2.4, 1 + speed * age);
+      transform.rotation.set(age * 2.4, age * 3.1, 0);
+      transform.scale.setScalar(0.6 + age * 1.4);
+      transform.updateMatrix();
+      smoke.setMatrixAt(i, transform.matrix);
+    }
+    smoke.instanceMatrix.needsUpdate = true;
   }
 
   showSight(visible: boolean) {
@@ -95,6 +135,11 @@ export class AircraftView {
    * crew their own airframe from a seat: the cabin replaces the fuselage and canopies that enclose them.
    */
   showExterior(visible: boolean, localGunner = false, ridingBall = false, inside = false) {
+    if (this.playback.latest?.health === 0) {
+      this.exterior.visible = this.mount.visible = false;
+      return;
+    }
+    this.mount.visible = true;
     this.exterior.visible = visible || ridingBall || inside;
     if (this.shell) this.shell.visible = !inside;
     if (this.cabin) this.cabin.visible = inside;
@@ -123,6 +168,8 @@ export class AircraftView {
 
   clear() {
     this.playback.clear();
+    this.smokeSince = 0;
+    this.smoke.count = 0;
     this.root.visible = false;
   }
 }

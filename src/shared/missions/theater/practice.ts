@@ -22,10 +22,11 @@ for (let i = 0; i < 8; i++) {
 }
 add('patrol', 'air', [35, 72, -200], { kind: 'orbit', center: [0, 72, -200], radius: 35, speed: 14, phase: 0 });
 add('patrol', 'air', [-80, 66, -100], { kind: 'approach', destination: [-55, 80, -500], speed: 15 });
+add('aa', 'armored', [-122, 0, -91], { kind: 'aa' });
 
 export const practiceTheater: TheaterData = {
   units,
-  groups: Object.fromEntries(['relay', 'bonus', 'depot', 'column', 'patrol'].map(id => [id, { site: 'range' }])),
+  groups: Object.fromEntries(['relay', 'bonus', 'depot', 'column', 'patrol', 'aa'].map(id => [id, { site: 'range' }])),
   sites: { range: relay }, routes: { road, airway },
   airfields: { home: { label: 'Starter airstrip', position: [0, 0, 0] } },
   zones: { entrance: { center: approach.position, radius: 35 }, abort: { center: [180, 43, 30], radius: 35 } },

@@ -23,7 +23,7 @@ export function* waitTicks(ticks: number): Generator<void, void> {
 
 /** Server-only timeline for the shared practice range. */
 export const practiceScript: MissionScript = function* (api) {
-  for (const group of ['depot', 'column', 'patrol', 'relay', 'bonus']) api.spawn(group);
+  for (const group of ['depot', 'column', 'patrol', 'relay', 'bonus', 'aa']) api.spawn(group);
   api.stage('ingress');
   yield* until(() => api.inZone('entrance') || api.inZone('abort'));
   if (api.inZone('abort')) { api.fail(); return; }

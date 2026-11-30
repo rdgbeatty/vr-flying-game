@@ -43,7 +43,7 @@ test('practice timeline replays zone entry, destruction, route progress and a ti
       const state = script.snapshot().theater;
       if (tick === 0) {
         assert.equal(state.positions.length, 30);
-        assert.equal(state.groups.length, 5);
+        assert.equal(state.groups.length, 6);
         script.complete();
         assert.equal(finished, false, 'cannot bypass primary objectives');
       }
@@ -114,7 +114,7 @@ test('static health travels once per connection, survives late join, and resets 
   assert.deepEqual(first.targets, []);
   assert.deepEqual(first.theater!.health, []);
   assert.equal(first.theater!.positions.length, 30);
-  assert.equal(initial.filter(t => t.active).length, 80);
+  assert.equal(initial.filter(t => t.active).length, 81);
   const mount = aircraftDefinitions.trainer.weaponMounts!;
   const ammo = loadWeapons(mount, activity);
   const [x, , z] = data.units[0].position;

@@ -57,6 +57,7 @@ export class ScriptedObjective implements Objective, MissionApi {
       const target = this.host.targets[i];
       target.active = true;
       target.health = target.definition.health;
+      target.nextShot = 0;
       this.progressByUnit[i] = this.motions[i](0, target.position);
     }
   }
@@ -116,8 +117,11 @@ export class ScriptedObjective implements Objective, MissionApi {
     for (const group of this.groups.values()) {
       if (group.spawned === null) continue;
       for (const i of group.members) {
-        if (this.data.units[i].behavior.kind === 'hold' || !this.host.targets[i].health) continue;
-        this.progressByUnit[i] = this.motions[i](this.tick - group.spawned, this.host.targets[i].position);
+        const target = this.host.targets[i];
+        if (!target.health) continue;
+        const { kind } = this.data.units[i].behavior;
+        if (kind === 'aa') this.host.fireAA?.(target, step.tick);
+        else if (kind !== 'hold') this.progressByUnit[i] = this.motions[i](this.tick - group.spawned, target.position);
       }
     }
     this.timeline.next();
@@ -139,7 +143,8 @@ export class ScriptedObjective implements Objective, MissionApi {
         const target = this.host.targets[i];
         if (target.health !== (cursor?.health[i] ?? target.definition.health)) health.push([i, target.health]);
         if (cursor) cursor.health[i] = target.health;
-        if (this.data.units[i].behavior.kind !== 'hold') {
+        const { kind } = this.data.units[i].behavior;
+        if (kind !== 'hold' && kind !== 'aa') {
           const [x, y, z] = target.position;
           positions.push([i, x, y, z]);
         }
