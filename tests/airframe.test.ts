@@ -10,7 +10,7 @@ import { fortress, portGun } from '../src/scene-assets/fortress.scene-asset.ts';
 import { helicopter } from '../src/scene-assets/helicopter.scene-asset.ts';
 import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior } from '../src/scene-assets/powered-nose.scene-asset.ts';
 import {
-  assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, glideScreenSize, type ConsoleSwitch,
+  assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, glideScreenSize, mapScreenSize, type ConsoleSwitch,
 } from '../src/scene-assets/control-panel.scene-asset.ts';
 import { panelSpec } from '../src/client/cockpit-layout.ts';
 
@@ -197,7 +197,8 @@ test('crew in shared cabins can see each other', () => {
 /** The consoles one seat gets, with every switch it can show, in the seat's frame. */
 function seatPanel(archetype: Archetype, role: 'pilot' | 'observer', mirror: boolean) {
   const definition: AircraftDefinition = aircraftDefinitions[archetype];
-  const switches: ConsoleSwitch[] = role === 'pilot' ? ['assist', 'hold', 'drop'] : definition.gunner?.scope ? ['zoom'] : [];
+  const switches: ConsoleSwitch[] = [...(role === 'pilot' ? ['assist', 'hold', 'drop'] as const : definition.gunner?.scope ? ['zoom'] as const : []),
+    'map-mode', 'map-range'];
   const panel = assemblePanel(controlPanel, panelSpec(archetype, role, switches, mirror));
   panel.root.updateMatrixWorld(true);
   return panel;
@@ -253,11 +254,13 @@ test('each crew screen sits inside its cabin or turret with a clear line from th
       // In aircraft coordinates, as the airframe meshes are; a turret interior is already in the seat's frame.
       const placed = (point: Vector3) => powered ? point : seatPoint(station.eye, station.heading, point.toArray() as Vec3);
       const monitor = panel.glideMount ? screenPoints(panel.glideMount, glideScreenSize, glideScreenSize, 0.002) : [];
-      const points = [...screenPoints(panel.screenMount), ...monitor, ...panel.points.map(({ point }) => point)];
-      for (const point of monitor) {
+      const map = panel.mapMount ? screenPoints(panel.mapMount, mapScreenSize.width, mapScreenSize.width, 0.002) : [];
+      if (station.role === 'pilot' && !panel.mapMount) failures.push(`${label}: no map`);
+      const points = [...screenPoints(panel.screenMount), ...monitor, ...map, ...panel.points.map(({ point }) => point)];
+      for (const point of [...monitor, ...map]) {
         const azimuth = Math.atan2(point.x, -point.z) * 180 / Math.PI;
         const elevation = Math.atan2(point.y, Math.hypot(point.x, point.z)) * 180 / Math.PI;
-        if (Math.abs(azimuth) <= 50 && elevation >= -12 && elevation <= 35) failures.push(`${label}: monitor in forward view`);
+        if (Math.abs(azimuth) <= 50 && elevation >= -12 && elevation <= 35) failures.push(`${label}: screen in forward view`);
       }
       for (const point of points) {
         if (!enclosure.some((mesh) => insideMesh(mesh, placed(point)))) {
@@ -266,7 +269,7 @@ test('each crew screen sits inside its cabin or turret with a clear line from th
       }
       if (powered) continue;
       const eye = new Vector3(...station.eye);
-      for (const point of points.slice(0, 1).concat(monitor.slice(0, 1), panel.points.map(({ point }) => point))) {
+      for (const point of points.slice(0, 1).concat(monitor.slice(0, 1), map, panel.points.map(({ point }) => point))) {
         const target = placed(point);
         const direction = target.clone().sub(eye);
         const hit = new Raycaster(eye, direction.clone().normalize(), 0, direction.length() - 0.03).intersectObjects(cabin, false)[0];

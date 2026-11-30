@@ -123,15 +123,21 @@ function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, str
   if (flight?.route) {
     const faces = flight && aircraftDefinitions[flight.archetype].gunner?.faces;
     const view = faces && faces !== 'forward' ? ` Give the gunner a clear view to ${faces}.` : '';
-    return ` H toggles Route Assist.${view} Steer to take over. M restarts (host).`;
+    return ` H toggles Route Assist.${view} Steer to take over. T restarts (host).`;
   }
-  if (seat.crewPilot) return ` Space fires · H toggles Heading Hold · M restarts (host).${holdAndFire}`;
-  if (strike) return ` Space fires guns · M restarts (host).${holdAndFire}${seat.payloadLocked ? '' : ' B or BOMB drops a bomb.'}`;
+  if (seat.crewPilot) return ` Space fires · H toggles Heading Hold · T restarts (host).${holdAndFire}`;
+  if (strike) return ` Space fires guns · T restarts (host).${holdAndFire}${seat.payloadLocked ? '' : ' B or BOMB drops a bomb.'}`;
   return '';
 }
 
+const mapKeys = ' M opens the large map · N turns it north-up or track-up · K changes its range.';
+
 /** The desktop control guide for the current seat. */
 export function controlGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
+  return seatGuide(seat, flight, strike) + mapKeys;
+}
+
+function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: StrikeSnapshot) {
   if (seat.flies) {
     if (seat.rotaryPilot) {
       return rotaryKeys + (seat.armedAircraft ? ' Space fires the fixed guns. In VR, squeeze trigger while grabbing the cyclic.' : '');
@@ -152,6 +158,13 @@ export function controlGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, 
     ? ' Guide the sight onto a target and wait for the lock box and tone before launching Pulse or Glide bomb.' : '';
   return 'Mouse aims · G cycles weapons · Space fires. ' + grip + ' Press A or X in VR to cycle weapons.' + lockHint +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
+}
+
+/** The active waypoint for the desktop panel: its name, distance and the turn to it. */
+export function waypointText(label: string, distance: string, turnDegrees: number) {
+  const turn = Math.round(turnDegrees);
+  const steer = Math.abs(turn) <= 3 ? 'ahead' : `${Math.abs(turn)}° ${turn > 0 ? 'right' : 'left'}`;
+  return `Waypoint: ${label} · ${distance.toLowerCase()} · ${steer}`;
 }
 
 export function flightMode(flight: AircraftSnapshot) {

@@ -9,7 +9,19 @@ import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src
 import type { Activity } from '../src/shared/strike.ts';
 import { panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
 import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
-import { controlGuide, holdLabel, telemetry, weaponStatus } from '../src/client/flight-text.ts';
+import { controlGuide, holdLabel, telemetry, waypointText, weaponStatus } from '../src/client/flight-text.ts';
+import {
+  aaRange, bakeRelief, chartLayers, openSea, distanceLabel, MapModel, waypointBearing, type MapExtras,
+} from '../src/client/map-model.ts';
+import { theaterTargets } from '../src/client/theater-targets.ts';
+import { practiceScript } from '../src/server/mission-runtime/script.ts';
+import type { ObjectiveHost, Target } from '../src/server/objectives/objective.ts';
+import { ScriptedObjective, type HealthCursor } from '../src/server/objectives/scripted.ts';
+import type { FlightPose } from '../src/shared/flight-state.ts';
+import { maps } from '../src/shared/maps.ts';
+import { practiceTheater } from '../src/shared/missions/theater/practice.ts';
+import type { Unit } from '../src/shared/missions/theater/types.ts';
+import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
   crewReady, earningsSummary, gameLabel, missionRequest, planSummary, roomTitle, selectedMission, sharedSummary,
@@ -94,7 +106,9 @@ test('cockpit switches match the seat', () => {
   assert.equal(switchVisible(controls(strike, 'a'), 'hold'), false);
   const crew = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
   assert.equal(switchVisible(controls(crew, 'a'), 'hold'), true);
-  assert.deepEqual([...panelSwitches], ['assist', 'hold', 'drop', 'zoom'], 'only frequent actions are console switches');
+  assert.deepEqual([...panelSwitches], ['assist', 'hold', 'drop', 'zoom', 'map-mode', 'map-range'],
+    'only frequent actions are console switches');
+  assert.equal(switchVisible(controls(crew, 'b'), 'map-mode'), true, 'every seat reads the map');
   assert.equal(switchVisible(controls(crew, 'b'), 'assist'), false);
   assert.equal(switchVisible(controls(crew, 'b'), 'switch-seat'), false, 'no seat change without Assisted Crew');
 });
@@ -644,7 +658,9 @@ test('flight text describes the seat', () => {
   const gunner = deriveSeat(crew, 'b', undefined);
   assert.match(controlGuide(gunner.capabilities, gunner.flight, crew.strike), /yoke handles/);
   const pilot = deriveSeat(crew, 'a', undefined);
-  assert.match(controlGuide(pilot.capabilities, pilot.flight, crew.strike), /H toggles Heading Hold/);
+  assert.match(controlGuide(pilot.capabilities, pilot.flight, crew.strike), /H toggles Heading Hold.* T restarts .*M opens the large map/);
+  assert.equal(waypointText('Relay', '1.2 KM', -24.6), 'Waypoint: Relay · 1.2 km · 25° left');
+  assert.equal(waypointText('Relay', '300 M', 2), 'Waypoint: Relay · 300 m · ahead');
   assert.equal(holdLabel(pilot.capabilities, pilot.flight), 'Heading Hold');
   assert.match(telemetry(pilot.flight!, true, 0.5), /^\d+ m {2}· {2}\d+ kt {2}· {2}50% {2}· {2}Assist/);
   assert.match(weaponStatus(crew.strike!, gunner.flight!, gunner.capabilities, crew.tick, true, true, false), /Turret \d+ · Ready · Hit confirmed/);
@@ -655,4 +671,105 @@ test('flight text describes the seat', () => {
   const strike = seated('separate', 'strike', { a: 'blue/pilot' });
   const blue = deriveSeat(strike, 'a', undefined);
   assert.equal(weaponStatus(strike.strike!, blue.flight!, blue.capabilities, strike.tick, true, false, true), 'Gun 80 · Bomb 4 · Drop now');
+});
+
+test('the map shows a training mission: the island, its runway, its targets and both aircraft', () => {
+  const strike = seated('separate', 'strike', { a: 'blue/pilot', b: 'orange/pilot' });
+  const contents = new MapModel().update(strike, 'blue');
+  assert.equal(contents.map, 'island');
+  assert.equal(contents.objective, 'Targets 0/4');
+  assert.equal(contents.units.length, 4);
+  assert.ok(contents.units.every((unit) => unit.alive && unit.kind === 'unarmored'));
+  assert.deepEqual(contents.aircraft.map(({ id, own }) => [id, own]), [['blue', true], ['orange', false]]);
+  assert.equal(contents.waypoint, undefined, 'training missions have no stage waypoints');
+  assert.deepEqual([contents.sites, contents.rings, contents.convoys], [[], [], []]);
+  const island = chartLayers('island');
+  assert.deepEqual(island.service.map(({ kind, label, x, z }) => [kind, label, x, z]), [['runway', 'Airstrip', 0, -112]]);
+  assert.equal(chartLayers('outer-island').service[0].x, 475);
+  assert.equal(chartLayers('island', practiceTheater).service[0].label, 'Starter airstrip', 'a theater airfield names its runway');
+  assert.equal(island.obstacles.length, maps.island.obstacles.length);
+
+  const escort = new MapModel().update(seated('fortress', 'escort', { a: 'blue/pilot' }), 'blue');
+  assert.equal(escort.convoys.length, 1);
+  assert.equal(escort.convoys[0].friendly, true);
+  assert.equal(new MapModel().update(seated('separate', 'flight', { a: 'blue/pilot' }), 'blue').objective, 'Starter Island');
+});
+
+test('the map lists what each practice stage shows, and the waypoint advances with the stage', () => {
+  const base = seated('separate', 'runtime-practice', { a: 'blue/pilot' });
+  const data = practiceTheater;
+  const targets: Target[] = data.units.map((definition) => ({ definition, health: definition.health,
+    position: [...definition.position], renewAt: 0, nextShot: 0 }));
+  const host: ObjectiveHost = { targets, complete() {}, achieve() {}, addScore() {}, clearDrops() {}, holdDrops() {}, fireAtLead() {} };
+  const script = new ScriptedObjective(data, practiceScript, host, () => 0);
+  const cursor: HealthCursor = { health: [] };
+  const model = new MapModel();
+  let previous: StrikeSnapshot | undefined;
+  let tick = 0;
+  const outside: FlightPose = { position: [0, 42, 400], orientation: [0, 0, 0, 1], velocity: [0, 0, 0], throttle: 0, assist: true };
+  const fly = (lead: FlightPose, complete = false) => {
+    script.step(host, { tick: tick++, lead, finished: false, pilotPresent: true });
+    const strike: StrikeSnapshot = { ...base.strike!, ...script.snapshot(cursor, 0), complete };
+    strike.targets = theaterTargets(strike, data, () => 0, previous);
+    previous = strike;
+    return model.update({ ...base, strike }, 'blue');
+  };
+
+  const ingress = fly(outside);
+  assert.equal(ingress.objective, 'Fly through the range entrance');
+  assert.deepEqual(ingress.waypoint, { label: 'Range entrance', x: -63, y: 43, z: 8 });
+  assert.equal(ingress.units.length, data.units.length, 'every spawned unit is listed');
+  assert.equal(ingress.units.filter((unit) => unit.kind === 'air').length, 10);
+  assert.deepEqual(ingress.sites.map(({ id, label, destroyed }) => [id, label, destroyed]), [['range', 'Relay', false]]);
+  assert.deepEqual(ingress.convoys.map(({ friendly }) => friendly), [false], 'the column is an enemy convoy');
+  assert.deepEqual(ingress.rings, [], 'no AA in the practice mission');
+
+  const strike = fly({ ...outside, position: [...data.zones.entrance.center] });
+  assert.equal(strike.objective, 'Destroy the relay');
+  assert.deepEqual(strike.waypoint, { label: 'Relay', x: -60, y: 0, z: -150 }, 'entering the zone moves the waypoint on');
+  assert.equal(fly(outside).waypoint?.label, 'Relay');
+
+  for (const target of targets.slice(0, 2)) target.health = 0;
+  fly(outside);
+  const convoy = fly(outside);
+  assert.equal(convoy.objective, 'Watch the column advance toward the bend');
+  assert.deepEqual(convoy.waypoint, { label: 'Road bend', x: -155, y: 0, z: -220 });
+  assert.equal(convoy.units.length, data.units.length - 10, 'the despawned patrol leaves the map');
+  assert.equal(convoy.units.filter((unit) => !unit.alive).length, 2, 'the relay and the bonus target stay as wrecks');
+  assert.equal(convoy.sites[0].destroyed, false, 'the depot still stands');
+
+  assert.equal(fly(outside, true).waypoint, undefined, 'a finished mission has no waypoint');
+  assert.equal(model.update({ ...base, strike: { ...previous!, run: 1 } }, 'blue').sites.length, 1);
+});
+
+test('map seams, bearings, distance labels and the shaded relief', () => {
+  const aa = { ...practiceTheater.units[0], behavior: { kind: 'aa', range: 650 } } as unknown as Unit;
+  assert.equal(aaRange(aa), 650, 'task 9.4 units with an aa behavior draw a range ring');
+  assert.equal(aaRange(practiceTheater.units[0]), undefined);
+  const extras = maps.island as typeof maps.island & MapExtras;
+  extras.servicePoints = [{ kind: 'helipad', label: 'Forward pad', x: 10, z: 20, friendly: true }];
+  extras.roads = [[[0, 0], [100, 0]]];
+  try {
+    const layers = chartLayers('island');
+    assert.deepEqual(layers.service.map(({ kind, label, width }) => [kind, label, width]), [['helipad', 'Forward pad', 30]]);
+    assert.equal(layers.roads.length, 1, 'task 9.5 and 9.6 layers draw once the map lists them');
+  } finally {
+    delete extras.servicePoints;
+    delete extras.roads;
+  }
+
+  const east = waypointBearing([0, 0, 0], 0, { x: 100, z: 0 });
+  assert.deepEqual([east.bearing, east.turn, east.distance], [Math.PI / 2, Math.PI / 2, 100]);
+  const behind = waypointBearing({ x: 0, z: 0 }, 3 * Math.PI / 4, { x: 0, z: -50 });
+  assert.ok(Math.abs(behind.turn + 3 * Math.PI / 4) < 1e-9, 'turns wrap to the shorter side');
+  assert.equal(distanceLabel(47), '50 M');
+  assert.equal(distanceLabel(1234), '1.2 KM');
+  assert.equal(distanceLabel(12_400), '12 KM');
+  assert.equal(distanceLabel(1180), distanceLabel(1234), 'one string per shown value');
+
+  const relief = bakeRelief(chartLayers('island'));
+  assert.equal(relief.size, 640);
+  assert.deepEqual([...relief.pixels.slice(0, 3)], [...openSea], 'open sea at the corner');
+  const centre = (relief.size / 2 * relief.size + relief.size / 2) * 4;
+  assert.ok(relief.pixels[centre + 1] > relief.pixels[centre + 2], 'land at the island centre');
 });

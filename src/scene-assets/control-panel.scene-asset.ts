@@ -28,6 +28,13 @@ export const lampOn = new MeshBasicMaterial({ color: 0x8ff0a4, toneMapped: false
 export const crewScreenSize = { width: 0.36, pixels: [800, 560] as const };
 export const crewScreenHeight = crewScreenSize.width * crewScreenSize.pixels[1] / crewScreenSize.pixels[0];
 export const glideScreenSize = 0.235;
+/** The moving map's square face in metres and its canvas in pixels (ADR 38). */
+export const mapScreenSize = { width: 0.22, pixels: 512 } as const;
+/** Map unit geometry: the bezel margin round the face and the button strip below it, which carries MODE and RANGE. */
+const mapMargin = 0.022;
+const mapStrip = 0.078;
+/** Where the map's two buttons sit on the unit, relative to the centre of the face. */
+export const mapButtons = { spacing: 0.092, drop: mapScreenSize.width / 2 + mapMargin / 2 + mapStrip / 2 } as const;
 
 function roundedShape(width: number, height: number, corner: number) {
   const shape = new Shape();
@@ -99,6 +106,43 @@ function screenUnit() {
   return unit;
 }
 
+/**
+ * The moving map's display unit: a square face in a bezel whose lower edge widens into a strip for the MODE and RANGE
+ * buttons, a hood over the top and a housing behind. Origin at the centre of the face.
+ */
+function mapUnit() {
+  const unit = new Group();
+  unit.name = 'Map screen unit';
+  const { width } = mapScreenSize;
+  const outer: [number, number] = [width + mapMargin * 2, width + mapMargin + mapStrip];
+  const below = (mapStrip - mapMargin) / 2;
+  const bezel = new Group();
+  bezel.position.y = -below;
+  unit.add(bezel);
+  // The opening is shifted up so the face sits above the button strip.
+  const shape = roundedShape(outer[0], outer[1], 0.014);
+  const hole = new Path();
+  const top = outer[1] / 2 - mapMargin;
+  const w = width / 2 + 0.002;
+  hole.moveTo(-w, top - width - 0.004);
+  hole.lineTo(-w, top);
+  hole.lineTo(w, top);
+  hole.lineTo(w, top - width - 0.004);
+  hole.closePath();
+  shape.holes.push(hole);
+  part(bezel, new ExtrudeGeometry(shape, { depth: 0.01, bevelEnabled: true, bevelSegments: 1, bevelSize: 0.004,
+    bevelThickness: 0.004, curveSegments: 4 }).translate(0, 0, -0.014), bezelPaint, [0, 0, 0.012], 'Map bezel');
+  part(bezel, plate(outer[0] + 0.012, outer[1] + 0.012, 0.06, 0.018), housing, [0, 0, -0.006], 'Map housing');
+  part(unit, new BoxGeometry(width + 0.006, width + 0.006, 0.004), glass, [0, 0, -0.004], 'Map glass');
+  const hood = part(unit, new BoxGeometry(outer[0], 0.006, 0.04), bezelPaint, [0, width / 2 + mapMargin + 0.002, 0.026], 'Map hood');
+  hood.rotation.x = 0.18;
+  screws(bezel, outer[0] - 0.014, outer[1] - 0.014, 0.0135);
+  const mount = new Object3D();
+  mount.name = 'Map mount';
+  unit.add(mount);
+  return unit;
+}
+
 /** A bat-handle toggle on a round boss, with a lamp above. The lever pivots about X at the boss. */
 function toggleSwitch() {
   const group = new Group();
@@ -136,10 +180,10 @@ function pushButton() {
 /** Prototypes cloned by `assemblePanel`. */
 export const controlPanel = new Group();
 controlPanel.name = 'Control panel parts';
-controlPanel.add(screenUnit(), toggleSwitch(), guardedSwitch(), pushButton());
+controlPanel.add(screenUnit(), mapUnit(), toggleSwitch(), guardedSwitch(), pushButton());
 
 /** Placard legends, one per row of the placard texture, in this order. */
-export const placardLegends = ['ASSIST', 'HOLD', 'BOMB', 'ZOOM', 'ON', 'ARM'] as const;
+export const placardLegends = ['ASSIST', 'HOLD', 'BOMB', 'ZOOM', 'ON', 'ARM', 'MODE', 'RANGE'] as const;
 export type PlacardLegend = typeof placardLegends[number];
 
 /** A part's placement in a seat's frame: its face's centre, the face's outward normal and which way is up on it. */
@@ -166,7 +210,7 @@ export interface SideConsole {
 }
 
 /** The switches a console can carry. */
-export type ConsoleSwitch = 'assist' | 'hold' | 'drop' | 'zoom';
+export type ConsoleSwitch = 'assist' | 'hold' | 'drop' | 'zoom' | 'map-mode' | 'map-range';
 
 export interface PanelSpec {
   /** The crew screen, raised on the free hand's console or bracketed to a turret seat. */
@@ -183,6 +227,9 @@ export interface PanelSpec {
   /** A throttle gate cut into the free console's top (x, z of its centre), for a pilot. */
   readonly gate?: readonly [number, number];
   readonly zoom?: Placement;
+  /** The moving map, raised on the console named by `mapConsole`, with its MODE and RANGE buttons below the face. */
+  readonly map?: Placement;
+  readonly mapConsole?: 'free' | 'stick';
   readonly switches: readonly ConsoleSwitch[];
 }
 
@@ -190,6 +237,8 @@ export interface AssembledPanel {
   readonly root: Group;
   readonly screenMount: Object3D;
   readonly glideMount?: Object3D;
+  /** Where the moving map's canvas goes, at the centre of its face. */
+  readonly mapMount?: Object3D;
   /** The moving part of each switch: the lever, or the button cap. */
   readonly levers: Partial<Record<ConsoleSwitch, Mesh>>;
   readonly lamps: Partial<Record<ConsoleSwitch, Mesh>>;
@@ -260,7 +309,9 @@ function sideConsole(root: Group, name: string, side: SideConsole) {
 }
 
 const placardSize = { width: 0.058, height: 0.0145, small: 0.022 };
-const legendOf: Record<ConsoleSwitch, PlacardLegend> = { assist: 'ASSIST', hold: 'HOLD', drop: 'BOMB', zoom: 'ZOOM' };
+const legendOf: Record<ConsoleSwitch, PlacardLegend> = {
+  assist: 'ASSIST', hold: 'HOLD', drop: 'BOMB', zoom: 'ZOOM', 'map-mode': 'MODE', 'map-range': 'RANGE',
+};
 
 /**
  * Builds one seat's consoles from the prototypes: the free hand's side console with the crew screen raised on its aft
@@ -284,11 +335,12 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     place(owner, placement);
     root.add(owner);
     part(owner, plate(0.054, 0.078, 0.004, 0.006), bezelPaint, [0, -0.006, 0.0005], 'Switch bezel');
-    const name = action === 'drop' ? 'Guarded switch' : action === 'zoom' ? 'Push button' : 'Toggle switch';
+    const button = action === 'zoom' || action === 'map-mode' || action === 'map-range';
+    const name = action === 'drop' ? 'Guarded switch' : button ? 'Push button' : 'Toggle switch';
     const control = prototype(name);
     control.position.set(0, 0.004, 0.0005);
     owner.add(control);
-    const lever = control.getObjectByName(action === 'zoom' ? 'Button cap' : 'Switch lever') as Mesh;
+    const lever = control.getObjectByName(button ? 'Button cap' : 'Switch lever') as Mesh;
     levers[action] = lever;
     moving.add(lever);
     const lamp = control.getObjectByName('Switch lamp') as Mesh | undefined;
@@ -321,14 +373,25 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     part(unit, new CylinderGeometry(0.018, 0.022, drop, 10), chrome, [0, -crewScreenHeight / 2 - drop / 2, -0.06], 'Screen post');
     part(unit, new CylinderGeometry(0.06, 0.07, 0.016, 16), housing, [0, -crewScreenHeight / 2 - drop, -0.06], 'Screen foot');
   } else if (spec.free) {
-    // A block under the raised screen from its centre line out to the wall, so it stays behind the tilted face.
-    const [x, y, z] = spec.screen.position;
-    const outer = spec.free.outer - Math.sign(spec.free.outer - spec.free.inner) * 0.012;
-    const top = consoleTop(spec.free, outer, normal)[1];
-    const inner = x + Math.sign(outer - x) * 0.03;
-    const height = Math.max(0.02, y - 0.05 - top + 0.01);
-    part(root, new BoxGeometry(Math.abs(outer - inner), height, (crewScreenSize.width + 0.03) * scale), housing,
-      [(inner + outer) / 2, top - 0.01 + height / 2, z], 'Screen riser');
+    riser(root, spec.free, spec.screen.position, 0.05, (crewScreenSize.width + 0.03) * scale, 'Screen riser');
+  }
+  let mapMount: Object3D | undefined;
+  const mapSide = spec.mapConsole === 'stick' ? spec.stick : spec.free;
+  if (spec.map && mapSide) {
+    const map = prototype('Map screen unit') as Group;
+    place(map, spec.map);
+    root.add(map);
+    mapMount = map.getObjectByName('Map mount')!;
+    const mapScale = spec.map.scale ?? 1;
+    riser(root, mapSide, spec.map.position, 0.13 * mapScale, (mapScreenSize.width + 0.03) * mapScale, 'Map riser');
+    // MODE and RANGE: push buttons on the strip below the face, in the face's plane.
+    map.updateMatrix();
+    for (const [action, side] of [['map-mode', -1], ['map-range', 1]] as const) {
+      if (!spec.switches.includes(action)) continue;
+      // On the bezel's front face, which stands 12 mm proud of the glass.
+      const at = new Vector3(side * mapButtons.spacing / 2, -mapButtons.drop, 0.0125).applyMatrix4(map.matrix);
+      fit({ position: [at.x, at.y, at.z], normal: spec.map.normal, up: spec.map.up, scale: mapScale }, action);
+    }
   }
   if (spec.free) sideConsole(root, 'Free hand console', spec.free);
   if (spec.stick) sideConsole(root, 'Stick hand console', spec.stick);
@@ -367,7 +430,7 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
   const points = (Object.keys(levers) as ConsoleSwitch[]).map((action) =>
     ({ action, point: levers[action]!.getWorldPosition(new Vector3()) }));
   const placardMesh = placards ? placardGeometry(legends) : undefined;
-  mergeByMaterial(root, (node) => moving.has(node) || node.name === 'Screen mount');
+  mergeByMaterial(root, (node) => moving.has(node) || node.name === 'Screen mount' || node.name === 'Map mount');
   const geometries: BufferGeometry[] = [];
   root.traverse((node) => { if (node instanceof Mesh && node.name.startsWith('Merged')) geometries.push(node.geometry); });
   if (placardMesh && placards) {
@@ -376,7 +439,17 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     root.add(mesh);
     geometries.push(placardMesh);
   }
-  return { root, screenMount: root.getObjectByName('Screen mount')!, glideMount, levers, lamps, guard, points, geometries };
+  return { root, screenMount: root.getObjectByName('Screen mount')!, glideMount, mapMount, levers, lamps, guard, points, geometries };
+}
+
+/** A block under a raised screen from its centre line out to the wall, so it stays behind the tilted face. */
+function riser(root: Group, side: SideConsole, [x, y, z]: Vec3, clearance: number, depth: number, name: string) {
+  const normal = [0, 0, 0];
+  const outer = side.outer - Math.sign(side.outer - side.inner) * 0.012;
+  const top = consoleTop(side, outer, normal)[1];
+  const inner = x + Math.sign(outer - x) * 0.03;
+  const height = Math.max(0.02, y - clearance - top + 0.01);
+  part(root, new BoxGeometry(Math.abs(outer - inner), height, depth), housing, [(inner + outer) / 2, top - 0.01 + height / 2, z], name);
 }
 
 /** Every placard as one textured mesh: a quad per legend, its UVs on that legend's row of the texture. */

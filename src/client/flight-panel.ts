@@ -4,8 +4,10 @@ import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-
 import { CrewMenu, type CrewMenuActions } from './cockpit-menu.ts';
 import { element } from './dom.ts';
 import {
-  controlGuide, dropLabel, gunnerLesson, holdLabel, showsStrikePanel, stationTitle, strikeProgress, telemetry, weaponStatus,
+  controlGuide, dropLabel, gunnerLesson, holdLabel, showsStrikePanel, stationTitle, strikeProgress, telemetry, waypointText,
+  weaponStatus,
 } from './flight-text.ts';
+import { distanceLabel, waypointBearing, type MapWaypoint } from './map-model.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import type { CockpitInput } from './input.ts';
 import type { MenuTile } from './lobby/lobby-menu.ts';
@@ -31,6 +33,11 @@ export class FlightPanel {
   private readonly crewButtons = new Map<string, HTMLButtonElement>();
   private crewTiles: MenuTile[] = [];
   private readonly comfortFields = new Map<ComfortRow, HTMLInputElement | HTMLSelectElement>();
+  private mapOverlay = false;
+  /** The moving map's redraw timing, for Diagnostics. */
+  mapTiming?: { readonly drawMs: number; readonly draws: number };
+  private waypoint = '';
+  private readonly bearing = { bearing: 0, turn: 0, distance: 0 };
 
   constructor(session: ClientSession, controls: SeatControls, settings: Store<CockpitSettings>, actions: FlightPanelActions) {
     this.session = session;
@@ -40,6 +47,9 @@ export class FlightPanel {
     element('gunner-lesson-next').onclick = () => actions.advanceLesson();
     element('gunner-lesson-skip').onclick = () => actions.dismissLesson();
     for (const action of ['drop', 'hold', 'zoom'] as const) element(action).onclick = () => actions.action(action);
+    element('map-mode').onclick = () => actions.action('map-mode');
+    element('map-range').onclick = () => actions.action('map-range');
+    element('map-close').onclick = () => actions.action('map');
     this.bindSettings();
   }
 
@@ -132,6 +142,7 @@ export class FlightPanel {
     const { session, controls } = this;
     const { seat, station, definition, flight, capabilities } = session.seat;
     element('flight-panel').hidden = !seat;
+    element('map-overlay').hidden = !seat || !this.mapOverlay;
     if (!seat) this.crew.reset();
     this.renderCrew();
 
@@ -164,6 +175,25 @@ export class FlightPanel {
     element('gunner-lesson-detail').textContent = lesson.desktop;
     element('gunner-lesson-next').textContent = step === 0 ? 'Next' : 'Resume controls';
     element('gunner-lesson-skip').hidden = step !== 0;
+  }
+
+  /** Puts the map's canvas in the seated panel, or in the large overlay. */
+  showMap(canvas: HTMLCanvasElement, overlay: boolean) {
+    this.mapOverlay = overlay;
+    element(overlay ? 'map-overlay-canvas' : 'flight-map').append(canvas);
+    element('map-overlay').hidden = !overlay || !this.session.seat.seat;
+  }
+
+  /** The active waypoint's line, refreshed with the readouts, and the overlay's mode label. */
+  showWaypoint(waypoint: MapWaypoint | undefined, x: number, z: number, heading: number, map: { northUp: boolean }) {
+    const line = element('waypoint-status');
+    const mode = map.northUp ? 'Track-up' : 'North-up';
+    if (element('map-mode').textContent !== mode) element('map-mode').textContent = mode;
+    line.hidden = !waypoint;
+    if (!waypoint) return;
+    const { distance, turn } = waypointBearing({ x, z }, heading, waypoint, this.bearing);
+    const text = waypointText(waypoint.label, distanceLabel(distance), turn * 180 / Math.PI);
+    if (text !== this.waypoint) line.textContent = this.waypoint = text;
   }
 
   setZoom(zoom: number) { element('zoom').textContent = `Scope ${zoom}×`; }
@@ -209,6 +239,7 @@ export class FlightPanel {
       `Position ${flight.position.map(formatted).join(', ')}  Heading ${formatted(heading)}`,
       ...(aero ? [`AoA ${formatted(aero.angleOfAttack * 180 / Math.PI)}°  Load ${formatted(aero.loadFactor)} g  Vertical ${formatted(flight.velocity[1])} m/s`] : []),
       `Aim ${formatted(flight.aim.yaw)}, ${formatted(flight.aim.pitch)}  Reset ${flight.generation}`,
+      ...(this.mapTiming ? [`Map ${formatted(this.mapTiming.drawMs)} ms a redraw · ${this.mapTiming.draws} redraws`] : []),
     ].join('\n');
   }
 }

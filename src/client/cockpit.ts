@@ -17,6 +17,7 @@ import { GunnerScope } from './gunner-scope.ts';
 import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { StrikePanel } from './strike-panel.ts';
+import { WaypointCue } from './waypoint-cue.ts';
 
 /** The seat's view axis, about which the player rig levels the horizon. */
 const lineOfSight = new Vector3(0, 0, 1);
@@ -125,6 +126,7 @@ export class CockpitView {
   private readonly instruments: InstrumentPanel;
   readonly strike = new StrikePanel(this.root);
   readonly scope = new GunnerScope(this.root);
+  readonly waypoint = new WaypointCue(this.root);
   private readonly placards = placardMaterial();
   private panel?: AssembledPanel;
   private panelKey = -1;
@@ -133,6 +135,10 @@ export class CockpitView {
   /** The crew screen, mounted in the screen console of each seat's panel. */
   screen?: Object3D;
   glideMonitor?: Object3D;
+  /** The moving map's face, mounted on the map unit of seats whose consoles carry one. */
+  mapScreen?: Object3D;
+  /** Lights the map's MODE button while the map is north-up. */
+  mapNorthUp = false;
   private readonly turrets: Record<'powered-nose' | 'ball-turret', TurretInterior>;
   private turret?: TurretInterior;
   private readonly leftGrip;
@@ -154,6 +160,9 @@ export class CockpitView {
     this.left.visible = this.right.visible = false;
     world.createTransformEntity(this.root);
   }
+
+  /** True while the cockpit shows the moving map's screen. */
+  get mapShown() { return this.root.visible && Boolean(this.mapScreen?.parent); }
 
   flash(action: CockpitAction) {
     this.pressed = { action, until: performance.now() + 280 };
@@ -254,7 +263,8 @@ export class CockpitView {
     const role = controls.capabilities.role ?? 'pilot';
     let mask = 0;
     for (let i = 0; i < panelSwitches.length; i++) if (switchVisible(controls, panelSwitches[i])) mask |= 1 << i;
-    const key = ((archetypes.indexOf(flight.archetype) * 2 + (role === 'pilot' ? 0 : 1)) * 2 + (mirror ? 1 : 0)) * 32 + mask;
+    const key = ((archetypes.indexOf(flight.archetype) * 2 + (role === 'pilot' ? 0 : 1)) * 2 + (mirror ? 1 : 0)) *
+      (1 << panelSwitches.length) + mask;
     if (key !== this.panelKey) {
       this.panelKey = key;
       this.buildPanel(flight.archetype, role, mask, mirror);
@@ -268,10 +278,11 @@ export class CockpitView {
       const hovered = left.hover === action || right.hover === action;
       const clicked = this.pressed?.action === action && now < this.pressed.until;
       const on = action === 'assist' ? flight.assist : action === 'hold' ? Boolean(flight.headingHold || flight.rotaryHold) :
-        action === 'zoom' ? input.scopeZoom > 1 : false;
-      const resting = action === 'zoom' ? (on ? lampOn : panelMaterials.capPaint) : panelMaterials.chrome;
+        action === 'zoom' ? input.scopeZoom > 1 : action === 'map-mode' ? this.mapNorthUp : false;
+      const button = action === 'zoom' || action === 'map-mode' || action === 'map-range';
+      const resting = button ? (on ? lampOn : panelMaterials.capPaint) : panelMaterials.chrome;
       lever.material = clicked ? active : hovered ? highlight : resting;
-      if (action === 'zoom') lever.position.z = clicked ? 0.003 : 0.007;
+      if (button) lever.position.z = clicked ? 0.003 : 0.007;
       else if (action === 'drop') lever.rotation.x = clicked ? -0.5 : 0.5;
       else lever.rotation.x = on ? -0.5 : 0.5;
       const lamp = panel.lamps[action];
@@ -290,6 +301,10 @@ export class CockpitView {
     const switches = panelSwitches.filter((_, index) => mask & (1 << index));
     const panel = this.panel = assemblePanel(this.panelParts, panelSpec(archetype, role, switches, mirror), this.placards);
     if (this.screen) panel.screenMount.add(this.screen);
+    if (this.mapScreen) {
+      this.mapScreen.removeFromParent();
+      panel.mapMount?.add(this.mapScreen);
+    }
     if (this.glideMonitor) {
       this.glideMonitor.removeFromParent();
       panel.glideMount?.add(this.glideMonitor);

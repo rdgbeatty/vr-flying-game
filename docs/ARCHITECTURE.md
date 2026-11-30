@@ -37,6 +37,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
 | `visuals.ts`, `strike-view.ts`, `objective-views.ts` | Aircraft, targets, effects and audio in the world, plus the convoy and bomber-gate cues. |
+| `map-model.ts`, `map-display.ts`, `waypoint-cue.ts` | The moving map ([ADR 38](adr/38-cockpit-map.md)): what each snapshot puts on it (pure), the canvas drawn for the console screen and the desktop overlay, and the pilot's HUD waypoint caret. |
 | `connection.ts` | WebSocket with ping, timeout and reconnect. |
 
 Server messages arrive through `connection.ts` into `ClientSession.receive()`. The session updates its state and emits `changed`, `snapshot`, `joined`, `left`, `cleared` or `rejected`. `FlightGame` reacts, then `render()` refreshes the DOM views and marks the VR menu for redraw. Views call session methods or update a `Store`; they never change another view.
