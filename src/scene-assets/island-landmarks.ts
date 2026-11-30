@@ -3,7 +3,8 @@ import {
   IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry,
 } from '@iwsdk/core';
 import { airstrip } from '../shared/runway.ts';
-import { islandElevation, terrainSeed } from './island-ground.ts';
+import { terrainSeed } from '../shared/terrain/shapes.ts';
+import { islandElevation } from './island-ground.ts';
 
 export function makeRunwayDetails(paint: MeshBasicMaterial, bulbMaterial: MeshBasicMaterial) {
   const details = new Group();

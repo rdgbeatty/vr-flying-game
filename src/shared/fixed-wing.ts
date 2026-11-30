@@ -113,7 +113,7 @@ function applyMoments(
 
 /** Advance the fixed-wing model and return true when ground contact requires a reset. */
 export function fixedWing(state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition, dt: number,
-  runway: Runway = airstrip): boolean {
+  runway: Runway = airstrip, terrainContact = false): boolean {
   state.throttle = command.throttle;
   state.power += (command.throttle - state.power) * (1 - Math.exp(-2.3 * dt));
   if (state.aero.onRunway) return rollAlongRunway(state, dt, runway);
@@ -160,5 +160,5 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   state.aero.stall = stallFraction >= 1 ? 'stalled' : stallFraction >= 0.84 ? 'approaching' : 'normal';
 
   applyMoments(state, command, definition, speed, alpha, beta, separation, Math.atan2(right[1], up[1]), dt);
-  return checkRunwayContact(state, definition, runway);
+  return checkRunwayContact(state, definition, runway, terrainContact);
 }

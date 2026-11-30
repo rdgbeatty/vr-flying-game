@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Mesh, Raycaster, Vector3 } from '@iwsdk/core';
 import { outerIsland } from '../src/scene-assets/outer-island.scene-asset.ts';
-import { outerLandmasses } from '../src/scene-assets/outer-island-ground.ts';
+import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
 import { arcPracticeTargets, outerTargets } from '../src/shared/missions/outer-island.ts';
 

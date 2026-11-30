@@ -1,8 +1,9 @@
 import type { AircraftDefinition, Spawn } from './aircraft.ts';
-import { clamp, orientationFromEuler } from './flight-math.ts';
+import { clamp, orientationFromEuler, rotateVector, type Vec3 } from './flight-math.ts';
 import { rotaryWing } from './rotary-wing.ts';
 import { fixedWing, spawnFixedWing } from './fixed-wing.ts';
 import type { FlightCommand, FlightState } from './flight-state.ts';
+import type { Terrain } from './terrain/index.ts';
 import type { Runway } from './runway.ts';
 
 export type { FlightCommand, FlightState } from './flight-state.ts';
@@ -25,12 +26,33 @@ export function spawnFlight(spawn: Spawn, definition: AircraftDefinition): Fligh
   };
 }
 
-/** Advance either airframe at the same fixed timestep. True requests a respawn. */
-export function stepFlight(state: FlightState, command: FlightCommand, config: AircraftDefinition, dt: number, runway?: Runway): boolean {
-  if (state.model === 'fixed-wing' && config.model === 'fixed-wing') return fixedWing(state, command, config, dt, runway);
-  if (state.model === 'rotary-wing' && config.model === 'rotary-wing') {
+// Scratch points are shared only during this synchronous step.
+const previous: Vec3 = [0, 0, 0], bottom: Vec3 = [0, 0, 0], left: Vec3 = [0, 0, 0], right: Vec3 = [0, 0, 0];
+
+/** Advance one tick. Test the swept gear/skid and fuselage, plus the span at the new pose. */
+export function stepFlight(state: FlightState, command: FlightCommand, config: AircraftDefinition, dt: number,
+  runway?: Runway, terrain?: Terrain): boolean {
+  const [x, y, z] = state.position;
+  if (state.model === 'fixed-wing' && config.model === 'fixed-wing') {
+    if (fixedWing(state, command, config, dt, runway, Boolean(terrain))) return true;
+  } else if (state.model === 'rotary-wing' && config.model === 'rotary-wing') {
     rotaryWing(state, command, config, dt);
-    return false;
+  } else throw new Error('Flight state and airframe model do not match.');
+  if (!terrain) return false;
+
+  previous[0] = x; previous[1] = y; previous[2] = z;
+  if (terrain.segmentBlocked(previous, state.position)) return true;
+  const gear = config.model === 'fixed-wing' ? config.aerodynamics.gearHeight : 1.22;
+  previous[1] -= gear;
+  bottom[0] = state.position[0]; bottom[1] = state.position[1]-gear; bottom[2] = state.position[2];
+  if (terrain.segmentBlocked(previous, bottom)) return true;
+  const halfSpan = config.model === 'fixed-wing' ? config.aerodynamics.span/2 : 4.7;
+  const spanHeight = config.model === 'fixed-wing' ? 0 : 1.43;
+  rotateVector(state.orientation, -halfSpan, spanHeight, 0, left);
+  rotateVector(state.orientation, halfSpan, spanHeight, 0, right);
+  for (let i = 0; i < 3; i++) {
+    left[i] += state.position[i];
+    right[i] += state.position[i];
   }
-  throw new Error('Flight state and airframe model do not match.');
+  return terrain.segmentBlocked(left, right);
 }
