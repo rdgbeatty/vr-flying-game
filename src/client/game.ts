@@ -13,6 +13,7 @@ import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
+import { MapScenery } from './map-scenery.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
 import { CockpitInput } from './input.ts';
@@ -33,23 +34,18 @@ const DISPLAY_MS = 125;
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate] = await Promise.all([
+  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate, hollowCoast] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
     world.assets.instantiate<Group>('poweredYoke'),
     world.assets.instantiate<Group>('outerIsland'), world.assets.instantiate<Group>('controlPanel'),
-    world.assets.instantiate<Group>('crewFigure'),
+    world.assets.instantiate<Group>('crewFigure'), world.assets.instantiate<Group>('hollowCoast'),
   ]);
   range.portsideAircraft = (id) => views.get(viewKey({ id, archetype: 'fortress' }));
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
-  const starterIsland = world.scene.getObjectByName('Island airfield');
-  outerIsland.visible = false;
-  world.createTransformEntity(outerIsland);
-  const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), (outer) => {
-    if (starterIsland) starterIsland.visible = !outer;
-    outerIsland.visible = outer;
-  });
+  const scenery = new MapScenery(world, world.scene.getObjectByName('Island airfield'), outerIsland, hollowCoast);
+  const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), scenery);
   world.registerSystem(class FlightSystem extends createSystem({}) {
     update(dt: number) { game.update(Math.min(dt, 0.1)); }
   });
@@ -105,16 +101,16 @@ class FlightGame {
   private readonly cockpit: CockpitView;
   private readonly range: StrikeView;
   private readonly crewmate: CrewFigure;
-  private readonly showOuterIsland: (visible: boolean) => void;
+  private readonly scenery: MapScenery;
 
   constructor(world: World, surface: HTMLElement, views: AircraftViews, cockpit: CockpitView, range: StrikeView,
-    crewmate: CrewFigure, showOuterIsland: (visible: boolean) => void) {
+    crewmate: CrewFigure, scenery: MapScenery) {
     this.world = world;
     this.views = views;
     this.cockpit = cockpit;
     this.range = range;
     this.crewmate = crewmate;
-    this.showOuterIsland = showOuterIsland;
+    this.scenery = scenery;
     this.lessonMenu.root.position.set(0, -0.06, -0.84);
     this.lessonMenu.root.scale.setScalar(0.72);
     cockpit.root.add(this.lessonMenu.root);
@@ -388,7 +384,7 @@ class FlightGame {
     this.glideView.receive(undefined, 0, 0);
     this.glideView.clear();
     this.range.receive(undefined, 0, 0);
-    this.showOuterIsland(false);
+    this.scenery.show(undefined);
     this.desktopLobby.afterRoomCleared();
     this.cockpit.root.visible = false;
     this.crewmate.hide();
@@ -403,7 +399,7 @@ class FlightGame {
     const now = performance.now();
     const gap = snapshot.tick - (previous?.tick ?? snapshot.tick);
     if (snapshot.plan.mission !== previous?.plan.mission) {
-      this.showOuterIsland(mission(snapshot.plan.mission).map === 'outer-island');
+      this.scenery.show(mission(snapshot.plan.mission).map);
     }
     this.handoff.refresh();
     this.crewScreen.invalidate();
@@ -478,6 +474,7 @@ class FlightGame {
     for (const view of this.views.values()) if (view.root.visible) view.render(now);
 
     const { flight, station, definition, capabilities } = this.session.seat;
+    this.scenery.update(Boolean(flight));
     const immersive = this.xr.active;
     const monitor = immersive && this.settings.value.glideView === 'monitor';
     const glideRide = this.glideView.update(now, this.localGlide, !monitor, immersive);

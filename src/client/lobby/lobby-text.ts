@@ -48,6 +48,7 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
 const goals: Record<Activity, string> = {
   flight: 'Free flight, no targets',
   range: 'Unlimited practice on the range',
+  'coast-flight': 'Free flight over Hollow Coast, guns and bombs unlimited',
   starter: 'Destroy two marked ground targets',
   strike: 'Destroy all four range targets',
   crew: 'Clear the range\'s tougher targets',

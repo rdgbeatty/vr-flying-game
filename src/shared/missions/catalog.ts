@@ -83,6 +83,13 @@ export const missions = {
     map: 'island', objective: 'range', targets: rangeTargets, markerHeight: rangeMarkerHeight,
     loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
   },
+  // Hollow Coast before its missions (task 9.8): fly the theater from Gull Field. Unlimited rounds show terrain impacts.
+  'coast-flight': {
+    label: 'Hollow Coast free flight', practice: true, suited: ['trainer', 'swift', 'bulwark', 'helicopter'], rewards: [],
+    map: 'hollow-coast', objective: 'range', targets: [], loadout: { gun: 'unlimited', bomb: 'unlimited' },
+    spawn: { position: [-4200, 160, 4300], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-4110, 60, 3500] },
+    maxAircraft: 2, needs: {},
+  },
   starter: {
     label: 'Training strike', suited: ['trainer', 'swift'], rewards: [kills(), time(90, 45), clear(40)],
     map: 'island', objective: 'targets', targets: rangeTargets.slice(0, 2), markerHeight: rangeMarkerHeight,

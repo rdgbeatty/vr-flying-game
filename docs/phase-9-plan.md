@@ -13,7 +13,7 @@ Current progress and the decisions waiting on the owner: [Phase 9 status](phase-
 | [9.3 Theater layout](#93-theater-layout) | Claude | — | 34 | Approved |
 | [9.4 Damage, AA guns and respawn](#94-damage-aa-guns-and-respawn) | Codex | 9.1, 9.2 | 35 | Open, respawn rule approved |
 | [9.5 Land to rearm and repair](#95-land-to-rearm-and-repair) | Codex | 9.1 | 36 | Open |
-| [9.6 Build the theater](#96-build-the-theater) | Claude | 9.1, approved 9.3 | 37 | Open |
+| [9.6 Build the theater](#96-build-the-theater) | Claude | 9.1, approved 9.3 | 37 | Built on `p9/theater`, not merged |
 | [9.7 Cockpit map and waypoints](#97-cockpit-map-and-waypoints) | Claude | 9.2, 9.6 | 38 | Open |
 | [9.8 Theater missions: strike, valley run, close support, search](#98-theater-missions-strike-valley-run-close-support-search) | Claude | 9.4–9.7 | 39 | Open |
 | [9.9 Theater missions: convoys, intercept, supply run](#99-theater-missions-convoys-intercept-supply-run) | Codex | 9.4–9.7 | 40 | Open |
