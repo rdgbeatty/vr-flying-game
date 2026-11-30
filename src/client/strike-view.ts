@@ -326,6 +326,8 @@ export class StrikeView {
         flak && event.kind !== 'aircraft-hit' && this.end.set(...flight.position).distanceToSquared(this.direction.set(...event.position)) < 700 ** 2 ||
         event.kind === 'aircraft-hit' && event.aircraftId === flight.id)) this.audio.play(event.kind);
       if (event.kind === 'drop' || event.kind === 'incoming' || event.kind === 'hull') continue;
+      // A burst at our own hit point would fill the cockpit view; the direction cue, tone and health readout cover it.
+      if (event.kind === 'aircraft-hit' && event.aircraftId === flight?.id) continue;
       const effect = this.effects[event.id % this.effects.length];
       effect.id = event.id;
       effect.tick = event.tick;
