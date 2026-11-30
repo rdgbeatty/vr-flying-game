@@ -6,12 +6,12 @@ To pick up Phase 9 in a new session: read this page, then the [Phase 9 plan](pha
 
 | Task | Where | State |
 | --- | --- | --- |
-| 9.1 Solid terrain and obstacles | Branch `p9/terrain`, commit `2f4e4e4`, worktree `~/wt/p9-terrain` | Done and reviewed. Merged on `p9/merge` in `a33668b`. |
-| 9.2 Mission runtime | Branch `p9/runtime`, commit `e2695dd`, worktree `~/wt/p9-runtime` | Done and reviewed. Merged on `p9/merge` in `8b835aa`. |
+| 9.1 Solid terrain and obstacles | Branch `p9/terrain`, commit `2f4e4e4`, worktree `~/wt/p9-terrain` | Done and reviewed. Merged in `a33668b`, on `main` and deployed. |
+| 9.2 Mission runtime | Branch `p9/runtime`, commit `e2695dd`, worktree `~/wt/p9-runtime` | Done and reviewed. Merged in `8b835aa`, on `main` and deployed. |
 | 9.3 Theater layout | `main`: [layout](phase-9-theater.md), [ADR 34](adr/34-theater-layout.md) | **Approved,** without fog. |
 | 9.4 to 9.10 | — | Not started. |
 
-Nothing from Phase 9 is pushed or deployed. `main` holds the plan, the layout and the `PLAN.md` revision as local commits.
+**Wave 1 is live** (29 November 2026): `main` at `1e1162d` is pushed, GitHub Pages deployed, and the Worker runs protocol 17. `/healthz` returned ok and the one-room, two-client production check passed. The merge wired theater units to `Terrain.heightAt`; 116 Node tests pass.
 
 ### 9.1 Solid terrain and obstacles (ADR 32, `docs/adr/32-solid-terrain.md` on `p9/terrain`)
 
@@ -93,7 +93,7 @@ AI decisions recorded for visibility, needing no approval:
 
 Briefs are in `~/wt/briefs/`. 9.5 and 9.6 need only 9.1, so they start from `p9/terrain` in parallel with the merge and take the merged `main` in when they finish. 9.4 and 9.7 need 9.2 too, so they start from the merge. 9.5 leaves one function for health repair, which the wave 2 merge wires to 9.4's health. 9.7 builds the map display generically against the islands and the practice theater mission, and adds Hollow Coast's layers once 9.6 merges.
 
-After the wave 1 merge, Claude reviews it, fast-forwards `main`, pushes, confirms the Pages deployment, deploys the Worker (protocol 17), checks the health endpoint and runs the one-room, two-client check in production.
+The wave 1 merge, review and production handoff are done. 9.4 and 9.7 are running from `p9/merge` (`1e1162d`).
 
 ## Running Codex: what worked
 
