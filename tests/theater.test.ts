@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Mesh, Vector3 } from '@iwsdk/core';
+import type { Vec3 } from '../src/shared/flight-math.ts';
+import { maps } from '../src/shared/maps.ts';
+import { mission } from '../src/shared/missions/catalog.ts';
+import {
+  catmull, gorgeSpan, hollowCoastPads, hollowCoastRunways, longValleyPoints, needles, table,
+} from '../src/shared/terrain/hollow-coast.ts';
+import { hollowCoastHelipads } from '../src/shared/terrain/hollow-coast-sites.ts';
+import { createHollowCoastTerrain } from '../src/client/terrain-view.ts';
+import { hollowCoastFar } from '../src/client/map-scenery.ts';
+
+const coast = maps['hollow-coast'];
+const { terrain } = coast;
+type Path = Vec3[];
+const line = (a: Vec3, b: Vec3, n = 600): Path =>
+  Array.from({ length: n + 1 }, (_, i) => [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * i / n) as Vec3);
+const orbit = (c: Vec3, radius: number, y: number): Path =>
+  Array.from({ length: 721 }, (_, i) => [c[0] + radius * Math.cos(i * Math.PI / 360), y, c[2] + radius * Math.sin(i * Math.PI / 360)]);
+const ground = (x: number, z: number, above = 2): Vec3 => [x, terrain.heightAt(x, z) + above, z];
+
+/** Seconds a gunner sees the target within 480 m, and the longest unbroken stretch, flying the path. */
+function firingWindow(target: Vec3, path: Path, speed: number) {
+  let seconds = 0, run = 0, longest = 0;
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]];
+    const dt = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / speed;
+    if (Math.hypot(a[0] - target[0], a[1] - target[1], a[2] - target[2]) <= 480 && !terrain.segmentBlocked(a, target)) {
+      seconds += dt;
+      run += dt;
+      longest = Math.max(longest, run);
+    } else run = 0;
+  }
+  return { seconds, longest };
+}
+
+test('Hollow Coast keeps the approved layout\'s area, ceiling, heights and airfields', () => {
+  assert.deepEqual(coast.bounds.area, { west: -7000, east: 7000, north: -5000, south: 5000 });
+  assert.equal(coast.bounds.ceiling, 1500);
+  assert.ok(coast.bounds.radius >= Math.hypot(7000, 5000), 'the reset radius encloses the rectangle until 9.4 replaces it');
+  let highest = 0;
+  for (let z = -5000; z <= 5000; z += 32) for (let x = -7000; x <= 7000; x += 32) highest = Math.max(highest, terrain.heightAt(x, z));
+  assert.ok(highest > 950 && highest < 1100, `highest peak ${highest}`);
+  const depot = terrain.heightAt(387, -1807), shoulder = terrain.heightAt(687, -1807);
+  assert.ok(shoulder - depot > 280 && shoulder - depot < 320, `the Gorge is ${shoulder - depot} m deep at the depot`);
+  assert.ok(Math.abs(terrain.heightAt(table.x, table.z) - 360) < 10);
+  assert.ok(terrain.heightAt(3600, -2400) - terrain.heightAt(3350, -2400) > 200, 'the Slot is a deep canyon');
+  for (const runway of Object.values(hollowCoastRunways)) {
+    for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
+      assert.equal(terrain.heightAt(runway.x + dx * runway.width / 2, runway.z + dz * runway.length / 2), runway.height);
+    }
+  }
+  for (const pad of Object.values(hollowCoastPads)) assert.equal(terrain.heightAt(pad.x, pad.z), pad.height);
+  assert.equal(coast.airfields?.length, 3);
+  assert.equal(coast.runway.x, coast.airfields?.[0].x);
+  for (const pad of hollowCoastHelipads) assert.ok(Math.abs(terrain.heightAt(pad.x, pad.z) + 0.3 - pad.surface) < 0.05, pad.name);
+  // The free flight starts clear of the ground and over the sea, south of Gull Field.
+  const { position } = mission('coast-flight').spawn;
+  assert.ok(position[1] > terrain.heightAt(position[0], position[2]) + 100);
+});
+
+test('terrain and obstacles give the cover the layout measured', () => {
+  const depot = ground(387, -1807);
+  const shoulder = depot[1] - 2 + 300;
+  const crossing = firingWindow(depot, line([depot[0] - 1500, shoulder + 60, depot[2]], [depot[0] + 1500, shoulder + 60, depot[2]]), 44);
+  const course = catmull(longValleyPoints).filter(([, z]) => z < gorgeSpan[0] && z > gorgeSpan[1]);
+  const dense = (points: Path) => points.slice(1).flatMap((p, i) => line(points[i], p, 20));
+  const along = firingWindow(depot, dense(course.map(([x, z]) => [x, shoulder + 60, z])), 44);
+  const inside = firingWindow(depot, dense(course.map(([x, z]) => [x, terrain.heightAt(x, z) + 120, z])), 44);
+  assert.ok(crossing.seconds > 5 && along.seconds > 1.5 * crossing.seconds && inside.seconds > along.seconds,
+    `Gorge: crossing ${crossing.seconds}, along ${along.seconds}, inside ${inside.seconds}`);
+  assert.equal(firingWindow(depot, orbit(depot, 350, shoulder + 60), 36).seconds, 0, 'an orbit outside the Gorge never sees the depot');
+
+  const bunker = ground(table.x + 300, table.z);
+  assert.equal(firingWindow(bunker, line([-1500, 300, table.z], [4500, 300, table.z]), 44).seconds, 0);
+  assert.ok(firingWindow(bunker, line([-1500, 460, table.z], [4500, 460, table.z]), 44).seconds > 15);
+
+  // Pillars sweep across a low orbit of the Needles battery; above them the battery stays in view.
+  const battery = ground(needles.x + 40, needles.z + 30, 1.5);
+  const low = firingWindow(battery, orbit(battery, 400, battery[1] + 80), 36);
+  const high = firingWindow(battery, orbit(battery, 250, battery[1] + 200), 36);
+  assert.ok(low.longest < low.seconds * 0.5, `Needles low orbit ${low.seconds} s, longest ${low.longest} s`);
+  assert.ok(high.longest > 0.95 * 2 * Math.PI * 250 / 36);
+  // In Millbridge a slow orbit sees the yards far longer than a fast pass down the town.
+  const yards = ground(64, 1336, 1.5);
+  const town = firingWindow(yards, orbit(yards, 300, yards[1] + 150), 36);
+  const pass = firingWindow(yards, line([yards[0] - 1500, yards[1] + 40, yards[2] + 120], [yards[0] + 1500, yards[1] + 40, yards[2] + 120]), 67);
+  assert.ok(town.seconds > 5 * pass.seconds, `Millbridge orbit ${town.seconds} s, pass ${pass.seconds} s`);
+});
+
+test('terrain tiles cover every point once at any eye, and skirts close every crack between levels', () => {
+  const view = createHollowCoastTerrain();
+  assert.ok(view.build());
+  view.root.updateMatrixWorld(true);
+  const meshes: Mesh[] = [];
+  view.root.traverse((object) => { if (object instanceof Mesh && object.userData.cells) meshes.push(object); });
+
+  // Along each grid line, every mesh edge that lies on it: its height and skirt bottom between two vertices.
+  type Edge = { from: number; to: number; heights: number[]; bottoms: number[]; spacing: number };
+  const lines = new Map<string, Edge[]>();
+  for (const mesh of meshes) {
+    const m = mesh.userData.cells as number, row = m + 1;
+    const positions = mesh.geometry.getAttribute('position');
+    const size = positions.getX(m), [x0, z0] = [mesh.position.x, mesh.position.z];
+    const edges: [string, number, (k: number) => number][] = [
+      [`z${z0}`, x0, (k) => k], [`z${z0 + size}`, x0, (k) => m * row + k], [`x${x0}`, z0, (k) => k * row], [`x${x0 + size}`, z0, (k) => k * row + m]];
+    edges.forEach(([key, start, vertex], e) => {
+      const heights = Array.from({ length: row }, (_, k) => positions.getY(vertex(k)));
+      const bottoms = Array.from({ length: row }, (_, k) => positions.getY(row * row + e * row + k));
+      lines.set(key, [...(lines.get(key) ?? []), { from: start, to: start + size, heights, bottoms, spacing: size / m }]);
+    });
+  }
+  const at = (edge: Edge, values: number[], s: number) => {
+    const u = (s - edge.from) / edge.spacing, k = Math.min(values.length - 2, Math.floor(u));
+    return values[k] + (values[k + 1] - values[k]) * (u - k);
+  };
+  let checked = 0;
+  for (const edges of lines.values()) {
+    for (const a of edges) for (const b of edges) {
+      if (a === b || a.spacing === b.spacing) continue;
+      for (let s = Math.max(a.from, b.from); s <= Math.min(a.to, b.to); s += 16) {
+        const [ha, hb] = [at(a, a.heights, s), at(b, b.heights, s)];
+        if (ha > hb) assert.ok(at(a, a.bottoms, s) <= hb + 1e-3, `a crack at ${s}: ${ha} over ${hb}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 10000);
+
+  const covering = (x: number, z: number) => meshes.filter((mesh) => {
+    if (!mesh.visible) return false;
+    const size = mesh.geometry.getAttribute('position').getX(mesh.userData.cells as number);
+    return x > mesh.position.x && x < mesh.position.x + size && z > mesh.position.z && z < mesh.position.z + size;
+  });
+  for (const eye of [new Vector3(-114, 140, -290), new Vector3(4500, 1450, -600), new Vector3(-6900, 120, 4900)]) {
+    view.update(eye);
+    const here = covering(eye.x + 1, eye.z + 1);
+    assert.equal(here.length, 1);
+    if (eye.y < 500) assert.equal(here[0].userData.level, 1, 'the ground under a low eye is drawn on the simulation grid');
+    for (let z = -4900; z < 5000; z += 371) for (let x = -6900; x < 7000; x += 433) {
+      if (terrain.heightAt(x, z) > 0.5) assert.equal(covering(x, z).length, 1, `one surface at ${x}, ${z}`);
+    }
+  }
+  // Without fog, the far plane reaches across the whole play area from its highest corner.
+  assert.ok(hollowCoastFar > Math.hypot(14000, 10000, 1500));
+});

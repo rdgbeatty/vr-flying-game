@@ -48,3 +48,39 @@ test('Outer Island terrain, water, and runway cover each site with one surface',
     for (let x = -1632.3; x < 1891; x += 53.1) surfaceAt(x, z);
   }
 });
+
+test('every Hollow Coast solid is drawn once, exactly as its obstacle volume', async () => {
+  const { InstancedMesh, Box3, Matrix4 } = await import('@iwsdk/core');
+  const { hollowCoast } = await import('../src/scene-assets/hollow-coast.scene-asset.ts');
+  const scene = hollowCoast.clone();
+  scene.updateMatrixWorld(true);
+  const volumes = new Map(maps['hollow-coast'].obstacles.map((o) => [o.id, o]));
+  const drawn = new Set<string>();
+  const matrix = new Matrix4(), bounds = new Box3();
+  // Instance matrices are 32-bit floats, so allow a millimetre at four kilometres.
+  const near = (actual: number, expected: number, id: string) =>
+    assert.ok(Math.abs(actual - expected) < 1e-3, `${id}: drawn ${actual}, volume ${expected}`);
+  scene.traverse((object) => {
+    if (!(object instanceof InstancedMesh) || !object.userData.obstacles) return;
+    object.geometry.computeBoundingBox();
+    (object.userData.obstacles as string[]).forEach((id, i) => {
+      const o = volumes.get(id);
+      assert.ok(o, `${id} is drawn but is not an obstacle`);
+      assert.ok(!drawn.has(id), `${id} is drawn twice`);
+      drawn.add(id);
+      object.getMatrixAt(i, matrix);
+      bounds.copy(object.geometry.boundingBox!).applyMatrix4(matrix.premultiply(object.matrixWorld));
+      const [halfX, halfZ] = o.kind === 'box' ? [o.width / 2, o.length / 2] : [o.radius, o.radius];
+      near(bounds.min.x, o.x - halfX, id);
+      near(bounds.max.x, o.x + halfX, id);
+      near(bounds.min.z, o.z - halfZ, id);
+      near(bounds.max.z, o.z + halfZ, id);
+      near(bounds.min.y, o.bottom, id);
+      near(bounds.max.y, o.top, id);
+      // A cylinder volume is drawn as a cylinder: its sides touch the volume's radius.
+      if (o.kind === 'cylinder') assert.equal(object.geometry.type, 'CylinderGeometry', id);
+      else assert.equal(object.geometry.type, 'BoxGeometry', id);
+    });
+  });
+  assert.deepEqual([...volumes.keys()].filter((id) => !drawn.has(id)), [], 'every obstacle is drawn');
+});

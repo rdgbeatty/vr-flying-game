@@ -50,6 +50,7 @@ const goals: Record<Activity, string> = {
   'runtime-practice': 'Enter the range, destroy the relay and follow the convoy',
   flight: 'Free flight, no targets',
   range: 'Unlimited practice on the range',
+  'coast-flight': 'Free flight over Hollow Coast, guns and bombs unlimited',
   starter: 'Destroy two marked ground targets',
   strike: 'Destroy all four range targets',
   crew: 'Clear the range\'s tougher targets',

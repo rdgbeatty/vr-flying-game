@@ -1,0 +1,5 @@
+Hollow Coast, low in the Gorge: {"frames":114,"frameMs50":52.7,"frameMs95":56.2,"renderMs50":1.4,"renderMs95":1.8,"calls":158,"triangles":183742}
+Hollow Coast, low in the Long Valley: {"frames":111,"frameMs50":54.7,"frameMs95":57.5,"renderMs50":1.4,"renderMs95":1.8,"calls":170,"triangles":207094}
+Hollow Coast, high over the range: {"frames":128,"frameMs50":47.4,"frameMs95":49.7,"renderMs50":1.4,"renderMs95":1.8,"calls":182,"triangles":179090}
+Outer Island, low over the island: {"frames":129,"frameMs50":46.8,"frameMs95":49.7,"renderMs50":1.4,"renderMs95":1.9,"calls":138,"triangles":153402}
+Outer Island, high over the island: {"frames":105,"frameMs50":57.5,"frameMs95":61.2,"renderMs50":1.5,"renderMs95":2.2,"calls":190,"triangles":184526}

@@ -3,6 +3,7 @@ import { cockpitShell } from './scene-assets/cockpit.scene-asset.ts';
 import { controlPanel } from './scene-assets/control-panel.scene-asset.ts';
 import { island } from './scene-assets/island.scene-asset.ts';
 import { outerIsland } from './scene-assets/outer-island.scene-asset.ts';
+import { hollowCoast } from './scene-assets/hollow-coast.scene-asset.ts';
 import { armoredTarget, bunkerTarget } from './scene-assets/outer-targets.scene-asset.ts';
 import { rangeTarget } from './scene-assets/range-target.scene-asset.ts';
 import { crewTurret } from './scene-assets/crew-turret.scene-asset.ts';
@@ -15,7 +16,7 @@ import { gunnerStations } from './scene-assets/gunner-stations.scene-asset.ts';
 import { crewFigure } from './scene-assets/crew-figure.scene-asset.ts';
 
 export default defineAssets({
-  island, outerIsland, bluePlane, orangePlane, swiftPlane, helicopter, cockpitShell, rangeTarget, crewTurret,
+  island, outerIsland, hollowCoast, bluePlane, orangePlane, swiftPlane, helicopter, cockpitShell, rangeTarget, crewTurret,
   fortress, convoyTruck, portGun, bomber, defenseDrone, gunnerStations, controlPanel,
   bulwarkPlane, poweredNose, poweredNoseInterior, poweredYoke, ballTurretInterior, bellyTurret, armoredTarget, bunkerTarget,
   crewFigure,

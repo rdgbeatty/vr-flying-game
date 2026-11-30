@@ -4,6 +4,7 @@ import { loadCrew, loadWeapons, StrikeRange } from '../src/server/strike.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
+import { airstrip } from '../src/shared/runway.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import { convoyStart, convoyEnd, escortApproach } from '../src/shared/missions/escort.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
@@ -153,7 +154,8 @@ test('all training spawns, ground targets, Route Assist legs and convoy road cle
       }
     }
     for (const dx of [-1,1]) for (const dz of [-1,1]) {
-      near(terrain.heightAt(runway.x+dx*runway.width/2, runway.z+dz*runway.length/2), 0);
+      // The ground under each runway corner is level, just below its surface.
+      near(terrain.heightAt(runway.x+dx*runway.width/2, runway.z+dz*runway.length/2), runway.surface - airstrip.surface);
     }
   }
   const start: Vec3 = [...convoyStart], end: Vec3 = [...convoyEnd];
