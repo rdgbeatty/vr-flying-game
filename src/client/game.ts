@@ -16,6 +16,8 @@ import { GlideView } from './glide-view.ts';
 import { MapScenery } from './map-scenery.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
+import { MapDisplay } from './map-display.ts';
+import { MapModel, type MapContents } from './map-model.ts';
 import { CockpitInput } from './input.ts';
 import { DesktopLobby } from './lobby/desktop-lobby.ts';
 import { ImmersiveLobby } from './lobby/immersive-lobby.ts';
@@ -90,6 +92,11 @@ class FlightGame {
   private readonly lessonMenu = new ImmersiveMenu('Gunner lesson', { width: 0.88, pixels: [1024, 384], overlay: true });
   private readonly panel: FlightPanel;
   private readonly crewScreen: CrewScreen;
+  /** The moving map: one canvas for the cockpit screen and the desktop panel or overlay (ADR 38). */
+  private readonly map = new MapDisplay();
+  private readonly mapModel = new MapModel();
+  private mapContents?: MapContents;
+  private mapOverlay = false;
   private readonly mountOffset = new Vector3();
   private readonly eye = new Vector3();
   private readonly flakDirection = new Vector3();
@@ -188,6 +195,9 @@ class FlightGame {
     this.crewScreen = new CrewScreen(this.session, this.controls, this.settings, crewActions, this.xr.timing);
     this.crewScreen.root.visible = true;
     cockpit.screen = this.crewScreen.root;
+    cockpit.mapScreen = this.map.screen;
+    this.panel.showMap(this.map.canvas, false);
+    this.panel.mapTiming = this.map;
     this.input.atScreen = this.crewScreen.near;
     this.input.switchPoints = cockpit.switchPoints;
     this.options.subscribe(refresh);
@@ -310,6 +320,15 @@ class FlightGame {
         if (!this.lessonAvailable || !this.enabled()) return;
         this.startLesson();
         return this.renderLesson();
+      case 'map-mode':
+        this.map.cycleMode();
+        this.cockpit.mapNorthUp = this.map.northUp;
+        return;
+      case 'map-range': return this.map.cycleRange();
+      case 'map':
+        if (this.xr.active) return;
+        this.mapOverlay = !this.mapOverlay;
+        return this.panel.showMap(this.map.canvas, this.mapOverlay);
       case 'zoom':
         if (!capabilities.scopeAvailable) return;
         this.input.cycleScopeZoom();
@@ -384,6 +403,7 @@ class FlightGame {
     this.xr.timing.pause();
     this.handoff.reset();
     this.localGlide = undefined;
+    this.mapContents = undefined;
     this.input.flyingGlide = false;
     this.glideView.receive(undefined, 0, 0);
     this.glideView.clear();
@@ -403,7 +423,13 @@ class FlightGame {
     const now = performance.now();
     const gap = snapshot.tick - (previous?.tick ?? snapshot.tick);
     if (snapshot.plan.mission !== previous?.plan.mission) {
-      this.scenery.show(mission(snapshot.plan.mission).map);
+      const planned = mission(snapshot.plan.mission);
+      this.scenery.show(planned.map);
+      this.map.setMap(planned.map, planned.theater);
+    }
+    if (seat) {
+      this.mapContents = this.mapModel.update(snapshot, flight?.id, flight?.crew?.designation);
+      this.map.receive(this.mapContents);
     }
     this.handoff.refresh();
     this.handoff.aircraftLoss(now, flight?.health === 0 && before.flight?.health !== 0, flight?.respawnAt !== undefined);
@@ -559,6 +585,9 @@ class FlightGame {
         craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew);
     }
     this.glideView.updateMonitor(monitor && this.xr.visible && !glideRide ? this.localGlide : undefined, now, this.cockpit.root);
+    // In VR the map draws for a seat with a map screen; on desktop it is always in the panel or the overlay.
+    const mapShown = this.cockpit.mapShown;
+    if (mapShown || !immersive) this.map.update(now, craft.root.position.x, craft.root.position.z, craft.root.quaternion, mapShown);
     if (!immersive) this.panel.cursor(!pilot && active && !this.localGlide && !glideRide, this.input.pointer);
     if (now >= this.refreshAt) {
       this.refreshAt = now + DISPLAY_MS;
@@ -596,7 +625,13 @@ class FlightGame {
     }
     this.cockpit.strike.update(snapshot.strike, flight, snapshot.tick, hit, this.range.dropReady, !capabilities.flies, present,
       capabilities.poweredTurret, direction, snapshot.phase === 'debrief');
+    const craft = this.views.get(viewKey(flight))!.root;
+    const { x, y, z, w } = craft.quaternion;
+    const heading = Math.atan2(-2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
+    const waypoint = capabilities.flies && this.cockpit.root.visible ? this.mapContents?.waypoint : undefined;
+    this.cockpit.waypoint.update(waypoint, craft.position.x, craft.position.z, heading);
     if (this.xr.active) return;
     this.panel.update(flight, present, hit, this.range.dropReady, this.input, this.xr.timing, this.connection.rtt, direction);
+    this.panel.showWaypoint(this.mapContents?.waypoint, craft.position.x, craft.position.z, heading, this.map);
   }
 }

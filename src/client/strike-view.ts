@@ -6,6 +6,7 @@ import {
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { maps } from '../shared/maps.ts';
+import type { Terrain } from '../shared/terrain/index.ts';
 import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
@@ -28,6 +29,11 @@ const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
 const arcCyan = 0x80eaff;
 const noFlak: readonly FlakFlight[] = [];
+const waypointMagenta = 0xff7ae8;
+/** The waypoint's beam, from the ground up this far, and the ring at the waypoint (ADR 38). */
+const beamHeight = 420;
+const beamGeometry = new CylinderGeometry(2.2, 2.2, 1, 8, 1, true).translate(0, 0.5, 0);
+const gateGeometry = new RingGeometry(28, 33, 40).rotateX(-Math.PI / 2);
 
 function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
@@ -119,6 +125,14 @@ export class StrikeView {
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: cueGold, side: DoubleSide, toneMapped: false }));
   private readonly targets;
+  /** The active waypoint: a tall beam, a ring at the waypoint and a marker that keeps its size on screen. */
+  private readonly waypoint = new Group();
+  private readonly waypointBeam = new Mesh(beamGeometry, new MeshBasicMaterial({ color: waypointMagenta, transparent: true,
+    opacity: 0.45, depthWrite: false, side: DoubleSide, toneMapped: false }));
+  private readonly waypointGate = new Mesh(gateGeometry, new MeshBasicMaterial({ color: waypointMagenta, side: DoubleSide,
+    toneMapped: false }));
+  private readonly waypointMarker = new Sprite(new SpriteMaterial({ color: waypointMagenta, rotation: Math.PI / 4,
+    sizeAttenuation: false, toneMapped: false }));
   private readonly defenseCue = new DefenseCue();
   private readonly convoy: ConvoyView;
   private readonly prototypes: Record<UnitKind, Group>;
@@ -193,6 +207,14 @@ export class StrikeView {
     this.flak.instanceMatrix.setUsage(DynamicDrawUsage);
     this.root.add(this.flak);
     this.root.add(this.dropCue);
+    this.waypoint.name = 'Waypoint marker';
+    this.waypoint.visible = false;
+    this.waypointBeam.name = 'Waypoint beam';
+    this.waypointGate.name = 'Waypoint ring';
+    this.waypointMarker.name = 'Waypoint diamond';
+    this.waypointMarker.scale.set(0.028, 0.028, 1);
+    this.waypoint.add(this.waypointBeam, this.waypointGate, this.waypointMarker);
+    this.root.add(this.waypoint);
     this.convoy = new ConvoyView(trucks, convoyMarkerHeight);
     this.root.add(this.convoy.root, this.defenseCue.root);
     world.createTransformEntity(this.root);
@@ -238,6 +260,7 @@ export class StrikeView {
       if (this.theater) this.root.add(this.theater.root);
     }
     this.theater?.receive(snapshot, fresh, designation);
+    this.placeWaypoint(snapshot, terrain);
     this.defenseCue.receive(snapshot, fresh, flight, observer);
     this.convoy.receive(snapshot, fresh);
     this.dropReady = this.defenseCue.dropReady;
@@ -358,6 +381,20 @@ export class StrikeView {
         mesh.material.color.setHex(event.kind === 'hit' ? cueReady : event.kind === 'aa-fire' ? 0xffe9ac : 0xff9b50);
       }
     }
+  }
+
+  /** Marks the stage's active waypoint. The beam stands on the ground; the ring and marker are at the waypoint's height. */
+  private placeWaypoint(snapshot: StrikeSnapshot, terrain: Terrain) {
+    const state = snapshot.theater;
+    const point = state && !state.failed && !snapshot.complete ? state.waypoints[0]?.position : undefined;
+    this.waypoint.visible = Boolean(point);
+    if (!point) return;
+    const ground = terrain.heightAt(point[0], point[2]);
+    const height = Math.max(point[1], ground) - ground;
+    this.waypoint.position.set(point[0], ground, point[2]);
+    this.waypointBeam.scale.y = beamHeight;
+    this.waypointGate.position.y = height + 0.4;
+    this.waypointMarker.position.y = Math.max(height, 30);
   }
 
   /** The mission's definition of a target, found by id. */

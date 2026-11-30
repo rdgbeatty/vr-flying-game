@@ -16,8 +16,8 @@ type Control = 'Stick' | 'Throttle' | 'Aim Grip';
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
 const actions = new Map<string, CockpitAction>([['KeyR', 'reset'], ['KeyF', 'assist'],
-  ['KeyV', 'recenter'], ['KeyC', 'view'], ['KeyB', 'drop'], ['KeyM', 'restart'], ['KeyG', 'cycle'],
-  ['KeyH', 'hold'], ['KeyZ', 'zoom'], ['KeyX', 'detonate']]);
+  ['KeyV', 'recenter'], ['KeyC', 'view'], ['KeyB', 'drop'], ['KeyT', 'restart'], ['KeyG', 'cycle'],
+  ['KeyH', 'hold'], ['KeyZ', 'zoom'], ['KeyX', 'detonate'], ['KeyM', 'map'], ['KeyN', 'map-mode'], ['KeyK', 'map-range']]);
 
 interface Hand {
   pose: Vector3;

@@ -33,6 +33,10 @@ interface SeatPanel {
   readonly bomb?: readonly [number, number];
   /** Pilots' throttles run in a gate on the free console. */
   readonly gate?: boolean;
+  /** The moving map's centre, before mirroring, raised on the stick hand's console or ahead of the crew screen. */
+  readonly map?: Vec3;
+  readonly mapScale?: number;
+  readonly mapConsole?: 'free' | 'stick';
 }
 
 const deck = (inner: number, outer: number, top: number, front = -0.68, back = 0.14): SideConsole =>
@@ -47,14 +51,18 @@ const narrowPilot: SeatPanel = {
   screen: [-0.395, -0.44, -0.04], scale: 0.8, mount: 'console', gate: true,
   free: deck(-0.27, -0.50, -0.53), stick: deck(0.34, 0.50, -0.53),
   toggles: [[-0.435, -0.40], [-0.435, -0.31]], bomb: [0.42, -0.42],
+  map: [0.40, -0.37, -0.17], mapConsole: 'stick',
 };
 const widePilot: SeatPanel = {
   screen: [-0.50, -0.40, -0.04], mount: 'console', gate: true,
   free: deck(-0.27, -0.70, -0.51), stick: deck(0.34, 0.70, -0.51),
   toggles: [[-0.50, -0.42], [-0.50, -0.33]], bomb: [0.50, -0.42],
+  map: [0.50, -0.36, -0.17], mapConsole: 'stick',
 };
+/** A gunner's map sits ahead of the crew screen, so the free console runs further forward. */
 const gunnerPanel: SeatPanel = {
-  screen: [-0.46, -0.42, -0.04], scale: 0.9, mount: 'console', free: deck(-0.30, -0.62, -0.53, -0.36),
+  screen: [-0.46, -0.42, -0.04], scale: 0.9, mount: 'console', free: deck(-0.30, -0.62, -0.53, -0.52),
+  map: [-0.46, -0.38, -0.36], mapScale: 0.85, mapConsole: 'free',
 };
 
 const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
@@ -69,13 +77,18 @@ const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
   // The Kestrel's seats sit side by side, each close to its own door.
   'helicopter/pilot': narrowPilot,
   'helicopter/observer': { ...gunnerPanel, screen: [-0.42, -0.44, -0.04], glideScreen: [0.30, -0.43, -0.28],
-    scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.36) },
+    scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.50), map: [-0.42, -0.40, -0.34], mapScale: 0.8 },
 };
 
 const scopeTurn = new Euler();
 const zoomOffset = new Vector3();
 const zoomNormal = new Vector3();
 const zoomUp = new Vector3();
+
+/** Whether a seat's consoles carry the moving map. Seats on a turret bracket have no room for one. */
+export function seatHasMap(archetype: Archetype, role: SeatRole) {
+  return Boolean(panels[`${archetype}/${role}`].map);
+}
 
 /**
  * Where one seat's consoles go and which switches they carry. Stick on left mirrors the layout, so the screen and
@@ -107,6 +120,7 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
     toggles: seat.toggles?.map((entry) => flipPoint(entry)!), bomb: flipPoint(seat.bomb),
     gate: seat.gate ? flipPoint([controlLocations.throttle.x, controlLocations.throttle.z]) : undefined,
     zoom,
+    map: seat.map && facing(flip(seat.map), seat.mapScale ?? 1), mapConsole: seat.mapConsole,
   };
 }
 

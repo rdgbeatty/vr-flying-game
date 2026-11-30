@@ -47,6 +47,8 @@
           </div>
         </div>
         <p id="telemetry"></p>
+        <p id="waypoint-status" hidden></p>
+        <div id="flight-map" aria-label="Moving map"></div>
         <div id="arcade-flight" hidden>
           <p id="flight-earnings" aria-live="polite"></p>
         </div>
@@ -72,6 +74,15 @@
       </section>
       <p id="status" role="status" aria-live="polite">Connecting to server…</p>
     </main>
+    <section id="map-overlay" hidden aria-label="Large map">
+      <div class="row">
+        <strong>Map</strong>
+        <button id="map-mode" type="button">North-up</button>
+        <button id="map-range" type="button">Range</button>
+        <button id="map-close" type="button">Close · M</button>
+      </div>
+      <div id="map-overlay-canvas"></div>
+    </section>
     <script type="module" src="/src/index.ts"></script>
   </body>
 </html>

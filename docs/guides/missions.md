@@ -23,7 +23,8 @@ Start a practice game, choose **Strike mission** and a **Trainer**, and have the
 | --- | --- | --- | --- |
 | Fire fixed gun | Hold the cyan stick with grip and squeeze trigger on that same controller. | Hold Space | Hold A or Cross |
 | Release bomb | Press A/X on the stick controller, or reach for the guarded **BOMB** switch beside the stick and press trigger. | B or **Drop bomb** | B or Circle |
-| Restart range | The room host presses **Retry mission** twice on the crew screen. | Host presses M, or **Retry mission** twice | Use the desktop button |
+| Restart range | The room host presses **Retry mission** twice on the crew screen. | Host presses T, or **Retry mission** twice | Use the desktop button |
+| Moving map | Press trigger at **MODE** (north-up or track-up) or **RANGE** under the map screen, on the stick hand's console. | M opens the large map, N switches north-up or track-up, K changes the range | Use the desktop keys |
 
 Aircraft reset returns that aircraft to its approach and reloads it. A range restart returns both aircraft to their approaches and resets targets, ammo, and score. **Free play range** gives you unlimited ammo and respawns destroyed targets after three seconds. Gun rounds travel in the direction the barrel points. Aim at the vehicle beneath the diamond and lead moving targets. For guided weapons, aim near the diamond to acquire a lock.
 

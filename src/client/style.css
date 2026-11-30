@@ -66,3 +66,8 @@ main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
 }
 [hidden] { display: none !important; }
 #crew-actions:not(:empty) { margin-top: 8px; }
+/* The moving map (ADR 38): small in the seated panel, large in the overlay that M toggles. */
+#flight-map canvas { display: block; width: min(100%, 260px); aspect-ratio: 1; margin-top: 8px; border: 1px solid #54737d; border-radius: 6px; }
+#map-overlay { position: fixed; top: 16px; right: 16px; z-index: 2; padding: 10px; }
+#map-overlay canvas { display: block; width: min(78vh, calc(100vw - 64px), 680px); aspect-ratio: 1; margin-top: 8px; border-radius: 6px; }
+#waypoint-status { color: #ffb8f2; }

@@ -47,6 +47,10 @@ export class Terrain {
     return heights;
   }
 
+  /** Half the side of the authored square, centred on the origin, in metres. Outside it is open sea. */
+  get extent() { return this.definition.extent; }
+  get seaLevel() { return this.definition.seaLevel; }
+
   /** Absolute surface elevation in metres, including water. */
   heightAt(x: number, z: number) {
     const tx = Math.floor(x / tileSize), tz = Math.floor(z / tileSize);
