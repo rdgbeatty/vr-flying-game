@@ -1,8 +1,8 @@
 import type { StrikeSnapshot } from '../shared/strike.ts';
-import { groundHeight, type TheaterData, type GroundHeight } from '../shared/missions/theater/types.ts';
+import type { GroundHeight, TheaterData } from '../shared/missions/theater/types.ts';
 
 /** Expand ordered wire deltas before the cockpit, scope and world receive the snapshot. */
-export function theaterTargets(strike: StrikeSnapshot, data: TheaterData, previous?: StrikeSnapshot, heightAt: GroundHeight = groundHeight) {
+export function theaterTargets(strike: StrikeSnapshot, data: TheaterData, heightAt: GroundHeight, previous?: StrikeSnapshot) {
   const state = strike.theater!;
   const last = previous?.activity === strike.activity && previous.run === strike.run ? previous.targets : undefined;
   const targets: StrikeSnapshot['targets'] = data.units.map((unit, i) => ({

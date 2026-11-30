@@ -1,5 +1,5 @@
 import type { FlightPose } from '../../shared/flight-state.ts';
-import { groundHeight, type GroundHeight, type TheaterData, type TheaterSnapshot } from '../../shared/missions/theater/types.ts';
+import type { GroundHeight, TheaterData, TheaterSnapshot } from '../../shared/missions/theater/types.ts';
 import { unitMotion } from '../mission-runtime/behaviors.ts';
 import type { MissionApi, MissionScript } from '../mission-runtime/script.ts';
 import type { Objective, ObjectiveHost, ObjectiveStep, Target } from './objective.ts';
@@ -23,7 +23,7 @@ export class ScriptedObjective implements Objective, MissionApi {
   private lead?: FlightPose;
   private wingman?: FlightPose;
 
-  constructor(data: TheaterData, script: MissionScript, host: ObjectiveHost, heightAt: GroundHeight = groundHeight) {
+  constructor(data: TheaterData, script: MissionScript, host: ObjectiveHost, heightAt: GroundHeight) {
     this.data = data;
     this.script = script;
     this.host = host;

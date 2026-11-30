@@ -92,7 +92,7 @@ const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = { 'runtim
 function createObjective(activity: StrikeActivity, definition: MissionDefinition, intensity: DefenseIntensity,
   host: ObjectiveHost, terrain: Terrain): Objective {
   switch (definition.objective) {
-    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host);
+    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host, terrain.heightAt.bind(terrain));
     case 'range': return new RangeObjective();
     case 'escort': return new EscortObjective(terrain);
     case 'defense': return new DefenseObjective(intensity, Boolean(definition.endless));

@@ -8,8 +8,8 @@ Current progress and the decisions waiting on the owner: [Phase 9 status](phase-
 
 | Task | Agent | Depends on | ADR | Status |
 | --- | --- | --- | --- | --- |
-| [9.1 Solid terrain and obstacles](#91-solid-terrain-and-obstacles) | Codex | — | 32 | Built on `p9/terrain`, not merged |
-| [9.2 Mission runtime](#92-mission-runtime) | Codex | — | 33 | Built on `p9/runtime`, not merged |
+| [9.1 Solid terrain and obstacles](#91-solid-terrain-and-obstacles) | Codex | — | 32 | Done |
+| [9.2 Mission runtime](#92-mission-runtime) | Codex | — | 33 | Done |
 | [9.3 Theater layout](#93-theater-layout) | Claude | — | 34 | Approved |
 | [9.4 Damage, AA guns and respawn](#94-damage-aa-guns-and-respawn) | Codex | 9.1, 9.2 | 35 | Open, respawn rule approved |
 | [9.5 Land to rearm and repair](#95-land-to-rearm-and-repair) | Codex | 9.1 | 36 | Open |

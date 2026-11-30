@@ -1,4 +1,5 @@
 import { theaterTargets } from './theater-targets.ts';
+import { maps } from '../shared/maps.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
 import type { ClientMessage, GameListing, ServerMessage, Snapshot } from '../shared/protocol.ts';
@@ -189,7 +190,9 @@ export class ClientSession {
     if (previous && snapshot.tick < previous.tick) return;
     const before = this.seat;
     if (snapshot.strike?.theater) {
-      snapshot.strike.targets = theaterTargets(snapshot.strike, mission(snapshot.strike.activity).theater!, previous?.strike);
+      const definition = mission(snapshot.strike.activity);
+      const terrain = maps[definition.map].terrain;
+      snapshot.strike.targets = theaterTargets(snapshot.strike, definition.theater!, (x, z) => terrain.heightAt(x, z), previous?.strike);
     }
     this.snapshot = snapshot;
     this.seat = deriveSeat(snapshot, this.playerId, this.profile);

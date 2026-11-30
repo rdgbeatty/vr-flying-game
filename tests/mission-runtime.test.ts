@@ -9,10 +9,12 @@ import { killPayout, objectivePayout, type RewardBucket } from '../src/shared/re
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import type { FlightPose } from '../src/shared/flight-state.ts';
+import { maps } from '../src/shared/maps.ts';
 import { loadWeapons, StrikeRange } from '../src/server/strike.ts';
 import { fromMission, planProblem } from '../src/shared/missions/plan.ts';
 import { RoomServer } from '../src/server/room-server.ts';
 import { PROTOCOL_VERSION as v, type ClientMessage, type ServerMessage } from '../src/shared/protocol.ts';
+import { Terrain } from '../src/shared/terrain/index.ts';
 
 const activity = 'runtime-practice';
 const pose: FlightPose = { position: [0, 42, 180], orientation: [0, 0, 0, 1], velocity: [0, 0, 0], throttle: 0, assist: true };
@@ -81,12 +83,34 @@ test('practice is excluded from Arcade and the abort zone fails the run', () => 
   assert.equal(strike.snapshot(null).theater?.stage, 'ingress');
 });
 
+test('theater ground units spawn at terrain height and air units keep their altitude', () => {
+  const terrain = new Terrain({ extent: 1024, seaLevel: 0, elevation: (x, z) => 25 + (x + z) / 100 });
+  const heightAt = terrain.heightAt.bind(terrain);
+  const strike = new StrikeRange(activity, 'standard', 0, undefined, terrain);
+  strike.step(1, true, pose);
+  const snapshot = strike.snapshot(null);
+  const targets = theaterTargets(snapshot, data, heightAt);
+
+  const [movingIndex, x, y, z] = snapshot.theater!.positions.find(([i]) => data.units[i].kind === 'vehicle')!;
+  assert.ok(heightAt(x, z) > 0);
+  assert.equal(y, heightAt(x, z));
+  assert.equal(targets[movingIndex].active, true);
+  assert.deepEqual(targets[movingIndex].position, [x, y, z]);
+
+  const [relayX, , relayZ] = data.units[0].position;
+  assert.equal(targets[0].active, true);
+  assert.deepEqual(targets[0].position, [relayX, heightAt(relayX, relayZ), relayZ]);
+  const airIndex = data.units.findIndex(unit => unit.kind === 'air');
+  assert.deepEqual(targets[airIndex].position, data.units[airIndex].position);
+});
+
 test('static health travels once per connection, survives late join, and resets on retry', () => {
   const strike = new StrikeRange(activity);
+  const heightAt = maps.island.terrain.heightAt.bind(maps.island.terrain);
   const cursor: HealthCursor = { health: [] };
   strike.step(1, true, pose);
   const first = strike.snapshot(null, cursor);
-  const initial = theaterTargets(first, data);
+  const initial = theaterTargets(first, data, heightAt);
   assert.deepEqual(first.targets, []);
   assert.deepEqual(first.theater!.health, []);
   assert.equal(first.theater!.positions.length, 30);
@@ -100,16 +124,16 @@ test('static health travels once per connection, survives late join, and resets 
   assert.equal(hit.theater!.health.length, 1);
   const hp = hit.theater!.health[0][1];
   assert.ok(hp < data.units[0].health);
-  const hitTargets = theaterTargets(hit, data, { ...first, targets: initial });
+  const hitTargets = theaterTargets(hit, data, heightAt, { ...first, targets: initial });
   const late = strike.snapshot(null, { health: [] });
-  assert.deepEqual(theaterTargets(late, data), hitTargets);
+  assert.deepEqual(theaterTargets(late, data, heightAt), hitTargets);
   const next = strike.snapshot(null, cursor);
   assert.deepEqual(next.theater!.health, []);
-  assert.equal(theaterTargets(next, data, { ...hit, targets: hitTargets })[0].health, hp);
+  assert.equal(theaterTargets(next, data, heightAt, { ...hit, targets: hitTargets })[0].health, hp);
   strike.restart();
   strike.step(200, true, pose);
   const reset = strike.snapshot(null, cursor);
-  assert.equal(theaterTargets(reset, data, { ...hit, targets: hitTargets })[0].health, data.units[0].health);
+  assert.equal(theaterTargets(reset, data, heightAt, { ...hit, targets: hitTargets })[0].health, data.units[0].health);
 });
 
 test('a blocked transport skips snapshots until it can send again', t => {

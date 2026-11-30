@@ -3,8 +3,6 @@ import type { MissionTarget } from '../catalog.ts';
 
 export type UnitKind = 'unarmored' | 'armored' | 'bunker' | 'vehicle' | 'air';
 export type GroundHeight = (x: number, z: number) => number;
-// Terrain integration point for the practice fixture and its ground behaviors.
-export const groundHeight: GroundHeight = () => 0;
 
 export interface Unit extends MissionTarget {
   group: string;

@@ -6,8 +6,8 @@ To pick up Phase 9 in a new session: read this page, then the [Phase 9 plan](pha
 
 | Task | Where | State |
 | --- | --- | --- |
-| 9.1 Solid terrain and obstacles | Branch `p9/terrain`, commit `2f4e4e4`, worktree `~/wt/p9-terrain` | Done and reviewed. **Not merged.** |
-| 9.2 Mission runtime | Branch `p9/runtime`, commit `e2695dd`, worktree `~/wt/p9-runtime` | Done and reviewed. **Not merged.** |
+| 9.1 Solid terrain and obstacles | Branch `p9/terrain`, commit `2f4e4e4`, worktree `~/wt/p9-terrain` | Done and reviewed. Merged on `p9/merge` in `a33668b`. |
+| 9.2 Mission runtime | Branch `p9/runtime`, commit `e2695dd`, worktree `~/wt/p9-runtime` | Done and reviewed. Merged on `p9/merge` in `8b835aa`. |
 | 9.3 Theater layout | `main`: [layout](phase-9-theater.md), [ADR 34](adr/34-theater-layout.md) | **Approved,** without fog. |
 | 9.4 to 9.10 | — | Not started. |
 
@@ -37,7 +37,7 @@ The largest full snapshot with 80 targets was 53 KB. The 9.2 change to send only
 
 **Review notes.**
 - The Outer Island screenshot looks unchanged.
-- The Starter Island screenshot was taken at about 900 ft and shows mostly sea. Retake it lower when merging.
+- The [Starter Island screenshot](phase-9-evidence/terrain-starter-island.png) was retaken on `p9/merge` with the Trainer held about 150 ft above the ground, facing the east hillside in the browser's VR emulator. Visual review is pending.
 
 ### 9.2 Mission runtime (ADR 33, `docs/adr/33-mission-runtime.md` on `p9/runtime`)
 
@@ -59,7 +59,7 @@ The largest full snapshot with 80 targets was 53 KB. The 9.2 change to send only
 | Largest full snapshot | 5.3 KB |
 | Stereo draw calls with the 80 units in view | 156, up from 146 |
 
-**Review notes.** Ground height is a placeholder: `groundHeight` in `src/shared/missions/theater/types.ts` returns 0 until it is wired to 9.1's `heightAt` at merge time.
+**Integration.** The server's unit behaviors and the client's reconstruction of stationary units sample the active map's `Terrain.heightAt`. Typecheck, all 116 Node tests and the two-browser regression passed on `p9/merge`.
 
 ### 9.3 Theater layout
 
