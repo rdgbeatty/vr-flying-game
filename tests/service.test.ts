@@ -4,12 +4,13 @@ import { serviceReadout, stepService } from '../src/server/service.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler, radians } from '../src/shared/flight-math.ts';
 import { maps, starterHelipad, type MapDefinition } from '../src/shared/maps.ts';
+import type { Activity } from '../src/shared/strike.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import { skidHeight } from '../src/shared/rotary-wing.ts';
 import { flyingRoom } from './rooms.ts';
 
-function crewAtControls(preset: 'shared' | 'rotary') {
-  const room = flyingRoom('0123456789', preset, 'strike');
+function crewAtControls(preset: 'shared' | 'rotary', activity: Activity = 'strike') {
+  const room = flyingRoom('0123456789', preset, activity);
   for (const [id, seat] of [['pilot', 'blue/pilot'], ['gunner', 'blue/observer']]) {
     room.join(id);
     assert.equal(room.handle(id, { v, type: 'claim', seat }, 0), undefined);
@@ -62,7 +63,7 @@ test('a fixed wing lands, stops, services both stations and takes off again', ()
 
 test('a helicopter keeps the ammunition loaded before it lifts off from the pad', () => {
   const { aircraft, step, snapshot } = crewAtControls('rotary');
-  const { state, weapons, crew } = aircraft;
+  const { state, weapons, crew, config } = aircraft;
   assert.ok(state.model === 'rotary-wing' && weapons && crew);
   const { x, z } = starterHelipad;
   const height = maps.island.terrain.heightAt(x, z);
@@ -72,12 +73,14 @@ test('a helicopter keeps the ammunition loaded before it lifts off from the pad'
   const fullTurret = crew.ammo.turret;
   weapons.gun = weapons.bomb = 0;
   crew.ammo.turret = 0;
+  aircraft.health = 1;
 
   step(0.44, 150);
   assert.equal(snapshot().landed, true);
   assert.deepEqual(snapshot().service, { point: starterHelipad.label, percent: 50 });
   assert.equal(weapons.gun, Math.floor(fullGun / 2));
   assert.equal(crew.ammo.turret, Math.floor(fullTurret / 2));
+  assert.equal(aircraft.health, 1 + Math.floor(config.health / 2));
   const partial = snapshot().weapons;
 
   step(0.68, 60);
@@ -85,6 +88,28 @@ test('a helicopter keeps the ammunition loaded before it lifts off from the pad'
   assert.equal(snapshot().service, undefined);
   assert.deepEqual(snapshot().weapons, partial);
   assert.equal(crew.ammo.turret, Math.floor(fullTurret / 2));
+  assert.equal(aircraft.health, 1 + Math.floor(config.health / 2));
+});
+
+test('a fixed wing lands on Ridge Strip and services there', () => {
+  const { aircraft, step, snapshot } = crewAtControls('shared', 'coast-flight');
+  const { state, config, generation } = aircraft;
+  const ridge = maps['hollow-coast'].servicePoints.find(point => point.label === 'Ridge Strip');
+  assert.ok(state.model === 'fixed-wing' && config.model === 'fixed-wing' && ridge?.kind === 'runway');
+  const { x, z, surface } = ridge.runway;
+  const height = surface + config.aerodynamics.gearHeight;
+  state.position = [x, height + 0.03, z + 245];
+  state.velocity = [0, -1.25, -23];
+  state.orientation = orientationFromEuler(radians(8), 0, 0);
+  state.power = 0;
+  aircraft.health = config.health - 1;
+  step(0);
+  assert.equal(snapshot().aero?.onRunway, true);
+  assert.equal(state.position[1], height);
+  step(0, 600);
+  assert.equal(snapshot().generation, generation);
+  assert.deepEqual(snapshot().service, { point: 'Ridge Strip', percent: 100 });
+  assert.equal(aircraft.health, config.health);
 });
 
 test('an enemy pad supplies neither ammunition nor progress', () => {

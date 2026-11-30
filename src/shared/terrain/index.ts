@@ -118,5 +118,4 @@ export class Terrain {
 
   /** Resident sample storage, including duplicated border vertices and the shared ocean tile. */
   get gridBytes() { return (this.tiles.size+1)*this.ocean.byteLength; }
-  get seaLevel() { return this.definition.seaLevel; }
 }

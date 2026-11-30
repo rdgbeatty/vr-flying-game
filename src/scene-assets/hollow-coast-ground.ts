@@ -9,7 +9,7 @@ import {
   valueNoise,
 } from '../shared/terrain/hollow-coast.ts';
 import {
-  hollowCoastAirfields, hollowCoastAprons, hollowCoastHelipads, hollowCoastRiver, hollowCoastRoads,
+  hollowCoastAprons, hollowCoastRiver, hollowCoastRoads, hollowCoastServicePoints,
 } from '../shared/terrain/hollow-coast-sites.ts';
 
 // Hollow Coast's ground: the colours of each terrain vertex, and a mask that paints roads, paving and the river into
@@ -67,10 +67,15 @@ function makeMask() {
   stampPath(data, 1, hollowCoastRiver.points, hollowCoastRiver.width / 2);
   for (const road of hollowCoastRoads) stampPath(data, 0, road.points, road.width / 2);
   for (const apron of hollowCoastAprons) stampRect(data, apron.x, apron.z, apron.width, apron.length);
-  for (const runway of hollowCoastAirfields) stampRect(data, runway.x, runway.z, runway.width + 6, runway.length + 6);
-  for (const pad of hollowCoastHelipads) {
-    stamp(data, 0, pad.x - pad.radius - 4, pad.z - pad.radius - 4, pad.x + pad.radius + 4, pad.z + pad.radius + 4,
-      (x, z) => Math.hypot(x - pad.x, z - pad.z) - pad.radius - 4);
+  for (const point of hollowCoastServicePoints) {
+    if (point.kind === 'runway') {
+      const { x, z, width, length } = point.runway;
+      stampRect(data, x, z, width + 6, length + 6);
+    } else {
+      const radius = point.size / 2 + 4;
+      stamp(data, 0, point.x - radius, point.z - radius, point.x + radius, point.z + radius,
+        (x, z) => Math.hypot(x - point.x, z - point.z) - radius);
+    }
   }
   const texture = new DataTexture(data, maskColumns, maskRows, RGFormat, UnsignedByteType);
   texture.wrapS = texture.wrapT = ClampToEdgeWrapping;

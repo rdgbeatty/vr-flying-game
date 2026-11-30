@@ -425,7 +425,7 @@ class FlightGame {
     if (snapshot.plan.mission !== previous?.plan.mission) {
       const planned = mission(snapshot.plan.mission);
       this.scenery.show(planned.map);
-      this.map.setMap(planned.map, planned.theater);
+      this.map.setMap(planned.map);
     }
     if (seat) {
       this.mapContents = this.mapModel.update(snapshot, flight?.id, flight?.crew?.designation);

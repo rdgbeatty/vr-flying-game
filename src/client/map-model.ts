@@ -1,9 +1,11 @@
 import type { Orientation, Vec3 } from '../shared/flight-math.ts';
-import { maps, type MapDefinition, type MapId } from '../shared/maps.ts';
+import { maps, type MapDefinition, type MapId, type ServicePoint } from '../shared/maps.ts';
 import { mission, type MissionDefinition } from '../shared/missions/catalog.ts';
+import { aaRangeMetres } from '../shared/missions/theater/damage.ts';
 import type { TheaterData, Unit, UnitKind } from '../shared/missions/theater/types.ts';
 import type { Snapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
+import { hollowCoastChart } from '../shared/terrain/hollow-coast-sites.ts';
 import type { Obstacle } from '../shared/terrain/index.ts';
 import { strikeProgress } from './flight-text.ts';
 
@@ -12,34 +14,15 @@ import { strikeProgress } from './flight-text.ts';
 
 type Outline = readonly (readonly [x: number, z: number])[];
 
-/** A runway or helipad, in world metres. `heading` is the runway's direction in radians clockwise from north (−z). */
-export interface ServicePointInput {
-  kind: 'runway' | 'helipad';
-  label: string;
-  x: number;
-  z: number;
-  friendly: boolean;
-  heading?: number;
-  length?: number;
-  width?: number;
-}
+interface MapTown { label: string; x: number; z: number; outline: Outline }
 
-/**
- * Optional chart layers that later Phase 9 tasks add to a `MapDefinition` under these names. Each layer draws as soon
- * as its data exists; until then the map falls back to the terrain's sea level, the runway and the obstacles.
- */
+/** Optional geographic layers for the chart. */
 export interface MapExtras {
-  /** Task 9.6: road centrelines. */
   roads?: readonly Outline[];
-  /** Task 9.6: built-up areas as closed outlines, with a name for the largest. */
-  towns?: readonly { label: string; outline: Outline }[];
-  /** Task 9.6: inland water (lakes and wide rivers) as closed outlines. The sea comes from the terrain's sea level. */
+  towns?: readonly MapTown[];
+  /** Inland water as closed outlines. The sea comes from the terrain's sea level. */
   water?: readonly Outline[];
-  /** Task 9.5: runways and helipads, each friendly or not. Without it the map's one runway is shown. */
-  servicePoints?: readonly ServicePointInput[];
 }
-
-export interface MapService extends Required<ServicePointInput> {}
 
 /** Everything about a map that never changes: baked once per map. */
 export interface ChartLayers {
@@ -49,44 +32,26 @@ export interface ChartLayers {
   extent: number;
   seaLevel: number;
   heightAt(x: number, z: number): number;
-  /** The radius past which an aircraft resets. */
-  bounds: number;
+  bounds: MapDefinition['bounds'];
   obstacles: readonly Obstacle[];
   roads: readonly Outline[];
-  towns: readonly { label: string; outline: Outline }[];
+  towns: readonly MapTown[];
   water: readonly Outline[];
-  service: readonly MapService[];
+  service: readonly ServicePoint[];
 }
 
-const runwayService = (map: MapDefinition, label: string): MapService => ({
-  kind: 'runway', label, x: map.runway.x, z: map.runway.z, friendly: true, heading: 0,
-  length: map.runway.length, width: map.runway.width,
-});
-
-export function chartLayers(id: MapId, theater?: TheaterData): ChartLayers {
-  const map: MapDefinition & MapExtras = maps[id];
+export function chartLayers(id: MapId): ChartLayers {
+  const map = maps[id];
   const { terrain } = map;
-  let service: MapService[];
-  if (map.servicePoints) {
-    service = map.servicePoints.map((point) => ({ heading: 0, length: point.kind === 'runway' ? 500 : 30,
-      width: point.kind === 'runway' ? 40 : 30, ...point }));
-  } else {
-    // A theater's named airfield labels the runway it stands on.
-    const home = theater && Object.values(theater.airfields).find(({ position }) =>
-      Math.hypot(position[0] - map.runway.x, position[2] - map.runway.z) < map.runway.length);
-    service = [runwayService(map, home?.label ?? 'Airstrip')];
-  }
+  const { roads = [], towns = [], water = [] }: MapExtras = id === 'hollow-coast' ? hollowCoastChart : {};
   return {
     id, label: map.label, extent: terrain.extent, seaLevel: terrain.seaLevel, heightAt: (x, z) => terrain.heightAt(x, z),
-    bounds: map.bounds.radius, obstacles: map.obstacles, roads: map.roads ?? [], towns: map.towns ?? [],
-    water: map.water ?? [], service,
+    bounds: map.bounds, obstacles: map.obstacles, roads, towns, water, service: map.servicePoints,
   };
 }
 
-/** Task 9.4 seam: the range of a unit that fires at aircraft, or undefined. An `aa` behavior carries `range` in metres. */
 export function aaRange(unit: Unit): number | undefined {
-  const behavior = unit.behavior as { kind: string; range?: number };
-  return behavior.kind === 'aa' ? behavior.range ?? 700 : undefined;
+  return unit.behavior.kind === 'aa' ? aaRangeMetres : undefined;
 }
 
 export interface MapPoint { x: number; z: number }

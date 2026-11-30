@@ -1,7 +1,7 @@
 import type { HealthCursor } from './objectives/scripted.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, archetypes, seatId } from '../shared/aircraft.ts';
 import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
-import { maps, runwayNear, type ServicePoint } from '../shared/maps.ts';
+import { boundaryClearance, maps, runwayNear, type ServicePoint } from '../shared/maps.ts';
 import { mission, missionBlocker, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
 import {
   aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, normalize, ownsAircraft, planProblem,
@@ -81,7 +81,7 @@ function aircraftSnapshot({ spawn, state, generation, health, respawnAt, boundar
   const [vx, , vz] = state.velocity;
   const route = definition.route;
   const needsTakeover = isGrounded(state) ||
-    Math.hypot(x + vx * 9, z + vz * 9) >= maps[definition.map].bounds.radius;
+    boundaryClearance(maps[definition.map].bounds, x + vx * 9, z + vz * 9) <= 0;
   return {
     id: spawn.id, archetype: spawn.archetype, generation, aim: { ...aim },
     position: [...state.position], velocity: [...state.velocity], orientation: [...state.orientation],
@@ -830,7 +830,7 @@ export class Room {
         this.loseAircraft(aircraft);
         continue;
       }
-      if (crashed || !theater && (y > bounds.ceiling || Math.hypot(x, z) > bounds.radius)) {
+      if (crashed || !theater && (y > bounds.ceiling || boundaryClearance(bounds, x, z) < 0)) {
         if (aircraft === followed) this.strike?.leadLost();
         this.reset(aircraft);
         continue;

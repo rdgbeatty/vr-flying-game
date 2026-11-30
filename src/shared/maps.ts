@@ -2,9 +2,8 @@ import { Terrain, type Obstacle } from './terrain/index.ts';
 import { outerObstacles, outerRunway, outerTerrain, starterObstacles, starterTerrain } from './terrain/islands.ts';
 import { hollowCoastArea, hollowCoastCeiling, hollowCoastTerrain } from './terrain/hollow-coast.ts';
 import {
-  hollowCoastAirfields, hollowCoastHelipads, hollowCoastObstacles, type Airfield, type Helipad,
+  gullFieldRunway, hollowCoastObstacles, hollowCoastServicePoints,
 } from './terrain/hollow-coast-sites.ts';
-import type { Vec3 } from './flight-math.ts';
 import { airstrip, insideRunway, type Runway } from './runway.ts';
 
 // Maps that missions take place on.
@@ -34,15 +33,9 @@ export interface MapDefinition {
   bounds: { ceiling: number; radius: number; area?: PlayArea };
   runway: Runway;
   servicePoints: readonly ServicePoint[];
-  helipad?: Vec3;
   terrain: Terrain;
   obstacles: readonly Obstacle[];
-  /** Every runway and helipad on the map, for landing and service points. `runway` is the first airfield. */
-  airfields?: readonly Airfield[];
-  helipads?: readonly Helipad[];
 }
-
-const gullField = hollowCoastAirfields[0];
 
 export const maps = {
   island: { label: 'Starter Island', bounds: { ceiling: 650, radius: 2400 }, runway: airstrip,
@@ -57,14 +50,18 @@ export const maps = {
     label: 'Hollow Coast',
     bounds: { ceiling: hollowCoastCeiling, radius: Math.ceil(Math.hypot(hollowCoastArea.east, hollowCoastArea.south)),
       area: hollowCoastArea },
-    runway: { ...airstrip, x: gullField.x, z: gullField.z, width: gullField.width, length: gullField.length,
-      surface: gullField.surface },
+    runway: gullFieldRunway,
     terrain: new Terrain(hollowCoastTerrain, hollowCoastObstacles), obstacles: hollowCoastObstacles,
-    servicePoints: [], airfields: hollowCoastAirfields, helipads: hollowCoastHelipads,
+    servicePoints: hollowCoastServicePoints,
   },
 } satisfies Record<string, MapDefinition>;
 
 export type MapId = keyof typeof maps;
+
+/** Horizontal distance to the play-area edge, negative outside. */
+export function boundaryClearance({ area, radius }: MapDefinition['bounds'], x: number, z: number): number {
+  return area ? Math.min(x - area.west, area.east - x, z - area.north, area.south - z) : radius - Math.hypot(x, z);
+}
 
 export function runwayNear(map: MapDefinition, x: number, z: number): Runway {
   for (const point of map.servicePoints) {

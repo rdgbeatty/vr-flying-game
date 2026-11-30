@@ -4,7 +4,8 @@ import { approachSpawn } from '../src/server/aircraft-recovery.ts';
 import { StrikeRange } from '../src/server/strike.ts';
 import { aircraftDefinitions, type Spawn } from '../src/shared/aircraft.ts';
 import { neutralFlight, SIM_HZ, spawnFlight, STEP } from '../src/shared/flight.ts';
-import { maps } from '../src/shared/maps.ts';
+import { orientationFromEuler } from '../src/shared/flight-math.ts';
+import { maps, starterHelipad, type MapDefinition } from '../src/shared/maps.ts';
 import { defenseIntensities, type DefenseIntensity } from '../src/shared/missions/defense.ts';
 import { aaTuning } from '../src/shared/missions/theater/damage.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
@@ -48,18 +49,23 @@ test('AA fires a traveling shell in the open, and a ridge shields the aircraft',
 });
 
 test('selects the nearest runway for an airborne approach and the nearest available helipad to hover over', () => {
-  const map = maps.island;
-  const field = { runway: map.runway };
-  const other = { runway: { ...map.runway, x: 420, z: 230 }, helipad: [400, 14, 240] as Spawn['position'] };
+  const runway = { ...maps.island.runway, x: 420, z: 230 };
   const wreck: Spawn['position'] = [410, 50, 320];
+  const map: MapDefinition = { ...maps.island, servicePoints: [
+    ...maps.island.servicePoints,
+    { kind: 'runway', label: 'Near runway', friendly: true, runway },
+    { kind: 'runway', label: 'Enemy runway', friendly: false, runway: { ...runway, x: 410, z: 320 } },
+    { kind: 'helipad', label: 'Near pad', friendly: true, x: 400, z: 240, size: 24 },
+    { kind: 'helipad', label: 'Enemy pad', friendly: false, x: 410, z: 320, size: 24 },
+  ] };
   const trainer = aircraftDefinitions.trainer;
-  const approach = approachSpawn({ ...spawn, archetype: 'trainer' }, wreck, trainer, map, [field, other]);
+  const approach = approachSpawn({ ...spawn, archetype: 'trainer' }, wreck, trainer, map);
   const aircraft = spawnFlight(approach, trainer);
-  assert.equal(aircraft.position[0], other.runway.x);
-  assert.ok(aircraft.position[2] > other.runway.z + other.runway.length / 2);
+  assert.equal(aircraft.position[0], runway.x);
+  assert.ok(aircraft.position[2] > runway.z + runway.length / 2);
   assert.ok(aircraft.velocity[2] < 0, 'already flying toward the runway');
-  assert.deepEqual(spawnFlight(approachSpawn(spawn, [0, 30, 0], config, map, [field, other]), config).position,
-    [400, 30, 240]);
+  assert.deepEqual(spawnFlight(approachSpawn(spawn, wreck, config, map), config).position,
+    [400, map.terrain.heightAt(400, 240) + 16, 240]);
 });
 
 test('a shootdown respawns both seats over the airfield after five seconds with their starting loadout', () => {
@@ -92,7 +98,8 @@ test('a shootdown respawns both seats over the airfield after five seconds with 
   assert.equal(aircraft.generation, initial.generation + 1);
   assert.equal(aircraft.respawnAt, undefined);
   assert.equal(aircraft.health, config.health);
-  assert.deepEqual(aircraft.position, [maps.island.runway.x, maps.island.runway.surface + 16, maps.island.runway.z]);
+  const { x, z } = starterHelipad;
+  assert.deepEqual(aircraft.position, [x, maps.island.terrain.heightAt(x, z) + 16, z]);
   assert.deepEqual(aircraft.velocity, [0, 0, 0]);
   assert.deepEqual(aircraft.weapons, initial.weapons);
   assert.deepEqual(aircraft.crew, initial.crew);
@@ -123,7 +130,7 @@ for (const [intensity, losses] of defenseIntensities.map((id, i) => [id, [4, 3, 
   });
 }
 
-for (const edge of ['horizontal edge', 'ceiling']) {
+for (const edge of ['horizontal edge', 'ceiling', 'Hollow Coast east edge']) {
   test(`the ${edge} warns before Assisted Crew turns the aircraft back without a loss`, () => {
     const ceiling = edge === 'ceiling';
     const room = ceiling ? practice() : flyingRoom('0123456789', 'separate', 'runtime-practice');
@@ -132,8 +139,17 @@ for (const edge of ['horizontal edge', 'ceiling']) {
       assert.equal(room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0), undefined);
     }
     const state = room['aircraft'].get('blue')!.state;
-    const bounds = maps.island.bounds;
-    state.position = ceiling ? [0, bounds.ceiling - 70, 400] : [0, 150, 310 - bounds.radius];
+    if (edge === 'Hollow Coast east edge') {
+      // Run the real theater room at the coastal boundary, away from the mission's AA.
+      const { east } = maps['hollow-coast'].bounds.area;
+      room['definition'] = { ...room['definition'], map: 'hollow-coast' };
+      state.position = [east - 320, 900, 0];
+      state.velocity = [55, 0, 0];
+      state.orientation = orientationFromEuler(0, -Math.PI / 2, 0);
+    } else {
+      const bounds = maps.island.bounds;
+      state.position = ceiling ? [0, bounds.ceiling - 70, 400] : [0, 150, 310 - bounds.radius];
+    }
     let warningAt = 0, returning = false, restored = false;
     for (let i = 0; i < 1800 && !restored; i++) {
       const command = neutralFlight(ceiling && !returning ? 1 : state.throttle);
@@ -150,8 +166,26 @@ for (const edge of ['horizontal edge', 'ceiling']) {
     assert.ok(warningAt && returning && restored);
     assert.equal(room.snapshot().strike!.aircraftLosses, 0);
     assert.equal(room.snapshot().aircraft[0].generation, 0);
+    if (edge === 'Hollow Coast east edge') {
+      assert.ok(state.position[0] < maps['hollow-coast'].bounds.area.east - 130);
+      assert.ok(state.velocity[0] < 0);
+    }
   });
 }
+
+test('Hollow Coast free flight detects takeover and reset at the east edge', () => {
+  const room = flyingRoom('0123456789', 'shared', 'coast-flight');
+  room.join('gunner');
+  assert.equal(room.handle('gunner', { v, type: 'claim', seat: 'blue/observer' }, 0), undefined);
+  const { east } = maps['hollow-coast'].bounds.area;
+  const { state } = room['aircraft'].get('blue')!;
+  state.position = [east - 300, 900, 0];
+  state.velocity = [55, 0, 0];
+  assert.equal(room.snapshot().aircraft[0].autopilot, 'take-controls');
+  state.position[0] = east + 15;
+  room.step(STEP * 1000);
+  assert.equal(room.snapshot().aircraft[0].generation, 1);
+});
 
 test('training has no AA or aircraft damage and keeps immediate resets', () => {
   const room = flyingRoom('0123456789', 'rotary', 'range');

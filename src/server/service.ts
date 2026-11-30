@@ -34,7 +34,8 @@ function repairAndRearmAircraft(aircraft: Aircraft) {
       crew.ammo[weapon] = Math.min(capacity, crew.ammo[weapon] + roundsThisTick(capacity, ticks));
     }
   }
-  // Task 9.4 joins here: restore aircraft health at the same per-tick rate up to its maximum.
+  const capacity = aircraft.config.health;
+  aircraft.health = Math.min(capacity, aircraft.health + roundsThisTick(capacity, ticks));
 }
 
 function friendlyServicePoint(state: FlightState, points: readonly ServicePoint[]) {
@@ -49,7 +50,7 @@ function friendlyServicePoint(state: FlightState, points: readonly ServicePoint[
 
 export function stepService(aircraft: Aircraft, points: readonly ServicePoint[]) {
   const { service } = aircraft;
-  const point = friendlyServicePoint(aircraft.state, points);
+  const point = aircraft.health > 0 ? friendlyServicePoint(aircraft.state, points) : undefined;
   if (point !== service.point) {
     service.point = point;
     service.ticks = 0;

@@ -2,7 +2,6 @@ import {
   CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, type Quaternion, SRGBColorSpace,
 } from '@iwsdk/core';
 import type { MapId } from '../shared/maps.ts';
-import type { TheaterData } from '../shared/missions/theater/types.ts';
 import { mapScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
 import {
   bakeRelief, chartLayers, openSea, distanceLabel, waypointBearing, type ChartLayers, type MapContents,
@@ -47,11 +46,10 @@ interface Chart {
 const charts = new Map<MapId, Chart>();
 
 /** One chart per map: the relief, then the roads, towns, water, obstacles and a 1 km grid drawn into it once. */
-function chartFor(id: MapId, theater?: TheaterData): Chart {
-  // The image depends only on the map; a theater can still rename its runway.
-  const layers = chartLayers(id, theater);
+function chartFor(id: MapId): Chart {
   const cached = charts.get(id);
-  if (cached) return { ...cached, layers };
+  if (cached) return cached;
+  const layers = chartLayers(id);
   const relief = bakeRelief(layers);
   const image = document.createElement('canvas');
   image.width = image.height = relief.size;
@@ -65,10 +63,10 @@ function chartFor(id: MapId, theater?: TheaterData): Chart {
     points.forEach(([x, z], index) => index ? ink.lineTo(u(x), v(z)) : ink.moveTo(u(x), v(z)));
     if (close) ink.closePath();
   };
-  ink.fillStyle = seaInk;
-  for (const water of layers.water) { outline(water, true); ink.fill(); }
   ink.fillStyle = 'rgba(196, 180, 160, 0.8)';
   for (const town of layers.towns) { outline(town.outline, true); ink.fill(); }
+  ink.fillStyle = seaInk;
+  for (const water of layers.water) { outline(water, true); ink.fill(); }
   ink.strokeStyle = '#e4d6ae';
   ink.lineWidth = Math.max(1.5, 9 / metresPerPixel);
   ink.lineJoin = ink.lineCap = 'round';
@@ -109,7 +107,6 @@ export class MapDisplay {
   drawMs = 0;
   draws = 0;
   private chart?: Chart;
-  private theater?: TheaterData;
   private contents?: MapContents;
   private drawAt = 0;
   private readonly bearing = { bearing: 0, turn: 0, distance: 0 };
@@ -143,14 +140,13 @@ export class MapDisplay {
   }
 
   /** Chooses the chart. The first use of each map shades its terrain, which takes tens of milliseconds. */
-  setMap(id: MapId, theater?: TheaterData) {
-    if (this.chart?.layers.id === id && this.theater === theater) return;
-    const sameMap = this.chart?.layers.id === id;
-    this.theater = theater;
-    this.chart = chartFor(id, theater);
+  setMap(id: MapId) {
+    if (this.chart?.layers.id === id) return;
+    this.chart = chartFor(id);
     this.drawAt = 0;
     // A new map starts zoomed in on a small island, otherwise at the middle range.
-    if (!sameMap) this.range = this.chart.layers.bounds <= 2500 ? 0 : 1;
+    const { area, radius } = this.chart.layers.bounds;
+    this.range = (area ? Math.max(area.east - area.west, area.south - area.north) / 2 : radius) <= 2500 ? 0 : 1;
   }
 
   receive(contents: MapContents) { this.contents = contents; }
@@ -220,12 +216,22 @@ export class MapDisplay {
     ink.lineJoin = 'round';
     ink.lineCap = 'round';
 
-    // The play area's edge, where an aircraft resets.
+    // The play area's edge.
     ink.setLineDash(dash);
     ink.strokeStyle = 'rgba(255, 255, 255, 0.4)';
     ink.lineWidth = 2;
     ink.beginPath();
-    ink.arc(this.sx(0, 0), this.sy(0, 0), chart.layers.bounds * s, 0, Math.PI * 2);
+    const { area, radius } = chart.layers.bounds;
+    if (area) {
+      const { west, east, north, south } = area;
+      ink.moveTo(this.sx(west, north), this.sy(west, north));
+      ink.lineTo(this.sx(east, north), this.sy(east, north));
+      ink.lineTo(this.sx(east, south), this.sy(east, south));
+      ink.lineTo(this.sx(west, south), this.sy(west, south));
+      ink.closePath();
+    } else {
+      ink.arc(this.sx(0, 0), this.sy(0, 0), radius * s, 0, Math.PI * 2);
+    }
     ink.stroke();
 
     // A range ring at half the screen's range.
@@ -239,6 +245,9 @@ export class MapDisplay {
       'rgba(230, 245, 255, 0.85)', 'left');
 
     for (const point of chart.layers.service) this.servicePoint(point);
+    for (const town of chart.layers.towns) {
+      this.label(town.label, this.sx(town.x, town.z) + 8, this.sy(town.x, town.z), smallFont, '#f1dec2');
+    }
 
     for (const ring of contents.rings) {
       ink.beginPath();
@@ -353,19 +362,20 @@ export class MapDisplay {
 
   private servicePoint(point: ChartLayers['service'][number]) {
     const ink = this.ink;
-    const cx = this.sx(point.x, point.z), cy = this.sy(point.x, point.z);
+    const { x, z } = point.kind === 'runway' ? point.runway : point;
+    const cx = this.sx(x, z), cy = this.sy(x, z);
     ink.save();
     ink.translate(cx, cy);
     if (point.kind === 'runway') {
-      ink.rotate(point.heading - this.rotation);
-      const w = Math.max(5, point.width * this.scale), l = Math.max(14, point.length * this.scale);
+      ink.rotate(-this.rotation);
+      const w = Math.max(5, point.runway.width * this.scale), l = Math.max(14, point.runway.length * this.scale);
       ink.fillStyle = point.friendly ? '#e7ebe4' : '#e8a49c';
       ink.fillRect(-w / 2, -l / 2, w, l);
       ink.strokeStyle = '#2b3236';
       ink.lineWidth = 1.5;
       ink.strokeRect(-w / 2, -l / 2, w, l);
     } else {
-      const r = Math.max(8, point.width / 2 * this.scale);
+      const r = Math.max(8, point.size / 2 * this.scale);
       ink.beginPath();
       ink.arc(0, 0, r, 0, Math.PI * 2);
       ink.fillStyle = point.friendly ? '#e7ebe4' : '#e8a49c';

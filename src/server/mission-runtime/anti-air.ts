@@ -2,7 +2,7 @@ import type { AircraftDefinition, Spawn } from '../../shared/aircraft.ts';
 import { STEP } from '../../shared/flight.ts';
 import { clamp, type Vec3 } from '../../shared/flight-math.ts';
 import type { FlightPose } from '../../shared/flight-state.ts';
-import type { aaTuning } from '../../shared/missions/theater/damage.ts';
+import { aaRangeMetres, type aaTuning } from '../../shared/missions/theater/damage.ts';
 import type { FlakFlight } from '../../shared/strike.ts';
 import type { Terrain } from '../../shared/terrain/index.ts';
 import type { Target } from '../objectives/objective.ts';
@@ -18,7 +18,6 @@ type FlakEvent = (tick: number, kind: 'aa-fire' | 'flak-burst' | 'aircraft-hit',
   aircraft: string, position: Vec3, end?: Vec3) => void;
 type AATuning = typeof aaTuning[keyof typeof aaTuning];
 
-const range = 700;
 const speed = 165;
 const muzzleHeight = 4.4;
 
@@ -42,7 +41,7 @@ export class AntiAir {
     const from = this.muzzle;
     from[0] = gun.position[0]; from[1] = gun.position[1] + muzzleHeight; from[2] = gun.position[2];
     let target: AATarget | undefined;
-    let nearest = range * range;
+    let nearest = aaRangeMetres ** 2;
     for (const aircraft of this.aircraft) {
       if (!aircraft.health) continue;
       const [x, y, z] = aircraft.state.position;
@@ -63,7 +62,7 @@ export class AntiAir {
     const length = Math.hypot(ax, ay, az);
     if (!length) return;
     const direction: Vec3 = [ax / length, ay / length, az / length];
-    let distance = Math.min(range, length + 12);
+    let distance = Math.min(aaRangeMetres, length + 12);
     const to: Vec3 = [from[0] + direction[0] * distance, from[1] + direction[1] * distance, from[2] + direction[2] * distance];
     if (this.terrain.segmentBlocked(from, to, to)) distance = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
     if (!distance) return;

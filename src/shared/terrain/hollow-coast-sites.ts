@@ -1,4 +1,5 @@
 import { airstrip } from '../runway.ts';
+import type { ServicePoint } from '../maps.ts';
 import type { Point } from './shapes.ts';
 import { gridSpacing, type Obstacle } from './index.ts';
 import {
@@ -59,47 +60,24 @@ function column(id: string, x: number, z: number, radius: number, height: number
 
 // --- Airfields and helipads ---------------------------------------------------------------------------------------
 
-export interface Airfield {
-  name: string;
-  x: number;
-  z: number;
-  width: number;
-  length: number;
-  /** The runway surface's height. */
-  surface: number;
-  /** Runways run along z; the aircraft may land heading north or south. */
-  heading: 'north-south';
-  friendly: boolean;
-}
-
-export interface Helipad {
-  name: string;
-  x: number;
-  z: number;
-  /** The landing circle's radius and the height of its surface. */
-  radius: number;
-  surface: number;
-  friendly: boolean;
-}
-
 /** Runway surfaces stand this far above the levelled ground, as on the islands. */
 export const runwaySurface = airstrip.surface;
 /** A helipad's deck stands this far above the levelled ground. */
 export const padDeck = 0.3;
 
-export const hollowCoastAirfields: readonly Airfield[] = Object.entries(hollowCoastRunways).map(
-  ([name, { x, z, width, length, height, friendly }]) => ({
-    name, x, z, width, length, surface: height + runwaySurface, heading: 'north-south', friendly,
-  }));
+const runwayPoints = Object.entries(hollowCoastRunways).map(
+  ([label, { x, z, width, length, height, friendly }]) => ({
+    kind: 'runway', label, friendly, runway: { ...airstrip, x, z, width, length, surface: height + runwaySurface },
+  } as const satisfies ServicePoint));
 
-const airfieldPads = [
-  { name: 'Gull Field', x: -4110, z: 3160, radius: 14, height: hollowCoastRunways['Gull Field'].height, friendly: true },
-  { name: 'Ridge Strip', x: 1625, z: 2790, radius: 13, height: hollowCoastRunways['Ridge Strip'].height, friendly: true },
+export const gullFieldRunway = runwayPoints[0].runway;
+export const hollowCoastServicePoints: readonly ServicePoint[] = [
+  ...runwayPoints,
+  { kind: 'helipad', label: 'Gull Field helipad', x: -4110, z: 3160, size: 28, friendly: true },
+  { kind: 'helipad', label: 'Ridge Strip helipad', x: 1625, z: 2790, size: 26, friendly: true },
+  ...Object.entries(hollowCoastPads).map(([label, { x, z, friendly }]) =>
+    ({ kind: 'helipad', label, x, z, size: 32, friendly } as const satisfies ServicePoint)),
 ];
-export const hollowCoastHelipads: readonly Helipad[] = [
-  ...airfieldPads,
-  ...Object.entries(hollowCoastPads).map(([name, pad]) => ({ ...pad, name, radius: 16 })),
-].map(({ name, x, z, radius, height, friendly }) => ({ name, x, z, radius, surface: height + padDeck, friendly }));
 
 // --- Roads and the river ------------------------------------------------------------------------------------------
 
@@ -162,6 +140,26 @@ export const hollowCoastRoads: readonly Road[] = [
 
 /** The river runs down the Long Valley to the sea. */
 export const hollowCoastRiver: { width: number; points: readonly Point[] } = { width: 16, points: valleyCourse };
+
+function riverBank(side: number): Point[] {
+  const { points, width } = hollowCoastRiver;
+  return points.map(([x, z], index) => {
+    const before = points[Math.max(0, index - 1)];
+    const after = points[Math.min(points.length - 1, index + 1)];
+    const dx = after[0] - before[0], dz = after[1] - before[1];
+    const offset = side * width / (2 * Math.hypot(dx, dz));
+    return [x - dz * offset, z + dx * offset];
+  });
+}
+
+export const hollowCoastChart = {
+  roads: hollowCoastRoads.map(road => road.points),
+  water: [[...riverBank(1), ...riverBank(-1).reverse()]],
+  towns: [{ label: 'Millbridge', x: millbridge.x, z: millbridge.z, outline: Array.from({ length: 48 }, (_, index): Point => {
+    const angle = index * Math.PI / 24;
+    return [millbridge.x + Math.cos(angle) * millbridge.radius, millbridge.z + Math.sin(angle) * millbridge.radius];
+  }) }],
+};
 
 /** Paved areas beside the runways: aprons and the taxiway to them. */
 export const hollowCoastAprons: readonly { x: number; z: number; width: number; length: number }[] = [

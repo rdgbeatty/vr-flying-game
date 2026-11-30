@@ -5,6 +5,8 @@ import { outerIsland } from '../src/scene-assets/outer-island.scene-asset.ts';
 import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
 import { arcPracticeTargets, outerTargets } from '../src/shared/missions/outer-island.ts';
+import { PathDistance } from '../src/shared/terrain/hollow-coast.ts';
+import { hollowCoastAprons, hollowCoastRoads } from '../src/shared/terrain/hollow-coast-sites.ts';
 
 test('Outer Island terrain, water, and runway cover each site with one surface', () => {
   const scene = outerIsland.clone();
@@ -83,4 +85,35 @@ test('every Hollow Coast solid is drawn once, exactly as its obstacle volume', a
     });
   });
   assert.deepEqual([...volumes.keys()].filter((id) => !drawn.has(id)), [], 'every obstacle is drawn');
+
+  const roads = hollowCoastRoads.map(road => ({ ...road, path: new PathDistance(road.points, 24) }));
+  const { servicePoints } = maps['hollow-coast'];
+  let trees = 0;
+  for (const mesh of scene.getObjectByName('Woods')!.children) {
+    assert.ok(mesh instanceof InstancedMesh);
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      matrix.premultiply(mesh.matrixWorld);
+      const [x, , z] = matrix.elements.slice(12, 15);
+      // The crown radius is the horizontal instance scale. Check the crown plus a few metres around it.
+      const clearance = Math.hypot(...matrix.elements.slice(0, 3)) + 3;
+      const offBox = (box: { x: number; z: number; width: number; length: number }) =>
+        Math.abs(x - box.x) > box.width / 2 + clearance || Math.abs(z - box.z) > box.length / 2 + clearance;
+      for (const obstacle of volumes.values()) {
+        const off = obstacle.kind === 'box' ? offBox(obstacle) :
+          Math.hypot(x - obstacle.x, z - obstacle.z) > obstacle.radius + clearance;
+        assert.ok(off, `tree near ${obstacle.id} at (${x}, ${z})`);
+      }
+      assert.ok(hollowCoastAprons.every(offBox), `tree on an apron at (${x}, ${z})`);
+      for (const point of servicePoints) {
+        const off = point.kind === 'runway' ? offBox(point.runway) :
+          Math.hypot(x - point.x, z - point.z) > point.size / 2 + clearance;
+        assert.ok(off, `tree on ${point.label} at (${x}, ${z})`);
+      }
+      assert.ok(roads.every(({ path, width }) => path.distance(x, z) > width / 2 + clearance),
+        `tree on a road at (${x}, ${z})`);
+      trees++;
+    }
+  }
+  assert.ok(trees > 0);
 });

@@ -1,6 +1,6 @@
-# Phase 9 status — 29 November 2026
+# Phase 9 status — 30 November 2026
 
-To pick up Phase 9 in a new session: read this page, then the [Phase 9 plan](phase-9-plan.md). Wave 1 (tasks 9.1, 9.2 and 9.3) is built and the owner has answered every open decision. Wave 2 is starting: see [Wave 2 runs](#wave-2-runs).
+Read this page and the [Phase 9 plan](phase-9-plan.md) to pick up Phase 9. Wave 1 is live. Wave 2 is merged on `p9/merge2` and ready for integration review.
 
 ## Where each task stands
 
@@ -9,7 +9,11 @@ To pick up Phase 9 in a new session: read this page, then the [Phase 9 plan](pha
 | 9.1 Solid terrain and obstacles | Branch `p9/terrain`, commit `2f4e4e4`, worktree `~/wt/p9-terrain` | Done and reviewed. Merged in `a33668b`, on `main` and deployed. |
 | 9.2 Mission runtime | Branch `p9/runtime`, commit `e2695dd`, worktree `~/wt/p9-runtime` | Done and reviewed. Merged in `8b835aa`, on `main` and deployed. |
 | 9.3 Theater layout | `main`: [layout](phase-9-theater.md), [ADR 34](adr/34-theater-layout.md) | **Approved,** without fog. |
-| 9.4 to 9.10 | — | Not started. |
+| 9.4 Damage, AA guns and respawn | `p9/merge2`, merge `0bef187` | Done. |
+| 9.5 Land to rearm and repair | `p9/merge2`, merge `19f2240` | Done. |
+| 9.6 Build the theater | `p9/merge2`, merge `d141b98` | Done. |
+| 9.7 Cockpit map and waypoints | `p9/merge2`, merge `65f88e7` | Done. |
+| 9.8 to 9.10 | — | Open. |
 
 **Wave 1 is live** (29 November 2026): `main` at `1e1162d` is pushed, GitHub Pages deployed, and the Worker runs protocol 17. `/healthz` returned ok and the one-room, two-client production check passed. The merge wired theater units to `Terrain.heightAt`; 116 Node tests pass.
 
@@ -86,14 +90,19 @@ AI decisions recorded for visibility, needing no approval:
 | Run | Agent | Branch and worktree | Based on | Ports (preview, dev) |
 | --- | --- | --- | --- | --- |
 | Wave 1 merge | Codex | `p9/merge`, `~/wt/p9-merge` | `main` | 8443, 8081 |
+| Wave 2 merge | Codex | `p9/merge2`, `~/wt/p9-merge2` | `main` | 8443, 8081 |
 | 9.5 Land to rearm and repair, helicopter speed | Codex | `p9/service`, `~/wt/p9-service` | `p9/terrain` + `main` | 8462, 8192 |
 | 9.6 Build the theater | Claude | `p9/theater`, `~/wt/p9-theater` | `p9/terrain` + `main` | 8463, 8193 |
 | 9.4 Damage, AA guns and respawn | Codex | `p9/damage`, `~/wt/p9-damage` | `p9/merge`, after the merge | 8464, 8194 |
 | 9.7 Cockpit map and waypoints | Claude | `p9/map`, `~/wt/p9-map` | `p9/merge`, after the merge | 8465, 8195 |
 
-Briefs are in `~/wt/briefs/`. 9.5 and 9.6 need only 9.1, so they start from `p9/terrain` in parallel with the merge and take the merged `main` in when they finish. 9.4 and 9.7 need 9.2 too, so they start from the merge. 9.5 leaves one function for health repair, which the wave 2 merge wires to 9.4's health. 9.7 builds the map display generically against the islands and the practice theater mission, and adds Hollow Coast's layers once 9.6 merges.
+The wave keeps protocol 18. Friendly service points repair health and supply ammunition, and theater losses respawn at the nearest friendly point for the airframe. Hollow Coast uses the rectangular flight boundary and its map shows the roads, river, Millbridge and service points. Both practice sorties are available. [ADR 42](adr/42-wave-2-integration.md)
 
-The wave 1 merge, review and production handoff are done. 9.4 and 9.7 are running from `p9/merge` (`1e1162d`).
+Typecheck, all 141 Node tests and the two-browser regression passed. With two servicing aircraft, two crews and 80 targets, the server step took 0.0019 ms median and 0.0056 ms p95, with a largest JSON snapshot of 4,156 bytes. In the 80-unit Hard AA benchmark, the step took 0.0082 ms median and 0.0147 ms p95, with a largest recipient snapshot of 6,259 bytes.
+
+IWER captures used scripted starting positions and the live simulation. The flak shot was about 445 m from the gun. The Pad Seven capture followed a simulated landing and sampled service at 38%. Visual review is pending. [Coast map](phase-9-evidence/merge2-coast-map.png) · [Needles](phase-9-evidence/merge2-needles.png) · [Flak](phase-9-evidence/merge2-flak.png) · [Pad Seven](phase-9-evidence/merge2-pad-seven.png)
+
+For headset playtesting after review and deployment, open Sandbox with `?practice`. In **Hollow Coast free flight**, check the cockpit map, fly through the Needles, land a fixed-wing aircraft at Ridge Strip and land the Kestrel on Pad Seven. In **Theater runtime practice**, check the incoming-flak cue, respawn fade and boundary handoff. [Physical-headset checks](../IMPLEMENTATION_STATUS.md#open-physical-headset-checks)
 
 ## Running Codex: what worked
 

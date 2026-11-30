@@ -1,6 +1,7 @@
 import type { DefenseIntensity } from '../defense.ts';
 
 export const criticalHealth = 0.30;
+export const aaRangeMetres = 700;
 
 export const aaTuning = {
   relaxed: { interval: 68, damage: 14, lossLimit: Infinity },

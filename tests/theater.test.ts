@@ -7,7 +7,6 @@ import { mission } from '../src/shared/missions/catalog.ts';
 import {
   catmull, gorgeSpan, hollowCoastPads, hollowCoastRunways, longValleyPoints, needles, table,
 } from '../src/shared/terrain/hollow-coast.ts';
-import { hollowCoastHelipads } from '../src/shared/terrain/hollow-coast-sites.ts';
 import { createHollowCoastTerrain } from '../src/client/terrain-view.ts';
 import { hollowCoastFar } from '../src/client/map-scenery.ts';
 
@@ -38,7 +37,6 @@ function firingWindow(target: Vec3, path: Path, speed: number) {
 test('Hollow Coast keeps the approved layout\'s area, ceiling, heights and airfields', () => {
   assert.deepEqual(coast.bounds.area, { west: -7000, east: 7000, north: -5000, south: 5000 });
   assert.equal(coast.bounds.ceiling, 1500);
-  assert.ok(coast.bounds.radius >= Math.hypot(7000, 5000), 'the reset radius encloses the rectangle until 9.4 replaces it');
   let highest = 0;
   for (let z = -5000; z <= 5000; z += 32) for (let x = -7000; x <= 7000; x += 32) highest = Math.max(highest, terrain.heightAt(x, z));
   assert.ok(highest > 950 && highest < 1100, `highest peak ${highest}`);
@@ -52,9 +50,12 @@ test('Hollow Coast keeps the approved layout\'s area, ceiling, heights and airfi
     }
   }
   for (const pad of Object.values(hollowCoastPads)) assert.equal(terrain.heightAt(pad.x, pad.z), pad.height);
-  assert.equal(coast.airfields?.length, 3);
-  assert.equal(coast.runway.x, coast.airfields?.[0].x);
-  for (const pad of hollowCoastHelipads) assert.ok(Math.abs(terrain.heightAt(pad.x, pad.z) + 0.3 - pad.surface) < 0.05, pad.name);
+  assert.deepEqual(coast.servicePoints.map(({ kind, label, friendly }) => [kind, label, friendly]), [
+    ['runway', 'Gull Field', true], ['runway', 'Ridge Strip', true], ['runway', 'North Field', false],
+    ['helipad', 'Gull Field helipad', true], ['helipad', 'Ridge Strip helipad', true],
+    ['helipad', 'Pad Seven', true], ['helipad', 'Watch Hill', true],
+  ]);
+  assert.equal(coast.servicePoints.find(point => point.kind === 'runway')?.runway, coast.runway);
   // The free flight starts clear of the ground and over the sea, south of Gull Field.
   const { position } = mission('coast-flight').spawn;
   assert.ok(position[1] > terrain.heightAt(position[0], position[2]) + 100);

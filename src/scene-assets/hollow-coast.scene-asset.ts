@@ -3,12 +3,13 @@ import {
   Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   PlaneGeometry, Quaternion, RGBAFormat, SRGBColorSpace, Vector3,
 } from '@iwsdk/core';
+import type { ServicePoint } from '../shared/maps.ts';
 import type { Obstacle } from '../shared/terrain/index.ts';
 import {
   fbm, hollowCoastArea, hollowCoastGround, longValley, millbridge, PathDistance, slot,
 } from '../shared/terrain/hollow-coast.ts';
 import {
-  hollowCoastAirfields, hollowCoastHelipads, hollowCoastObstacles, hollowCoastRoads,
+  hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads, hollowCoastServicePoints, padDeck,
 } from '../shared/terrain/hollow-coast-sites.ts';
 import { terrainNoise, terrainSeed } from '../shared/terrain/shapes.ts';
 
@@ -132,8 +133,10 @@ function asphalt(col: number, row: number, base: number) {
   return (tone << 16) | (tone << 8) | Math.round(tone * 0.93);
 }
 
-function runwayDecal(airfield: typeof hollowCoastAirfields[number]) {
-  const { width, length } = airfield;
+const runways = hollowCoastServicePoints.filter(point => point.kind === 'runway');
+const pads = hollowCoastServicePoints.filter(point => point.kind === 'helipad');
+
+function runwayDecal({ label, runway: { x, z, surface, width, length } }: Extract<ServicePoint, { kind: 'runway' }>) {
   const map = texture(64, 1024, (u, v, col, row) => {
     const x = Math.abs(u - 0.5) * width, z = Math.abs(v - 0.5) * length, end = length / 2 - z;
     const centerline = x < 0.5 && end > 60 && (z + 9) % 48 < 24;
@@ -144,8 +147,8 @@ function runwayDecal(airfield: typeof hollowCoastAirfields[number]) {
   });
   const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const mesh = new Mesh(new PlaneGeometry(width, length).rotateX(-Math.PI / 2), material);
-  mesh.name = `${airfield.name} runway`;
-  mesh.position.set(airfield.x, airfield.surface, airfield.z);
+  mesh.name = `${label} runway`;
+  mesh.position.set(x, surface, z);
   return mesh;
 }
 
@@ -159,10 +162,10 @@ function helipads() {
   const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const group = new Group();
   group.name = 'Helipads';
-  for (const pad of hollowCoastHelipads) {
-    const disc = new Mesh(new CircleGeometry(pad.radius, 32).rotateX(-Math.PI / 2), material);
-    disc.name = `${pad.name} helipad`;
-    disc.position.set(pad.x, pad.surface, pad.z);
+  for (const { x, z, size, label } of pads) {
+    const disc = new Mesh(new CircleGeometry(size / 2, 32).rotateX(-Math.PI / 2), material);
+    disc.name = label;
+    disc.position.set(x, hollowCoastGround(x, z) + padDeck, z);
     group.add(disc);
   }
   return group;
@@ -173,6 +176,10 @@ function helipads() {
 /** Woods on the lower slopes and windbreaks on the plain, for a sense of height and speed when flying low. */
 function makeTrees() {
   const roads = hollowCoastRoads.map(({ points, width }) => ({ path: new PathDistance(points, 24), width }));
+  // The largest crown is about 5 m across from its centre. Leave room for it and a gap beyond it.
+  const margin = 10;
+  const inside = (x: number, z: number, box: { x: number; z: number; width: number; length: number }) =>
+    Math.abs(x - box.x) <= box.width / 2 + margin && Math.abs(z - box.z) <= box.length / 2 + margin;
   const spots: [number, number, number][] = [];
   for (let i = 0; spots.length < 1500 && i < 60000; i++) {
     const x = hollowCoastArea.west + terrainSeed(i, 61) * (hollowCoastArea.east - hollowCoastArea.west);
@@ -182,12 +189,11 @@ function makeTrees() {
     if (fbm(x, z, 520, 3, 32) < 0.12 && terrainSeed(i, 63) > 0.08) continue;
     if (longValley.distance(x, z) < 40 || slot.distance(x, z) < 140) continue;
     if (Math.hypot(x - millbridge.x, z - millbridge.z) < millbridge.radius + 40) continue;
-    if (hollowCoastAirfields.some((a) => Math.abs(x - a.x) < 160 && Math.abs(z - a.z) < a.length / 2 + 260)) continue;
-    if (roads.some(({ path, width }) => path.distance(x, z) < width / 2 + 8)) continue;
-    if (hollowCoastObstacles.some((o) => {
-      const clear = (o.kind === 'box' ? Math.hypot(o.width, o.length) / 2 : o.radius) + 12;
-      return Math.hypot(o.x - x, o.z - z) < clear;
-    })) continue;
+    if (runways.some(({ runway }) => Math.abs(x - runway.x) < 160 && Math.abs(z - runway.z) < runway.length / 2 + 260) ||
+        hollowCoastAprons.some(apron => inside(x, z, apron)) ||
+        pads.some(pad => Math.hypot(x - pad.x, z - pad.z) <= pad.size / 2 + 4 + margin) ||
+        roads.some(({ path, width }) => path.distance(x, z) <= width / 2 + margin) ||
+        hollowCoastObstacles.some(o => o.kind === 'box' ? inside(x, z, o) : Math.hypot(x - o.x, z - o.z) <= o.radius + margin)) continue;
     spots.push([x, ground, z]);
   }
   // Trees are grouped in 2 km cells, so the client can draw only the cells near the eye (`woodsCell`). Unlit, with
@@ -231,4 +237,4 @@ export const woodsCell = 2000;
 
 export const hollowCoast = new Group();
 hollowCoast.name = 'Hollow Coast';
-hollowCoast.add(makeSolids(), ...hollowCoastAirfields.map(runwayDecal), helipads(), makeTrees());
+hollowCoast.add(makeSolids(), ...runways.map(runwayDecal), helipads(), makeTrees());

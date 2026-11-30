@@ -11,7 +11,7 @@ import { panelSwitches, switchVisible, type CockpitAction } from '../src/client/
 import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
 import { controlGuide, holdLabel, telemetry, waypointText, weaponStatus } from '../src/client/flight-text.ts';
 import {
-  aaRange, bakeRelief, chartLayers, openSea, distanceLabel, MapModel, waypointBearing, type MapExtras,
+  aaRange, bakeRelief, chartLayers, openSea, distanceLabel, MapModel, waypointBearing,
 } from '../src/client/map-model.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 import { practiceScript } from '../src/server/mission-runtime/script.ts';
@@ -20,7 +20,6 @@ import { ScriptedObjective, type HealthCursor } from '../src/server/objectives/s
 import type { FlightPose } from '../src/shared/flight-state.ts';
 import { maps } from '../src/shared/maps.ts';
 import { practiceTheater } from '../src/shared/missions/theater/practice.ts';
-import type { Unit } from '../src/shared/missions/theater/types.ts';
 import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
@@ -684,9 +683,9 @@ test('the map shows a training mission: the island, its runway, its targets and 
   assert.equal(contents.waypoint, undefined, 'training missions have no stage waypoints');
   assert.deepEqual([contents.sites, contents.rings, contents.convoys], [[], [], []]);
   const island = chartLayers('island');
-  assert.deepEqual(island.service.map(({ kind, label, x, z }) => [kind, label, x, z]), [['runway', 'Airstrip', 0, -112]]);
-  assert.equal(chartLayers('outer-island').service[0].x, 475);
-  assert.equal(chartLayers('island', practiceTheater).service[0].label, 'Starter airstrip', 'a theater airfield names its runway');
+  assert.deepEqual(island.service.map(({ kind, label }) => [kind, label]),
+    [['runway', 'Starter Island runway'], ['helipad', 'Starter Island helipad']]);
+  assert.equal(chartLayers('outer-island').service, maps['outer-island'].servicePoints);
   assert.equal(island.obstacles.length, maps.island.obstacles.length);
 
   const escort = new MapModel().update(seated('fortress', 'escort', { a: 'blue/pilot' }), 'blue');
@@ -722,7 +721,7 @@ test('the map lists what each practice stage shows, and the waypoint advances wi
   assert.equal(ingress.units.filter((unit) => unit.kind === 'air').length, 10);
   assert.deepEqual(ingress.sites.map(({ id, label, destroyed }) => [id, label, destroyed]), [['range', 'Relay', false]]);
   assert.deepEqual(ingress.convoys.map(({ friendly }) => friendly), [false], 'the column is an enemy convoy');
-  assert.deepEqual(ingress.rings, [], 'no AA in the practice mission');
+  assert.deepEqual(ingress.rings, [{ x: -122, z: -91, radius: 700 }]);
 
   const strike = fly({ ...outside, position: [...data.zones.entrance.center] });
   assert.equal(strike.objective, 'Destroy the relay');
@@ -743,20 +742,15 @@ test('the map lists what each practice stage shows, and the waypoint advances wi
 });
 
 test('map seams, bearings, distance labels and the shaded relief', () => {
-  const aa = { ...practiceTheater.units[0], behavior: { kind: 'aa', range: 650 } } as unknown as Unit;
-  assert.equal(aaRange(aa), 650, 'task 9.4 units with an aa behavior draw a range ring');
+  assert.equal(aaRange(practiceTheater.units.find(unit => unit.behavior.kind === 'aa')!), 700);
   assert.equal(aaRange(practiceTheater.units[0]), undefined);
-  const extras = maps.island as typeof maps.island & MapExtras;
-  extras.servicePoints = [{ kind: 'helipad', label: 'Forward pad', x: 10, z: 20, friendly: true }];
-  extras.roads = [[[0, 0], [100, 0]]];
-  try {
-    const layers = chartLayers('island');
-    assert.deepEqual(layers.service.map(({ kind, label, width }) => [kind, label, width]), [['helipad', 'Forward pad', 30]]);
-    assert.equal(layers.roads.length, 1, 'task 9.5 and 9.6 layers draw once the map lists them');
-  } finally {
-    delete extras.servicePoints;
-    delete extras.roads;
-  }
+  const layers = chartLayers('hollow-coast');
+  assert.equal(layers.service, maps['hollow-coast'].servicePoints);
+  assert.deepEqual(layers.bounds.area, { west: -7000, east: 7000, north: -5000, south: 5000 });
+  assert.ok(layers.roads.length > 5);
+  assert.equal(layers.towns[0].label, 'Millbridge');
+  assert.equal(layers.water.length, 1);
+  assert.ok(layers.water[0].every(([x, z]) => Number.isFinite(x) && Number.isFinite(z)));
 
   const east = waypointBearing([0, 0, 0], 0, { x: 100, z: 0 });
   assert.deepEqual([east.bearing, east.turn, east.distance], [Math.PI / 2, Math.PI / 2, 100]);
