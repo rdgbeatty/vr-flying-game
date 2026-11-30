@@ -214,7 +214,7 @@ export const aircraftDefinitions = {
     aimMount: { position: [0, 0.18, -2.47], yawLimit: 1.05, pitchLimit: 0.6 },
     defaultThrottle: 0.5,
     bankLimit: radians(17), pitchLimit: radians(15),
-    turnRate: 0.90, response: 3.5, speed: { max: 24, vertical: 13 },
+    turnRate: 0.90, response: 3.5, speed: { max: 35, vertical: 13 },
   },
   swift: {
     ...trainer, name: 'Swift', liveries: ['swiftPlane'], bankLimit: radians(36), stations: [{ ...pilot, eye: [0, 0.95, -0.75] }],

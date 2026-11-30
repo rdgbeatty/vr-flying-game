@@ -7,15 +7,18 @@ export const radians = (degrees: number) => degrees * Math.PI / 180;
 export const KNOTS_PER_MPS = 3600 / 1852;
 export const GRAVITY = 9.80665;
 
-export function orientationFromEuler(pitch: number, heading: number, bank: number): Orientation {
+export function orientationFromEuler(pitch: number, heading: number, bank: number, out: Orientation = [0, 0, 0, 1]): Orientation {
   const sx = Math.sin(pitch / 2);
   const cx = Math.cos(pitch / 2);
   const sy = Math.sin(heading / 2);
   const cy = Math.cos(heading / 2);
   const sz = Math.sin(bank / 2);
   const cz = Math.cos(bank / 2);
-  return [sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz,
-    cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz];
+  out[0] = sx * cy * cz + cx * sy * sz;
+  out[1] = cx * sy * cz - sx * cy * sz;
+  out[2] = cx * cy * sz - sx * sy * cz;
+  out[3] = cx * cy * cz + sx * sy * sz;
+  return out;
 }
 
 export function rotateVector(q: Orientation, x: number, y: number, z: number, out: Vec3 = [0, 0, 0]): Vec3 {

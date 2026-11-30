@@ -2,13 +2,14 @@ import {
   BoxGeometry, Color, CylinderGeometry, DataTexture, ExtrudeGeometry, Group, InstancedMesh, LinearFilter,
   LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, RGBAFormat, Shape, SRGBColorSpace,
 } from '@iwsdk/core';
-import { maps } from '../shared/maps.ts';
+import { maps, outerHelipad } from '../shared/maps.ts';
 import { outerTargets } from '../shared/missions/outer-island.ts';
 import { box } from './geometry.ts';
 import { terrainNoise, terrainSeed } from '../shared/terrain/shapes.ts';
 import { makeOcean } from './island.scene-asset.ts';
 import { outerLandmasses } from '../shared/terrain/islands.ts';
 import { makeOuterLand } from './outer-island-ground.ts';
+import { makeHelipad } from './helipad.ts';
 
 const { runway } = maps['outer-island'];
 const concrete = new MeshLambertMaterial({ color: 0x8d9082 });
@@ -60,7 +61,7 @@ function makeRunway() {
 function makeAirfield() {
   const airfield = new Group();
   airfield.name = 'Outer Island airfield';
-  airfield.add(makeRunway());
+  airfield.add(makeRunway(), makeHelipad(outerHelipad, maps['outer-island'].terrain));
 
   const gable = new Shape().moveTo(-12, 0).lineTo(12, 0).lineTo(0, 4).closePath();
   const gableGeometry = new ExtrudeGeometry(gable, { depth: 25.4, bevelEnabled: false }).translate(0, 0, -12.7);

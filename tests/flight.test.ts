@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aircraftDefinitions, type Vec3 } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, archetypes, type Vec3 } from '../src/shared/aircraft.ts';
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
 import { fixedWing, spawnFixedWing } from '../src/shared/fixed-wing.ts';
-import { neutralFlight, rotaryWing, spawnFlight, STEP } from '../src/shared/flight.ts';
+import { neutralFlight, rotaryWing, spawnFlight, stepFlight, STEP } from '../src/shared/flight.ts';
 import {
   bankAngle, clamp, GRAVITY, KNOTS_PER_MPS, orientationFromEuler, radians, rotateVector,
 } from '../src/shared/flight-math.ts';
 import type { FixedWingState, FlightCommand } from '../src/shared/flight-state.ts';
 import { airstrip } from '../src/shared/runway.ts';
+import { maps } from '../src/shared/maps.ts';
 
 const trainer = aircraftDefinitions.trainer;
 const fixture = (altitude = 600) => spawnFixedWing({
@@ -181,6 +182,29 @@ test('hard and off-runway contact request a reset', () => {
     state.orientation = orientationFromEuler(radians(7), 0, 0);
     assert.equal(fixedWing(state, neutralFlight(0), trainer, STEP), true);
     assert.equal(state.aero.onRunway, false);
+  }
+});
+
+test('all fixed-wing airframes climb away from a standing start on both island runways', () => {
+  for (const archetype of archetypes) {
+    const definition = aircraftDefinitions[archetype];
+    if (definition.model !== 'fixed-wing') continue;
+    for (const { label, runway, terrain } of Object.values(maps)) {
+      const heading = label === 'Starter Island' ? Math.PI : 0;
+      const z = runway.z + Math.cos(heading) * (runway.length / 2 - 30);
+      const height = runway.surface + definition.aerodynamics.gearHeight;
+      const state = spawnFixedWing({ id: archetype, archetype, heading, position: [runway.x, height, z] }, definition);
+      state.orientation = orientationFromEuler(0, heading, 0);
+      state.velocity = [0, 0, 0];
+      state.power = 0;
+      state.aero.onRunway = true;
+      const context = `${archetype} on ${label}`;
+      for (let tick = 0; tick < 36 / STEP; tick++) {
+        assert.equal(stepFlight(state, neutralFlight(1), definition, STEP, runway, terrain), false, context);
+      }
+      assert.equal(state.aero.onRunway, false, context);
+      assert.ok(state.position[1] > height + 35, context);
+    }
   }
 });
 

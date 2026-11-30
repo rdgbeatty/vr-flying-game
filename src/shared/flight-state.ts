@@ -28,11 +28,13 @@ export interface FixedWingState extends FlightPose {
   /** Pitch, yaw and roll about the body X, Y and Z axes. */
   angularVelocity: Vec3;
   power: number;
+  takeoffSurface?: number;
   aero: FixedWingTelemetry;
 }
 
 export interface RotaryWingState extends FlightPose {
   model: 'rotary-wing';
+  landed: boolean;
   pitch: number;
   bank: number;
   heading: number;
@@ -41,3 +43,5 @@ export interface RotaryWingState extends FlightPose {
 }
 
 export type FlightState = FixedWingState | RotaryWingState;
+
+export const isGrounded = (state: FlightState) => state.model === 'fixed-wing' ? state.aero.onRunway : state.landed;

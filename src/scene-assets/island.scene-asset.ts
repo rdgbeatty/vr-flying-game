@@ -3,7 +3,9 @@ import {
   Mesh, MeshBasicMaterial, Path, RepeatWrapping, RGBAFormat, Shape, ShapeGeometry, SRGBColorSpace, Vector2,
 } from '@iwsdk/core';
 import { airstrip } from '../shared/runway.ts';
+import { maps, starterHelipad } from '../shared/maps.ts';
 import { box } from './geometry.ts';
+import { makeHelipad } from './helipad.ts';
 import { beachRadius, beachHeight, islandCenterZ, islandStretch, seaLevel } from '../shared/terrain/islands.ts';
 import { makeGrass } from './island-ground.ts';
 import { makeAirfieldVegetation, makeRunwayDetails } from './island-landmarks.ts';
@@ -88,6 +90,7 @@ function disk(radius: number, y: number, color: MeshBasicMaterial, stretch = 1) 
 island.add(makeOcean(5300, islandCenterZ));
 disk(beachRadius, beachHeight, sand, islandStretch).renderOrder = 1;
 island.add(makeGrass());
+island.add(makeHelipad(starterHelipad, maps.island.terrain));
 island.add(makeAirfieldVegetation(), makeRunwayDetails(pavementPaint, white));
 box(island, [airstrip.width, airstrip.thickness, airstrip.length], road,
   [airstrip.x, airstrip.surface - airstrip.thickness / 2, airstrip.z], 'Airstrip');

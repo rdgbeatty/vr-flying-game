@@ -4,7 +4,7 @@ import {
   type Vec3,
 } from './flight-math.ts';
 import type { FixedWingState, FlightCommand } from './flight-state.ts';
-import { airstrip, checkRunwayContact, rollAlongRunway, type Runway } from './runway.ts';
+import { airstrip, checkRunwayContact, rollAlongRunway, takeoffPitch, type Runway } from './runway.ts';
 
 const SEA_LEVEL_DENSITY = 1.225;
 const dynamicPressure = (speed: number) => 0.5 * SEA_LEVEL_DENSITY * speed ** 2;
@@ -66,19 +66,26 @@ function coefficients(config: Aerodynamics, alpha: number, beta: number) {
 
 function applyMoments(
   state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition,
-  speed: number, alpha: number, beta: number, separation: number, bank: number, dt: number,
+  speed: number, alpha: number, beta: number, separation: number, bank: number, dt: number, takeoffAssist: number,
 ) {
   const config = definition.aerodynamics;
   const trim = trimFor(config);
   const [pitchRate, yawRate, rollRate] = state.angularVelocity;
+  const pressureArea = dynamicPressure(speed) * config.wingArea;
   // As propwash falls away, the neutral pitching moment approaches the idle
   // curve. The low-power contribution increases as dynamic pressure falls.
   const powerFraction = clamp(state.power / trim.cruisePower, 0, 1);
   const slowAirflow = clamp((config.cruiseSpeed - speed) / (config.cruiseSpeed - trim.glideSpeed), 0, 1.08) ** 1.05;
-  const trimAngle = trim.cruiseAngle + (1 - powerFraction) *
+  const cruiseTrim = trim.cruiseAngle + (1 - powerFraction) *
     ((trim.glideAngle - trim.cruiseAngle) * slowAirflow - radians(0.6) * (1 - slowAirflow));
+  // Accelerate into the normal trim range after rotation while leaving a small lift margin.
+  let trimAngle = cruiseTrim;
+  if (takeoffAssist > 0) {
+    const climbTrim = clamp(((1.02 * config.mass * GRAVITY - config.maxThrust * state.power * Math.sin(alpha)) / pressureArea -
+      config.zeroAngleLift) / config.liftSlope, cruiseTrim, takeoffPitch);
+    trimAngle += (climbTrim - cruiseTrim) * takeoffAssist;
+  }
   const authority = 1 - 0.64 * separation;
-  const pressureArea = dynamicPressure(speed) * config.wingArea;
   const rateLength = 1 / (2 * Math.max(speed, 1));
 
   const pitchSurface = command.pitch * (state.assist ? 0.86 : 1);
@@ -116,13 +123,19 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   runway: Runway = airstrip, terrainContact = false): boolean {
   state.throttle = command.throttle;
   state.power += (command.throttle - state.power) * (1 - Math.exp(-2.3 * dt));
-  if (state.aero.onRunway) return rollAlongRunway(state, dt, runway);
+  if (state.aero.onRunway) return rollAlongRunway(state, command, definition, dt, runway);
 
   const config = definition.aerodynamics;
   const forward = rotateVector(state.orientation, 0, 0, -1);
   const right = rotateVector(state.orientation, 1, 0, 0);
   const up = rotateVector(state.orientation, 0, 1, 0);
   const speed = Math.hypot(...state.velocity);
+  let takeoffAssist = 0;
+  if (state.takeoffSurface !== undefined) {
+    const height = state.position[1] - state.takeoffSurface;
+    if (command.throttle < 0.75 || speed >= config.cruiseSpeed || height >= 100) state.takeoffSurface = undefined;
+    else takeoffAssist = clamp((100 - height) / 45, 0, 1);
+  }
   const airDirection: Vec3 = speed > 1e-6
     ? [state.velocity[0] / speed, state.velocity[1] / speed, state.velocity[2] / speed]
     : forward;
@@ -159,6 +172,6 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   const stallFraction = Math.abs(alpha) / config.criticalAngle;
   state.aero.stall = stallFraction >= 1 ? 'stalled' : stallFraction >= 0.84 ? 'approaching' : 'normal';
 
-  applyMoments(state, command, definition, speed, alpha, beta, separation, Math.atan2(right[1], up[1]), dt);
+  applyMoments(state, command, definition, speed, alpha, beta, separation, Math.atan2(right[1], up[1]), dt, takeoffAssist);
   return checkRunwayContact(state, definition, runway, terrainContact);
 }
