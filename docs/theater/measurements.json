@@ -1,0 +1,61 @@
+{
+ "map": {
+  "width_km": 14.0,
+  "depth_km": 10.0,
+  "highest_m": 1024.1636032886543,
+  "land_share": 0.8950572464201412
+ },
+ "depot": {
+  "floor": 99.09333333333333,
+  "rim": 443.85035855936644,
+  "shoulder": 395.2937695995964
+ },
+ "slot": {
+  "floor": 97.69565217391305,
+  "rim": 329.28098453897405
+ },
+ "table_top": 359.093323399963,
+ "kite_pass": 262.375643509251,
+ "bend_radius_m": {
+  "long_valley_deep": 412,
+  "slot": 486
+ },
+ "pads": {
+  "Pad Seven": 203.2,
+  "Watch Hill": 375.1
+ },
+ "windows": {
+  "Depot, crossing the Gorge 60 m above the shoulder": {
+   "seconds": 8.4,
+   "longest": 8.4
+  },
+  "Depot, along the Gorge 60 m above the shoulder": {
+   "seconds": 14.5,
+   "longest": 14.5
+  },
+  "Depot, inside the Gorge 120 m above the river": {
+   "seconds": 21.3,
+   "longest": 21.3
+  },
+  "Depot, orbiting 350 m out, 60 m above the shoulder (one lap)": {
+   "seconds": 0.0,
+   "longest": 0.0
+  },
+  "Table bunker, level pass at 300 m (below the rim)": {
+   "seconds": 0.0,
+   "longest": 0.0
+  },
+  "Table bunker, level pass at 460 m (100 m above the rim)": {
+   "seconds": 21.2,
+   "longest": 21.2
+  },
+  "Slot floor, crossing at rim + 100 m": {
+   "seconds": 6.9,
+   "longest": 6.9
+  },
+  "Slot floor, along the canyon inside it": {
+   "seconds": 3.5,
+   "longest": 3.5
+  }
+ }
+}
