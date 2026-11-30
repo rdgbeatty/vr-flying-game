@@ -1,3 +1,5 @@
+import type { TheaterData, UnitKind } from './theater/types.ts';
+import { practiceTheater } from './theater/practice.ts';
 import { aircraftCapabilities, aircraftDefinitions, type Archetype } from '../aircraft.ts';
 import type { Vec3 } from '../flight-math.ts';
 import type { MapId } from '../maps.ts';
@@ -15,14 +17,14 @@ import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.t
 // Arcade missions open by completing the mission named in `after`; `practice` missions are for test rooms only.
 
 /** How the server runs the mission. Each kind has an objective in `server/objectives/`. */
-export type ObjectiveKind = 'flight' | 'targets' | 'range' | 'escort' | 'defense';
+export type ObjectiveKind = 'flight' | 'targets' | 'range' | 'escort' | 'defense' | 'scripted';
 
 export interface MissionTarget {
   id: string;
   position: Vec3;
   health: number;
   points: number;
-  kind?: 'armored' | 'bunker';
+  kind?: UnitKind;
 }
 
 /** Starting rounds for a pilot weapon: a full mount, none, unlimited, or an exact count. */
@@ -43,6 +45,7 @@ export interface MissionDefinition {
   targets: readonly MissionTarget[];
   /** Ground targets are marked this high above the ground. Air targets are marked where they fly. */
   markerHeight?: number;
+  theater?: TheaterData;
   loadout: { gun: Loadout; bomb: Loadout };
   /** The first aircraft spawns at `position`; each further aircraft is offset by `spacing`. */
   spawn: { position: Vec3; heading: number; spacing: Vec3; rotaryPosition?: Vec3 };
@@ -131,6 +134,11 @@ export const missions = {
     map: 'island', objective: 'defense', targets: defenseDrones,
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
     maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
+  },
+  'runtime-practice': {
+    label: 'Theater runtime practice', practice: true, suited: ['trainer'], rewards: [],
+    map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
+    loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
   },
   // The Swift's weapon lesson: open whenever the crew has a Swift, and unscored.
   'arc-practice': {

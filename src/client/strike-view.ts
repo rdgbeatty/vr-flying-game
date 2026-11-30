@@ -1,21 +1,23 @@
-import { maps } from '../shared/maps.ts';
 import {
   BufferGeometry, CylinderGeometry, DoubleSide, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, RingGeometry, Sprite, SpriteMaterial,
   Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp, rotateVector } from '../shared/flight-math.ts';
+import { maps } from '../shared/maps.ts';
 import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
+import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { bombLanding, bombRadius, tracerSpeed } from '../shared/weapons.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
+import { TheaterView } from './theater-view.ts';
 import type { AircraftView } from './visuals.ts';
 
 /** Enough target slots for the mission with the most targets. */
-const targetSlots = Math.max(...Object.values(missions).map(({ targets }) => targets.length));
+const targetSlots = Math.max(...Object.values(missions).filter(m => m.objective !== 'scripted').map(({ targets }) => targets.length));
 const convoyMarkerHeight = 61;
 const tracer = new CylinderGeometry(0.15, 0.15, 1, 5);
 const burst = new IcosahedronGeometry(1, 1);
@@ -110,6 +112,8 @@ export class StrikeView {
   private readonly targets;
   private readonly defenseCue = new DefenseCue();
   private readonly convoy: ConvoyView;
+  private readonly prototypes: Record<UnitKind, Group>;
+  private theater?: TheaterView;
   private movePeriod = 50;
   private readonly direction = new Vector3();
   private readonly end = new Vector3();
@@ -124,6 +128,8 @@ export class StrikeView {
   portsideAircraft?: (id: string) => AircraftView | undefined;
 
   constructor(world: World, models: Group[], trucks: Group[], drones: Group[], armoredModels: Group[], bunkerModels: Group[]) {
+    this.prototypes = { unarmored: models[0].clone(), armored: armoredModels[0].clone(), bunker: bunkerModels[0].clone(),
+      vehicle: trucks[0].clone(), air: drones[0].clone() };
     this.root.name = 'Strike training range';
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
@@ -184,6 +190,8 @@ export class StrikeView {
     if (this.heardLock !== audibleLock && observer && snapshot) this.audio.play(audibleLock ? 'lock' : 'unlock');
     this.heardLock = audibleLock;
     if (!snapshot) {
+      this.theater?.dispose();
+      this.theater = undefined;
       this.snapshot = undefined;
       this.lastEvent = 0;
       this.clearEffects();
@@ -202,11 +210,17 @@ export class StrikeView {
     const terrain = maps[definition.map].terrain;
     const air = definition.markerHeight === undefined;
     const markerHeight = glide ? (air ? 0 : 2) : definition.markerHeight ?? airMarkerHeight;
+    if (fresh) {
+      this.theater?.dispose();
+      this.theater = definition.theater ? new TheaterView(definition.theater, this.prototypes) : undefined;
+      if (this.theater) this.root.add(this.theater.root);
+    }
+    this.theater?.receive(snapshot, fresh, designation);
     this.defenseCue.receive(snapshot, fresh, flight, observer);
     this.convoy.receive(snapshot, fresh);
     this.dropReady = this.defenseCue.dropReady;
     for (const [index, target] of this.targets.entries()) {
-      const info = snapshot.targets[index];
+      const info = snapshot.theater ? undefined : snapshot.targets[index];
       const newlyVisible = !target.root.visible || (air && !target.drone.visible);
       target.root.visible = Boolean(info && info.active !== false);
       if (!info || !target.root.visible) continue;
@@ -252,9 +266,12 @@ export class StrikeView {
       const offset = rotateVector(flight.orientation, ...bombMount.position);
       const { to: point } = bombLanding([flight.position[0] + offset[0], flight.position[1] + offset[1], flight.position[2] + offset[2]],
         rotateVector(flight.orientation, 0, 0, -1), terrain);
-      this.dropReady = snapshot.targets.some(({ id, health, position }) => {
-        const [x, , z] = position ?? this.targetSpec(snapshot, id)?.position ?? [Infinity, 0, Infinity];
-        return health > 0 && Math.hypot(x - point[0], z - point[2]) <= bombRadius;
+      this.dropReady = snapshot.targets.some(({ id, health, position, active }) => {
+        if (active === false || !health) return false;
+        const spec = this.targetSpec(snapshot, id);
+        if (spec?.kind === 'air') return false;
+        const [x, , z] = position ?? spec?.position ?? [Infinity, 0, Infinity];
+        return Math.hypot(x - point[0], z - point[2]) <= bombRadius;
       });
       this.dropCue.visible = true;
       this.dropCue.position.set(point[0], point[1] + 0.28, point[2]);
@@ -329,6 +346,7 @@ export class StrikeView {
 
   render(now: number) {
     if (!this.snapshot) return;
+    this.theater?.render(clamp((now - this.arrivedAt) / this.movePeriod, 0, 1));
     if (this.snapshot.convoy || this.snapshot.defense) {
       const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
       this.convoy.render(blend);

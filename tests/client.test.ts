@@ -335,7 +335,7 @@ test('lobby labels match between desktop and VR', () => {
   const arcade = new Room(code, { mode: 'arcade' });
   arcade.begin();
   assert.equal(earningsSummary(snapshot, undefined), undefined);
-  assert.equal(earningsSummary(arcade.snapshot(), { type: 'earnings', room: code, run: 0, earnings: { kills: 20, time: 0, clear: 0 } }),
+  assert.equal(earningsSummary(arcade.snapshot(), { type: 'earnings', room: code, run: 0, earnings: { kills: 20, time: 0, clear: 0, objective: 0 } }),
     'Saved rewards · Kills +20 · Time +0 · First clear +0');
   const escort = new Room(code, { mode: 'arcade', plan: fromMission('escort') });
   escort.begin();

@@ -10,6 +10,10 @@ import type { SeatCapabilities } from './seat-context.ts';
 // Text shown on the desktop flight panel and the cockpit mission display.
 
 export function strikeProgress(strike: StrikeSnapshot) {
+  if (strike.theater) {
+    if (strike.theater.failed) return 'Mission failed';
+    return strike.complete ? 'Mission complete' : mission(strike.activity).theater?.stages[strike.theater.stage]?.text ?? 'Starting mission';
+  }
   if (strike.defense) {
     const { stage, hull, wave } = strike.defense;
     if (stage === 'secured') return 'Mission complete';

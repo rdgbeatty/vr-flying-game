@@ -107,14 +107,14 @@ test('only seated profiles earn, each kill count pays once per profile, and an e
   assert.equal(room.snapshot().phase, 'debrief');
   assert.equal(room.snapshot().strike?.complete, false);
   assert.equal(awards.length, 1);
-  assert.deepEqual(room.debrief('profile-a'), { run: 0, earnings: { kills: 10, time: 0, clear: 0 } });
+  assert.deepEqual(room.debrief('profile-a'), { run: 0, earnings: { kills: 10, time: 0, clear: 0, objective: 0 } });
 
   // The retry's first kill carries the same id, so the store pays it only if no earlier run reached one kill.
   room.handle('first', { v, type: 'restart', seq: ++seq, run: 0 }, 13_300);
   before = awards.length;
   firstKill(500);
   assert.equal(awards.at(-1)?.id, 'profile-a/starter/kills/1');
-  assert.deepEqual(room.debrief('profile-a'), { run: 1, earnings: { kills: 0, time: 0, clear: 0 } },
+  assert.deepEqual(room.debrief('profile-a'), { run: 1, earnings: { kills: 0, time: 0, clear: 0, objective: 0 } },
     'the debrief counts only awards that paid');
 });
 

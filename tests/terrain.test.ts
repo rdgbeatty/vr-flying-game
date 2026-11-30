@@ -138,11 +138,12 @@ test('all training spawns, ground targets, Route Assist legs and convoy road cle
     for (const spawn of [def.spawn.position, def.spawn.rotaryPosition]) {
       if (spawn) assert.equal(terrain.segmentBlocked(spawn, spawn), false, activity);
     }
-    for (const { id, position: [x,y,z] } of def.targets) {
+    for (const { id, kind, position: [x,y,z] } of def.targets) {
       const ground = terrain.heightAt(x,z);
-      if (def.markerHeight !== undefined) near(y, ground);
-      else assert.ok(y > ground);
-      assert.equal(terrain.obstacleAt([x,y+1,z]), undefined, id);
+      const air = kind === 'air' || def.markerHeight === undefined;
+      if (air) assert.ok(y > ground);
+      else if (!def.theater) near(y, ground);
+      assert.equal(terrain.obstacleAt([x,(air ? y : ground)+1,z]), undefined, id);
     }
     if (def.route) {
       let from = escortApproach;
