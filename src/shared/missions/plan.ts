@@ -1,8 +1,7 @@
 import { aircraftDefinitions, archetypes, type Archetype } from '../aircraft.ts';
 import type { Unlock } from '../progression.ts';
-import { activities, type Activity } from '../strike.ts';
 import { defenseIntensities, type DefenseIntensity } from './defense.ts';
-import { mission, missionAccepts, missionBlocker } from './catalog.ts';
+import { activities, mission, missionAccepts, missionBlocker, type Activity } from './catalog.ts';
 
 // A flight plan is what the host chooses in the briefing: the mission and the aircraft the crew flies.
 // A crew of two either shares one two-seater (pilot and gunner) or flies two single-seaters as wingmen.

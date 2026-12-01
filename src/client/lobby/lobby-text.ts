@@ -1,6 +1,6 @@
 import { aircraftDefinitions } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
-import { mission } from '../../shared/missions/catalog.ts';
+import { mission, type Activity } from '../../shared/missions/catalog.ts';
 import { defenseIntensities, defenseIntensityHelp, type DefenseIntensity } from '../../shared/missions/defense.ts';
 import { outerArmorHelp } from '../../shared/missions/outer-island.ts';
 import { aaIntensityHelp } from '../../shared/missions/theater/damage.ts';
@@ -8,7 +8,6 @@ import { missionOpen, ownsAircraft, planUnlocks, sharedCrew, union, withMission,
 import { clearedMissions, unlocks, type Profile, type Unlock } from '../../shared/progression.ts';
 import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
-import { activities, type Activity } from '../../shared/strike.ts';
 import type { ClientSession, Earnings } from '../session.ts';
 import { intensityLabels } from '../settings.ts';
 

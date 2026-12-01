@@ -1,6 +1,6 @@
 import { unlocks, type Profile, type Unlock } from '../shared/progression.ts';
 import type { RewardKind } from '../shared/rewards.ts';
-import { activities, type Activity } from '../shared/strike.ts';
+import { activities, type Activity } from '../shared/missions/catalog.ts';
 
 /** One payment to one profile. The id is globally unique and pays at most once, ever. */
 export interface Award {

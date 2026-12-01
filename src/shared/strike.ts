@@ -2,13 +2,13 @@ import type { CrewReadout } from './weapons.ts';
 import type { DefenseSnapshot } from './missions/defense.ts';
 import type { ConvoySnapshot } from './missions/escort.ts';
 import type { Vec3 } from './flight-math.ts';
+import type { Activity } from './missions/catalog.ts';
 
 /** Offset above an airborne target for its sight cue. */
 export const airMarkerHeight = 8;
 // Mission and combat state shared by the server and client. Mission definitions are in missions/catalog.ts.
 
-export const activities = ['flight', 'range', 'coast-flight', 'starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice', 'runtime-practice'] as const;
-export type Activity = typeof activities[number];
+export type { Activity };
 export type StrikeActivity = Exclude<Activity, 'flight'>;
 
 export type { CrewReadout };

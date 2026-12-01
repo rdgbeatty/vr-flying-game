@@ -5,15 +5,14 @@ import { Room } from '../src/server/room.ts';
 import { loadWeapons, StrikeRange } from '../src/server/strike.ts';
 import { maps } from '../src/shared/maps.ts';
 import { arcadeMissions, fromMission, missionOpen, planProblem, withMission } from '../src/shared/missions/plan.ts';
-import { PROTOCOL_VERSION as v, type ClientMessage } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { completionPayouts, killPayout } from '../src/shared/rewards.ts';
-import type { Activity, StrikeActivity } from '../src/shared/strike.ts';
+import type { StrikeActivity } from '../src/shared/strike.ts';
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { presets } from './rooms.ts';
 import {
-  mission, missionAccepts, missionBlocker, missions, spawnPoints, startingRounds,
+  activities, mission, missionAccepts, missionBlocker, missions, spawnPoints, startingRounds, type Activity,
 } from '../src/shared/missions/catalog.ts';
-import { activities } from '../src/shared/strike.ts';
 import { weapons } from '../src/shared/weapons.ts';
 
 test('missions state requirements, not aircraft', () => {
@@ -90,6 +89,16 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
       assert.ok(rewards.length, `${id} is scored`);
     }
   }
+});
+
+test('the catalog keeps mission picker order and accepts the same wire IDs', () => {
+  assert.deepEqual(activities, ['flight', 'range', 'coast-flight', 'starter', 'strike', 'rotor-strike', 'outer-strike',
+    'crew', 'escort', 'defense', 'endless', 'arc-practice', 'runtime-practice']);
+  for (const id of activities) {
+    const message = { v, type: 'plan', plan: fromMission(id) } satisfies ClientMessage;
+    assert.deepEqual(readClientMessage(JSON.stringify(message)), message);
+  }
+  assert.equal(readClientMessage(JSON.stringify({ v, type: 'plan', plan: { mission: 'constructor', aircraft: ['trainer'] } })), null);
 });
 
 test('reward buckets pay kills up to the target count, each time threshold, and a first clear', () => {

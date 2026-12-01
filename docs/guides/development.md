@@ -5,17 +5,28 @@ Commands for automated tests, the two-browser regression, the local Worker, and 
 ## Test and develop
 
 ```bash
-npm test
 npm run typecheck
+npm test
 npm run build
 node --experimental-strip-types tests/flight.bench.ts
 node --experimental-strip-types tests/strike.bench.ts
 npx playwright install chromium
 ```
 
-Keep `npm run preview` running in one terminal and run `npm run test:browser` in another. Two independent Chromium processes exercise the flight layouts, earlier missions, and the helicopter strike with concurrent fixed and guided weapons. Set `FLIGHT_TEST_URL` to use another running browser-accessible origin.
+`npm test` discovers the `tests/*.test.ts` suites. Pass a filename for one suite, or put `--test-name-pattern` before the filename to select cases by name. Search `tests/` for `readClientMessage` to find parser cases across the feature suites.
 
-To test the Worker locally, run `npm run dev:api`, then run `FLIGHT_API_TEST_URL=ws://127.0.0.1:8787/flight npm test` in another terminal. This adds a two-client room, flight, and reconnect check against Wrangler's local runtime.
+```bash
+node --experimental-strip-types --test tests/client.test.ts
+node --experimental-strip-types --test --test-name-pattern='reopens the saved profile' tests/client.test.ts
+```
+
+Keep `npm run preview` running in one terminal and run `npm run test:browser` in another. Two independent Chromium processes exercise the flight layouts, earlier missions, and the helicopter strike with concurrent fixed and guided weapons. Run `npm run test:browser -- --scenario separate-aircraft` for the listed-room flow with independent controls, an isolated reset, and focus loss. Set `FLIGHT_TEST_URL` to use another running browser-accessible origin. Stop the preview server when the tests finish.
+
+To test the Worker locally, run `npm run dev:api`, then run the Worker cases in another terminal. They cover game discovery, cross-origin flight and reconnect, and arcade profile persistence in Wrangler's local runtime. Stop Wrangler when the tests finish.
+
+```bash
+FLIGHT_API_TEST_URL=ws://127.0.0.1:8787/flight node --experimental-strip-types --test --test-name-pattern='^the Worker' tests/socket.test.ts
+```
 
 Run `npm run dev` for the IWSDK managed development browser, or `npx @iwsdk/cli dev up --ai-mode agent --foreground` for headless emulation. In a second terminal, use `npm run dev:status` to get the local URL and confirm browser command readiness. If the SDK's developer tools cannot register on a Windows-mounted WSL directory, run them from a project copy under the WSL Linux filesystem. The standalone LAN server can still run from Windows or WSL. IWER is the SDK's browser-based emulator for immersive WebXR sessions. [IWSDK setup](https://developers.meta.com/vr/documentation/iwsdk/guides/01-project-setup/) · [IWSDK emulator controls](https://iwsdk.dev/guides/02-testing-experience.html)
 

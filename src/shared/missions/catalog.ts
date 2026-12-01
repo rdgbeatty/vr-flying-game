@@ -4,7 +4,6 @@ import { aircraftCapabilities, aircraftDefinitions, type Archetype } from '../ai
 import type { Vec3 } from '../flight-math.ts';
 import type { MapId } from '../maps.ts';
 import type { RewardBucket } from '../rewards.ts';
-import type { Activity } from '../strike.ts';
 import { weapons, type WeaponId } from '../weapons.ts';
 import { defenseApproach, defenseDrones } from './defense.ts';
 import { escortApproach, escortEnemies, escortRoute } from './escort.ts';
@@ -30,12 +29,12 @@ export interface MissionTarget {
 /** Starting rounds for a pilot weapon: a full mount, none, unlimited, or an exact count. */
 export type Loadout = 'full' | 'none' | 'unlimited' | number;
 
-export interface MissionDefinition {
+export interface MissionDefinition<Id extends string = Activity> {
   label: string;
   /** Only in unscored practice rooms, which tests reach with `?practice`. */
   practice?: true;
   /** Arcade opens this mission once the crew has completed `after`. Without it the mission is open from the start. */
-  after?: Activity;
+  after?: Id;
   /** Aircraft that suit the mission, best first. The first is suggested and preselected; any compatible one can fly. */
   suited: readonly [Archetype, ...Archetype[]];
   /** Arcade reward buckets. Without any, the mission is unscored. */
@@ -64,8 +63,8 @@ export interface MissionDefinition {
   endless?: true;
 }
 
-const rangeSpawn: MissionDefinition['spawn'] = { position: rangeApproach, heading: 0, spacing: [36, 0, 0] };
-const outerSpawn: MissionDefinition['spawn'] = {
+const rangeSpawn: MissionDefinition<string>['spawn'] = { position: rangeApproach, heading: 0, spacing: [36, 0, 0] };
+const outerSpawn: MissionDefinition<string>['spawn'] = {
   position: [0, 65, 505], heading: 0, spacing: [40, 0, 0], rotaryPosition: [0, 48, 420],
 };
 
@@ -74,6 +73,7 @@ const clear = (credits: number): RewardBucket => ({ kind: 'clear', credits });
 /** Completion times that pay a bonus. Playtest values. */
 const time = (...seconds: number[]): RewardBucket => ({ kind: 'time', thresholds: seconds.map((limit) => ({ seconds: limit, credits: 20 })) });
 
+// Declaration order is the mission picker's order.
 export const missions = {
   flight: {
     label: 'Flight practice', practice: true, suited: ['trainer'], rewards: [],
@@ -104,13 +104,6 @@ export const missions = {
     map: 'island', objective: 'targets', targets: rangeTargets, markerHeight: rangeMarkerHeight,
     loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
   },
-  crew: {
-    label: 'Crew training', after: 'starter', suited: ['bulwark', 'helicopter'], rewards: [kills(), time(150, 90), clear(60)],
-    map: 'island', objective: 'targets', markerHeight: rangeMarkerHeight,
-    targets: rangeTargets.map(({ crewHealth, ...target }) => ({ ...target, health: crewHealth ?? target.health })),
-    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: crewApproach, heading: 0, spacing: [30, 4, 0] },
-    maxAircraft: 2, needs: { weapon: true },
-  },
   'rotor-strike': {
     label: 'Low-level strike', after: 'strike', suited: ['helicopter', 'bulwark'], rewards: [kills(), time(180, 110), clear(80)],
     map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
@@ -121,6 +114,13 @@ export const missions = {
     label: 'Outer Island strike', after: 'strike', suited: ['swift'], rewards: [kills(), time(180, 120), clear(100)],
     map: 'outer-island', objective: 'targets', targets: outerTargets, markerHeight: 54,
     loadout: { gun: 'full', bomb: 'full' }, spawn: outerSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'armor',
+  },
+  crew: {
+    label: 'Crew training', after: 'starter', suited: ['bulwark', 'helicopter'], rewards: [kills(), time(150, 90), clear(60)],
+    map: 'island', objective: 'targets', markerHeight: rangeMarkerHeight,
+    targets: rangeTargets.map(({ crewHealth, ...target }) => ({ ...target, health: crewHealth ?? target.health })),
+    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: crewApproach, heading: 0, spacing: [30, 4, 0] },
+    maxAircraft: 2, needs: { weapon: true },
   },
   // The convoy sets the pace, so there is no time bucket.
   escort: {
@@ -142,11 +142,6 @@ export const missions = {
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
     maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
   },
-  'runtime-practice': {
-    label: 'Theater runtime practice', practice: true, suited: ['trainer'], rewards: [],
-    map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
-    loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'aa',
-  },
   // The Swift's weapon lesson: open whenever the crew has a Swift, and unscored.
   'arc-practice': {
     label: 'Arc repeater practice', suited: ['swift'], rewards: [],
@@ -154,7 +149,15 @@ export const missions = {
     loadout: { gun: 'unlimited', bomb: 'none' }, spawn: { ...outerSpawn, position: [0, 44, 650] },
     maxAircraft: 2, needs: { pilotWeapon: 'arc-repeater' },
   },
-} satisfies Record<Activity, MissionDefinition>;
+  'runtime-practice': {
+    label: 'Theater runtime practice', practice: true, suited: ['trainer'], rewards: [],
+    map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
+    loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'aa',
+  },
+} as const satisfies Record<string, MissionDefinition<string>>;
+
+export type Activity = keyof typeof missions;
+export const activities: readonly Activity[] = Object.keys(missions) as Activity[];
 
 export const mission = (id: Activity): MissionDefinition => missions[id];
 

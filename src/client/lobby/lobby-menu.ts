@@ -1,12 +1,11 @@
 import { aircraftDefinitions, archetypes, type Archetype } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
-import { mission, missionBlocker } from '../../shared/missions/catalog.ts';
+import { activities, mission, missionBlocker, type Activity } from '../../shared/missions/catalog.ts';
 import {
   aircraftOptions, arcadeAircraft, arcadeMissions, crewedAircraft, ownsAircraft, sharedCrew, suggestedAircraft,
 } from '../../shared/missions/plan.ts';
 import { unlocks } from '../../shared/progression.ts';
 import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
-import { activities, type Activity } from '../../shared/strike.ts';
 import type { ClientSession } from '../session.ts';
 import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {

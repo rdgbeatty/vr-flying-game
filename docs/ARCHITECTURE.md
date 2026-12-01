@@ -7,8 +7,8 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | Path | Owns |
 | --- | --- |
 | `src/shared/` | Protocol and message validation (`protocol.ts`), flight models (`flight.ts`, `fixed-wing.ts`, `rotary-wing.ts`), combat state types (`strike.ts`), progression (`progression.ts`: aircraft and weapon purchases) and reward buckets (`rewards.ts`). No DOM or Three.js. |
-| `src/shared/` catalogs | `aircraft.ts` defines airframes, seats, weapon mounts and liveries. `weapons.ts` defines weapon systems, and `maps.ts` defines play areas. `missions/catalog.ts` defines each mission's map, objective, targets, spawn, loadout and requirements, the mission that opens it (`after`), the aircraft that suit it and its reward buckets ([ADR 31](adr/31-mission-tree.md)). `missions/plan.ts` defines the briefing choices and validates plans against the catalogs. |
-| `src/server/` | `room-server.ts` routes connections, profiles and listed games. `room.ts` handles the briefing, flight and debrief, along with seat ownership, input authority and stepping. `strike.ts` handles weapons, projectiles, drops, damage and score. `objectives/` holds one rule set per objective kind (targets, range, escort, defense). `socket.ts` and `start.ts` are the Node transport. |
+| `src/shared/` catalogs | `aircraft.ts` defines airframes, seats, weapon mounts and liveries. `weapons.ts` defines weapon systems, and `maps.ts` defines play areas. `missions/catalog.ts` owns the mission IDs and picker order, plus each mission's map, objective, targets, spawn, loadout, requirements, unlock path, recommended aircraft and rewards ([ADR 31](adr/31-mission-tree.md)). `missions/plan.ts` defines the briefing choices and validates plans against the catalogs. |
+| `src/server/` | `room-server.ts` routes connections, profiles and listed games. `room.ts` handles the briefing, flight and debrief, along with seat ownership, input authority and stepping. `strike.ts` handles weapons, projectiles, drops, damage and score. `objectives/` holds the targets, range, escort, defense and scripted objective rules. `mission-runtime/` holds theater scripts and anti-air logic. `socket.ts` and `start.ts` are the Node transport. |
 | `cloudflare/worker.ts` | The Worker and Durable Object that host `RoomServer`. |
 | `src/client/` | The browser client, described below. |
 | `src/scene-assets/`, `src/assets.ts` | Procedural models and their asset manifest. |
@@ -42,6 +42,8 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 
 Server messages arrive through `connection.ts` into `ClientSession.receive()`. The session updates its state and emits `changed`, `snapshot`, `joined`, `left`, `cleared` or `rejected`. `FlightGame` reacts, then `render()` refreshes the DOM views and marks the VR menu for redraw. Views call session methods or update a `Store`; they never change another view.
 
+For incoming client messages, [readClientMessage](../src/shared/protocol.ts) parses the wire payload, [RoomServer.receive](../src/server/room-server.ts) handles connection and membership rules, and [Room.handle](../src/server/room.ts) checks what the player can do in the room's current phase.
+
 ## Where to change things
 
 | Task | Files |
@@ -52,8 +54,12 @@ Server messages arrive through `connection.ts` into `ClientSession.receive()`. T
 | HUD or control-guide text | `flight-text.ts` |
 | Controller or keyboard mapping | `input.ts` and `cockpit-layout.ts` |
 | A new client-to-server message | `shared/protocol.ts` (type, `readClientMessage`, `PROTOCOL_VERSION`), `server/room-server.ts` or `server/room.ts`, and `client/session.ts`. Deploy the Worker with Wrangler. |
-| A new mission on an existing objective | An entry in `shared/missions/catalog.ts` and its id in `shared/strike.ts` `activities`. Give it `after`, `suited` and `rewards`. Add a data file in `missions/` if it has new targets or routes. Both lobbies list the catalog in `activities` order, which follows the mission tree. |
+| A new mission on an existing objective | Add an entry to [`missions`](../src/shared/missions/catalog.ts) in picker order and give it `after`, `suited` and `rewards`. Both lobbies derive their order from the catalog. Add target or route data in `shared/missions/` and a goal label in [`lobby-text.ts`](../src/client/lobby/lobby-text.ts). Verify in [`catalog.test.ts`](../tests/catalog.test.ts). |
 | A new objective kind | A class in `server/objectives/` implementing `Objective`, a case in `createObjective` in `server/strike.ts`, and any world cue in `client/objective-views.ts`. |
+| Theater staging | Start at [`ScriptedObjective.stage`](../src/server/objectives/scripted.ts) and the mission script in [`server/mission-runtime/script.ts`](../src/server/mission-runtime/script.ts). Verify in [`mission-runtime.test.ts`](../tests/mission-runtime.test.ts). |
+| Terrain and collision | Start at [`Terrain.heightAt` and `Terrain.segmentBlocked`](../src/shared/terrain/index.ts) and [`stepFlight`](../src/shared/flight.ts) for aircraft contact. Verify in [`terrain.test.ts`](../tests/terrain.test.ts). |
+| Aircraft damage and respawn | Start at [`Room.loseAircraft` and `Room.step`](../src/server/room.ts) for loss and respawn timing, and [`AntiAir`](../src/server/mission-runtime/anti-air.ts) for incoming fire. Verify in [`damage.test.ts`](../tests/damage.test.ts). |
+| Land to rearm and repair | Start at [`stepService`](../src/server/service.ts) and the service points in [`shared/maps.ts`](../src/shared/maps.ts). Verify in [`service.test.ts`](../tests/service.test.ts). |
 | A new aircraft | An entry in `shared/aircraft.ts` with its mounts from `shared/weapons.ts`, an exterior model in `src/scene-assets/` registered in `src/assets.ts`, and its gunner interior in `client/cockpit.ts` if it has a new one. The model groups the parts around the crew as `Cabin shell` and builds a `Cabin` for the seats with `scene-assets/cabin.ts` ([ADR 25](adr/25-airframes-from-the-seat.md)); `tests/airframe.test.ts` checks the eyes, forward views and muzzles. |
 | A new weapon | An entry in `shared/weapons.ts`, then mount it on aircraft. |
 | Flight handling | `shared/fixed-wing.ts` or `shared/rotary-wing.ts`, tested in `tests/flight.test.ts` and `tests/rotary.test.ts`. |

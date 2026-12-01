@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
 import { chromium, type Page } from 'playwright';
 import { bankAngle, clamp, orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { aircraftDefinitions, wrapAngle, type AircraftDefinition } from '../src/shared/aircraft.ts';
@@ -12,6 +13,11 @@ import type { AircraftSnapshot, ClientMessage, Snapshot } from '../src/shared/pr
 import type { DefenseIntensity } from '../src/shared/missions/defense.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import { plan, type Preset } from './rooms.ts';
+
+const { values: { scenario } } = parseArgs({ options: { scenario: { type: 'string' } } });
+if (scenario !== undefined && scenario !== 'separate-aircraft') {
+  throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario separate-aircraft or omit --scenario for the full run.`);
+}
 
 const origin = process.env.FLIGHT_TEST_URL ?? 'http://127.0.0.1:8443/';
 const softwareGL = { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] };
@@ -164,7 +170,7 @@ async function aimTrainers(targets: (() => number | undefined)[], finished: () =
   assert.fail(label);
 }
 
-try {
+async function separateAircraft() {
   await create('separate', 'flight', 'standard', 'listed');
   await launch(a, b);
   await Promise.all([a.keyboard.down('d'), b.keyboard.down('a')]);
@@ -197,7 +203,9 @@ try {
   await leave(a);
   await leave(b);
   console.log('Separate aircraft: simultaneous flight, isolated reset, focus loss');
+}
 
+async function remainingScenarios() {
   const invite = await create('shared');
   await launch(a, b);
   await a.keyboard.down('a');
@@ -828,6 +836,11 @@ try {
     console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and a guest-suggested shared aircraft');
     await Promise.all(pages.map(leave));
   }
+}
+
+try {
+  await separateAircraft();
+  if (scenario === undefined) await remainingScenarios();
   assert.deepEqual(errors, []);
 } finally {
   await Promise.all(browsers.map((browser) => browser.close()));
