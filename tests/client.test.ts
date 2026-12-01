@@ -489,11 +489,19 @@ test('the crew screen gives gunners their turret comfort, the lesson and the sea
   assert.deepEqual(tiles(port.page('help')), [], 'the lesson is for powered turrets');
 });
 
-test('the crew screen shows frame timing on its Performance page', () => {
+test('the crew screen shows frame timing and toggles fixed foveation on its Performance page', () => {
   const snapshot = seated('separate', 'flight', { a: 'blue/pilot' });
   assert.deepEqual(crew(snapshot, 'a').page('performance').notes, ['Measuring frame time…']);
   const timed = crew(snapshot, 'a', { fps: 71.6, longestMs: 18.25, slowFrames: 2, targetHz: 72 });
   assert.deepEqual(timed.page('performance').notes.slice(0, 2), ['72 FPS  ·  18.3 ms peak', '72 Hz target  ·  2 slow frames']);
+  const foveation = () => tile(timed.menu.view(), 'fixed-foveation')!;
+  assert.equal(timed.settings.value.fixedFoveation, false);
+  assert.equal(foveation().detail, 'Off · Uniform resolution');
+  foveation().run!();
+  assert.equal(timed.settings.value.fixedFoveation, true);
+  assert.equal(foveation().detail, 'On · Lower detail at edges');
+  foveation().run!();
+  assert.equal(timed.settings.value.fixedFoveation, false);
   timed.menu.reset();
   assert.equal(timed.menu.page, 'mission');
 });

@@ -53,7 +53,16 @@ export class ImmersiveMode {
     };
     const resetGpu = () => work.disposeGpu();
     renderer.domElement.addEventListener('webglcontextrestored', resetGpu);
+    const applyFoveation = () => renderer.xr.setFoveation(settings.value.fixedFoveation ? 1 : 0);
+    applyFoveation();
+    const unsubscribe = settings.subscribe((changed) => {
+      if (!changed.has('fixedFoveation')) return;
+      applyFoveation();
+      // Start a fresh measurement window for the new mode.
+      this.timing.pause();
+    });
     world.addCleanup(() => {
+      unsubscribe();
       renderer.render = render;
       renderer.domElement.removeEventListener('webglcontextrestored', resetGpu);
       resetGpu();
@@ -117,7 +126,8 @@ export class ImmersiveMode {
       return undefined;
     }
     const frames = this.timing.sample(now, this.active && report);
-    return frames && { ...frames, runtime: this.runtime, refreshHz, renderScale: this.renderScale, rttMs };
+    return frames && { ...frames, runtime: this.runtime, refreshHz, renderScale: this.renderScale,
+      fixedFoveation: this.settings.value.fixedFoveation, rttMs };
   }
 
   private start() {

@@ -407,17 +407,20 @@ test('headset reports are local, rate limited, and attributed to independent sea
     cpuRender: { samples: 719, p50Ms: 2, p95Ms: 3, peakMs: 4 },
     gpuRender: { samples: 89, p50Ms: 4, p95Ms: 5, peakMs: 6 },
   };
-  pilot.send('headset-timing', { report });
+  pilot.send('headset-timing', { report: { ...report, fixedFoveation: false, playerId: welcome.playerId } });
   pilot.send('claim', { seat: 'blue/pilot' });
   gunner.send('claim', { seat: 'blue/observer' });
   await gunner.wait('snapshot', (entry) => entry.seats[0].occupant === welcome.playerId && entry.seats[1].occupant === guest.playerId);
   gunner.send('headset-timing', { report: { ...report, slowFrames: 800 } });
   await gunner.wait('error');
+  const sinceBadFoveation = gunner.received();
+  gunner.send('headset-timing', { report: { ...report, fixedFoveation: 'off' } });
+  await gunner.wait('error', () => true, sinceBadFoveation);
+  const sinceBadWork = gunner.received();
   gunner.send('headset-timing', { report: { ...report, work: { ...work, gpuRender: { ...work.gpuRender, samples: 721 } } } });
-  await gunner.wait('error');
-  pilot.send('headset-timing', { report: { ...report, playerId: welcome.playerId } });
-  pilot.send('headset-timing', { report: { ...report, frames: 500 } });
-  gunner.send('headset-timing', { report: { ...report, refreshHz: null, renderScale: 0.72, work } });
+  await gunner.wait('error', () => true, sinceBadWork);
+  pilot.send('headset-timing', { report: { ...report, frames: 500, fixedFoveation: true } });
+  gunner.send('headset-timing', { report: { ...report, refreshHz: null, renderScale: 0.72, fixedFoveation: true, work } });
   gunner.send('ping', { sent: 123 });
   await gunner.wait('pong');
   let lines: string[] = [];
@@ -432,9 +435,11 @@ test('headset reports are local, rate limited, and attributed to independent sea
   const second = records.find((sample) => sample.seat === 'observer');
   assert.equal(first.fps, 72);
   assert.equal(first.mission, 'escort');
+  assert.equal(first.fixedFoveation, false);
   assert.equal(first.work, undefined);
   assert.equal(second.renderScale, 0.72);
   assert.equal(second.refreshHz, null);
+  assert.equal(second.fixedFoveation, true);
   assert.deepEqual(second.work, work);
   assert.notEqual(first.headset, second.headset);
   assert.ok(records.every((sample) => !sample.playerId && !sample.code && Number.isFinite(sample.server.peakTimerGapMs)));

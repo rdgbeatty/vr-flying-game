@@ -110,7 +110,15 @@ export class CrewMenu {
       case 'help': return this.controls.capabilities.gunner && switchVisible(this.controls, 'gunner-help') ?
         [{ tiles: [{ id: 'lesson', label: 'Gunner lesson', detail: 'Show it again', size: 'tile',
           run: () => this.actions.action('gunner-help') }] }] : [];
-      case 'performance': return [];
+      case 'performance': {
+        if (this.options.platform !== 'vr') return [];
+        const { settings } = this;
+        return [{ tiles: [{
+          id: 'fixed-foveation', label: 'Fixed foveation', size: 'tile',
+          detail: settings.value.fixedFoveation ? 'On · Lower detail at edges' : 'Off · Uniform resolution',
+          run: () => settings.update({ fixedFoveation: !settings.value.fixedFoveation }),
+        }] }];
+      }
       default: return this.missionSections();
     }
   }

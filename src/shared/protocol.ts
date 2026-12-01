@@ -51,6 +51,8 @@ export interface HeadsetReport extends HeadsetFrameReport {
   runtime: 'quest' | 'emulated' | 'webxr';
   refreshHz: number | null;
   renderScale: number;
+  /** The fixed foveation mode requested by the client. */
+  fixedFoveation?: boolean;
   rttMs: number | null;
 }
 
@@ -190,6 +192,10 @@ function readHeadsetReport(value: unknown): HeadsetReport | null {
     (refreshHz !== null && !bounded(refreshHz, 20, 300)) || !bounded(renderScale, 0.25, 2) ||
     (rttMs !== null && !bounded(rttMs, 0, 5000))) return null;
   const report: HeadsetReport = { windowMs, frames, p95Ms, peakMs, slowFrames, runtime, refreshHz, renderScale, rttMs };
+  if (data.fixedFoveation !== undefined) {
+    if (typeof data.fixedFoveation !== 'boolean') return null;
+    report.fixedFoveation = data.fixedFoveation;
+  }
   if (data.work !== undefined) {
     const work = record(data.work);
     if (!work) return null;
