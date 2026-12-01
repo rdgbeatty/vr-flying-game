@@ -322,7 +322,12 @@ export class StrikeView {
       this.dropCue.position.set(point[0], point[1] + 0.28, point[2]);
       this.dropCue.material.color.setHex(this.dropReady ? cueReady : cueGold);
     }
-    for (const event of snapshot.events) {
+    this.receiveEvents(snapshot.events, tick, now, flight, observer);
+  }
+
+  private receiveEvents(events: readonly StrikeEvent[], tick: number, now: number, flight: AircraftSnapshot | undefined,
+    observer: boolean) {
+    for (const event of events) {
       if (event.id <= this.lastEvent) continue;
       this.lastEvent = event.id;
       if (tick - event.tick > 12) continue;

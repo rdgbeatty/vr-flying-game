@@ -5,9 +5,11 @@ import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import type { CockpitAction, PanelSwitch, SeatControls } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
+import { readyAfterMenu } from './menu-input.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
 const SIDES = ['left', 'right'] as const;
+const thumbstickDeadZone = 0.14;
 /** Powered turret slew rates at full yoke, in radians per second. */
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
@@ -319,14 +321,14 @@ export class CockpitInput {
       const x = axes?.x ?? 0;
       const y = axes?.y ?? 0;
       const atScreen = this.atScreen[side];
-      if (atScreen) hand.stickReady = false;
-      else if (Math.abs(x) < 0.14 && Math.abs(y) < 0.14) hand.stickReady = true;
-      hand.thumbX = hand.stickReady ? deadZone(x, 0.14) : 0;
-      hand.thumbY = hand.stickReady ? deadZone(y, 0.14) : 0;
+      hand.stickReady = readyAfterMenu(hand.stickReady, atScreen,
+        Math.abs(x) < thumbstickDeadZone && Math.abs(y) < thumbstickDeadZone);
+      hand.thumbX = hand.stickReady ? deadZone(x, thumbstickDeadZone) : 0;
+      hand.thumbY = hand.stickReady ? deadZone(y, thumbstickDeadZone) : 0;
       if (this.flyingGlide) {
         hand.hover = hand.held = null;
         const b = pad.getButtonPressed(InputComponent.B_Button) || pad.getButtonPressed(InputComponent.Y_Button);
-        hand.armed = !atScreen && (hand.armed || !b);
+        hand.armed = readyAfterMenu(hand.armed, atScreen, !b);
         if (hand.armed && (pad.getButtonDown(InputComponent.B_Button) || pad.getButtonDown(InputComponent.Y_Button))) {
           this.action('detonate');
         }
@@ -358,11 +360,9 @@ export class CockpitInput {
         if (!squeeze || !hand.hover) hand.hover = switchNear;
         if (hand.armed && !squeeze && pad.getButtonDown(InputComponent.Trigger)) this.action(switchNear);
       }
-      if (!squeeze && !trigger && !pad.getButtonPressed(InputComponent.B_Button) &&
+      hand.armed = readyAfterMenu(hand.armed, atScreen, !squeeze && !trigger && !pad.getButtonPressed(InputComponent.B_Button) &&
         !pad.getButtonPressed(InputComponent.Y_Button) &&
-        !pad.getButtonPressed(InputComponent.A_Button) && !pad.getButtonPressed(InputComponent.X_Button)) hand.armed = true;
-      // At the crew screen, A, B, X and Y work the menu; they count again once released away from it.
-      if (atScreen) hand.armed = false;
+        !pad.getButtonPressed(InputComponent.A_Button) && !pad.getButtonPressed(InputComponent.X_Button));
       if (!squeeze) hand.held = null;
       if (hand.armed && squeeze && !hand.squeeze && hand.hover === control &&
         (!seat.windowGun || other.held !== 'Aim Grip')) {

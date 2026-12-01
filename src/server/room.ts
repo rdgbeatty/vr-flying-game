@@ -75,6 +75,7 @@ export interface RoomOptions {
 
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
   'profile-open' | 'purchase' | 'watch-games' | 'join-game' }>;
+type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'aircraft' }>;
 function aircraftSnapshot({ spawn, state, generation, health, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
   definition: MissionDefinition): AircraftSnapshot {
   const [x, , z] = state.position;
@@ -500,32 +501,9 @@ export class Room {
       this.occupy(id, player, seat);
       return;
     }
-    const arcade = this.mode === 'arcade';
     if (message.type === 'plan' || message.type === 'suggest' || message.type === 'aircraft') {
-      if (this.phase !== 'briefing') return 'Return to the briefing to change the mission.';
-      if (arcade && !player.profileId) return 'Open a flight profile first.';
+      return this.handleBriefingPlan(id, player, host, message);
     }
-    if (message.type === 'plan') {
-      if (!host) return 'Only the host chooses the mission. Suggest one instead.';
-      const problem = planProblem(message.plan, this.mode, arcade ? this.crewAccess() : undefined);
-      if (problem) return problem;
-      this.setPlan(message.plan);
-      this.arrange();
-      return;
-    }
-    if (message.type === 'suggest') {
-      if (host) return 'The host chooses the mission directly.';
-      if (!message.plan) {
-        if (this.suggestion?.by === id) this.suggestion = undefined;
-        return;
-      }
-      const problem = planProblem(message.plan, this.mode, arcade ? this.crewAccess() : undefined);
-      if (problem) return problem;
-      if (sameMission(message.plan, this.plan)) return 'That mission is already chosen.';
-      this.suggestion = { by: id, plan: message.plan };
-      return;
-    }
-    if (message.type === 'aircraft') return this.chooseAircraft(player, host, message.archetype);
     if (message.type === 'ready') {
       if (this.phase !== 'briefing') return;
       if (!player.seat) return 'Choose a seat first.';
@@ -670,6 +648,33 @@ export class Room {
         aircraft.state.assist = !aircraft.state.assist;
         break;
     }
+  }
+
+  private handleBriefingPlan(id: string, player: Player, host: boolean, message: BriefingPlanMessage): string | undefined {
+    if (this.phase !== 'briefing') return 'Return to the briefing to change the mission.';
+    const arcade = this.mode === 'arcade';
+    if (arcade && !player.profileId) return 'Open a flight profile first.';
+    if (message.type === 'plan') {
+      if (!host) return 'Only the host chooses the mission. Suggest one instead.';
+      const problem = planProblem(message.plan, this.mode, arcade ? this.crewAccess() : undefined);
+      if (problem) return problem;
+      this.setPlan(message.plan);
+      this.arrange();
+      return;
+    }
+    if (message.type === 'suggest') {
+      if (host) return 'The host chooses the mission directly.';
+      if (!message.plan) {
+        if (this.suggestion?.by === id) this.suggestion = undefined;
+        return;
+      }
+      const problem = planProblem(message.plan, this.mode, arcade ? this.crewAccess() : undefined);
+      if (problem) return problem;
+      if (sameMission(message.plan, this.plan)) return 'That mission is already chosen.';
+      this.suggestion = { by: id, plan: message.plan };
+      return;
+    }
+    return this.chooseAircraft(player, host, message.archetype);
   }
 
   /**

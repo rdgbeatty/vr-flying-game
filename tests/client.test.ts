@@ -9,6 +9,7 @@ import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src
 import type { Activity } from '../src/shared/strike.ts';
 import { panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
 import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
+import { readyAfterMenu } from '../src/client/menu-input.ts';
 import { controlGuide, holdLabel, telemetry, waypointText, weaponStatus } from '../src/client/flight-text.ts';
 import {
   aaRange, bakeRelief, chartLayers, openSea, distanceLabel, MapModel, waypointBearing,
@@ -396,6 +397,19 @@ function crew(snapshot: Snapshot, player: string, timing?: { fps: number; longes
   };
   return { menu, settings, taken, page, client, tick: (ms: number) => { clock += ms; } };
 }
+
+test('cockpit controls re-arm only after returning to neutral away from the crew screen', () => {
+  let ready = readyAfterMenu(true, true, false);
+  assert.equal(ready, false, 'menu focus disarms a held control');
+  ready = readyAfterMenu(ready, true, true);
+  assert.equal(ready, false, 'neutral at the screen does not count');
+  ready = readyAfterMenu(ready, false, false);
+  assert.equal(ready, false, 'leaving the screen while held does not arm');
+  ready = readyAfterMenu(ready, false, true);
+  assert.equal(ready, true, 'neutral away from the screen arms the control');
+  assert.equal(readyAfterMenu(ready, false, false), true, 'an armed control can be used away from the screen');
+  assert.equal(readyAfterMenu(true, true, true), false, 'menu focus also disarms a neutral control');
+});
 
 test('the crew screen gives a host pilot the aircraft and mission choices, and confirms destructive ones', () => {
   const strike = seated('separate', 'strike', { a: 'blue/pilot', b: 'orange/pilot' });

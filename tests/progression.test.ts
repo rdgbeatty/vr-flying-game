@@ -7,7 +7,7 @@ import test from 'node:test';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
 import { flyingRoom } from './rooms.ts';
 import type { Award } from '../src/server/profiles.ts';
-import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { Room } from '../src/server/room.ts';
 import { fromMission } from '../src/shared/missions/plan.ts';
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
@@ -116,6 +116,28 @@ test('only seated profiles earn, each kill count pays once per profile, and an e
   assert.equal(awards.at(-1)?.id, 'profile-a/starter/kills/1');
   assert.deepEqual(room.debrief('profile-a'), { run: 1, earnings: { kills: 0, time: 0, clear: 0, objective: 0 } },
     'the debrief counts only awards that paid');
+});
+
+test('briefing plan commands check membership, phase and profile before command permissions', () => {
+  const room = new Room('ABC1234567', { mode: 'arcade' });
+  const plan = fromMission('starter');
+  const commands = [
+    { v, type: 'plan', plan },
+    { v, type: 'suggest', plan: null },
+    { v, type: 'aircraft', archetype: 'trainer' },
+  ] as const satisfies readonly ClientMessage[];
+
+  for (const command of commands) assert.equal(room.handle('guest', command, 0), 'Join a room first.');
+  room.join('host');
+  room.join('guest');
+  for (const command of commands) assert.equal(room.handle('guest', command, 0), 'Open a flight profile first.');
+
+  room.setProfile('host', 'new', fresh());
+  room.begin();
+  assert.equal(room.snapshot().phase, 'flying');
+  for (const command of commands) {
+    assert.equal(room.handle('guest', command, 0), 'Return to the briefing to change the mission.');
+  }
 });
 
 test('a guest suggests a mission they opened, the host accepts, and a new attempt needs the crew that opened it', () => {

@@ -30,13 +30,13 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `lobby/desktop-lobby.ts`, `flight-panel.ts` | DOM views of `index.html`: the lobby tiles, and the seated panel with comfort settings. |
 | `lobby/immersive-lobby.ts`, `immersive-menu.ts` | The VR lobby: a touch panel within reach, drawn on a canvas. Touch, thumbstick with A/X, and B/Y for back. |
 | `thumbnails.ts` | Aircraft pictures for the lobby tiles, rendered once at load from the procedural models. |
-| `input.ts` | `CockpitInput`: keyboard, mouse, gamepad and tracked controllers to commands and actions. It reads capabilities and settings and never sets them. |
+| `input.ts`, `menu-input.ts` | `CockpitInput` samples keyboard, mouse, gamepad and tracked controllers. `readyAfterMenu()` defines when immersive controls resume after the crew screen takes focus. |
 | `cockpit.ts`, `cockpit-layout.ts`, `instruments.ts`, `strike-panel.ts`, `gunner-scope.ts` | The local cockpit: control positions, each seat's consoles (`panelSpec`, built from `scene-assets/control-panel.scene-asset.ts`), instruments and displays. |
 | `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering, and samples the seat-local head and hand poses sent for the crewmate's figure. |
 | `crew-figure.ts` | `CrewFigure`: the crewmate seated in a shared cabin, from snapshot poses (`shared/crew-pose.ts`) or posed at the controls ([ADR 28](adr/28-crewmate-figures.md)). |
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
-| `visuals.ts`, `strike-view.ts`, `objective-views.ts` | Aircraft, targets, effects and audio in the world, plus the convoy and bomber-gate cues. |
+| `visuals.ts`, `strike-view.ts`, `objective-views.ts` | Aircraft, targets, effects and audio in the world, plus the convoy and bomber-gate cues. `StrikeView.receiveEvents()` handles event-driven effects, warnings and sounds. |
 | `map-model.ts`, `map-display.ts`, `waypoint-cue.ts` | The moving map ([ADR 38](adr/38-cockpit-map.md)): what each snapshot puts on it (pure), the canvas drawn for the console screen and the desktop overlay, and the pilot's HUD waypoint caret. |
 | `connection.ts` | WebSocket with ping, timeout and reconnect. |
 
@@ -54,6 +54,7 @@ For incoming client messages, [readClientMessage](../src/shared/protocol.ts) par
 | HUD or control-guide text | `flight-text.ts` |
 | Controller or keyboard mapping | `input.ts` and `cockpit-layout.ts` |
 | A new client-to-server message | `shared/protocol.ts` (type, `readClientMessage`, `PROTOCOL_VERSION`), `server/room-server.ts` or `server/room.ts`, and `client/session.ts`. Deploy the Worker with Wrangler. |
+| Briefing mission choices and suggestions | Start at [`Room.handleBriefingPlan`](../src/server/room.ts) for `plan`, `suggest`, and `aircraft`. Verify in [`progression.test.ts`](../tests/progression.test.ts). |
 | A new mission on an existing objective | Add an entry to [`missions`](../src/shared/missions/catalog.ts) in picker order and give it `after`, `suited` and `rewards`. Both lobbies derive their order from the catalog. Add target or route data in `shared/missions/` and a goal label in [`lobby-text.ts`](../src/client/lobby/lobby-text.ts). Verify in [`catalog.test.ts`](../tests/catalog.test.ts). |
 | A new objective kind | A class in `server/objectives/` implementing `Objective`, a case in `createObjective` in `server/strike.ts`, and any world cue in `client/objective-views.ts`. |
 | Theater staging | Start at [`ScriptedObjective.stage`](../src/server/objectives/scripted.ts) and the mission script in [`server/mission-runtime/script.ts`](../src/server/mission-runtime/script.ts). Verify in [`mission-runtime.test.ts`](../tests/mission-runtime.test.ts). |
