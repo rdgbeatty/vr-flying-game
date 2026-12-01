@@ -1,9 +1,11 @@
 import type { HeadsetFrameReport } from '../shared/protocol.ts';
+import { FrameWorkTiming } from './frame-work-timing.ts';
 
 const reportDurationMs = 10_000;
 const maxReportDurationMs = 30_000;
 
 export class FrameTiming {
+  readonly work = new FrameWorkTiming();
   fps = 0;
   frameMs = 0;
   longestMs = 0;
@@ -27,17 +29,19 @@ export class FrameTiming {
   }
 
   pause() {
+    this.work.enabled = false;
     this.previous = this.elapsed = this.count = this.longest = this.slow = 0;
     this.clearReport();
   }
 
   sample(now: number, reportHeadset = false) {
+    this.work.enabled = reportHeadset;
+    if (!reportHeadset) this.clearReport();
     const gap = now - this.previous;
     const first = this.previous === 0;
     this.previous = now;
     if (first || gap <= 0) return;
     const slow = gap > 1500 / this.targetHz;
-    if (!reportHeadset) this.clearReport();
     const report = reportHeadset ? this.collectReport(gap, slow) : undefined;
     this.elapsed += gap;
     this.count++;
@@ -76,12 +80,14 @@ export class FrameTiming {
       p95Ms: percentile === overflow ? this.reportPeak : Math.min(percentile, this.reportPeak),
       peakMs: this.reportPeak,
       slowFrames: this.reportSlow,
+      work: this.work.summary(),
     };
     this.clearReport();
     return report;
   }
 
   private clearReport() {
+    this.work.clear();
     if (!this.reportFrames) return;
     this.frameBuckets.fill(0);
     this.reportElapsed = this.reportFrames = this.reportPeak = this.reportSlow = 0;

@@ -352,11 +352,15 @@ test('headset timing reports a ten-second window and discards a pause', () => {
   const timing = new FrameTiming();
   timing.reset(72);
   timing.sample(1000, true);
+  timing.work.cpuUpdate.add(20);
+  timing.work.cpuRender.add(20);
   for (let frame = 1; frame <= 180; frame++) assert.equal(timing.sample(1000 + frame * 14, true), undefined);
   timing.pause();
   timing.sample(100_000, true);
   let report;
   for (let frame = 1; frame <= 723; frame++) {
+    timing.work.cpuUpdate.add(frame % 2 ? 1.25 : 2.5);
+    timing.work.cpuRender.add(3);
     report = timing.sample(100_000 + frame * 14, true);
     if (report) break;
   }
@@ -366,6 +370,11 @@ test('headset timing reports a ten-second window and discards a pause', () => {
   assert.equal(report.p95Ms, 14);
   assert.equal(report.peakMs, 14);
   assert.equal(report.slowFrames, 0);
+  assert.deepEqual(report.work, {
+    cpuUpdate: { samples: 715, p50Ms: 1.25, p95Ms: 2.5, peakMs: 2.5 },
+    cpuRender: { samples: 715, p50Ms: 3, p95Ms: 3, peakMs: 3 },
+    gpuRender: null,
+  });
 });
 
 test('headset reports are local, rate limited, and attributed to independent seated clients', async (t) => {
@@ -393,15 +402,22 @@ test('headset reports are local, rate limited, and attributed to independent sea
     runtime: 'quest', windowMs: 10_000, frames: 720, p95Ms: 14, peakMs: 32, slowFrames: 2,
     refreshHz: 72, renderScale: 0.82, rttMs: 10,
   };
+  const work = {
+    cpuUpdate: { samples: 720, p50Ms: 1, p95Ms: 2, peakMs: 3 },
+    cpuRender: { samples: 719, p50Ms: 2, p95Ms: 3, peakMs: 4 },
+    gpuRender: { samples: 89, p50Ms: 4, p95Ms: 5, peakMs: 6 },
+  };
   pilot.send('headset-timing', { report });
   pilot.send('claim', { seat: 'blue/pilot' });
   gunner.send('claim', { seat: 'blue/observer' });
   await gunner.wait('snapshot', (entry) => entry.seats[0].occupant === welcome.playerId && entry.seats[1].occupant === guest.playerId);
   gunner.send('headset-timing', { report: { ...report, slowFrames: 800 } });
   await gunner.wait('error');
+  gunner.send('headset-timing', { report: { ...report, work: { ...work, gpuRender: { ...work.gpuRender, samples: 721 } } } });
+  await gunner.wait('error');
   pilot.send('headset-timing', { report: { ...report, playerId: welcome.playerId } });
   pilot.send('headset-timing', { report: { ...report, frames: 500 } });
-  gunner.send('headset-timing', { report: { ...report, refreshHz: null, renderScale: 0.72 } });
+  gunner.send('headset-timing', { report: { ...report, refreshHz: null, renderScale: 0.72, work } });
   gunner.send('ping', { sent: 123 });
   await gunner.wait('pong');
   let lines: string[] = [];
@@ -416,8 +432,10 @@ test('headset reports are local, rate limited, and attributed to independent sea
   const second = records.find((sample) => sample.seat === 'observer');
   assert.equal(first.fps, 72);
   assert.equal(first.mission, 'escort');
+  assert.equal(first.work, undefined);
   assert.equal(second.renderScale, 0.72);
   assert.equal(second.refreshHz, null);
+  assert.deepEqual(second.work, work);
   assert.notEqual(first.headset, second.headset);
   assert.ok(records.every((sample) => !sample.playerId && !sample.code && Number.isFinite(sample.server.peakTimerGapMs)));
 });

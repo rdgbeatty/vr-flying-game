@@ -35,6 +35,29 @@ export class ImmersiveMode {
     this.settings = settings;
     this.events = events;
     this.renderScale = settings.value.vrResolution;
+    const { renderer } = world;
+    const work = this.timing.work;
+    const render = renderer.render;
+    renderer.render = (scene, camera) => {
+      if (!work.enabled || scene !== world.scene || camera !== world.camera) {
+        render.call(renderer, scene, camera);
+        return;
+      }
+      const gpu = work.beginGpu(renderer.getContext());
+      const start = performance.now();
+      try { render.call(renderer, scene, camera); }
+      finally {
+        work.cpuRender.add(performance.now() - start);
+        if (gpu) work.endGpu();
+      }
+    };
+    const resetGpu = () => work.disposeGpu();
+    renderer.domElement.addEventListener('webglcontextrestored', resetGpu);
+    world.addCleanup(() => {
+      renderer.render = render;
+      renderer.domElement.removeEventListener('webglcontextrestored', resetGpu);
+      resetGpu();
+    });
     world.renderer.xr.setFramebufferScaleFactor(this.renderScale);
     for (const hand of ['left', 'right'] as const) {
       world.input.xr.visualAdapters.controller[hand].toggleVisual(false);
@@ -122,6 +145,7 @@ export class ImmersiveMode {
   private end() {
     this.active = false;
     this.timing.reset(60);
+    this.timing.work.disposeGpu();
     this.events.ended();
   }
 }

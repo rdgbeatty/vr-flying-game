@@ -495,13 +495,20 @@ class FlightGame {
 
   update(dt: number) {
     const now = performance.now();
+    const report = this.xr.sample(now, this.session.headsetLogging && this.enabled(), this.connection.rtt);
+    if (report) this.session.send({ type: 'headset-timing', report });
+    const work = this.xr.timing.work;
+    const start = work.enabled ? performance.now() : 0;
+    this.updateFrame(dt, now);
+    if (work.enabled) work.cpuUpdate.add(performance.now() - start);
+  }
+
+  private updateFrame(dt: number, now: number) {
     this.connection.service(now);
     if (this.handoff.update(now, this.xr.active)) {
       this.session.setNotice('Seat change timed out. Try again.');
       this.render();
     }
-    const report = this.xr.sample(now, this.session.headsetLogging && this.enabled(), this.connection.rtt);
-    if (report) this.session.send({ type: 'headset-timing', report });
     for (const view of this.views.values()) if (view.root.visible) view.render(now);
 
     const { flight, station, definition, capabilities } = this.session.seat;

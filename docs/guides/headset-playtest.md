@@ -24,6 +24,8 @@ npx wrangler tail --format json
 
 In local Node play, reports append to `.iwsdk/diagnostics/headsets-<port>.jsonl`. The IWSDK development server uses `headsets-dev.jsonl`. Each connection gets a temporary ID to distinguish simultaneous players. Filter by `"runtime":"quest"` when analyzing Quest hardware. Reports include browser callback FPS, the estimated 95th-percentile frame interval in 1 ms buckets, peak interval, slow frames, headset refresh rate when reported, render scale, round-trip time, mission, and seat. A slow frame interval exceeds one and a half refresh intervals. The server fields summarize recent scheduling gaps of at least 50 ms and simulation time skipped during catch-up. Compare runs with the same mission and seat.
 
+The optional `work` field reports sample counts, median, 95th percentile and peak in milliseconds. `cpuUpdate` measures elapsed time in the game's update. `cpuRender` measures main-scene render submission on the browser main thread. `gpuRender` measures the main scene's WebGL work about once every eight frames and is `null` when no valid samples are available. The main-scene timings cover the headset view. The optional Glide cockpit monitor runs inside the game update, so its GPU work sits outside the main-scene GPU query. These timings are collected during normal play without USB debugging or an additional headset app. Compare them with the 13.9 ms deadline at 72 Hz or 11.1 ms at 90 Hz. CPU submission and GPU work can overlap, and headset compositor timing is outside the browser measurements.
+
 ## Local headset testing over Wi-Fi
 
 Use these steps when serving a development build directly from your LAN. In this setup, the Node server serves the game files and multiplayer on the same hostname and port.

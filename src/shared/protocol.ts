@@ -25,12 +25,26 @@ export interface GameListing {
   players: number;
 }
 
+export interface FrameCost {
+  samples: number;
+  p50Ms: number;
+  p95Ms: number;
+  peakMs: number;
+}
+
+export interface HeadsetFrameWork {
+  cpuUpdate: FrameCost;
+  cpuRender: FrameCost;
+  gpuRender: FrameCost | null;
+}
+
 export interface HeadsetFrameReport {
   windowMs: number;
   frames: number;
   p95Ms: number;
   peakMs: number;
   slowFrames: number;
+  work?: HeadsetFrameWork;
 }
 
 export interface HeadsetReport extends HeadsetFrameReport {
@@ -156,6 +170,15 @@ function record(value: unknown): Record<string, unknown> | null {
     value as Record<string, unknown> : null;
 }
 
+function readFrameCost(value: unknown, frames: number, windowMs: number): FrameCost | null {
+  const data = record(value);
+  if (!data) return null;
+  const { samples, p50Ms, p95Ms, peakMs } = data;
+  if (!validSequence(samples) || samples < 1 || samples > frames ||
+    !bounded(peakMs, 0, windowMs) || !bounded(p95Ms, 0, peakMs) || !bounded(p50Ms, 0, p95Ms)) return null;
+  return { samples, p50Ms, p95Ms, peakMs };
+}
+
 function readHeadsetReport(value: unknown): HeadsetReport | null {
   const data = record(value);
   if (!data) return null;
@@ -166,7 +189,17 @@ function readHeadsetReport(value: unknown): HeadsetReport | null {
     (runtime !== 'quest' && runtime !== 'emulated' && runtime !== 'webxr') ||
     (refreshHz !== null && !bounded(refreshHz, 20, 300)) || !bounded(renderScale, 0.25, 2) ||
     (rttMs !== null && !bounded(rttMs, 0, 5000))) return null;
-  return { windowMs, frames, p95Ms, peakMs, slowFrames, runtime, refreshHz, renderScale, rttMs };
+  const report: HeadsetReport = { windowMs, frames, p95Ms, peakMs, slowFrames, runtime, refreshHz, renderScale, rttMs };
+  if (data.work !== undefined) {
+    const work = record(data.work);
+    if (!work) return null;
+    const cpuUpdate = readFrameCost(work.cpuUpdate, frames, windowMs);
+    const cpuRender = readFrameCost(work.cpuRender, frames, windowMs);
+    const gpuRender = readFrameCost(work.gpuRender, frames, windowMs);
+    if (!cpuUpdate || !cpuRender || (work.gpuRender !== null && !gpuRender)) return null;
+    report.work = { cpuUpdate, cpuRender, gpuRender };
+  }
+  return report;
 }
 
 export function readClientMessage(json: string): ClientMessage | null {
