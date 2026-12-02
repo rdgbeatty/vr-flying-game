@@ -1,6 +1,5 @@
 import type { CrewReadout } from './weapons.ts';
 import type { DefenseSnapshot } from './missions/defense.ts';
-import type { ConvoySnapshot } from './missions/escort.ts';
 import type { Vec3 } from './flight-math.ts';
 import type { Activity } from './missions/catalog.ts';
 
@@ -59,7 +58,6 @@ export interface StrikeSnapshot {
   /** `unmarked`: set by the client for hidden theater units not yet found, which stay off the map and sights. */
   targets: { id: string; health: number; position?: Vec3; active?: boolean; unmarked?: true }[];
   theater?: import('./missions/theater/types.ts').TheaterSnapshot;
-  convoy?: ConvoySnapshot;
   defense?: DefenseSnapshot;
   aircraftLosses?: number;
   flak?: FlakFlight[];

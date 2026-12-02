@@ -1,0 +1,52 @@
+import type { Vec3 } from '../../flight-math.ts';
+import { maps } from '../../maps.ts';
+import { hollowCoastRoads } from '../../terrain/hollow-coast-sites.ts';
+import type { TheaterData, Unit, Waypoint } from './types.ts';
+
+const terrain = maps['hollow-coast'].terrain;
+const ground = (x: number, z: number): Vec3 => [x, terrain.heightAt(x, z), z];
+const road = (name: string) => hollowCoastRoads.find(road => road.name === name)!.points.map(([x, z]) => ground(x, z));
+const coast = road('Coast Road');
+const valley = road('Valley Road');
+const pass = road('Pass Road');
+const gully = road('Gully Track');
+
+const gull: Waypoint = { label: 'Gull Field', position: ground(-4220, 3280) };
+const ferris: Waypoint = { label: 'Camp Ferris', position: ground(-120, -650) };
+const convoy = [gull.position, ...coast.slice(10, 21), ...valley.slice(15, 124), ferris.position];
+
+export const coastAmbushes = [
+  { id: 'east', progress: 0.33 },
+  { id: 'pass', progress: 0.37 },
+  { id: 'gully', progress: 0.74 },
+  { id: 'gorge', progress: 0.83 },
+] as const;
+
+const routes: TheaterData['routes'] = {
+  convoy,
+  east: [...coast.slice(20, 41).reverse(), ...valley.slice(15, 124), ferris.position],
+  pass: [...pass.slice(0, 11).reverse(), coast[10], ...coast.slice(11, 21), ...valley.slice(15, 124), ferris.position],
+  gully: [...gully, ...valley.slice(78, 124), ferris.position],
+  gorge: [...valley.slice(123, 158).reverse(), ferris.position],
+};
+const sites = Object.fromEntries(coastAmbushes.map(({ id }, index) => [id, {
+  label: ['Coastal plain patrol', 'Pass Road patrol', 'Hook Gully patrol', 'Gorge patrol'][index], position: routes[id][0],
+}]));
+const units: Unit[] = coastAmbushes.flatMap(({ id }, group) =>
+  Array.from({ length: 4 }, (_, index): Unit => ({
+    id: id + '-' + (index + 1), group: id, kind: 'vehicle', position: routes[id][0], health: 38, points: 50,
+    behavior: { kind: 'route', route: id, speed: [18, 23, 20, 19][group], offset: -index * 12 },
+    attack: { asset: 'convoy', range: 150, damage: 2, interval: 90 },
+  })));
+
+export const coastEscortTheater: TheaterData = {
+  units, routes, sites,
+  groups: Object.fromEntries(coastAmbushes.map(({ id }) => [id, { site: id }])),
+  airfields: { gull }, zones: {},
+  assets: { convoy: { label: 'Convoy', position: convoy[0], health: 100, route: { route: 'convoy', speed: 10 } } },
+  stages: {
+    escort: { text: 'Escort the convoy to Camp Ferris', waypoints: [ferris] },
+    secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris] },
+  },
+  objectives: { rescued: 'primary' },
+};

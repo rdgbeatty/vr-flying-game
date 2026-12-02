@@ -7,6 +7,9 @@ import { aircraftDefinitions, wrapAngle, type AircraftDefinition } from '../src/
 import { rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
 import { arcPracticeTargets } from '../src/shared/missions/outer-island.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
+import { convoyEnd, convoyStart, islandEscortTheater } from '../src/shared/missions/escort.ts';
+import { maps } from '../src/shared/maps.ts';
+import { theaterTargets } from '../src/client/theater-targets.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 import { trainerAim } from './trainer-aim.ts';
 import type { AircraftSnapshot, ClientMessage, Snapshot } from '../src/shared/protocol.ts';
@@ -54,7 +57,14 @@ function trace(page: Page) {
     ws.on('framereceived', ({ payload }) => {
       const message = JSON.parse(payload.toString());
       if (message.type === 'snapshot') {
-        if (snapshot?.code !== message.code) history.clear();
+        const previous = snapshot?.code === message.code ? snapshot : undefined;
+        if (!previous) history.clear();
+        const strike = message.strike as Snapshot['strike'];
+        if (strike?.activity === 'escort' && strike.theater) {
+          strike.targets = theaterTargets(strike, islandEscortTheater, (x, z) => maps.island.terrain.heightAt(x, z), previous?.strike);
+          // The two connections can receive health deltas on different frames. Compare expanded state.
+          strike.theater.health = [];
+        }
         snapshot = message;
         history.set(message.tick, message);
         if (history.size > 200) history.delete(history.keys().next().value!);
@@ -457,12 +467,13 @@ async function remainingScenarios() {
   await a.keyboard.press('h');
   const convoyMotion = await until('The convoy should move with Route Assist active', () => {
     const snap = bTrace.latest();
-    return snap?.aircraft[0].headingHold && (snap.strike?.convoy?.progress ?? 0) > 0.04 ? snap : undefined;
+    const asset = snap?.strike?.theater?.assets?.[0];
+    return snap?.aircraft[0].headingHold && asset && asset[3] < convoyStart[2] - 16 ? snap : undefined;
   });
   const pilotMotion = await until('Both clients should receive the same moving-target tick', () =>
     aTrace.atTick(convoyMotion.tick));
   assert.deepEqual(pilotMotion.strike, convoyMotion.strike);
-  assert.notDeepEqual(convoyMotion.strike?.targets[0].position, [-316, 0, 105]);
+  assert.notDeepEqual(convoyMotion.strike?.targets[0].position, islandEscortTheater.units[0].position);
 
   const movingAim = (index: number): Vec3 => {
     const snapshot = bTrace.latest()!;
@@ -499,7 +510,10 @@ async function remainingScenarios() {
     }
     await until('A burst should disable the tracked moving target', () => targetHealth(index) === 0);
   };
-  const pointScout = (index: number) => pointGunner(movingAim(index), 2);
+  const pointScout = (index: number) => {
+    const aim = movingAim(index);
+    return pointGunner(aim, aim[1] + 2);
+  };
   await trackWithTurret(0, pointScout);
   await b.keyboard.press('g');
   await until('The other station should see the selected burst cannon', () => craft(aTrace, 'blue')?.crew?.weapon === 'burst');
@@ -512,7 +526,8 @@ async function remainingScenarios() {
   await until('The pilot should be able to reengage Route Assist', () => craft(bTrace, 'blue')?.headingHold);
   await a.getByText('Convoy secured · 600 pts', { exact: true }).waitFor({ timeout: 35_000 });
   const victory = bTrace.latest()!;
-  assert.equal(victory.strike?.convoy?.progress, 1);
+  assert.deepEqual(victory.strike?.theater?.assets?.[0].slice(1), convoyEnd);
+  assert.equal(victory.strike?.complete, true);
   const pilotVictory = await until('Both clients should see the same escort victory', () => aTrace.atTick(victory.tick));
   assert.deepEqual(pilotVictory.strike, victory.strike);
 
@@ -520,7 +535,8 @@ async function remainingScenarios() {
   await until('Escorting again should reset the convoy and enemies', () => bTrace.latest()?.strike?.run === 1);
   await b.getByText('Convoy lost · 0 pts', { exact: true }).waitFor({ timeout: 35_000 });
   const defeat = bTrace.latest()!;
-  assert.equal(defeat.strike?.convoy?.failed, true);
+  assert.equal(defeat.strike?.theater?.failed, true);
+  assert.equal(defeat.strike?.theater?.assets?.[0][0], 0);
   const pilotDefeat = await until('Both clients should see the same escort failure', () => aTrace.atTick(defeat.tick));
   assert.deepEqual(pilotDefeat.strike, defeat.strike);
   console.log('Fortress: shared moving targets, two side weapons, Route Assist override, synchronized rescue and loss');

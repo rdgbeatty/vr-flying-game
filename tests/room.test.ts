@@ -85,6 +85,7 @@ test('a solo observer gets a straight flight pass and a takeover warning near th
   const room = flyingRoom('0123456789', 'fortress', 'escort', 'standard');
   room.join('solo');
   room.handle('solo', { v, type: 'claim', seat: 'blue/observer' }, 0);
+  const startStrike = room.snapshot().strike!;
   const start = room.snapshot().aircraft[0];
   assert.equal(start.autopilot, 'active');
   assert.equal(room.snapshot().seats[0].occupant, null);
@@ -94,7 +95,7 @@ test('a solo observer gets a straight flight pass and a takeover warning near th
   for (let tick = 1; tick <= 30; tick++) room.step(tick * STEP * 1000);
   const running = room.snapshot();
   assert.ok(running.aircraft[0].crew!.ammo.turret < turretAmmo);
-  assert.ok(running.strike!.convoy!.progress > 0);
+  assert.notDeepEqual(running.strike!.theater!.assets, startStrike.theater!.assets);
   assert.ok(running.aircraft[0].position[2] < start.position[2] - 30);
 
   let nearEdge = running.aircraft[0];

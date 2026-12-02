@@ -8,6 +8,8 @@ export interface Unit extends MissionTarget {
   group: string;
   kind: UnitKind;
   behavior: UnitBehavior;
+  /** Uses the defense drones' fire cadence when a crew is in range. */
+  droneFire?: true;
   /** Fires at a friendly asset while alive, spawned, within range and with a clear line of sight. */
   attack?: AssetAttack;
   /** Drawn like any unit but left off the map and sights until the script reveals it. */

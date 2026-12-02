@@ -87,7 +87,7 @@ function aircraftSnapshot({ spawn, state, generation, health, respawnAt, boundar
     id: spawn.id, archetype: spawn.archetype, generation, aim: { ...aim },
     position: [...state.position], velocity: [...state.velocity], orientation: [...state.orientation],
     throttle: state.throttle, assist: state.assist,
-    ...(definition.theater ? { health, respawnAt, boundary } : {}),
+    ...(definition.intensity === 'aa' ? { health, respawnAt, boundary } : {}),
     ...(route ? { route: { leg: routeLeg + 1, total: route.length } } : {}),
     ...(autopilot ? { autopilot: needsTakeover ? 'take-controls' as const : 'active' as const } : {}),
     ...(weapons ? { weapons: { ...weapons } } : {}),
@@ -571,7 +571,7 @@ export class Room {
     }
     if (!player.seat) return;
     const aircraft = this.aircraft.get(player.seat.aircraftId);
-    if (!aircraft || this.definition.theater && (!aircraft.health || this.phase === 'debrief')) return;
+    if (!aircraft || this.definition.intensity === 'aa' && (!aircraft.health || this.phase === 'debrief')) return;
     const station = aircraft.config.stations.find((station) => station.role === player.seat!.role)!;
     if ((message.type === 'aim' || message.type === 'flight') && message.pose) {
       player.pose = { value: message.pose, expires: now + POSE_TIMEOUT_MS };
@@ -635,7 +635,7 @@ export class Room {
         }
         break;
       case 'reset':
-        if (this.definition.theater) break;
+        if (this.definition.intensity === 'aa') break;
         if (this.definition.followsLead && aircraft === this.lead && this.strike) {
           this.retry();
           break;
@@ -756,7 +756,7 @@ export class Room {
     const { definition } = this;
     const map = maps[definition.map];
     const { bounds, terrain, servicePoints } = map;
-    const theater = Boolean(definition.theater);
+    const theater = definition.intensity === 'aa';
     const live = this.liveTheaterAircraft;
     live.length = 0;
     if (theater && this.phase === 'flying') {

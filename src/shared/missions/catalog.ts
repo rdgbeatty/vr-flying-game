@@ -10,7 +10,11 @@ import type { MapId } from '../maps.ts';
 import type { RewardBucket } from '../rewards.ts';
 import { weapons, type WeaponId } from '../weapons.ts';
 import { defenseApproach, defenseDrones } from './defense.ts';
-import { escortApproach, escortEnemies, escortRoute } from './escort.ts';
+import { escortApproach, escortRoute, islandEscortTheater } from './escort.ts';
+import { coastEscortTheater } from './theater/coast-escort.ts';
+import { interdictionTheater } from './theater/interdiction.ts';
+import { interceptTheater } from './theater/intercept.ts';
+import { supplyRunTheater } from './theater/supply-run.ts';
 import { arcPracticeTargets, outerTargets } from './outer-island.ts';
 import { crewApproach, rangeApproach, rangeMarkerHeight, rangeTargets } from './range.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.ts';
@@ -20,7 +24,7 @@ import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.t
 // Arcade missions open by completing the mission named in `after`; `practice` missions are for test rooms only.
 
 /** How the server runs the mission. Each kind has an objective in `server/objectives/`. */
-export type ObjectiveKind = 'flight' | 'targets' | 'range' | 'escort' | 'defense' | 'scripted';
+export type ObjectiveKind = 'flight' | 'targets' | 'range' | 'defense' | 'scripted';
 
 export interface MissionTarget {
   id: string;
@@ -28,6 +32,7 @@ export interface MissionTarget {
   health: number;
   points: number;
   kind?: UnitKind;
+  model?: 'bomber';
 }
 
 /** Starting rounds for a pilot weapon: a full mount, none, unlimited, or an exact count. */
@@ -56,7 +61,7 @@ export interface MissionDefinition<Id extends string = Activity> {
   route?: readonly Vec3[];
   maxAircraft: number;
   /** What every aircraft on the mission must carry. Only what the mission cannot work without. */
-  needs: { weapon?: true; bomb?: true; pilotWeapon?: WeaponId };
+  needs: { weapon?: true; bomb?: true; rotary?: true; pilotWeapon?: WeaponId };
   /** The mission and its shots pause while the lead aircraft has no pilot. */
   needsPilot?: true;
   /** Resetting the lead aircraft restarts the mission, because the objective follows it. */
@@ -137,7 +142,7 @@ export const missions = {
   // The convoy sets the pace, so there is no time bucket.
   escort: {
     label: 'Convoy escort', after: 'crew', suited: ['fortress', 'helicopter'], rewards: [kills(), clear(80)],
-    map: 'island', objective: 'escort', targets: escortEnemies, markerHeight: 61,
+    map: 'island', objective: 'scripted', theater: islandEscortTheater, targets: islandEscortTheater.units, markerHeight: 61,
     loadout: { gun: 'full', bomb: 'full' }, spawn: { position: escortApproach, heading: 0, spacing: [30, 6, 0] },
     route: escortRoute, maxAircraft: 2, needs: { weapon: true }, needsPilot: true,
   },
@@ -187,6 +192,43 @@ export const missions = {
     ...theater(searchTheater),
     spawn: { position: [-300, 300, 2800], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-250, 150, 2300] },
   },
+  // Task 9.9 theater missions
+  'coast-escort': {
+    label: 'Hollow Coast convoy escort', after: 'theater-strike',
+    suited: ['fortress', 'helicopter', 'bulwark'],
+    rewards: [kills(14), time(960, 840), clear(85), objective({ rescued: 55 })],
+    map: 'hollow-coast', objective: 'scripted', theater: coastEscortTheater, targets: coastEscortTheater.units, markerHeight: 5,
+    loadout: { gun: 'full', bomb: 'full' },
+    spawn: { position: [-4175, 180, 3820], rotaryPosition: [-4110, 65, 3310], heading: 0, spacing: [45, 0, 0] },
+    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
+  },
+  interdiction: {
+    label: 'Convoy interdiction', after: 'theater-strike',
+    suited: ['swift', 'bulwark', 'fortress'],
+    rewards: [kills(15, 15), time(810, 660), clear(85), objective({ stopped: 55 })],
+    map: 'hollow-coast', objective: 'scripted', theater: interdictionTheater, targets: interdictionTheater.units, markerHeight: 5,
+    loadout: { gun: 'full', bomb: 'full' },
+    spawn: { position: [1750, 230, 2450], heading: 0, spacing: [45, 0, 0] },
+    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
+  },
+  intercept: {
+    label: 'Intercept', after: 'theater-strike',
+    suited: ['swift', 'trainer', 'bulwark'],
+    rewards: [kills(11), time(800, 730), clear(50),
+      objective({ 'wave-1': 20, 'wave-2': 20, 'wave-3': 20, 'wave-4': 20 })],
+    map: 'hollow-coast', objective: 'scripted', theater: interceptTheater, targets: interceptTheater.units,
+    loadout: { gun: 'full', bomb: 'none' },
+    spawn: { position: [-4200, 95, 3300], heading: 0, spacing: [45, 0, 0] },
+    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
+  },
+  'supply-run': {
+    label: 'Supply run', after: 'rotor-strike', suited: ['helicopter'],
+    rewards: [kills(20), time(960, 720), clear(115), objective({ gorge: 55, millbridge: 55, watch: 55 })],
+    map: 'hollow-coast', objective: 'scripted', theater: supplyRunTheater, targets: supplyRunTheater.units, markerHeight: 5,
+    loadout: { gun: 'full', bomb: 'none' },
+    spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },
+    maxAircraft: 2, needs: { rotary: true }, needsPilot: true, intensity: 'aa',
+  },
   'runtime-practice': {
     label: 'Theater runtime practice', practice: true, suited: ['trainer'], rewards: [],
     map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
@@ -203,6 +245,7 @@ export const mission = (id: Activity): MissionDefinition => missions[id];
 export function missionBlocker(id: Activity, archetype: Archetype): string | undefined {
   const { needs } = mission(id);
   const aircraft = aircraftDefinitions[archetype];
+  if (needs.rotary && aircraft.model !== 'rotary-wing') return 'needs a helicopter';
   const can = aircraftCapabilities(aircraft);
   if (needs.bomb && !can.bombs) return 'needs a bomb mount';
   if (needs.weapon && !can.pilotGuns && !can.gunner) return 'needs a weapon';

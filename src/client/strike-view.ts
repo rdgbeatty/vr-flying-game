@@ -21,7 +21,6 @@ import type { AircraftView } from './visuals.ts';
 
 /** Enough target slots for the mission with the most targets. */
 const targetSlots = Math.max(...Object.values(missions).filter(m => m.objective !== 'scripted').map(({ targets }) => targets.length));
-const convoyMarkerHeight = 61;
 const tracer = new CylinderGeometry(0.15, 0.15, 1, 5);
 const burst = new IcosahedronGeometry(1, 1);
 const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
@@ -106,14 +105,15 @@ class StrikeAudio {
 }
 
 export async function createStrikeView(world: World) {
-  const [targets, trucks, drones, armored, bunkers] = await Promise.all([
+  const [targets, truck, drones, armored, bunkers, bomber] = await Promise.all([
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('rangeTarget'))),
-    Promise.all([0, 1, 2].map(() => world.assets.instantiate<Group>('convoyTruck'))),
+    world.assets.instantiate<Group>('convoyTruck'),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('defenseDrone'))),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('armoredTarget'))),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('bunkerTarget'))),
+    world.assets.instantiate<Group>('bomber'),
   ]);
-  return new StrikeView(world, targets, trucks, drones, armored, bunkers);
+  return new StrikeView(world, targets, truck, drones, armored, bunkers, bomber);
 }
 
 export class StrikeView {
@@ -138,8 +138,9 @@ export class StrikeView {
   private readonly defenseCue = new DefenseCue();
   private readonly assetCue = new AssetCue();
   private readonly convoy: ConvoyView;
-  private readonly prototypes: Record<UnitKind, Group>;
+  private readonly prototypes: Record<UnitKind | 'bomber', Group>;
   private theater?: TheaterView;
+  private convoyIndex = -1;
   private movePeriod = 50;
   private readonly direction = new Vector3();
   private readonly end = new Vector3();
@@ -156,9 +157,9 @@ export class StrikeView {
   dropReady = false;
   portsideAircraft?: (id: string) => AircraftView | undefined;
 
-  constructor(world: World, models: Group[], trucks: Group[], drones: Group[], armoredModels: Group[], bunkerModels: Group[]) {
+  constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group) {
     this.prototypes = { unarmored: models[0].clone(), armored: armoredModels[0].clone(), bunker: bunkerModels[0].clone(),
-      vehicle: trucks[0].clone(), air: drones[0].clone() };
+      vehicle: truck.clone(), air: drones[0].clone(), bomber };
     this.root.name = 'Strike training range';
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
@@ -218,7 +219,7 @@ export class StrikeView {
     this.waypointMarker.scale.set(0.028, 0.028, 1);
     this.waypoint.add(this.waypointBeam, this.waypointGate, this.waypointMarker);
     this.root.add(this.waypoint);
-    this.convoy = new ConvoyView(trucks, convoyMarkerHeight);
+    this.convoy = new ConvoyView(truck);
     this.root.add(this.convoy.root, this.defenseCue.root, this.assetCue.root);
     world.createTransformEntity(this.root);
   }
@@ -259,14 +260,15 @@ export class StrikeView {
     const markerHeight = glide ? (air ? 0 : 2) : definition.markerHeight ?? airMarkerHeight;
     if (fresh) {
       this.theater?.dispose();
+      this.convoyIndex = Object.keys(definition.theater?.assets ?? {}).indexOf('convoy');
       this.theater = definition.theater ? new TheaterView(definition.theater, this.prototypes) : undefined;
       if (this.theater) this.root.add(this.theater.root);
     }
     this.theater?.receive(snapshot, fresh, designation);
     this.placeWaypoint(snapshot, terrain);
     this.defenseCue.receive(snapshot, fresh, flight, observer);
-    this.convoy.receive(snapshot, fresh);
-    this.assetCue.receive(snapshot, fresh);
+    this.convoy.receive(snapshot, fresh, this.convoyIndex);
+    this.assetCue.receive(snapshot, fresh, this.convoyIndex);
     this.dropReady = this.defenseCue.dropReady;
     for (const [index, target] of this.targets.entries()) {
       const info = snapshot.theater ? undefined : snapshot.targets[index];
@@ -427,11 +429,11 @@ export class StrikeView {
 
   render(now: number) {
     if (!this.snapshot) return;
-    this.theater?.render(clamp((now - this.arrivedAt) / this.movePeriod, 0, 1));
-    this.assetCue.render(clamp((now - this.arrivedAt) / this.movePeriod, 0, 1));
-    if (this.snapshot.convoy || this.snapshot.defense) {
-      const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
-      this.convoy.render(blend);
+    const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
+    this.theater?.render(blend);
+    this.assetCue.render(blend);
+    this.convoy.render(blend);
+    if (this.snapshot.defense) {
       for (const target of this.targets) {
         if (target.root.visible) target.root.position.lerpVectors(target.from, target.to, blend);
       }

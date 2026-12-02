@@ -20,7 +20,11 @@ import { theaterStrikeScript } from './mission-runtime/scripts/theater-strike.ts
 import { valleyRunScript } from './mission-runtime/scripts/valley-run.ts';
 import { AntiAir, type AATarget } from './mission-runtime/anti-air.ts';
 import { DefenseObjective } from './objectives/defense.ts';
-import { EscortObjective } from './objectives/escort.ts';
+import { islandEscortScript } from './mission-runtime/scripts/escort.ts';
+import { coastEscortScript } from './mission-runtime/scripts/coast-escort.ts';
+import { interdictionScript } from './mission-runtime/scripts/interdiction.ts';
+import { interceptScript } from './mission-runtime/scripts/intercept.ts';
+import { supplyRunScript } from './mission-runtime/scripts/supply-run.ts';
 import type { Objective, ObjectiveHost, Target } from './objectives/objective.ts';
 import { ScriptedObjective, type HealthCursor } from './objectives/scripted.ts';
 import { RangeObjective, TargetsObjective } from './objectives/targets.ts';
@@ -45,6 +49,10 @@ const turretLow: Vec3 = [-1.85, 3.3, -1.65];
 const turretHigh: Vec3 = [1.85, 5, 1.65];
 const droneLow: Vec3 = [-6.65, -0.97, -3.5];
 const droneHigh: Vec3 = [6.65, 1.16, 3.5];
+const bomberBodyLow: Vec3 = [-1.8, -2.4, -7.8];
+const bomberBodyHigh: Vec3 = [1.8, 2.6, 7.8];
+const bomberWingLow: Vec3 = [-12, -1, -2];
+const bomberWingHigh: Vec3 = [12, 0.6, 2];
 const armorLow: Vec3 = [-5.6, 0, -4];
 const armorHigh: Vec3 = [5.6, 6.2, 4];
 const bunkerLow: Vec3 = [-12, 0, -9];
@@ -97,14 +105,18 @@ const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = {
   'runtime-practice': practiceScript,
   // Task 9.8
   'theater-strike': theaterStrikeScript, 'valley-run': valleyRunScript, 'close-support': closeSupportScript, search: searchScript,
+  escort: islandEscortScript,
+  'coast-escort': coastEscortScript,
+  interdiction: interdictionScript,
+  intercept: interceptScript,
+  'supply-run': supplyRunScript,
 };
 
 function createObjective(activity: StrikeActivity, definition: MissionDefinition, intensity: DefenseIntensity,
   host: ObjectiveHost, terrain: Terrain): Objective {
   switch (definition.objective) {
-    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host, terrain);
+    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host, terrain, intensity);
     case 'range': return new RangeObjective();
-    case 'escort': return new EscortObjective(terrain);
     case 'defense': return new DefenseObjective(intensity, Boolean(definition.endless));
     default: return new TargetsObjective();
   }
@@ -156,7 +168,7 @@ export class StrikeRange {
     this.run = run;
     this.definition = mission(activity);
     this.lossLimit = aaTuning[intensity].lossLimit;
-    if (this.definition.theater) this.antiAir = new AntiAir(terrain, aaTuning[intensity],
+    if (this.definition.intensity === 'aa') this.antiAir = new AntiAir(terrain, aaTuning[intensity],
       (tick, kind, aircraft, position, end) => this.event(tick, kind, aircraft, position, end));
     this.rewards = rewards;
     this.armor = outerArmor[intensity];
@@ -373,6 +385,10 @@ export class StrikeRange {
 
   private targetCollision(target: Target, from: Vec3, direction: Vec3, traveled: number, end: number) {
     const position = target.position;
+    if (target.definition.model === 'bomber') {
+      return Math.min(collisionDistance(from, direction, position, bomberBodyLow, bomberBodyHigh, traveled, end),
+        collisionDistance(from, direction, position, bomberWingLow, bomberWingHigh, traveled, end));
+    }
     if (this.airTargets || target.definition.kind === 'air') return collisionDistance(from, direction, position, droneLow, droneHigh, traveled, end);
     if (target.definition.kind === 'armored') return collisionDistance(from, direction, position, armorLow, armorHigh, traveled, end);
     if (target.definition.kind === 'bunker') return collisionDistance(from, direction, position, bunkerLow, bunkerHigh, traveled, end);
@@ -538,12 +554,22 @@ export class StrikeRange {
     if (!this.finished) this.stepGlides(tick);
     for (let i = 0; i < this.drops.length;) {
       const drop = this.drops[i];
-      if (drop.style === 'enemy' && lead) drop.to = [...lead.position];
+      const victim = drop.style === 'enemy' ? this.antiAir?.aircraft.find(craft => craft.spawn.id === drop.aircraftId) : undefined;
+      if (drop.style === 'enemy') {
+        const position = victim?.state.position ?? (!this.antiAir ? lead?.position : undefined);
+        if (position) drop.to = [...position];
+      }
       if (drop.impact > tick) { i++; continue; }
       this.drops.splice(i, 1);
       if (drop.style === 'enemy') {
-        this.objective.enemyHit?.(this.host, drop.damage);
-        this.event(tick, 'hull', drop.aircraftId, drop.to);
+        if (this.antiAir) {
+          if (!victim?.health || this.finished || this.terrain.segmentBlocked(drop.from, drop.to)) continue;
+          victim.health = Math.max(0, victim.health - drop.damage);
+          this.event(tick, 'aircraft-hit', drop.aircraftId, drop.to, drop.from);
+        } else {
+          this.objective.enemyHit?.(this.host, drop.damage);
+          this.event(tick, 'hull', drop.aircraftId, drop.to);
+        }
         continue;
       }
       if (drop.style === 'payload') {
@@ -571,7 +597,7 @@ export class StrikeRange {
   }
 
   snapshot(owner: string | null, cursor?: HealthCursor): StrikeSnapshot {
-    const moving = this.definition.objective === 'escort' || this.definition.objective === 'defense';
+    const moving = this.definition.objective === 'defense';
     const objective = this.objective.snapshot(cursor, this.run);
     if (objective.theater) objective.theater.failed = this.failed;
     const flak = this.antiAir?.shells;

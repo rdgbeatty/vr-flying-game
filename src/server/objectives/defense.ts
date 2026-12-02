@@ -14,6 +14,14 @@ export interface DefenseDroneState {
   wave?: number;
 }
 
+/** Fires a defense drone on its difficulty-adjusted cooldown. */
+export function fireDefenseDrone(drone: DefenseDroneState, tick: number, { interval, damage }: typeof defenseTuning[DefenseIntensity],
+  fire: (from: Vec3, damage: number) => void) {
+  if (tick < drone.nextShot) return;
+  drone.nextShot = tick + interval;
+  fire(drone.position, damage);
+}
+
 function nearGate([x, y, z]: Vec3, gate: Vec3) {
   return Math.hypot(x - gate[0], z - gate[2]) <= 78 && Math.abs(y - gate[1]) <= 63;
 }
@@ -57,7 +65,7 @@ class DefenseSortie {
 
     const [fx, , fz] = rotateVector(pose.orientation, 0, 0, -1);
     const heading = orientationFromEuler(0, Math.atan2(-fx, -fz), 0);
-    const { interval, damage } = defenseTuning[this.state.intensity];
+    const tuning = defenseTuning[this.state.intensity];
     const cycle = this.endless ? Math.floor(this.age / 480) : 0;
     const cycleTick = this.age - cycle * 480;
     for (let i = 0; i < drones.length; i++) {
@@ -82,10 +90,7 @@ class DefenseSortie {
       drone.position[0] += (x - drone.position[0]) * 0.060;
       drone.position[1] += (y - drone.position[1]) * 0.060;
       drone.position[2] += (z - drone.position[2]) * 0.060;
-      if (this.age >= drone.nextShot) {
-        drone.nextShot = this.age + interval;
-        fire(drone.position, damage);
-      }
+      fireDefenseDrone(drone, this.age, tuning, fire);
     }
   }
 }
