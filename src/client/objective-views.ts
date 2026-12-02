@@ -1,5 +1,8 @@
-import { Group, Sprite, SpriteMaterial, Vector3 } from '@iwsdk/core';
+import { Group, InstancedMesh, Matrix4, MeshBasicMaterial, Sprite, SpriteMaterial, Vector3 } from '@iwsdk/core';
 import { defenseCheckpoint, defenseExit, defenseObjective, payloadReady } from '../shared/missions/defense.ts';
+import { maps } from '../shared/maps.ts';
+import { mission } from '../shared/missions/catalog.ts';
+import { instanceGeometry } from './theater-view.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 
@@ -23,31 +26,46 @@ export interface ObjectiveView {
   hide(): void;
 }
 
-/** The friendly convoy and its marker. */
-export class ConvoyView implements ObjectiveView {
+/** A friendly route asset drawn as a column of trucks. */
+export class ConvoyView {
   readonly root = new Group();
   private readonly from = new Vector3();
   private readonly to = new Vector3();
+  private readonly trucks: InstancedMesh;
+  private readonly placement = new Matrix4();
+  private readonly cue = marker(7.4, 4.4, friendlyTeal);
 
-  constructor(trucks: Group[], markerHeight: number) {
+  constructor(truck: Group) {
     this.root.name = 'Friendly convoy';
     this.root.visible = false;
-    trucks.forEach((truck, index) => {
-      truck.position.set(0, 0, index * 11);
-      this.root.add(truck);
-    });
-    const friendly = marker(7.4, 4.4, friendlyTeal);
-    friendly.name = 'Friendly convoy marker';
-    friendly.position.set(0, markerHeight, 11);
-    this.root.add(friendly);
+    this.trucks = new InstancedMesh(instanceGeometry(truck), new MeshBasicMaterial({ vertexColors: true }), 3);
+    this.trucks.frustumCulled = false;
+    this.cue.name = 'Friendly convoy marker';
+    this.root.add(this.trucks, this.cue);
   }
 
-  receive(snapshot: StrikeSnapshot, fresh: boolean) {
-    this.root.visible = Boolean(snapshot.convoy);
-    if (!snapshot.convoy) return;
-    this.to.set(...snapshot.convoy.position);
+  receive(snapshot: StrikeSnapshot, fresh: boolean, index = -1) {
+    const asset = snapshot.theater?.assets?.[index];
+    this.root.visible = Boolean(asset?.[0]);
+    if (!asset?.[0]) return;
+    const definition = mission(snapshot.activity);
+    const route = definition.theater!.assets!.convoy.route!.route;
+    const [start, next] = definition.theater!.routes[route];
+    this.to.set(asset[1], asset[2], asset[3]);
     this.from.copy(fresh ? this.to : this.root.position);
     this.root.position.copy(this.from);
+    const dx = fresh ? next[0] - start[0] : this.to.x - this.from.x;
+    const dz = fresh ? next[2] - start[2] : this.to.z - this.from.z;
+    if (dx * dx + dz * dz > 0.0001) this.trucks.rotation.y = Math.atan2(-dx, -dz);
+    const terrain = maps[definition.map].terrain;
+    const yaw = this.trucks.rotation.y;
+    for (let i = 0; i < this.trucks.count; i++) {
+      const spacing = i * 11;
+      const x = this.to.x + Math.sin(yaw) * spacing, z = this.to.z + Math.cos(yaw) * spacing;
+      this.trucks.setMatrixAt(i, this.placement.makeTranslation(0, terrain.heightAt(x, z) - this.to.y, spacing));
+    }
+    this.trucks.instanceMatrix.needsUpdate = true;
+    this.cue.position.y = snapshot.activity === 'escort' ? 61 : 22;
   }
 
   render(blend: number) {
@@ -89,7 +107,7 @@ export class DefenseCue implements ObjectiveView {
 const assetMarkerHeight = 22;
 
 /** A teal marker above each friendly theater asset, moving with route assets. Lost assets lose their marker. */
-export class AssetCue implements ObjectiveView {
+export class AssetCue {
   readonly root = new Group();
   private readonly markers: { sprite: Sprite; from: Vector3; to: Vector3 }[] = [];
 
@@ -98,7 +116,7 @@ export class AssetCue implements ObjectiveView {
     this.root.visible = false;
   }
 
-  receive(snapshot: StrikeSnapshot, fresh: boolean) {
+  receive(snapshot: StrikeSnapshot, fresh: boolean, convoyIndex = -1) {
     const assets = snapshot.theater?.assets;
     this.root.visible = Boolean(assets?.length);
     if (!assets) return;
@@ -113,7 +131,7 @@ export class AssetCue implements ObjectiveView {
       const { sprite, from, to } = this.markers[i];
       const asset = assets[i];
       const wasVisible = sprite.visible;
-      sprite.visible = Boolean(asset && asset[0] > 0);
+      sprite.visible = Boolean(i !== convoyIndex && asset && asset[0] > 0);
       if (!asset || !sprite.visible) continue;
       to.set(asset[1], asset[2] + assetMarkerHeight, asset[3]);
       from.copy(fresh || !wasVisible ? to : sprite.position);

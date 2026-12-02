@@ -6,7 +6,7 @@ import type { TheaterData, UnitKind } from '../shared/missions/theater/types.ts'
 import type { StrikeSnapshot } from '../shared/strike.ts';
 
 /** Bake the existing colored model parts into one vertex-colored draw per kind. */
-function instanceGeometry(prototype: Group) {
+export function instanceGeometry(prototype: Group) {
   const positions: number[] = [], colors: number[] = [];
   prototype.updateMatrixWorld(true);
   const vertex = new Vector3();
@@ -36,13 +36,13 @@ export class TheaterView {
   private readonly wreck = new Color(0x45403c);
   private readonly locked = new Color(0x71ffff);
 
-  constructor(data: TheaterData, prototypes: Record<UnitKind, Group>) {
+  constructor(data: TheaterData, prototypes: Record<UnitKind | 'bomber', Group>) {
     this.root.name = 'Theater units';
     const material = new MeshBasicMaterial({ vertexColors: true });
-    const kinds = Object.keys(prototypes) as UnitKind[];
-    const byKind = new Map<UnitKind, InstancedMesh>();
+    const kinds = Object.keys(prototypes) as (UnitKind | 'bomber')[];
+    const byKind = new Map<UnitKind | 'bomber', InstancedMesh>();
     for (const kind of kinds) {
-      const capacity = data.units.filter(unit => unit.kind === kind).length;
+      const capacity = data.units.filter(unit => (unit.model ?? unit.kind) === kind).length;
       if (!capacity) continue;
       const batch = new InstancedMesh(instanceGeometry(prototypes[kind]), material, capacity);
       batch.name = 'Theater ' + kind;
@@ -52,7 +52,7 @@ export class TheaterView {
       byKind.set(kind, batch);
     }
     this.batches = [...byKind.values()];
-    this.slots = data.units.map(({ kind, behavior }) => ({ batch: byKind.get(kind)!, index: -1, from: new Vector3(),
+    this.slots = data.units.map(({ kind, model, behavior }) => ({ batch: byKind.get(model ?? kind)!, index: -1, from: new Vector3(),
       position: new Vector3(), to: new Vector3(), yaw: 0, moving: behavior.kind !== 'hold' && behavior.kind !== 'aa' }));
   }
 

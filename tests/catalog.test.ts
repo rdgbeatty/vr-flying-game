@@ -71,11 +71,13 @@ test('aircraft carry no mission data', () => {
 
 test('missions open along the tree, and practice missions stay out of Arcade', () => {
   assert.deepEqual(arcadeMissions,
-    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice']);
+    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice',
+      'coast-escort', 'interdiction', 'intercept', 'supply-run']);
   const open = (cleared: Activity[]) => arcadeMissions.filter((id) => missionOpen(id, cleared));
   assert.deepEqual(open([]), ['starter', 'arc-practice']);
   assert.deepEqual(open(['starter']), ['starter', 'strike', 'crew', 'arc-practice']);
-  assert.deepEqual(open(['starter', 'strike']), ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'arc-practice']);
+  assert.deepEqual(open(['starter', 'strike']), ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'arc-practice', 'coast-escort', 'interdiction', 'intercept']);
+  assert.equal(missionOpen('supply-run', ['rotor-strike']), true);
   assert.deepEqual(open(['starter', 'crew', 'defense']),
     ['starter', 'strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice']);
   assert.equal(missionOpen('range', ['starter']), false);
@@ -85,7 +87,7 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
     if (after) assert.ok(arcadeMissions.includes(after), `${id} opens from an Arcade mission`);
     assert.ok(suited.every((archetype) => !missionBlocker(id, archetype)), `${id} suits only aircraft that can fly it`);
     if (id !== 'arc-practice' && arcadeMissions.includes(id)) {
-      assert.equal(missionBlocker(id, 'trainer'), undefined, `the starting trainer can fly ${id}`);
+      assert.equal(missionBlocker(id, 'trainer'), id === 'supply-run' ? 'needs a helicopter' : undefined, id);
       assert.ok(rewards.length, `${id} is scored`);
     }
   }
@@ -93,7 +95,7 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
 
 test('the catalog keeps mission picker order and accepts the same wire IDs', () => {
   assert.deepEqual(activities, ['flight', 'range', 'coast-flight', 'starter', 'strike', 'rotor-strike', 'outer-strike',
-    'crew', 'escort', 'defense', 'endless', 'arc-practice', 'runtime-practice']);
+    'crew', 'escort', 'defense', 'endless', 'arc-practice', 'coast-escort', 'interdiction', 'intercept', 'supply-run', 'runtime-practice']);
   for (const id of activities) {
     const message = { v, type: 'plan', plan: fromMission(id) } satisfies ClientMessage;
     assert.deepEqual(readClientMessage(JSON.stringify(message)), message);

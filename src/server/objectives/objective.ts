@@ -77,5 +77,5 @@ export interface Objective {
   payloadDelivered?(host: ObjectiveHost): void;
   /** The lead aircraft crashed or left the play area. */
   leadLost?(): void;
-  snapshot(cursor?: HealthCursor, run?: number): Pick<StrikeSnapshot, 'convoy' | 'defense' | 'theater'>;
+  snapshot(cursor?: HealthCursor, run?: number): Pick<StrikeSnapshot, 'defense' | 'theater'>;
 }

@@ -24,6 +24,10 @@ function assetText(assets: NonNullable<TheaterData['assets']>, state: NonNullabl
 
 export function strikeProgress(strike: StrikeSnapshot, debrief = false) {
   if (strike.theater) {
+    if (strike.activity === 'escort') {
+      if (strike.theater.failed) return 'Convoy lost';
+      if (strike.complete) return 'Convoy secured';
+    }
     const lossCount = strike.aircraftLosses ?? 0;
     if (strike.theater.failed || strike.complete || debrief) {
       const result = strike.theater.failed ? 'Mission failed' : strike.complete ? 'Mission complete' : 'Mission ended';
@@ -38,12 +42,6 @@ export function strikeProgress(strike: StrikeSnapshot, debrief = false) {
     if (stage === 'secured') return 'Mission complete';
     if (stage === 'lost') return 'Bomber lost';
     return `Hull ${hull}% · Wave ${wave}${mission(strike.activity).endless ? '' : '/2'}`;
-  }
-  if (strike.convoy) {
-    const { health, progress, failed } = strike.convoy;
-    if (failed) return 'Convoy lost';
-    if (strike.complete) return 'Convoy secured';
-    return `Convoy ${Math.floor(progress * 100)}% · ${health} HP`;
   }
   let destroyed = 0;
   for (const target of strike.targets) if (target.health === 0) destroyed++;

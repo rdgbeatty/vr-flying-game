@@ -59,6 +59,10 @@ const goals: Record<Activity, string> = {
   'rotor-strike': 'Hover and strike the valley targets',
   'outer-strike': 'Clear the scout, shield robot and vault',
   'arc-practice': 'Arc repeater against respawning robots',
+  'coast-escort': 'Escort the convoy from Gull Field to Camp Ferris',
+  interdiction: 'Stop the column before it reaches North Field',
+  intercept: 'Intercept the bomber waves before they reach Gull Field',
+  'supply-run': 'Land at three outposts to deliver supplies',
 };
 
 /** The mission's goal in one short line, for its tile. */
@@ -184,8 +188,8 @@ export function earningsSummary(snapshot: Snapshot | undefined, earnings: Earnin
   const { rewards } = mission(snapshot.plan.mission);
   if (!rewards.length) return 'Unscored practice';
   const earned = earnings?.room === snapshot.code && earnings.run === snapshot.strike.run ? earnings.earnings : emptyEarnings();
-  const { convoy, defense, complete } = snapshot.strike;
-  const outcome = complete ? 'Mission complete' : snapshot.strike?.theater?.failed ? 'Mission failed' : convoy?.failed ? 'Convoy lost' : defense?.stage === 'lost' ? 'Bomber lost' :
+  const { activity, theater, defense, complete } = snapshot.strike;
+  const outcome = complete ? 'Mission complete' : theater?.failed ? (activity === 'escort' ? 'Convoy lost' : 'Mission failed') : defense?.stage === 'lost' ? 'Bomber lost' :
     snapshot.phase === 'debrief' ? 'Mission ended' : 'Saved rewards';
   const lines = rewardKinds.filter((kind) => rewards.some((bucket) => bucket.kind === kind))
     .map((kind) => `${rewardNames[kind]} +${earned[kind]}`);

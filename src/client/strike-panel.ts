@@ -49,7 +49,7 @@ export class StrikePanel {
     this.reticle.visible = !gunner && Boolean(strike && weapons) && !strike?.defense;
     this.reticle.material.color.setHex(hit ? 0x9ff4c4 : 0xffdf99);
     const locked = flight.crew?.designation;
-    const lost = strike?.theater?.failed || strike?.convoy?.failed || strike?.defense?.stage === 'lost';
+    const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
     const top = takeControls ? 'TAKE CONTROLS' : hit && gunner && !strike?.complete && !lost ? 'HIT CONFIRMED' :
       strike ? `${strikeProgress(strike, debrief).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
     const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';

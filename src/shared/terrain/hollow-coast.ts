@@ -65,6 +65,9 @@ export const hollowCoastPads = {
   'Watch Hill': { x: -2350, z: -850, radius: 40, height: 375, friendly: true },
 } as const;
 
+// A natural shelf above the Gorge road, wide enough to settle onto in the Kestrel.
+export const gorgeLandingBench = { x: 200, z: -1000, radius: 46, height: 177 };
+
 // --- Noise --------------------------------------------------------------------------------------------------------
 
 // An integer hash lattice, so every JavaScript engine computes the same heights.
@@ -294,6 +297,9 @@ export function hollowCoastGround(x: number, z: number): number {
   for (const pad of Object.values(hollowCoastPads)) {
     h = flatten(h, x, z, pad.x, pad.z, pad.radius, pad.radius, pad.height, 60);
   }
+
+  const bench = gorgeLandingBench;
+  h = flatten(h, x, z, bench.x, bench.z, bench.radius, bench.radius, bench.height, 32);
 
   const sea = smoothstep(-60, 160, -inland);
   h = h * (1 - sea) + seaFloor * sea;

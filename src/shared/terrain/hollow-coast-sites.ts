@@ -3,7 +3,7 @@ import type { ServicePoint } from '../maps.ts';
 import type { Point } from './shapes.ts';
 import { gridSpacing, type Obstacle } from './index.ts';
 import {
-  catmull, coastZ, hollowCoastGround, hollowCoastPads, hollowCoastRunways, hollowCoastTerrain, hookGullyPoints, longValley, longValleyPoints,
+  catmull, coastZ, PathDistance, hollowCoastGround, hollowCoastPads, hollowCoastRunways, hollowCoastTerrain, hookGullyPoints, longValley, longValleyPoints,
   millbridge, needles, valleyFloor,
 } from './hollow-coast.ts';
 
@@ -90,11 +90,17 @@ export interface Road {
 
 const valleyCourse = catmull(longValleyPoints);
 const offset = (points: readonly Point[], dx: number): Point[] => points.map(([x, z]) => [x + dx, z]);
+const valleyRoad = offset(valleyCourse, 40);
+const gullyTrack = [...catmull(hookGullyPoints, 10), valleyRoad[77]];
 const coastRoad = catmull([[-6500, 3300], [-4200, 3500], [-2300, 3600], [-1150, 3550], [300, 3300], [1700, 3050],
   [3000, 2500]], 10);
 const northRoad = catmull([[-1900, -4150], [-300, -3950], [900, -3650], [1500, -3700], [2600, -3800], [3800, -3600]], 10);
 const passRoad = catmull([[-4200, 2600], [-3700, 1500], [-3500, 300], [-3500, -1250], [-3700, -2300], [-4300, -2950],
   [-3300, -3700], [-1900, -4150]], 10);
+
+// The North Road bypass reaches the west gate of North Field by the eastern edge of the Needles.
+const northBypass: readonly Point[] = [northRoad[4], [-1800, -3960], [-2460, -3890], [-3330, -3680], [-3690, -3460],
+  ...passRoad.slice(58, 69), [-2140, -4100]];
 
 /** Millbridge's streets: a grid, broken where it meets the river except along the main street to the bridge. */
 function streets(): Road[] {
@@ -131,10 +137,12 @@ function streets(): Road[] {
 
 export const hollowCoastRoads: readonly Road[] = [
   { name: 'Coast Road', width: 9, points: coastRoad },
-  { name: 'Valley Road', width: 8, points: offset(valleyCourse, 40) },
+  { name: 'Valley Road', width: 8, points: valleyRoad },
   { name: 'Pass Road', width: 8, points: passRoad },
+  { name: 'Pass Road link', width: 8, points: [passRoad[0], coastRoad[10]] },
   { name: 'North Road', width: 8, points: northRoad },
-  { name: 'Gully Track', width: 5, points: catmull(hookGullyPoints, 10) },
+  { name: 'North Road bypass', width: 8, points: northBypass },
+  { name: 'Gully Track', width: 5, points: gullyTrack },
   ...streets(),
 ];
 
@@ -183,6 +191,8 @@ function crossing(points: readonly Point[]) {
 function town(): Obstacle[] {
   const out: Obstacle[] = [];
   const block = 64;
+  const throughRoad = new PathDistance(valleyRoad, 40);
+  const gully = new PathDistance(gullyTrack, 40);
   for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) {
     // Blocks sit between the streets, which run every 64 m through the town centre.
     const cx = millbridge.x + (i + 0.5) * block, cz = millbridge.z + (j + 0.5) * block;
@@ -190,7 +200,9 @@ function town(): Obstacle[] {
     if (r > millbridge.radius - 20 || seeded(i, j) < 0.15 + 0.55 * (r / millbridge.radius) ** 2) continue;
     const width = 14 + Math.round(26 * seeded(i + 40, j)), length = 14 + Math.round(26 * seeded(i, j + 40));
     const x = cx + (block - 14 - width) * (seeded(i + 80, j) - 0.5), z = cz + (block - 14 - length) * (seeded(i, j + 80) - 0.5);
-    if (longValley.distance(x, z) < Math.hypot(width, length) / 2 + 22) continue;
+    const halfDiagonal = Math.hypot(width, length) / 2;
+    if (longValley.distance(x, z) < halfDiagonal + 22 || throughRoad.distance(x, z) < halfDiagonal + 5 ||
+      gully.distance(x, z) < halfDiagonal + 5) continue;
     if (Math.hypot(x - waterTower.x, z - waterTower.z) < 30 + Math.max(width, length) / 2) continue;
     const { low, high } = footprint(x, z, width, length);
     if (high - low > 7) continue;
@@ -278,16 +290,22 @@ export const hollowCoastBridges = (() => {
   const coast = crossing(coastRoad);
   return [
     { name: 'Millbridge', x: main[0], z: main[1], width: 46, length: 10, covered: true },
-    { name: 'North Road', x: north[0], z: north[1], width: 46, length: 10, covered: true },
+    { name: 'North Road', x: north[0], z: north[1], width: 46, length: 18, covered: true },
     { name: 'Coast Road', x: coast[0], z: coast[1], width: 40, length: 11, covered: false },
   ].map((bridge) => ({ ...bridge, x: Math.round(bridge.x), z: Math.round(bridge.z) }));
 })();
 
 function bridges(): Obstacle[] {
-  return hollowCoastBridges.map(({ name, x, z, width, length, covered }) => {
+  return hollowCoastBridges.flatMap(({ name, x, z, width, length, covered }): Obstacle[] => {
     const { low, high } = footprint(x, z, width, length);
     const id = `bridge-${name.toLowerCase().replace(/ /g, '-')}`;
-    return { id, kind: 'box', x, z, width, length, bottom: round(low - 1), top: round(high + (covered ? 8 : 1.2)) };
+    const structure = { id, kind: 'box' as const, x, z, width, length, bottom: round(low - 1), top: round(high + 1.2) };
+    if (!covered) return [structure];
+    // Roof and side walls leave the roadway open at truck height, including at either mouth.
+    const roof = { ...structure, bottom: round(high + 6), top: round(high + 8) };
+    const walls = [-1, 1].map(side => ({ ...structure, id: `${id}-wall-${side}`, z: z + side * (length / 2 - 0.35),
+      length: 0.7, top: roof.bottom }));
+    return [roof, ...walls];
   });
 }
 
@@ -295,7 +313,7 @@ function outposts(): Obstacle[] {
   return [
     building('fort-lowen-0', -640, 2420, 12, 22, 6), building('fort-lowen-1', -570, 2470, 18, 10, 5),
     building('fort-lowen-2', -600, 2500, 8, 8, 9),
-    building('camp-ferris-0', -150, -690, 10, 16, 5), building('camp-ferris-1', -95, -615, 14, 9, 5),
+    building('camp-ferris-0', -150, -690, 10, 16, 5), building('camp-ferris-1', -65, -615, 14, 9, 5),
   ];
 }
 

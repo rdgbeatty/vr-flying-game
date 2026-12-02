@@ -154,7 +154,6 @@ export class MapModel {
       const range = theater && target.health > 0 ? aaRange(theater.units[index]) : undefined;
       if (range) contents.rings.push({ x: position[0], z: position[2], radius: range });
     });
-    if (strike.convoy) contents.convoys.push({ x: strike.convoy.position[0], z: strike.convoy.position[2], friendly: true });
     const state = strike.theater;
     if (!theater || !state) return contents;
     this.theater(contents, theater, state.groups, strike.targets);
