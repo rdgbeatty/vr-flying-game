@@ -58,7 +58,8 @@ export interface MapPoint { x: number; z: number }
 export interface MapWaypoint extends MapPoint { label: string; y: number }
 export interface MapSite extends MapPoint { id: string; label: string; destroyed: boolean }
 export interface MapUnit extends MapPoint { kind: UnitKind; alive: boolean; locked: boolean }
-export interface MapConvoy extends MapPoint { friendly: boolean }
+/** A column or a friendly asset; `label` replaces CONVOY for an asset such as a fort. */
+export interface MapConvoy extends MapPoint { friendly: boolean; label?: string }
 export interface MapAircraft extends MapPoint { id: string; heading: number; own: boolean }
 export interface MapRing extends MapPoint { radius: number }
 
@@ -145,7 +146,7 @@ export class MapModel {
     contents.objective = strikeProgress(strike);
     const theater = active.theater;
     strike.targets.forEach((target, index) => {
-      if (target.active === false) return;
+      if (target.active === false || target.unmarked) return;
       const spec = theater ? theater.units[index] : active.targets.find(({ id }) => id === target.id);
       const position = target.position ?? spec?.position;
       if (!position) return;
@@ -159,7 +160,12 @@ export class MapModel {
     if (!theater || !state) return contents;
     this.theater(contents, theater, state.groups, strike.targets);
     // Friendly assets use the friendly convoy marker; a lost one leaves the map.
-    if (state.assets) for (const [health, x, , z] of state.assets) if (health > 0) contents.convoys.push({ x, z, friendly: true });
+    if (state.assets && theater.assets) {
+      const labels = Object.values(theater.assets);
+      state.assets.forEach(([health, x, , z], i) => {
+        if (health > 0) contents.convoys.push({ x, z, friendly: true, label: labels[i]?.label.toUpperCase() });
+      });
+    }
     // The stage's waypoints, the first of them active. The runtime moves them on with the stage.
     if (state.failed || strike.complete) return contents;
     for (const { label, position } of state.waypoints) contents.route.push({ label, x: position[0], y: position[1], z: position[2] });

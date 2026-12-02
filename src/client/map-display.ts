@@ -267,7 +267,7 @@ export class MapDisplay {
       ink.lineWidth = 3;
       ink.strokeStyle = convoy.friendly ? '#69e2d5' : '#ff6a5a';
       ink.strokeRect(cx - 13, cy - 13, 26, 26);
-      this.label('CONVOY', cx + 18, cy, smallFont, convoy.friendly ? '#9ff4ea' : '#ffb0a6');
+      this.label(convoy.label ?? 'CONVOY', cx + 18, cy, smallFont, convoy.friendly ? '#9ff4ea' : '#ffb0a6');
     }
     for (const site of contents.sites) {
       const cx = this.sx(site.x, site.z), cy = this.sy(site.x, site.z);

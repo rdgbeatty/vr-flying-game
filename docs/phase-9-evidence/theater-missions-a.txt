@@ -1,0 +1,26 @@
+Task 9.8 theater missions: measurements on the p9/missions-a branch, 2 December 2026.
+
+Simulated solo Trainer at Standard (tests/theater-missions-a.test.ts): 44 m/s, 150 m above the ground (below the
+rim in the Slot), engages within 450 m, 640 damage a load, 90 s to rearm at the nearest friendly service point.
+  theater-strike  12.5 min, complete
+  valley-run      10.8 min, complete
+  close-support   11.3 min, complete
+  search          12.9 min, complete (spiral search from each stage's waypoint, 250 m to 1,000 m)
+
+Server cost (tests/theater-missions-a.bench.ts): two aircraft firing over the busiest site, inside AA range, kept
+alive; close support and search with every group spawned at once. Room.step ms and snapshot bytes per recipient,
+p50 / p95 / max.
+  theater-strike: 52 units, up to 8 groups live. Room.step 0.0043 / 0.0050 / 0.3198 ms; snapshot 2119 / 2145 / 2153 bytes
+  valley-run:     21 units, up to 5 groups live. Room.step 0.0024 / 0.0043 / 0.4359 ms; snapshot 3478 / 4014 / 4112 bytes
+  close-support:  37 units, up to 9 groups live. Room.step 0.0042 / 0.0078 / 0.7210 ms; snapshot 4644 / 5522 / 6299 bytes
+  search:         62 units, up to 9 groups live. Room.step 0.0029 / 0.0052 / 1.7979 ms; snapshot 3430 / 3597 / 3781 bytes
+
+Draw calls per frame on the desktop preview (SwiftShader, 1280x800), counted at the WebGL draw entry points, median
+over 3 s, mission against Hollow Coast free flight from the same pose and aircraft:
+  theater-strike, Gorge depot from the south, Bulwark      91 against 82
+  valley-run, Slot bend 1, Swift                           90 against 80
+  close-support, wave 1 on the Valley Road                 93 (Portside) against 98 (Bulwark)
+  search, Millbridge from the south, Kestrel               100 against 93
+
+Screenshots: missions-theater-strike-gorge.png, missions-valley-run-slot.png (rim band right of the waypoint cue),
+missions-close-support-wave.png, missions-search-millbridge.png.

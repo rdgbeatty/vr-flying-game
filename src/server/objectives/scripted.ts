@@ -32,6 +32,7 @@ export class ScriptedObjective implements Objective, MissionApi {
   private roomTick = 0;
   private stageId = '';
   private readonly achieved = new Set<string>();
+  private readonly found = new Set<number>();
   private readonly groups = new Map<string, { members: number[]; spawned: number | null }>();
   private readonly assets = new Map<string, AssetState>();
   private readonly data: TheaterData;
@@ -72,6 +73,7 @@ export class ScriptedObjective implements Objective, MissionApi {
     this.tick = 0;
     this.stageId = '';
     this.achieved.clear();
+    this.found.clear();
     this.lead = this.wingman = undefined;
     this.aircraft = [];
     for (const group of this.groups.values()) group.spawned = null;
@@ -186,6 +188,9 @@ export class ScriptedObjective implements Objective, MissionApi {
     asset.health = Math.max(0, asset.health - amount);
   }
 
+  reveal(index: number) { this.found.add(index); }
+  revealed(index: number) { return this.found.has(index); }
+
   stage(id: string) {
     if (!this.data.stages[id]) throw new Error('Unknown stage ' + id);
     this.stageId = id;
@@ -274,6 +279,7 @@ export class ScriptedObjective implements Objective, MissionApi {
       theater.assets = [];
       for (const { health: left, position: [x, y, z] } of this.assets.values()) theater.assets.push([left, x, y, z]);
     }
+    if (this.found.size) theater.revealed = [...this.found];
     return { theater };
   }
 }

@@ -75,7 +75,7 @@ export class GunnerScope {
     if (strike && definition) for (let i = 0; i < strike.targets.length; i++) {
       const target = strike.targets[i];
       const position = target.position ?? definition.targets[i]?.position;
-      if (!position || target.active === false || !target.health) continue;
+      if (!position || target.active === false || !target.health || target.unmarked) continue;
       const cueHeight = definition.theater ? position[1] +
         (definition.targets[i].kind === 'air' ? airMarkerHeight : definition.markerHeight!) : definition.markerHeight ?? position[1] + airMarkerHeight;
       this.point.set(position[0], target.id === designation ? cueHeight : position[1], position[2])

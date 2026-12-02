@@ -10,6 +10,7 @@ export function theaterTargets(strike: StrikeSnapshot, data: TheaterData, height
     position: last?.[i]?.position ?? (unit.kind === 'air' ? unit.position :
       [unit.position[0], heightAt(unit.position[0], unit.position[2]), unit.position[2]]),
   }));
+  data.units.forEach((unit, i) => { if (unit.hidden && !state.revealed?.includes(i)) targets[i].unmarked = true; });
   for (const [i, health] of state.health) targets[i].health = health;
   for (const [i, x, y, z] of state.positions) targets[i].position = [x, y, z];
   return targets;

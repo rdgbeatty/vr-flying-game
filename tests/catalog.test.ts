@@ -71,11 +71,14 @@ test('aircraft carry no mission data', () => {
 
 test('missions open along the tree, and practice missions stay out of Arcade', () => {
   assert.deepEqual(arcadeMissions,
-    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice']);
+    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice',
+      'theater-strike', 'valley-run', 'close-support', 'search']);
   const open = (cleared: Activity[]) => arcadeMissions.filter((id) => missionOpen(id, cleared));
   assert.deepEqual(open([]), ['starter', 'arc-practice']);
   assert.deepEqual(open(['starter']), ['starter', 'strike', 'crew', 'arc-practice']);
-  assert.deepEqual(open(['starter', 'strike']), ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'arc-practice']);
+  assert.deepEqual(open(['starter', 'strike']),
+    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'arc-practice', 'theater-strike']);
+  assert.deepEqual(open(['starter', 'strike', 'theater-strike']).slice(-4), ['theater-strike', 'valley-run', 'close-support', 'search']);
   assert.deepEqual(open(['starter', 'crew', 'defense']),
     ['starter', 'strike', 'crew', 'escort', 'defense', 'endless', 'arc-practice']);
   assert.equal(missionOpen('range', ['starter']), false);
@@ -93,7 +96,8 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
 
 test('the catalog keeps mission picker order and accepts the same wire IDs', () => {
   assert.deepEqual(activities, ['flight', 'range', 'coast-flight', 'starter', 'strike', 'rotor-strike', 'outer-strike',
-    'crew', 'escort', 'defense', 'endless', 'arc-practice', 'runtime-practice']);
+    'crew', 'escort', 'defense', 'endless', 'arc-practice', 'theater-strike', 'valley-run', 'close-support', 'search',
+    'runtime-practice']);
   for (const id of activities) {
     const message = { v, type: 'plan', plan: fromMission(id) } satisfies ClientMessage;
     assert.deepEqual(readClientMessage(JSON.stringify(message)), message);

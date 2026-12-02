@@ -1,5 +1,9 @@
 import type { TheaterData, UnitKind } from './theater/types.ts';
 import { practiceTheater } from './theater/practice.ts';
+import { closeSupport } from './theater/close-support.ts';
+import { searchTheater } from './theater/search.ts';
+import { theaterStrike } from './theater/theater-strike.ts';
+import { valleyRun } from './theater/valley-run.ts';
 import { aircraftCapabilities, aircraftDefinitions, type Archetype } from '../aircraft.ts';
 import type { Vec3 } from '../flight-math.ts';
 import type { MapId } from '../maps.ts';
@@ -70,6 +74,14 @@ const outerSpawn: MissionDefinition<string>['spawn'] = {
 
 const kills = (credits = 10, max?: number): RewardBucket => ({ kind: 'kills', credits, ...(max ? { max } : {}) });
 const clear = (credits: number): RewardBucket => ({ kind: 'clear', credits });
+const objective = (amounts: Record<string, number>): RewardBucket => ({ kind: 'objective', amounts });
+/** Interim theater rewards (task 9.10 reviews them): a full Theater strike pays about three times the Outer Island strike. */
+/** Search pays for real vehicles only; decoys are hidden too but pay nothing. */
+const searchKills: RewardBucket = { kind: 'kills',
+  perTarget: Object.fromEntries(searchTheater.units.filter(unit => unit.group.endsWith('-real')).map(unit => [unit.id, 25])) };
+const theater = (data: TheaterData) => ({ map: 'hollow-coast' as const, objective: 'scripted' as const, theater: data,
+  targets: data.units, markerHeight: 5, loadout: { gun: 'full' as const, bomb: 'full' as const }, maxAircraft: 2,
+  needs: { weapon: true as const }, intensity: 'aa' as const });
 /** Completion times that pay a bonus. Playtest values. */
 const time = (...seconds: number[]): RewardBucket => ({ kind: 'time', thresholds: seconds.map((limit) => ({ seconds: limit, credits: 20 })) });
 
@@ -148,6 +160,32 @@ export const missions = {
     map: 'outer-island', objective: 'range', targets: arcPracticeTargets, markerHeight: 54,
     loadout: { gun: 'unlimited', bomb: 'none' }, spawn: { ...outerSpawn, position: [0, 44, 650] },
     maxAircraft: 2, needs: { pilotWeapon: 'arc-repeater' },
+  },
+  // Task 9.8 theater missions: Hollow Coast, 10 to 20 minutes at Standard.
+  'theater-strike': {
+    label: 'Theater strike', after: 'strike', suited: ['bulwark', 'bomber', 'trainer'],
+    rewards: [kills(4), time(1080, 840), objective({ depot: 60, table: 60, airfield: 60, needles: 30, yards: 30 }), clear(60)],
+    ...theater(theaterStrike),
+    spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
+  },
+  'valley-run': {
+    label: 'Valley run', after: 'theater-strike', suited: ['swift', 'trainer', 'helicopter'],
+    rewards: [kills(5), time(840, 660), objective({ unseen: 80, posts: 40, relay: 80, home: 40 }), clear(80)],
+    ...theater(valleyRun),
+    // Gull Field: the opening leg follows the coast east to the Slot mouth.
+    spawn: { position: [-4200, 160, 4300], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-4110, 60, 3500] },
+  },
+  'close-support': {
+    label: 'Close air support', after: 'theater-strike', suited: ['fortress', 'helicopter', 'bulwark'],
+    rewards: [kills(3), objective({ waves: 100, fort: 60, guns: 30 }), clear(80)],
+    ...theater(closeSupport),
+    spawn: { position: [-600, 320, 3500], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-600, 130, 2950] },
+  },
+  search: {
+    label: 'Search', after: 'theater-strike', suited: ['helicopter', 'fortress', 'bulwark'],
+    rewards: [searchKills, time(960, 780), objective({ town: 50, needles: 50, run: 50 }), clear(80)],
+    ...theater(searchTheater),
+    spawn: { position: [-300, 300, 2800], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-250, 150, 2300] },
   },
   'runtime-practice': {
     label: 'Theater runtime practice', practice: true, suited: ['trainer'], rewards: [],

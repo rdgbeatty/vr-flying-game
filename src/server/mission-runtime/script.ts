@@ -30,6 +30,9 @@ export interface MissionApi {
   /** Starts a route asset moving. */
   moveAsset(asset: string): void;
   damageAsset(asset: string, amount: number): void;
+  /** Marks a hidden unit for every client. */
+  reveal(unit: number): void;
+  revealed(unit: number): boolean;
   stage(id: string): void;
   achieve(id: string): void;
   score(points: number): void;
