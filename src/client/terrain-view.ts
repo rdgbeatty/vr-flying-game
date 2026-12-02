@@ -87,6 +87,9 @@ export class TerrainView {
   private readonly openWater: [number, number, number][] = [];
   /** Distances from the eye to a node's bounds at which detail changes. */
   distances: TerrainDistances;
+  private processed = 0;
+  /** Nodes in full quadtrees under every block: an upper bound, since open water stops splitting early. */
+  private readonly expected: number;
 
   constructor(source: TerrainTileSource, material: Material, distances: TerrainDistances) {
     this.source = source;
@@ -96,14 +99,21 @@ export class TerrainView {
     for (let z = source.north; z < source.south; z += blockSize) {
       for (let x = source.west; x < source.east; x += blockSize) this.queue.push({ x0: x, z0: z, size: blockSize });
     }
+    let perBlock = 0;
+    for (let size = blockSize, count = 1; size >= tileSize; size /= 2, count *= 4) perBlock += count;
+    this.expected = this.queue.length * perBlock;
   }
 
   get built() { return this.queue.length === 0; }
+
+  /** Roughly how much of the build is done, from 0 to 1. */
+  get progress() { return this.built ? 1 : Math.min(0.99, this.processed / this.expected); }
 
   /** Builds nodes, coarsest first, until the deadline (a `performance.now()` time). Returns true when complete. */
   build(deadline = Infinity) {
     while (this.queue.length) {
       const { x0, z0, size, parent } = this.queue.shift()!;
+      this.processed++;
       const node = this.buildNode(x0, z0, size);
       if (node) {
         (parent ? parent.children : this.blocks).push(node);

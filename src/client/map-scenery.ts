@@ -1,6 +1,7 @@
 import { Vector3, type Object3D, type World } from '@iwsdk/core';
 import type { MapId } from '../shared/maps.ts';
 import { woodsCell } from '../scene-assets/hollow-coast.scene-asset.ts';
+import { MapLoadingView } from './map-loading.ts';
 import { createHollowCoastTerrain, type TerrainView } from './terrain-view.ts';
 
 /**
@@ -18,8 +19,18 @@ export const hollowCoastNear = 0.08;
 const woodsDistance = 3200;
 /** Time each frame may spend building terrain tiles in the briefing, before the flight needs them. */
 const buildSliceMs = 4;
+/** Behind the loading room, which costs almost nothing to draw, a frame can spend most of its time building. */
+const loadingSliceMs = 9;
+/** Frames drawn with the terrain shown behind the loading room, so its buffers and textures reach the GPU first. */
+const uploadFrames = 3;
 
-/** Shows the scenery for the planned mission's map, and draws Hollow Coast's terrain at the right detail. */
+/**
+ * Shows the scenery for the planned mission's map, and draws Hollow Coast's terrain at the right detail.
+ *
+ * Hollow Coast loads in the background during the briefing, which keeps Starter Island around the VR lobby, because
+ * the lobby stands inside the Hollow Coast range. If the flight starts first, a loading room covers the view until the
+ * tiles are built, the shaders compiled and the first meshes uploaded, so no frame stalls for seconds in the headset.
+ */
 export class MapScenery {
   private readonly world: World;
   private readonly starter: Object3D | undefined;
@@ -28,9 +39,16 @@ export class MapScenery {
   private readonly near: number;
   private readonly far: number;
   private readonly eye = new Vector3();
+  private readonly loading: MapLoadingView;
   private terrain: TerrainView | undefined;
   private readonly woods: { mesh: Object3D; x: number; z: number }[] = [];
   private map: MapId | undefined;
+  /** The map drawn now, which is the planned map except for Hollow Coast before it is ready to fly. */
+  private shown: MapId | undefined | null = null;
+  /** Shader compilation for the Hollow Coast meshes: not started, running, or done. */
+  private compiled: 'no' | 'running' | 'yes' = 'no';
+  /** Frames left to draw the terrain behind the loading room. */
+  private uploading = 0;
 
   constructor(world: World, starter: Object3D | undefined, outer: Object3D, coast: Object3D) {
     this.world = world;
@@ -39,6 +57,7 @@ export class MapScenery {
     this.coast = coast;
     this.near = world.camera.near;
     this.far = world.camera.far;
+    this.loading = new MapLoadingView(world);
     outer.visible = coast.visible = false;
     world.createTransformEntity(outer);
     world.createTransformEntity(coast);
@@ -48,33 +67,84 @@ export class MapScenery {
     }
   }
 
-  /** The map to show, or undefined for the lobby's Starter Island. */
+  /** The planned mission's map, or undefined for the lobby's Starter Island. Hollow Coast starts loading. */
   show(map: MapId | undefined) {
     this.map = map;
-    if (this.starter) this.starter.visible = !map || map === 'island';
-    this.outer.visible = map === 'outer-island';
-    const coast = map === 'hollow-coast';
-    if (coast && !this.terrain) {
+    if (map === 'hollow-coast' && !this.terrain) {
       this.terrain = createHollowCoastTerrain();
       this.terrain.root.visible = false;
       this.world.createTransformEntity(this.terrain.root);
     }
+    // Hollow Coast appears only in flight, once loaded; `update` reveals it.
+    this.display(map === 'hollow-coast' ? undefined : map);
+    if (!map) this.loading.clear();
+  }
+
+  private get ready() { return Boolean(this.terrain?.built && this.compiled === 'yes' && this.uploading === 0); }
+
+  private display(map: MapId | undefined) {
+    if (map === this.shown) return;
+    this.shown = map;
+    if (this.starter) this.starter.visible = !map || map === 'island';
+    this.outer.visible = map === 'outer-island';
+    const coast = map === 'hollow-coast';
     this.coast.visible = coast;
-    if (this.terrain) this.terrain.root.visible = coast && this.terrain.built;
+    if (this.terrain) this.terrain.root.visible = coast;
     const camera = this.world.camera;
     camera.near = coast ? hollowCoastNear : this.near;
     camera.far = coast ? hollowCoastFar : this.far;
     camera.updateProjectionMatrix();
   }
 
-  /** Call each frame. While flying, finishes any terrain still unbuilt; in the briefing, builds a slice at a time. */
-  update(flying: boolean) {
+  /** Call each frame. Builds Hollow Coast a slice at a time, and covers the view while a flight waits for it. */
+  update(flying: boolean, now: number) {
+    this.loading.update(now);
     const terrain = this.terrain;
-    if (this.map !== 'hollow-coast' || !terrain) return;
-    if (!terrain.built && terrain.build(flying ? Infinity : performance.now() + buildSliceMs)) terrain.root.visible = true;
-    if (!terrain.built) return;
+    if (this.map !== 'hollow-coast' || !terrain) {
+      this.loading.clear();
+      return;
+    }
+    if (!terrain.built) terrain.build(performance.now() + (flying && this.loading.visible ? loadingSliceMs : buildSliceMs));
+    if (!flying) {
+      // Back in the briefing: the lobby returns to Starter Island, and the next launch reveals the coast again.
+      this.display(undefined);
+      this.loading.clear();
+      return;
+    }
+    if (!this.ready || this.shown !== 'hollow-coast') {
+      this.prepareFlight(terrain, now);
+      if (this.shown !== 'hollow-coast') return;
+    }
     const eye = this.world.camera.getWorldPosition(this.eye);
     terrain.update(eye);
     for (const { mesh, x, z } of this.woods) mesh.visible = Math.hypot(x - eye.x, z - eye.z) < woodsDistance;
+  }
+
+  /** Launch with Hollow Coast not yet on screen: build, compile, then draw it behind the loading room before revealing. */
+  private prepareFlight(terrain: TerrainView, now: number) {
+    if (this.ready) {
+      // Loaded on an earlier flight: reveal at once.
+      this.display('hollow-coast');
+      return;
+    }
+    this.loading.show('Loading Hollow Coast');
+    this.loading.progress(terrain.progress * 0.9 + (this.compiled === 'yes' ? 0.05 : 0) +
+      (this.compiled === 'yes' ? 0.05 * (uploadFrames - this.uploading) / uploadFrames : 0));
+    if (!terrain.built) return;
+    if (this.compiled === 'no') {
+      // Compile without drawing: the meshes stay hidden until their programs are ready.
+      this.compiled = 'running';
+      const { renderer, camera, scene } = this.world;
+      Promise.all([renderer.compileAsync(terrain.root, camera, scene), renderer.compileAsync(this.coast, camera, scene)])
+        .catch(() => undefined)
+        .then(() => {
+          this.compiled = 'yes';
+          this.uploading = uploadFrames;
+        });
+      return;
+    }
+    if (this.compiled !== 'yes') return;
+    this.display('hollow-coast');
+    if (this.uploading > 0 && --this.uploading === 0) this.loading.hide(now);
   }
 }

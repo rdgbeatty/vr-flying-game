@@ -512,7 +512,7 @@ class FlightGame {
     for (const view of this.views.values()) if (view.root.visible) view.render(now);
 
     const { flight, station, definition, capabilities } = this.session.seat;
-    this.scenery.update(Boolean(flight));
+    this.scenery.update(Boolean(flight), now);
     const immersive = this.xr.active;
     const monitor = immersive && this.settings.value.glideView === 'monitor';
     const glideRide = this.glideView.update(now, this.localGlide, !monitor, immersive);
