@@ -205,7 +205,7 @@ export const missions = {
   interdiction: {
     label: 'Convoy interdiction', after: 'theater-strike',
     suited: ['swift', 'bulwark', 'fortress'],
-    rewards: [kills(15, 15), time(810, 660), clear(85), objective({ stopped: 55 })],
+    rewards: [kills(15, 15), time(930, 750), clear(85), objective({ stopped: 55 })],
     map: 'hollow-coast', objective: 'scripted', theater: interdictionTheater, targets: interdictionTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'full' },
     spawn: { position: [1750, 230, 2450], heading: 0, spacing: [45, 0, 0] },
@@ -223,7 +223,7 @@ export const missions = {
   },
   'supply-run': {
     label: 'Supply run', after: 'rotor-strike', suited: ['helicopter'],
-    rewards: [kills(20), time(960, 720), clear(115), objective({ gorge: 55, millbridge: 55, watch: 55 })],
+    rewards: [kills(20), time(1020, 840), clear(115), objective({ gorge: 55, millbridge: 55, watch: 55 })],
     map: 'hollow-coast', objective: 'scripted', theater: supplyRunTheater, targets: supplyRunTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'none' },
     spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },

@@ -17,11 +17,14 @@ const northRoad = [...north.slice(5).reverse(), ...bypass].map(([x, z]) => groun
 
 export const interdictionKillCount = 8;
 export const interdictionLeadCount = 3;
-const units: Unit[] = Array.from({ length: 20 }, (_, index) => ({
-  id: 'column-' + (index + 1), group: 'column', kind: 'vehicle', position: relay.position,
-  health: index < interdictionLeadCount ? 85 : 45, points: 50,
-  behavior: { kind: 'route', route: 'north', speed: 13, offset: -index * 35 },
-}));
+export const interdictionColumns = ['column', 'reserve'] as const;
+const column = (group: typeof interdictionColumns[number], count: number, leadHealth: number, truckHealth: number): Unit[] =>
+  Array.from({ length: count }, (_, index) => ({
+    id: group + '-' + (index + 1), group, kind: 'vehicle', position: relay.position,
+    health: index < interdictionLeadCount ? leadHealth : truckHealth, points: 50,
+    behavior: { kind: 'route', route: 'north', speed: 13, offset: -index * 35 },
+  }));
+const units = [...column('column', 20, 230, 85), ...column('reserve', 11, 85, 45)];
 for (const [x, z] of [[1170, -3860], [-550, -4180], [-3830, -3380], [-2150, -4450]]) {
   units.push({ id: 'battery-' + units.length, group: 'aa', kind: 'armored', position: ground(x, z),
     health: 42, points: 60, behavior: { kind: 'aa' } });
@@ -29,11 +32,14 @@ for (const [x, z] of [[1170, -3860], [-550, -4180], [-3830, -3380], [-2150, -445
 
 export const interdictionTheater: TheaterData = {
   units, routes: { north: northRoad }, sites: { relay, destination }, zones: {}, airfields: {},
-  groups: { column: { site: 'relay' }, aa: { site: 'destination' } },
+  groups: { column: { site: 'relay' }, reserve: { site: 'relay' }, aa: { site: 'destination' } },
   stages: {
     approach: { text: 'Stop the lead three vehicles or any eight before North Field', waypoints: [relay, crossing, needles, destination] },
     bridge: { text: 'Intercept the column beyond the covered bridge', waypoints: [crossing, needles, destination] },
     needles: { text: 'Stop the column before it reaches North Field', waypoints: [needles, destination] },
+    'reserve-approach': { text: 'A second column left the Slot relay · stop its lead three or any eight', waypoints: [relay, crossing, needles, destination] },
+    'reserve-bridge': { text: 'Intercept the second column beyond the covered bridge', waypoints: [crossing, needles, destination] },
+    'reserve-needles': { text: 'Stop the second column before it reaches North Field', waypoints: [needles, destination] },
   },
   objectives: { stopped: 'primary' },
 };

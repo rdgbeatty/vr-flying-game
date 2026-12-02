@@ -26,12 +26,16 @@ Theater damage can cause an aircraft loss, followed by a respawn near a friendly
 
 ## Hollow Coast missions
 
-Island strike opens **Theater strike**, which opens the other three. Each is a 10–20 minute sortie for one crew or two wingmen. Land and slow down at a friendly airfield or pad to rearm. [ADR 39](../adr/39-theater-missions-a.md)
+Island strike opens **Theater strike**, which opens Valley run, Close air support, Search, Hollow Coast convoy escort, Convoy interdiction and Intercept. Completing Helicopter strike in any eligible helicopter opens Supply run. Each mission targets 10–20 minutes on Standard for one crew or two wingmen. Land and slow down at a friendly airfield or pad to rearm. [ADR 39](../adr/39-theater-missions-a.md) · [ADR 40](../adr/40-theater-missions-convoys.md)
 
 - **Theater strike.** Destroy the Gorge depot, the Table bunkers and North Field. The Needles battery and the Millbridge yards are optional bonuses. The waypoints lead to the primary sites still standing.
 - **Valley run.** Fly the Slot canyon from its mouth to the relay at its north end, through each bend's checkpoint. Keep the caret on the rim band, right of the waypoint cue, out of the red: 3 s more than 15 m above the rim and the relay drives off. Destroy the relay, then land at Ridge Strip.
 - **Close air support.** Stop five waves attacking Fort Lowen along the Valley Road, the gully and the pass before they wear down the fort. The mission line shows the fort's health.
 - **Search.** Real vehicles hide among decoys that look the same. Fly within 600 m with a clear view to mark a real one, then destroy it. Clear Millbridge, then the Needles, then stop the last ones before they reach North Field.
+- **Hollow Coast convoy escort.** Follow the friendly convoy from Gull Field to Camp Ferris. Intercept each ambush on its approach, before it can fire on the trucks.
+- **Convoy interdiction.** Stop the lead three or any eight vehicles in each of two columns before they reach North Field. The first column carries heavier armor and the second leaves the Slot relay once the first is stopped. The covered bridge shelters passing trucks.
+- **Intercept.** Stop four waves of bombers and escort drones before the bombers reach Gull Field. Each bomber that gets through damages the airfield.
+- **Supply run.** Fly a helicopter from Pad Seven to Gorge bench, East Millbridge field, Watch Hill, Gull Field and Ridge Strip. Settle on the ground for five continuous seconds at each site and finish all five within 18 minutes.
 
 ## Strike Squadron
 

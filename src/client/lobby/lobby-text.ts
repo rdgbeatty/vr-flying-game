@@ -45,6 +45,8 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
     case 'valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay sees you and drives off.', 'Land at Ridge Strip to finish.'];
     case 'close-support': return ['Enemy groups appear at the last bend of each road and fire on the fort from 150 m.', 'The fort falls when its health runs out.'];
     case 'search': return ['Real vehicles are marked once you are within 600 m with a clear view.', 'Only marked kills score. Decoys look the same and are never marked.'];
+    case 'interdiction': return ['Stop the lead three or any eight vehicles in each column.', 'Rearm at Ridge Strip. Stop both columns before they reach North Field.'];
+    case 'supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.', 'Hold each landing for five seconds. Clear the batteries on the way.'];
     default: return [];
   }
 }
@@ -68,9 +70,9 @@ const goals: Record<Activity, string> = {
   'close-support': 'Hold Fort Lowen against five waves',
   search: 'Find the real vehicles among decoys',
   'coast-escort': 'Escort the convoy from Gull Field to Camp Ferris',
-  interdiction: 'Stop the column before it reaches North Field',
+  interdiction: 'Stop both columns before they reach North Field',
   intercept: 'Intercept the bomber waves before they reach Gull Field',
-  'supply-run': 'Land at three outposts to deliver supplies',
+  'supply-run': 'Land at five sites to deliver supplies',
 };
 
 /** The mission's goal in one short line, for its tile. */

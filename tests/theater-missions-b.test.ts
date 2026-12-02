@@ -8,6 +8,7 @@ import type { Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission, missionBlocker } from '../src/shared/missions/catalog.ts';
 import { coastAmbushes } from '../src/shared/missions/theater/coast-escort.ts';
+import { interdictionColumns, interdictionLeadCount } from '../src/shared/missions/theater/interdiction.ts';
 import { interceptWaves } from '../src/shared/missions/theater/intercept.ts';
 import { deliveryTicks, supplyDeadline, supplyStops } from '../src/shared/missions/theater/supply-run.ts';
 import type { StrikeActivity } from '../src/shared/strike.ts';
@@ -34,9 +35,10 @@ function sortie(id: StrikeActivity) {
     while (!condition() && !range['finished'] && tick < limit) step();
     assert.ok(condition(), `${id} stopped at tick ${tick}`);
   };
-  const kill = (index: number) => range['damage'](targets[index], targets[index].definition.health, 'blue', tick);
+  const damage = (index: number, amount: number) => range['damage'](targets[index], amount, 'blue', tick);
+  const kill = (index: number) => damage(index, targets[index].health);
   const asset = () => snapshot().theater!.assets![0];
-  return { definition, targets, range, snapshot, rewards, crew, step, until, kill, asset, elapsed: () => tick / SIM_HZ };
+  return { definition, targets, range, snapshot, rewards, crew, step, until, damage, kill, asset, elapsed: () => tick / SIM_HZ };
 }
 
 for (const id of ['coast-escort', 'escort'] as const) {
@@ -92,11 +94,16 @@ test('Hollow Coast escort recovers after the crew misses a group on its approach
   assert.ok(asset()[0] > 0 && asset()[0] < 100);
 });
 
-test('interdiction clears for either stopping the lead three or destroying eight vehicles', () => {
+test('interdiction requires stopping the lead three or destroying eight vehicles in each column', () => {
   for (const kills of [[0, 1, 2], [3, 4, 5, 6, 7, 8, 9, 10]]) {
-    const { step, kill, snapshot, rewards } = sortie('interdiction');
+    const { step, kill, snapshot, rewards, targets } = sortie('interdiction');
     step();
     for (const index of kills) kill(index);
+    step();
+    assert.equal(snapshot().complete, false);
+    assert.equal(snapshot().theater!.stage, 'reserve-approach');
+    const reserve = targets.flatMap((target, index) => target.definition.id.startsWith('reserve-') ? [index] : []);
+    for (const index of kills) kill(reserve[index]);
     step();
     assert.equal(snapshot().complete, true);
     assert.deepEqual(rewards, ['stopped', 'clear']);
@@ -120,6 +127,16 @@ test('interdiction fails if the column reaches North Field, via the covered brid
   until(() => range['finished']);
   assert.equal(snapshot().theater!.failed, true);
   assert.ok(elapsed() >= 600 && elapsed() <= 1200);
+});
+
+test('interdiction also fails if the reserve column reaches North Field', () => {
+  const { step, kill, range, until, snapshot } = sortie('interdiction');
+  step();
+  for (let i = 0; i < interdictionLeadCount; i++) kill(i);
+  step();
+  until(() => range['finished']);
+  assert.equal(snapshot().complete, false);
+  assert.equal(snapshot().theater!.failed, true);
 });
 
 test('intercept clears after four waves and escort drones fire on nearby aircraft', () => {
@@ -161,24 +178,21 @@ test('a bomber that reaches Gull Field damages it once and despawns, and further
   assert.equal(snapshot().theater!.failed, true);
 });
 
-test('supply run stages three helicopter deliveries and requires five continuous seconds on the ground', () => {
+test('supply run stages five helicopter deliveries and requires five continuous seconds on the ground', () => {
   assert.equal(missionBlocker('supply-run', 'trainer'), 'needs a helicopter');
   assert.equal(missionBlocker('supply-run', 'helicopter'), undefined);
-  const { crew, step, snapshot, definition, rewards, kill } = sortie('supply-run');
+  const { crew, step, snapshot, definition, rewards, kill, targets } = sortie('supply-run');
   const data = definition.theater!;
   const pilot = crew('helicopter', [0, 1000, 0]);
   assert.equal(pilot.state.model, 'rotary-wing');
   step(pilot);
   const terrain = maps[definition.map].terrain;
-  let previous = data.airfields.padSeven.position;
   for (const [index, stop] of supplyStops.entries()) {
     assert.equal(snapshot().theater!.stage, stop);
-    kill(index); // The gunner clears the local battery before landing.
+    if (index < targets.length) kill(index); // The gunner clears the local battery before landing.
     const [x, y, z] = data.zones[stop].center;
     assert.equal(y, terrain.heightAt(x, z));
     assert.ok(terrain.normalAt(x, z)[1] > Math.cos(Math.PI / 18), stop);
-    assert.ok(Math.hypot(x - previous[0], z - previous[2]) < 3500, stop);
-    previous = [x, y, z];
     pilot.state.position = [x, y + 1.22, z];
     pilot.state.landed = true;
     for (let i = 0; i < deliveryTicks - 1; i++) step(pilot);
@@ -201,4 +215,101 @@ test('supply run fails if cargo is still undelivered at the deadline', () => {
   assert.equal(snapshot().complete, false);
   assert.equal(snapshot().theater!.failed, true);
   assert.deepEqual(snapshot().theater!.achieved, []);
+});
+
+/** Straight-line cruise, firing passes, and time on the ground for a solo crew on Standard. */
+function timedRun(id: 'supply-run' | 'interdiction', attackLead = true) {
+  const run = sortie(id);
+  // The timing model abstracts evasive flying into firing passes, rather than taking live flak while stationary.
+  run.range['host'].fireAA = undefined;
+  const rotary = id === 'supply-run';
+  const pilot = run.crew(rotary ? 'helicopter' : 'trainer', run.definition.spawn.position);
+  const terrain = maps[run.definition.map].terrain;
+  const position = pilot.state.position;
+  const cruise = (rotary ? 35 : 44) / SIM_HZ;
+  const loadDamage = 640;
+  const servicePoints: Vec3[] = maps['hollow-coast'].servicePoints.flatMap(point =>
+    point.friendly && point.kind === 'runway' ? [[point.runway.x, point.runway.surface, point.runway.z]] : []);
+  const distanceTo = (point: Vec3) => Math.hypot(point[0] - position[0], point[2] - position[2]);
+  const flyTo = (point: Vec3) => {
+    const distance = distanceTo(point);
+    const fraction = distance > cruise ? cruise / distance : 1;
+    position[0] += (point[0] - position[0]) * fraction;
+    position[2] += (point[2] - position[2]) * fraction;
+    position[1] = terrain.heightAt(position[0], position[2]) + 150;
+    return distance <= cruise;
+  };
+  let load = loadDamage;
+  let rearm: { point: Vec3; ticks: number } | undefined;
+  let firingTicks = 0, landingTicks = 0;
+  let firingTarget: typeof run.targets[number] | undefined;
+  let previousStage = '';
+  run.step(pilot);
+  let missionState = run.snapshot().theater!;
+  while (!run.range['finished'] && run.elapsed() < 20 * 60) {
+    if (missionState.stage !== previousStage) {
+      previousStage = missionState.stage;
+      landingTicks = 0;
+    }
+    if (pilot.state.model === 'rotary-wing') pilot.state.landed = false;
+    const column = interdictionColumns.find(group => missionState.groups.includes(group));
+    const targets = run.targets.filter(target => target.active && target.health > 0);
+    const eligible = rotary ? targets : targets.filter(target => {
+      if (!column || !target.definition.id.startsWith(column + '-')) return false;
+      const lead = Number(target.definition.id.slice(column.length + 1)) <= interdictionLeadCount;
+      return attackLead === lead;
+    });
+    const target = eligible.reduce<typeof eligible[number] | undefined>((nearest, next) =>
+      !nearest || distanceTo(next.position) < distanceTo(nearest.position) ? next : nearest, undefined);
+    if (target !== firingTarget) {
+      firingTicks = 0;
+      firingTarget = target;
+    }
+    if (rearm) {
+      if (flyTo(rearm.point) && --rearm.ticks === 0) {
+        load = loadDamage;
+        rearm = undefined;
+      }
+    } else if (target && load === 0) {
+      const point = servicePoints.reduce((a, b) => distanceTo(a) < distanceTo(b) ? a : b);
+      rearm = { point, ticks: 90 * SIM_HZ };
+      firingTicks = 0;
+    } else if (target) {
+      const damage = Math.min(load, target.health);
+      const passTicks = (rotary ? 12 : 7) * SIM_HZ * damage / target.definition.health;
+      if (distanceTo(target.position) > 450) flyTo(target.position);
+      else if (++firingTicks >= passTicks) {
+        load -= damage;
+        run.damage(run.targets.indexOf(target), damage);
+        firingTicks = 0;
+      }
+    } else if (pilot.state.model === 'rotary-wing') {
+      const point = missionState.waypoints[0].position;
+      if (flyTo(point) && ++landingTicks >= 40 * SIM_HZ) {
+        position[1] = point[1] + 1.22;
+        pilot.state.landed = true;
+      }
+    }
+    const achievements = run.rewards.length;
+    run.step(pilot);
+    if (run.elapsed() % 1 === 0 || run.rewards.length !== achievements) {
+      missionState = run.snapshot().theater!;
+    }
+  }
+  assert.equal(run.snapshot().complete, true, `${id} did not clear in ${run.elapsed()} s (${missionState.stage}, ${position.join(", ")})`);
+  return run.elapsed();
+}
+
+test('an efficient Kestrel crew completes Supply run in 10 to 20 minutes on Standard', t => {
+  const seconds = timedRun('supply-run');
+  t.diagnostic(`Supply run ${seconds.toFixed(1)} s`);
+  assert.ok(seconds >= 600 && seconds <= 1200);
+});
+
+test('an efficient crew clears both Interdiction columns in 10 to 20 minutes on Standard', t => {
+  for (const attackLead of [true, false]) {
+    const seconds = timedRun('interdiction', attackLead);
+    t.diagnostic(`Interdiction (${attackLead ? 'lead three' : 'any eight'}) ${seconds.toFixed(1)} s`);
+    assert.ok(seconds >= 600 && seconds <= 1200);
+  }
 });

@@ -1,0 +1,3 @@
+# ADR 48 — Phase 9 wave 3 integration
+
+**AI decision.** Merge `p9/missions-a` before `p9/missions-b` on `p9/wave-3` and use protocol 19 for the whole wave, including the shared mission primitives, hidden units and escort rework. Until the progression review, Island strike opens Theater strike, which opens Valley run, Close air support, Search, Hollow Coast convoy escort, Convoy interdiction and Intercept. Helicopter strike opens Supply run. Typecheck and 167 Node tests passed after the merge. With the pacing changes, typecheck, 170 Node tests, the production build, the two-browser regression and both theater benchmarks passed. [Wave 3 plan](../archive/phase-9-plan.md#integration-and-handoff) · [Mission guide](../guides/missions.md#hollow-coast-missions)
