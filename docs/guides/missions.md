@@ -24,6 +24,15 @@ Open the game with `?practice` and choose **Start practice game**. In the briefi
 
 Theater damage can cause an aircraft loss, followed by a respawn near a friendly airfield or pad. Standard ends the mission on the third loss, Hard on the second, and Relaxed allows repeated respawns. Land and slow down at a friendly service point to rearm and repair. Check the service percentage before taking off. [Damage and respawn](../adr/35-damage-and-respawn.md) · [Wave 2 integration](../adr/42-wave-2-integration.md)
 
+## Hollow Coast missions
+
+Island strike opens **Theater strike**, which opens the other three. Each is a 10–20 minute sortie for one crew or two wingmen. Land and slow down at a friendly airfield or pad to rearm. [ADR 39](../adr/39-theater-missions-a.md)
+
+- **Theater strike.** Destroy the Gorge depot, the Table bunkers and North Field. The Needles battery and the Millbridge yards are optional bonuses. The waypoints lead to the primary sites still standing.
+- **Valley run.** Fly the Slot canyon from its mouth to the relay at its north end, through each bend's checkpoint. Keep the caret on the rim band, right of the waypoint cue, out of the red: 3 s more than 15 m above the rim and the relay drives off. Destroy the relay, then land at Ridge Strip.
+- **Close air support.** Stop five waves attacking Fort Lowen along the Valley Road, the gully and the pass before they wear down the fort. The mission line shows the fort's health.
+- **Search.** Real vehicles hide among decoys that look the same. Fly within 600 m with a clear view to mark a real one, then destroy it. Clear Millbridge, then the Needles, then stop the last ones before they reach North Field.
+
 ## Strike Squadron
 
 Start a practice game, choose **Strike mission** and a **Trainer**, and have the second player join in their own trainer. The guest selects **Ready** and the host launches. Each aircraft starts lined up with a row of two range robots. Destroy all four for a shared score of 500 points. Gold diamonds mark live targets, bars show their health, and a green sight flash confirms your hits. The bomb's landing ring turns green when a live target is in its game blast zone.

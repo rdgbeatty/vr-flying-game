@@ -10,6 +10,8 @@ export interface Unit extends MissionTarget {
   behavior: UnitBehavior;
   /** Fires at a friendly asset while alive, spawned, within range and with a clear line of sight. */
   attack?: AssetAttack;
+  /** Drawn like any unit but left off the map and sights until the script reveals it. */
+  hidden?: true;
 }
 
 export interface AssetAttack {
@@ -66,4 +68,6 @@ export interface TheaterSnapshot {
   failed: boolean;
   /** One entry per `TheaterData.assets` key, in key order. */
   assets?: [health: number, x: number, y: number, z: number][];
+  /** Hidden units the crew has found, by unit index. */
+  revealed?: number[];
 }

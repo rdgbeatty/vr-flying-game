@@ -637,6 +637,10 @@ class FlightGame {
     const heading = Math.atan2(-2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
     const waypoint = capabilities.flies && this.cockpit.root.visible ? this.mapContents?.waypoint : undefined;
     this.cockpit.waypoint.update(waypoint, craft.position.x, craft.position.z, heading);
+    // The valley run's rim band, while the crew runs the Slot.
+    const stage = snapshot.strike?.activity === 'valley-run' ? snapshot.strike.theater?.stage : undefined;
+    this.cockpit.rimBand.update(Boolean(capabilities.flies && this.cockpit.root.visible && stage?.startsWith('run')),
+      craft.position.x, craft.position.y, craft.position.z);
     if (this.xr.active) return;
     this.panel.update(flight, present, hit, this.range.dropReady, this.input, this.xr.timing, this.connection.rtt, direction);
     this.panel.showWaypoint(this.mapContents?.waypoint, craft.position.x, craft.position.z, heading, this.map);

@@ -41,6 +41,10 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
   switch (plan.mission) {
     case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Arc rounds bypass shields. Bombs bypass vault armor.'];
     case 'arc-practice': return ['Fire the Arc repeater at the shield robots.', 'The robots respawn in three seconds.'];
+    case 'theater-strike': return ['Primary: the Gorge depot, the Table bunkers and North Field.', 'One load will not clear them. Land at Watch Hill, Pad Seven or Ridge Strip to rearm.'];
+    case 'valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay sees you and drives off.', 'Land at Ridge Strip to finish.'];
+    case 'close-support': return ['Enemy groups appear at the last bend of each road and fire on the fort from 150 m.', 'The fort falls when its health runs out.'];
+    case 'search': return ['Real vehicles are marked once you are within 600 m with a clear view.', 'Only marked kills score. Decoys look the same and are never marked.'];
     default: return [];
   }
 }
@@ -59,6 +63,10 @@ const goals: Record<Activity, string> = {
   'rotor-strike': 'Hover and strike the valley targets',
   'outer-strike': 'Clear the scout, shield robot and vault',
   'arc-practice': 'Arc repeater against respawning robots',
+  'theater-strike': 'Strike five Hollow Coast sites, rearming on the way',
+  'valley-run': 'Run the Slot below the rim and catch the relay',
+  'close-support': 'Hold Fort Lowen against five waves',
+  search: 'Find the real vehicles among decoys',
 };
 
 /** The mission's goal in one short line, for its tile. */

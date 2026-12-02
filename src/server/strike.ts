@@ -14,6 +14,10 @@ import {
   bombLanding, bombRadius, glideFlight, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
+import { closeSupportScript } from './mission-runtime/scripts/close-support.ts';
+import { searchScript } from './mission-runtime/scripts/search.ts';
+import { theaterStrikeScript } from './mission-runtime/scripts/theater-strike.ts';
+import { valleyRunScript } from './mission-runtime/scripts/valley-run.ts';
 import { AntiAir, type AATarget } from './mission-runtime/anti-air.ts';
 import { DefenseObjective } from './objectives/defense.ts';
 import { EscortObjective } from './objectives/escort.ts';
@@ -89,7 +93,11 @@ function mountPosition(pose: FlightPose, position: Vec3, out?: Vec3): Vec3 {
   return offset;
 }
 
-const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = { 'runtime-practice': practiceScript };
+const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = {
+  'runtime-practice': practiceScript,
+  // Task 9.8
+  'theater-strike': theaterStrikeScript, 'valley-run': valleyRunScript, 'close-support': closeSupportScript, search: searchScript,
+};
 
 function createObjective(activity: StrikeActivity, definition: MissionDefinition, intensity: DefenseIntensity,
   host: ObjectiveHost, terrain: Terrain): Objective {

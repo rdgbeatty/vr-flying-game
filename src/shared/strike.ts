@@ -56,7 +56,8 @@ export interface StrikeSnapshot {
   score: number;
   complete: boolean;
   owner: string | null;
-  targets: { id: string; health: number; position?: Vec3; active?: boolean }[];
+  /** `unmarked`: set by the client for hidden theater units not yet found, which stay off the map and sights. */
+  targets: { id: string; health: number; position?: Vec3; active?: boolean; unmarked?: true }[];
   theater?: import('./missions/theater/types.ts').TheaterSnapshot;
   convoy?: ConvoySnapshot;
   defense?: DefenseSnapshot;

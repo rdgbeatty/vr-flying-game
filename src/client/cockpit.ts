@@ -17,6 +17,7 @@ import { GunnerScope } from './gunner-scope.ts';
 import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { StrikePanel } from './strike-panel.ts';
+import { RimBand } from './rim-band.ts';
 import { WaypointCue } from './waypoint-cue.ts';
 
 /** The seat's view axis, about which the player rig levels the horizon. */
@@ -127,6 +128,7 @@ export class CockpitView {
   readonly strike = new StrikePanel(this.root);
   readonly scope = new GunnerScope(this.root);
   readonly waypoint = new WaypointCue(this.root);
+  readonly rimBand = new RimBand(this.root);
   private readonly placards = placardMaterial();
   private panel?: AssembledPanel;
   private panelKey = -1;
