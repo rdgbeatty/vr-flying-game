@@ -158,6 +158,8 @@ export class MapModel {
     const state = strike.theater;
     if (!theater || !state) return contents;
     this.theater(contents, theater, state.groups, strike.targets);
+    // Friendly assets use the friendly convoy marker; a lost one leaves the map.
+    if (state.assets) for (const [health, x, , z] of state.assets) if (health > 0) contents.convoys.push({ x, z, friendly: true });
     // The stage's waypoints, the first of them active. The runtime moves them on with the stage.
     if (state.failed || strike.complete) return contents;
     for (const { label, position } of state.waypoints) contents.route.push({ label, x: position[0], y: position[1], z: position[2] });

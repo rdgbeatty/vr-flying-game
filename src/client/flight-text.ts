@@ -3,12 +3,24 @@ import { crewWeaponLabels, weapons } from '../shared/weapons.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { armorUp, outerTargets } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
+import type { TheaterData, TheaterSnapshot } from '../shared/missions/theater/types.ts';
 import { KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import type { SeatCapabilities } from './seat-context.ts';
 
 // Text shown on the desktop flight panel and the cockpit mission display.
+
+/** Each friendly asset's health as a percentage, such as " · Fort Lowen 80%". */
+function assetText(assets: NonNullable<TheaterData['assets']>, state: NonNullable<TheaterSnapshot['assets']>) {
+  let text = '';
+  let index = 0;
+  for (const { label, health } of Object.values(assets)) {
+    const left = state[index++]?.[0] ?? health;
+    text += ` · ${label} ${Math.ceil(left * 100 / health)}%`;
+  }
+  return text;
+}
 
 export function strikeProgress(strike: StrikeSnapshot, debrief = false) {
   if (strike.theater) {
@@ -17,7 +29,9 @@ export function strikeProgress(strike: StrikeSnapshot, debrief = false) {
       const result = strike.theater.failed ? 'Mission failed' : strike.complete ? 'Mission complete' : 'Mission ended';
       return `${result} · ${lossCount} ${lossCount === 1 ? 'loss' : 'losses'}`;
     }
-    return mission(strike.activity).theater?.stages[strike.theater.stage]?.text ?? 'Starting mission';
+    const data = mission(strike.activity).theater;
+    const text = data?.stages[strike.theater.stage]?.text ?? 'Starting mission';
+    return data?.assets && strike.theater.assets ? text + assetText(data.assets, strike.theater.assets) : text;
   }
   if (strike.defense) {
     const { stage, hull, wave } = strike.defense;

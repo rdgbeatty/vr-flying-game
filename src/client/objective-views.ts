@@ -85,3 +85,46 @@ export class DefenseCue implements ObjectiveView {
     this.dropReady = false;
   }
 }
+
+const assetMarkerHeight = 22;
+
+/** A teal marker above each friendly theater asset, moving with route assets. Lost assets lose their marker. */
+export class AssetCue implements ObjectiveView {
+  readonly root = new Group();
+  private readonly markers: { sprite: Sprite; from: Vector3; to: Vector3 }[] = [];
+
+  constructor() {
+    this.root.name = 'Friendly asset markers';
+    this.root.visible = false;
+  }
+
+  receive(snapshot: StrikeSnapshot, fresh: boolean) {
+    const assets = snapshot.theater?.assets;
+    this.root.visible = Boolean(assets?.length);
+    if (!assets) return;
+    while (this.markers.length < assets.length) {
+      const sprite = marker(9, 5.4, friendlyTeal);
+      sprite.name = 'Friendly asset marker';
+      sprite.visible = false;
+      this.root.add(sprite);
+      this.markers.push({ sprite, from: new Vector3(), to: new Vector3() });
+    }
+    for (let i = 0; i < this.markers.length; i++) {
+      const { sprite, from, to } = this.markers[i];
+      const asset = assets[i];
+      const wasVisible = sprite.visible;
+      sprite.visible = Boolean(asset && asset[0] > 0);
+      if (!asset || !sprite.visible) continue;
+      to.set(asset[1], asset[2] + assetMarkerHeight, asset[3]);
+      from.copy(fresh || !wasVisible ? to : sprite.position);
+      sprite.position.copy(from);
+    }
+  }
+
+  render(blend: number) {
+    if (!this.root.visible) return;
+    for (const { sprite, from, to } of this.markers) if (sprite.visible) sprite.position.lerpVectors(from, to, blend);
+  }
+
+  hide() { this.root.visible = false; }
+}

@@ -722,7 +722,7 @@ test('the map lists what each practice stage shows, and the waypoint advances wi
   const targets: Target[] = data.units.map((definition) => ({ definition, health: definition.health,
     position: [...definition.position], renewAt: 0, nextShot: 0 }));
   const host: ObjectiveHost = { targets, complete() {}, achieve() {}, addScore() {}, clearDrops() {}, holdDrops() {}, fireAtLead() {} };
-  const script = new ScriptedObjective(data, practiceScript, host, () => 0);
+  const script = new ScriptedObjective(data, practiceScript, host, { heightAt: () => 0, segmentBlocked: () => false });
   const cursor: HealthCursor = { health: [] };
   const model = new MapModel();
   let previous: StrikeSnapshot | undefined;

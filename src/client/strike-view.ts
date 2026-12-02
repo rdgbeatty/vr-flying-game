@@ -15,7 +15,7 @@ import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { bombLanding, bombRadius, tracerSpeed } from '../shared/weapons.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
-import { ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
+import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 import { TheaterView } from './theater-view.ts';
 import type { AircraftView } from './visuals.ts';
 
@@ -28,6 +28,8 @@ const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
 const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
 const arcCyan = 0x80eaff;
+/** Enemy fire at a friendly asset. */
+const enemyRed = 0xff6c48;
 const noFlak: readonly FlakFlight[] = [];
 const waypointMagenta = 0xff7ae8;
 /** The waypoint's beam, from the ground up this far, and the ring at the waypoint (ADR 38). */
@@ -134,6 +136,7 @@ export class StrikeView {
   private readonly waypointMarker = new Sprite(new SpriteMaterial({ color: waypointMagenta, rotation: Math.PI / 4,
     sizeAttenuation: false, toneMapped: false }));
   private readonly defenseCue = new DefenseCue();
+  private readonly assetCue = new AssetCue();
   private readonly convoy: ConvoyView;
   private readonly prototypes: Record<UnitKind, Group>;
   private theater?: TheaterView;
@@ -216,7 +219,7 @@ export class StrikeView {
     this.waypoint.add(this.waypointBeam, this.waypointGate, this.waypointMarker);
     this.root.add(this.waypoint);
     this.convoy = new ConvoyView(trucks, convoyMarkerHeight);
-    this.root.add(this.convoy.root, this.defenseCue.root);
+    this.root.add(this.convoy.root, this.defenseCue.root, this.assetCue.root);
     world.createTransformEntity(this.root);
   }
 
@@ -263,6 +266,7 @@ export class StrikeView {
     this.placeWaypoint(snapshot, terrain);
     this.defenseCue.receive(snapshot, fresh, flight, observer);
     this.convoy.receive(snapshot, fresh);
+    this.assetCue.receive(snapshot, fresh);
     this.dropReady = this.defenseCue.dropReady;
     for (const [index, target] of this.targets.entries()) {
       const info = snapshot.theater ? undefined : snapshot.targets[index];
@@ -361,23 +365,24 @@ export class StrikeView {
       effect.tick = event.tick;
       effect.kind = event.kind;
       const shot = event.kind === 'gun' || event.kind === 'arc' || event.kind === 'burst';
+      const enemyTracer = event.kind === 'asset-fire';
       const portside = shot && event.station ? this.portsideAircraft?.(event.aircraftId) : undefined;
       effect.portside = portside?.root.visible ? portside : undefined;
       effect.launchedAt = -Infinity;
-      effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : event.kind === 'hit' ? 230 : 520;
+      effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
       const { mesh } = effect;
       mesh.visible = true;
       mesh.position.set(...event.position);
-      if (shot && event.end) {
+      if ((shot || enemyTracer) && event.end) {
         mesh.geometry = tracer;
-        mesh.material.color.setHex(event.kind === 'gun' ? cueGold : arcCyan);
+        mesh.material.color.setHex(enemyTracer ? enemyRed : event.kind === 'gun' ? cueGold : arcCyan);
         effect.end.set(...event.end);
         effect.origin.copy(mesh.position);
         effect.direction.copy(effect.end).sub(mesh.position);
         effect.distance = effect.direction.length();
         effect.direction.normalize();
-        const width = event.kind === 'burst' ? 4.4 : event.kind === 'arc' ? 2.8 : 1;
+        const width = event.kind === 'burst' ? 4.4 : event.kind === 'arc' || enemyTracer ? 2.8 : 1;
         mesh.scale.set(width, 0, width);
         mesh.quaternion.setFromUnitVectors(up, effect.direction);
       } else {
@@ -423,6 +428,7 @@ export class StrikeView {
   render(now: number) {
     if (!this.snapshot) return;
     this.theater?.render(clamp((now - this.arrivedAt) / this.movePeriod, 0, 1));
+    this.assetCue.render(clamp((now - this.arrivedAt) / this.movePeriod, 0, 1));
     if (this.snapshot.convoy || this.snapshot.defense) {
       const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
       this.convoy.render(blend);
@@ -449,7 +455,7 @@ export class StrikeView {
     }
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
-      if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst') {
+      if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst' || effect.kind === 'asset-fire') {
         // The gun is drawn on the buffered aircraft pose, with immediate aim for the local gunner.
         // Start the visual streak on that muzzle and fly it toward the server's endpoint from there.
         if (effect.portside && effect.launchedAt === -Infinity) {

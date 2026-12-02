@@ -3,11 +3,12 @@ import type { Vec3 } from '../../shared/flight-math.ts';
 import type { BehaviorOptions, GroundHeight, TheaterData, Unit } from '../../shared/missions/theater/types.ts';
 
 /** Bind geometry once per unit. A behavior positions the unit at its age in ticks and returns route progress. */
-type Motion = (age: number, position: Vec3) => number;
+export type Motion = (age: number, position: Vec3) => number;
 type Factory<K extends keyof BehaviorOptions> = (options: BehaviorOptions[K], unit: Unit, data: TheaterData) => Motion;
 type Registry = { [K in keyof BehaviorOptions]: Factory<K> };
 
-function path(points: readonly Vec3[], speed: number, offset: number, air: boolean): Motion {
+/** Moves along a polyline at `speed` m/s from `offset` metres. Ground paths measure only horizontal distance. */
+export function path(points: readonly Vec3[], speed: number, offset: number, air: boolean): Motion {
   const ends = [0];
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i];
@@ -48,7 +49,10 @@ export function unitMotion<K extends keyof BehaviorOptions>(
   options: BehaviorOptions[K] & { kind: K }, unit: Unit, data: TheaterData, heightAt: GroundHeight,
 ): Motion {
   const move = behaviors[options.kind](options, unit, data);
-  if (unit.kind === 'air') return move;
+  return unit.kind === 'air' ? move : onGround(move, heightAt);
+}
+
+export function onGround(move: Motion, heightAt: GroundHeight): Motion {
   return (age, position) => {
     const progress = move(age, position);
     position[1] = heightAt(position[0], position[2]);

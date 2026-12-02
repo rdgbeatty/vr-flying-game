@@ -1,11 +1,35 @@
+import type { Vec3 } from '../../shared/flight-math.ts';
+import type { Terrain } from '../../shared/terrain/index.ts';
+import type { CrewAircraft } from '../objectives/objective.ts';
+
+export type ScriptTerrain = Pick<Terrain, 'heightAt' | 'segmentBlocked'>;
+
 export interface MissionApi {
   readonly tick: number;
+  /** Live, piloted aircraft this tick. Read only. */
+  readonly aircraft: readonly CrewAircraft[];
+  readonly terrain: ScriptTerrain;
   spawn(group: string): void;
   despawn(group: string): void;
   inZone(zone: string): boolean;
   groupDestroyed(group: string): boolean;
   /** Progress of the leading live unit from 0 to 1. */
   progress(group: string): number;
+  /** Unit indices of a group, in catalog order. */
+  members(group: string): readonly number[];
+  /** Spawned and not destroyed. */
+  unitAlive(unit: number): boolean;
+  unitPosition(unit: number): Readonly<Vec3>;
+  /** Some aircraft is within `range` metres of the live unit with a clear line of sight over the terrain. */
+  inSight(unit: number, range: number): boolean;
+  /** Some aircraft is on the ground and almost stopped within the zone's horizontal radius. */
+  landedIn(zone: string): boolean;
+  assetHealth(asset: string): number;
+  /** Progress of a route asset from 0 to 1. */
+  assetProgress(asset: string): number;
+  /** Starts a route asset moving. */
+  moveAsset(asset: string): void;
+  damageAsset(asset: string, amount: number): void;
   stage(id: string): void;
   achieve(id: string): void;
   score(points: number): void;
@@ -19,6 +43,13 @@ export function* until(condition: () => boolean): Generator<void, void> {
 }
 export function* waitTicks(ticks: number): Generator<void, void> {
   for (let i = 0; i < ticks; i++) yield;
+}
+/** Waits until the condition has held on `ticks` consecutive ticks. */
+export function* holdFor(condition: () => boolean, ticks: number): Generator<void, void> {
+  for (let held = 0; held < ticks;) {
+    held = condition() ? held + 1 : 0;
+    if (held < ticks) yield;
+  }
 }
 
 /** Server-only timeline for the shared practice range. */

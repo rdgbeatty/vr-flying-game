@@ -1,6 +1,6 @@
 import type { HealthCursor } from './scripted.ts';
 import type { Vec3 } from '../../shared/flight-math.ts';
-import type { FlightPose } from '../../shared/flight-state.ts';
+import type { FlightPose, FlightState } from '../../shared/flight-state.ts';
 import type { MissionTarget } from '../../shared/missions/catalog.ts';
 import type { StrikeSnapshot } from '../../shared/strike.ts';
 
@@ -19,6 +19,12 @@ export interface Target {
 
 export interface EnemyShot { from: Vec3; damage: number }
 
+/** A crewed aircraft as objectives see it. */
+export interface CrewAircraft {
+  readonly state: FlightState;
+  readonly health: number;
+}
+
 /** What the shared combat core lets an objective do. */
 export interface ObjectiveHost {
   readonly targets: readonly Target[];
@@ -29,6 +35,8 @@ export interface ObjectiveHost {
   /** Fires an enemy shot at the lead aircraft. */
   fireAtLead(from: Vec3, damage: number): void;
   fireAA?(target: Target, tick: number): void;
+  /** Shows an enemy shot at a friendly asset. The objective has already applied the damage. */
+  assetFire?(from: Vec3, to: Vec3): void;
   clearDrops(): void;
   /** Delays every drop in flight by one tick, pausing it. */
   holdDrops(): void;
@@ -39,6 +47,8 @@ export interface ObjectiveStep {
   /** The aircraft the objective follows: the first one in the room. */
   lead?: FlightPose;
   wingman?: FlightPose;
+  /** Theater missions: every live, piloted aircraft, in the same order as `lead` and `wingman`. */
+  aircraft?: readonly CrewAircraft[];
   /** False when the mission needs a pilot and the lead aircraft has none. */
   pilotPresent: boolean;
   /** The mission is complete, aborted or failed. */

@@ -94,7 +94,7 @@ const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = { 'runtim
 function createObjective(activity: StrikeActivity, definition: MissionDefinition, intensity: DefenseIntensity,
   host: ObjectiveHost, terrain: Terrain): Objective {
   switch (definition.objective) {
-    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host, terrain.heightAt.bind(terrain));
+    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host, terrain);
     case 'range': return new RangeObjective();
     case 'escort': return new EscortObjective(terrain);
     case 'defense': return new DefenseObjective(intensity, Boolean(definition.endless));
@@ -163,6 +163,7 @@ export class StrikeRange {
       complete: () => { this.complete = true; },
       fireAtLead: (from, damage) => this.fireAtLead(from, damage),
       fireAA: (gun, tick) => this.antiAir?.fire(gun, tick),
+      assetFire: (from, to) => { this.event(this.tick, 'asset-fire', '', from, to); },
       clearDrops: () => { this.drops.length = 0; },
       holdDrops: () => {
         for (const drop of this.drops) {
@@ -519,7 +520,7 @@ export class StrikeRange {
     this.lead = lead ? { id: leadId, pose: lead } : undefined;
     const complete = this.complete;
     if (this.antiAir && aircraft) this.antiAir.aircraft = aircraft;
-    this.objective.step(this.host, { tick, lead, wingman, pilotPresent, finished: this.finished });
+    this.objective.step(this.host, { tick, lead, wingman, aircraft, pilotPresent, finished: this.finished });
     if (this.antiAir) {
       if (this.finished) this.antiAir.shells.length = 0;
       else this.antiAir.step(tick);

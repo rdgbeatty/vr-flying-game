@@ -8,6 +8,29 @@ export interface Unit extends MissionTarget {
   group: string;
   kind: UnitKind;
   behavior: UnitBehavior;
+  /** Fires at a friendly asset while alive, spawned, within range and with a clear line of sight. */
+  attack?: AssetAttack;
+}
+
+export interface AssetAttack {
+  asset: string;
+  /** Metres from the unit to the asset. */
+  range: number;
+  damage: number;
+  /** Ticks between shots. */
+  interval: number;
+}
+
+/**
+ * Something friendly the crew protects, such as an outpost, a convoy or an airfield. Enemies damage it through
+ * `Unit.attack` or the script's `damageAsset`; players cannot. A route asset moves once the script calls `moveAsset`.
+ */
+export interface Asset {
+  label: string;
+  health: number;
+  position: Vec3;
+  /** Ground assets follow the terrain height along the route. */
+  route?: { route: string; speed: number };
 }
 
 export interface BehaviorOptions {
@@ -29,6 +52,7 @@ export interface TheaterData {
   airfields: Record<string, Waypoint>;
   stages: Record<string, { text: string; waypoints: Waypoint[] }>;
   objectives: Record<string, 'primary' | 'secondary'>;
+  assets?: Record<string, Asset>;
 }
 
 /** Unit indices refer to immutable catalog order. Health changes use ordered WebSocket delivery. */
@@ -40,4 +64,6 @@ export interface TheaterSnapshot {
   waypoints: Waypoint[];
   achieved: string[];
   failed: boolean;
+  /** One entry per `TheaterData.assets` key, in key order. */
+  assets?: [health: number, x: number, y: number, z: number][];
 }

@@ -1,7 +1,7 @@
 import type { AircraftDefinition, Spawn } from '../../shared/aircraft.ts';
 import { STEP } from '../../shared/flight.ts';
 import { clamp, type Vec3 } from '../../shared/flight-math.ts';
-import type { FlightPose } from '../../shared/flight-state.ts';
+import type { FlightState } from '../../shared/flight-state.ts';
 import { aaRangeMetres, type aaTuning } from '../../shared/missions/theater/damage.ts';
 import type { FlakFlight } from '../../shared/strike.ts';
 import type { Terrain } from '../../shared/terrain/index.ts';
@@ -9,7 +9,7 @@ import type { Target } from '../objectives/objective.ts';
 
 export interface AATarget {
   spawn: Spawn;
-  state: FlightPose;
+  state: FlightState;
   config: AircraftDefinition;
   health: number;
 }

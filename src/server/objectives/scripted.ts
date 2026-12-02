@@ -1,38 +1,69 @@
-import type { FlightPose } from '../../shared/flight-state.ts';
-import type { GroundHeight, TheaterData, TheaterSnapshot } from '../../shared/missions/theater/types.ts';
-import { unitMotion } from '../mission-runtime/behaviors.ts';
-import type { MissionApi, MissionScript } from '../mission-runtime/script.ts';
-import type { Objective, ObjectiveHost, ObjectiveStep, Target } from './objective.ts';
+import type { Vec3 } from '../../shared/flight-math.ts';
+import { isGrounded, type FlightPose } from '../../shared/flight-state.ts';
+import type { Asset, TheaterData, TheaterSnapshot } from '../../shared/missions/theater/types.ts';
+import { onGround, path, unitMotion, type Motion } from '../mission-runtime/behaviors.ts';
+import type { MissionApi, MissionScript, ScriptTerrain } from '../mission-runtime/script.ts';
+import type { CrewAircraft, Objective, ObjectiveHost, ObjectiveStep, Target } from './objective.ts';
 
 /** Kept per connection. A new run or a new connection starts at catalog health. */
 export interface HealthCursor { run?: number; health: number[] }
+
+/** Shots and sight lines run between points this far above the ground under a unit or asset. */
+const sightHeight = 2.5;
+/** Faster than this, a grounded aircraft is still rolling and has not landed. */
+const landedSpeed = 3;
+
+interface AssetState {
+  readonly definition: Asset;
+  readonly position: Vec3;
+  readonly motion?: Motion;
+  health: number;
+  progress: number;
+  /** Script tick at which the asset started moving. */
+  moving: number | null;
+}
 
 export class ScriptedObjective implements Objective, MissionApi {
   readonly wave = 0;
   failed = false;
   tick = 0;
+  aircraft: readonly CrewAircraft[] = [];
+  readonly terrain: ScriptTerrain;
+  private roomTick = 0;
   private stageId = '';
   private readonly achieved = new Set<string>();
   private readonly groups = new Map<string, { members: number[]; spawned: number | null }>();
+  private readonly assets = new Map<string, AssetState>();
   private readonly data: TheaterData;
   private readonly host: ObjectiveHost;
   private readonly script: MissionScript;
   private readonly motions;
   private readonly progressByUnit: number[];
+  private readonly from: Vec3 = [0, 0, 0];
+  private readonly to: Vec3 = [0, 0, 0];
   private timeline: Generator<void, void>;
   private lead?: FlightPose;
   private wingman?: FlightPose;
 
-  constructor(data: TheaterData, script: MissionScript, host: ObjectiveHost, heightAt: GroundHeight) {
+  constructor(data: TheaterData, script: MissionScript, host: ObjectiveHost, terrain: ScriptTerrain) {
     this.data = data;
     this.script = script;
     this.host = host;
+    this.terrain = terrain;
+    const heightAt = (x: number, z: number) => terrain.heightAt(x, z);
     for (const id of Object.keys(data.groups)) this.groups.set(id, { members: [], spawned: null });
     this.motions = data.units.map((unit, index) => {
       this.groups.get(unit.group)!.members.push(index);
+      if (unit.attack && !data.assets?.[unit.attack.asset]) throw new Error('Unknown asset ' + unit.attack.asset);
       return unitMotion(unit.behavior, unit, data, heightAt);
     });
+    for (const [id, definition] of Object.entries(data.assets ?? {})) {
+      const route = definition.route;
+      const motion = route && onGround(path(data.routes[route.route], route.speed, 0, false), heightAt);
+      this.assets.set(id, { definition, position: [0, 0, 0], motion, health: 0, progress: 0, moving: null });
+    }
     this.progressByUnit = data.units.map(() => 0);
+    this.resetAssets();
     this.timeline = script(this);
   }
 
@@ -42,9 +73,25 @@ export class ScriptedObjective implements Objective, MissionApi {
     this.stageId = '';
     this.achieved.clear();
     this.lead = this.wingman = undefined;
+    this.aircraft = [];
     for (const group of this.groups.values()) group.spawned = null;
     this.progressByUnit.fill(0);
+    this.resetAssets();
     this.timeline = this.script(this);
+  }
+
+  private resetAssets() {
+    for (const asset of this.assets.values()) {
+      asset.health = asset.definition.health;
+      asset.moving = null;
+      asset.progress = 0;
+      if (asset.motion) asset.motion(0, asset.position);
+      else {
+        const [x, y, z] = asset.definition.position;
+        asset.position[0] = x; asset.position[2] = z;
+        asset.position[1] = Math.max(y, this.terrain.heightAt(x, z));
+      }
+    }
   }
 
   prepare(target: Target) { target.active = false; }
@@ -73,6 +120,16 @@ export class ScriptedObjective implements Objective, MissionApi {
     return insideZone(this.lead, center, radius) || insideZone(this.wingman, center, radius);
   }
 
+  landedIn(id: string) {
+    const { center, radius } = this.data.zones[id];
+    for (const { state, health } of this.aircraft) {
+      const [x, , z] = state.position;
+      if (health > 0 && isGrounded(state) && Math.hypot(state.velocity[0], state.velocity[1], state.velocity[2]) < landedSpeed &&
+        Math.hypot(x - center[0], z - center[2]) <= radius) return true;
+    }
+    return false;
+  }
+
   destroyed() {}
   groupDestroyed(id: string) {
     const group = this.groups.get(id)!;
@@ -86,6 +143,47 @@ export class ScriptedObjective implements Objective, MissionApi {
       if (this.host.targets[i].health > 0) lead = Math.max(lead, this.progressByUnit[i]);
     }
     return lead;
+  }
+
+  members(id: string): readonly number[] { return this.groups.get(id)!.members; }
+
+  unitAlive(index: number) {
+    const target = this.host.targets[index];
+    return target.active === true && target.health > 0;
+  }
+
+  unitPosition(index: number): Readonly<Vec3> { return this.host.targets[index].position; }
+
+  inSight(index: number, range: number) {
+    if (!this.unitAlive(index)) return false;
+    const [x, y, z] = this.host.targets[index].position;
+    const eye = this.to;
+    eye[0] = x; eye[1] = y + sightHeight; eye[2] = z;
+    for (const { state, health } of this.aircraft) {
+      const position = state.position;
+      if (health > 0 && Math.hypot(position[0] - x, position[1] - eye[1], position[2] - z) <= range &&
+        !this.terrain.segmentBlocked(position, eye)) return true;
+    }
+    return false;
+  }
+
+  private asset(id: string) {
+    const asset = this.assets.get(id);
+    if (!asset) throw new Error('Unknown asset ' + id);
+    return asset;
+  }
+
+  assetHealth(id: string) { return this.asset(id).health; }
+  assetProgress(id: string) { return this.asset(id).progress; }
+
+  moveAsset(id: string) {
+    const asset = this.asset(id);
+    if (asset.moving === null && asset.motion) asset.moving = this.tick;
+  }
+
+  damageAsset(id: string, amount: number) {
+    const asset = this.asset(id);
+    asset.health = Math.max(0, asset.health - amount);
   }
 
   stage(id: string) {
@@ -114,18 +212,38 @@ export class ScriptedObjective implements Objective, MissionApi {
     if (step.finished || !step.pilotPresent) return;
     this.lead = step.lead;
     this.wingman = step.wingman;
+    this.aircraft = step.aircraft ?? [];
+    this.roomTick = step.tick;
+    for (const asset of this.assets.values()) {
+      if (asset.moving !== null && asset.health > 0) asset.progress = asset.motion!(this.tick - asset.moving, asset.position);
+    }
     for (const group of this.groups.values()) {
       if (group.spawned === null) continue;
       for (const i of group.members) {
         const target = this.host.targets[i];
         if (!target.health) continue;
-        const { kind } = this.data.units[i].behavior;
+        const unit = this.data.units[i];
+        const { kind } = unit.behavior;
         if (kind === 'aa') this.host.fireAA?.(target, step.tick);
         else if (kind !== 'hold') this.progressByUnit[i] = this.motions[i](this.tick - group.spawned, target.position);
+        if (unit.attack) this.attack(target, unit.attack);
       }
     }
     this.timeline.next();
     this.tick++;
+  }
+
+  private attack(target: Target, { asset: id, range, damage, interval }: NonNullable<TheaterData['units'][number]['attack']>) {
+    const asset = this.assets.get(id)!;
+    if (this.roomTick < target.nextShot || !asset.health) return;
+    const [x, y, z] = target.position;
+    const from = this.from, to = this.to;
+    from[0] = x; from[1] = y + sightHeight; from[2] = z;
+    to[0] = asset.position[0]; to[1] = asset.position[1] + sightHeight; to[2] = asset.position[2];
+    if (Math.hypot(to[0] - x, to[1] - from[1], to[2] - z) > range || this.terrain.segmentBlocked(from, to)) return;
+    target.nextShot = this.roomTick + interval;
+    asset.health = Math.max(0, asset.health - damage);
+    this.host.assetFire?.([...from], [...to]);
   }
 
   snapshot(cursor?: HealthCursor, run = 0) {
@@ -150,8 +268,13 @@ export class ScriptedObjective implements Objective, MissionApi {
         }
       }
     }
-    return { theater: { stage: this.stageId, waypoints: this.data.stages[this.stageId]?.waypoints ?? [],
-      achieved: [...this.achieved], failed: this.failed, groups, health, positions } };
+    const theater: TheaterSnapshot = { stage: this.stageId, waypoints: this.data.stages[this.stageId]?.waypoints ?? [],
+      achieved: [...this.achieved], failed: this.failed, groups, health, positions };
+    if (this.assets.size) {
+      theater.assets = [];
+      for (const { health: left, position: [x, y, z] } of this.assets.values()) theater.assets.push([left, x, y, z]);
+    }
+    return { theater };
   }
 }
 

@@ -29,7 +29,7 @@ test('practice timeline replays zone entry, destruction, route progress and a ti
     clearDrops() {}, holdDrops() {}, fireAtLead() {},
   };
   const heightAt = (x: number, z: number) => (x + z) / 100;
-  const script = new ScriptedObjective(data, practiceScript, host, heightAt);
+  const script = new ScriptedObjective(data, practiceScript, host, { heightAt, segmentBlocked: () => false });
   const run = (start: number) => {
     finished = false;
     score = 0;
