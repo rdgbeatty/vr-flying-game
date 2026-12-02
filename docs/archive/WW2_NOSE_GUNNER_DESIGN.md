@@ -1,5 +1,7 @@
 # WWII-inspired powered nose gunner
 
+> Archived research and design brief for the original nose station. ADR 22 records the later turret ride and horizon decisions. [Turret decision](../adr/22-ride-the-turret.md)
+
 **Research findings and implementation design brief**  
 **Project:** Cooperative seated VR aircraft game  
 **Prepared:** November 27, 2026  

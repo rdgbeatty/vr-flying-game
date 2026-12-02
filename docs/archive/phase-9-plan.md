@@ -1,10 +1,12 @@
 # Phase 9 plan — The theater
 
-**Phase 9 design.** The game grows from short island exercises into missions on one large map. The terrain shapes the fighting. Valleys, ridges, buildings and rock pillars block shots, so the pilot's flying decides how good the gunner's firing chances are. Missions run 10 to 20 minutes and have dozens of targets. Crews land to rearm and repair, AA guns can shoot them down, and a map on a cockpit screen shows where to fly. The existing missions become the training branch. This plan records the owner decisions from the 29 November 2026 planning session and splits the work into tasks that one agent can each finish and verify. [Phase 9 brief](../PLAN.md#phase-9--the-theater)
+> Archived Phase 9 delivery plan and owner decisions. Use the [roadmap](../ROADMAP.md) for the current playtest gate and remaining tasks. The original task briefs for 9.8–9.10 remain linked from the roadmap.
+
+**Phase 9 design.** The game grows from short island exercises into missions on one large map. The terrain shapes the fighting. Valleys, ridges, buildings and rock pillars block shots, so the pilot's flying decides how good the gunner's firing chances are. Missions run 10 to 20 minutes and have dozens of targets. Crews land to rearm and repair, AA guns can shoot them down, and a map on a cockpit screen shows where to fly. The existing missions become the training branch. This plan records the owner decisions from the 29 November 2026 planning session and splits the work into tasks that one agent can each finish and verify. [Phase 9 brief](PLAN.md#phase-9--the-theater)
 
 ## Status
 
-Current progress and the decisions waiting on the owner: [Phase 9 status](phase-9-status.md).
+Current progress and the decisions waiting on the owner: [Phase 9 status](phase-9-status-2026-11-30.md).
 
 | Task | Agent | Depends on | ADR | Status |
 | --- | --- | --- | --- | --- |
@@ -216,7 +218,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
   - The defense mission's bomber hull folds into this health if that stays simple. If not, it stays as it is and the ADR says why.
   - Training missions on the islands deal no damage, unless their objective already does.
 - **AA guns** are an `aa` unit behavior for the 9.2 runtime:
-  - range about 700 m, so crews can answer it (the player's guns reach 360 to 480 m; [ADR 34](adr/34-theater-layout.md))
+  - range about 700 m, so crews can answer it (the player's guns reach 360 to 480 m; [ADR 34](../adr/34-theater-layout.md))
   - fires only with a clear line of sight from 9.1, so terrain is cover for the crew too
   - visible tracer or flak projectiles slow enough to fly out of
   - aims with a small lead
@@ -294,7 +296,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
 - Write the theater's terrain and obstacle data in the 9.1 format, following the approved layout. Add it to `src/shared/maps.ts`.
 - **A renderer for large terrain:**
   - a grid of tiles with a level of detail that drops with distance, built once at load from the shared height function
-  - one shared material that blends grass, rock, sand and road from height and slope, as Outer Island does ([ADR 26](adr/26-outer-island-scenery.md))
+  - one shared material that blends grass, rock, sand and road from height and slope, as Outer Island does ([ADR 26](../adr/26-outer-island-scenery.md))
   - no fog (owner decision 18): the terrain draws to the map edge, and the far plane covers the whole map
   - no allocation per frame
 - **Scenery.** Buildings, pillars, hangars, the runways, helipads, roads and bridges are procedural models instanced from parentless prototypes in `src/scene-assets/`. A drawn obstacle matches its 9.1 volume exactly, because a test compares them.
@@ -321,7 +323,7 @@ Tests are in a new `tests/mission-runtime.test.ts`, with a benchmark.
 **Owner decision.** 9. The gunner-as-navigator role is deferred.
 
 **Proposed AI decisions.**
-- **A moving map on its own cockpit screen.** It is a dedicated display on the pilot's console, not a page on the crew screen, so it stays visible in flight. Gunner seats with console room get one too. It sits outside the clear forward view from [ADR 25](adr/25-airframes-from-the-seat.md).
+- **A moving map on its own cockpit screen.** It is a dedicated display on the pilot's console, not a page on the crew screen, so it stays visible in flight. Gunner seats with console room get one too. It sits outside the clear forward view from [ADR 25](../adr/25-airframes-from-the-seat.md).
 - **What the map shows:**
   - the terrain, shaded once at load from the height function
   - roads, the town and water

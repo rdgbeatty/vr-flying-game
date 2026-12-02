@@ -1,6 +1,6 @@
 # Phase 9 status — 30 November 2026
 
-Read this page and the [Phase 9 plan](phase-9-plan.md) to pick up Phase 9. Waves 1 and 2 (tasks 9.1 to 9.7) are live. Next is wave 3: 9.8 (Claude) and 9.9 (Codex), after the owner's headset playtest of wave 2.
+This record captures the Phase 9 wave 1 and 2 releases and integration notes as of 30 November 2026. [Roadmap](../ROADMAP.md) · [Original Phase 9 plan](phase-9-plan.md)
 
 ## Where each task stands
 
@@ -8,7 +8,7 @@ Read this page and the [Phase 9 plan](phase-9-plan.md) to pick up Phase 9. Waves
 | --- | --- | --- |
 | 9.1 Solid terrain and obstacles | `main`, merge `a33668b` | Done, deployed. |
 | 9.2 Mission runtime | `main`, merge `8b835aa` | Done, deployed. |
-| 9.3 Theater layout | `main`: [layout](phase-9-theater.md), [ADR 34](adr/34-theater-layout.md) | **Approved,** without fog. |
+| 9.3 Theater layout | `main`: [layout](../phase-9-theater.md), [ADR 34](../adr/34-theater-layout.md) | **Approved,** without fog. |
 | 9.4 Damage, AA guns and respawn | `main`, merge `0bef187` | Done, deployed. |
 | 9.5 Land to rearm and repair | `main`, merge `19f2240` | Done, deployed. |
 | 9.6 Build the theater | `main`, merge `d141b98` | Done, deployed. |
@@ -49,7 +49,7 @@ The largest full snapshot with 80 targets was 53 KB. The 9.2 change to send only
 
 **Review notes.**
 - The Outer Island screenshot looks unchanged.
-- The [Starter Island screenshot](phase-9-evidence/terrain-starter-island.png) was retaken on `p9/merge` with the Trainer held about 150 ft above the ground, facing the east hillside in the browser's VR emulator. Visual review is pending.
+- The [Starter Island screenshot](../phase-9-evidence/terrain-starter-island.png) was retaken on `p9/merge` with the Trainer held about 150 ft above the ground, facing the east hillside in the browser's VR emulator. Visual review is pending.
 
 ### 9.2 Mission runtime (ADR 33, `docs/adr/33-mission-runtime.md` on `p9/runtime`)
 
@@ -75,12 +75,12 @@ The largest full snapshot with 80 targets was 53 KB. The 9.2 change to send only
 
 ### 9.3 Theater layout
 
-- **Hollow Coast,** 14 × 10 km. The layout, the prototype height function and the measured firing windows are in [phase-9-theater.md](phase-9-theater.md).
+- **Hollow Coast,** 14 × 10 km. The layout, the prototype height function and the measured firing windows are in [phase-9-theater.md](../phase-9-theater.md).
 - **Main finding:** weapon reach (gunner 480 m, pilot 360 m) limits how deep a valley can be. The Gorge is 300 m deep. Crossing it gives a gunner 8 s of view, flying along it 15 s, flying inside it 21 s, and orbiting outside it 0 s.
 
 ## Owner decisions, 29 November 2026
 
-Recorded as owner decisions 17 to 19 in the [plan](phase-9-plan.md#owner-decisions) and in [ADR 34](adr/34-theater-layout.md).
+Recorded as owner decisions 17 to 19 in the [plan](phase-9-plan.md#owner-decisions) and in [ADR 34](../adr/34-theater-layout.md).
 
 | # | Decision | Answer | Goes to |
 | --- | --- | --- | --- |

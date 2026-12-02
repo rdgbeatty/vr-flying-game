@@ -17,6 +17,7 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 | Look | Move your head. | Right-drag to look. C toggles chase view. | X or Square toggles chase view |
 | Recenter | B/Y, or **Center view** on the crew screen's Comfort page. | V or **Center view** | Y or Triangle |
 | Assist / reset | Flip the **ASSIST** toggle on the throttle-side console with trigger, or use the crew screen. **Reset aircraft** on the crew screen needs a second press. | F toggles assist. R resets your aircraft. | Both bumpers toggle assist. Start resets. |
+| Retry mission (host) | Press **Retry mission** twice on the crew screen's Mission page. | T, or press **Retry mission** twice on the flight panel. | Use the desktop button. |
 
 The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. Two VR gunner settings are on by default: the seat turns with a powered turret, and the view keeps the horizon level while the aircraft banks. Turn either off there or in the VR **Settings**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
 
@@ -28,10 +29,20 @@ Once Glide is airborne, centre the stick or mouse to hold its heading and pitch.
 
 Scan left to right for airspeed, attitude with heading, and altitude in feet. The rotary-wing speed dial shows metres per second. The small strip above the dials shows the current mode and pilot power, and gives priority to stall and runway cues. The throttle rises through a gate in the console under your free hand. Set into that console are the **ASSIST** and, in crewed aircraft and the Kestrel, **HOLD** toggles; aft of them is the crew screen, with Mission, Comfort, Help and Performance tabs. Touch its tiles, or hold a controller at it and use the thumbstick, A and B as in the VR lobby. The guarded **BOMB** switch is on the stick-side console. **Stick on left** mirrors the layout. Gunners have the crew screen and their aiming grip or yoke ([ADR 29](../adr/29-control-panels.md)).
 
+### Moving map
+
+In VR, the map has its own console screen in pilot seats and on the Portside and Kestrel gunner consoles. Bring a controller tip to **MODE** beneath the map and squeeze the trigger to switch between track-up and north-up. Use **RANGE** the same way to cycle 1, 2.5, and 6 km. On desktop the map sits in the flight panel. Press **M** for the large overlay, **N** to change orientation, or **K** to change the range.
+
+When a mission offers a waypoint, read its name and distance on the map. The pilot's heading tape shows a caret toward it, and a magenta beam marks its position in the world. [Cockpit map decision](../adr/38-cockpit-map.md)
+
+### Gunner views
+
+The Bulwark and Lantern yokes turn when you push the grips in the direction you want to aim. Use **Gunner seat turns** and **Gunner level horizon** in VR **Settings** or on the crew screen's **Comfort** page to adjust the view. In the Portside Gunship, press **ZOOM** below the scope, press the thumbstick, or use **Z** on desktop to cycle 1×, 2×, and 4×. Higher zoom gives finer control with the aim grip held.
+
 ## Fixed-wing flight
 
 The trainer and Bulwark spawn trimmed at about **85 kt** in still air. Power adds thrust. A pull-up trades airspeed for height, and a push-over trades height for airspeed. Airspeed is shown in knots. **Diagnostics** adds angle of attack (AoA), load factor, and vertical speed.
 
-- **Assist** is the default. It targets up to about 30° of bank, levels the wings when you release roll input, and helps coordinate turns. Press **F** or the green cockpit button to enter **Direct**. In Direct, hold **A** or **D** or move the grabbed stick sideways to roll through inverted. Releasing the stick centers the controls and the roll rate damps out.
+- **Assist** is the default. It targets up to about 30° of bank, levels the wings when you release roll input, and helps coordinate turns. Press **F** or flip the **ASSIST** toggle to enter **Direct**. In Direct, hold **A** or **D** or move the grabbed stick sideways to roll through inverted. Releasing the stick centers the controls and the roll rate damps out.
 - Lower the throttle to idle and center the stick to try the power-off glide. From trimmed cruise, the nose lowers and the trainer settles near **65 kt** with roughly a **9:1** glide ratio. The stall cue responds to wing angle of attack, so you can stall above the roughly **45 kt** level-flight stall speed by pulling hard.
-- Line up with the runway, let the aircraft glide down, then use a small elevator input to flare. Aligned touchdowns with a modest sink rate roll out and stop. Hard, misaligned, or off-runway contact resets the aircraft. Use **R** or the red cockpit button after a rollout to return to the airborne spawn in Assist.
+- Line up with the runway, let the aircraft glide down, then use a small elevator input to flare. Aligned touchdowns with a modest sink rate roll out and stop. In training, hard, misaligned, or off-runway contact resets the aircraft. Use **R** or **Reset aircraft** on the crew screen after a training rollout to return to the airborne spawn in Assist. [Theater damage and respawn](missions.md#theater-practice)

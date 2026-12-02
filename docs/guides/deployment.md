@@ -1,6 +1,6 @@
 # Deployment
 
-How the public game and room service are hosted. The hosting must stay on free plans; see the hosting rule in [AGENTS.md](../../AGENTS.md).
+The public game runs on GitHub Pages and the room service runs on Cloudflare Workers Free. Hosting must stay at $0. [Project hosting rules](../../AGENTS.md#hosting-and-billing-constraint)
 
 ## Publish to flight.ryanbeatty.net
 
@@ -11,18 +11,21 @@ GitHub Actions builds the game client and publishes `dist/` to Pages. The hosted
 | `https://flight.ryanbeatty.net/` | GitHub Pages serves the game page, JavaScript, and assets. |
 | `wss://flight-api.ryanbeatty.net/flight` | A Cloudflare Worker accepts the connection and forwards it to a Durable Object that runs the rooms, shared flight simulation, and headset diagnostics. |
 
-The game opens the secure WebSocket automatically. Set the repository Actions variable `FLIGHT_SOCKET_URL` to use a different endpoint, then rerun the workflow. For a local build with no `VITE_FLIGHT_SOCKET_URL` configured, Node serves both the files and multiplayer under the local game URL.
+The game opens the secure WebSocket automatically. For a local build with no `VITE_FLIGHT_SOCKET_URL` configured, Node serves both the files and multiplayer under the local game URL.
 
-1. Verify the Cloudflare account is on Workers Free and authenticate Wrangler with `npx wrangler login` if needed. Run the API deployment from the project directory.
+1. For API or shared protocol changes, verify the Cloudflare account is on Workers Free and authenticate Wrangler with `npx wrangler login` if needed. Schedule the release between playtests because active rooms are held in memory. Run the API deployment from the project directory.
 
    ```bash
    ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
    npm run deploy:api
    ```
 
-   Wrangler registers `flight-api.ryanbeatty.net` as a Worker custom domain. Cloudflare provisions its DNS and TLS. Check `https://flight-api.ryanbeatty.net/healthz` for `{"status":"ok"}`. An active room server can take up to five minutes to adopt a new API version. Verify the WebSocket change itself before publishing a client that depends on it. Active rooms are held in memory, so deploy the API between playtests. [Cloudflare custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) · [Durable Object code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)
-2. On the GitHub repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** and set **Custom domain** to `flight.ryanbeatty.net`. [GitHub Pages custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
-3. In Cloudflare DNS, replace the existing `flight` LAN A record with a **DNS only** CNAME to the Pages account hostname. Use `rdgbeatty.github.io` if the repo is under the same account as the sibling projects. Enter the hostname alone, with no repository path. Once GitHub issues the certificate, enable **Enforce HTTPS** in Pages. [GitHub custom subdomain setup](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain)
-4. Push to the default `main` branch or run **Publish Flight Sandbox to Pages** manually from that branch. Confirm the deployment succeeds, then open the custom HTTPS URL. Create a game and use **Join game** from an independent browser. Repeat with a Quest and a second device, ideally on separate networks.
+   Check `https://flight-api.ryanbeatty.net/healthz` for `{"status":"ok"}`. An active room server can take up to five minutes to adopt a new API version. For a protocol upgrade, verify the public WebSocket accepts the new version before publishing the matching client. [Durable Object code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)
+2. Push client changes to the default `main` branch and confirm the Pages workflow succeeds. It runs for the paths listed in [the workflow](../../.github/workflows/deploy-pages.yml). You can also run **Publish Flight Sandbox to Pages** manually from `main`.
+3. Open the public HTTPS URL, create a game, and use **Join game** from an independent browser. After a protocol upgrade, reload both devices and run **Briefing → Launch → Back to briefing → Launch** on the same invite. Confirm that an existing flight profile retains its credits and unlocks. For headset handoff, repeat with a Quest and a second device, ideally on separate networks.
 
-For a room protocol upgrade, schedule the Worker and Pages deployments together between playtests. Verify the public WebSocket accepts the new version before publishing its client. Once Pages publishes, reload both devices and run **Briefing → Launch → Back to briefing → Launch** with the same invite. Verify that an existing flight profile still opens and retains its stored credits and unlocks.
+## Initial hosting setup
+
+1. In the GitHub repository, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions** and set **Custom domain** to `flight.ryanbeatty.net`. [GitHub Pages custom workflow](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+2. In Cloudflare DNS, set a **DNS only** CNAME for `flight` to the Pages account hostname, such as `rdgbeatty.github.io` for the sibling projects' account. Remove a conflicting A record if present and enter the hostname without a repository path. Once GitHub issues the certificate, enable **Enforce HTTPS** in Pages. [GitHub custom subdomain setup](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site#configuring-a-subdomain)
+3. The Wrangler deployment registers `flight-api.ryanbeatty.net` as a Worker custom domain. Cloudflare provisions its DNS and TLS. To point the client at a different room service, set the repository Actions variable `FLIGHT_SOCKET_URL` and rerun the Pages workflow. [Cloudflare custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)

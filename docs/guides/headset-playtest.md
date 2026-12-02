@@ -1,6 +1,6 @@
 # Headset playtesting
 
-Playing on Quest 2 or Quest 3, the cockpit and frame-timing checks, and serving a build over your own Wi-Fi.
+Set up a Quest 2 or Quest 3 playtest, record frame timing, or serve a build over your own Wi-Fi. Use the [open headset checklist](../../IMPLEMENTATION_STATUS.md#open-physical-headset-checks) to choose what to verify.
 
 ## Play on Quest 2 or Quest 3 over Wi-Fi
 
@@ -8,11 +8,13 @@ Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter
 
 In the briefing hub, the host chooses the mission and aircraft; the guest can suggest a mission. A two-seater carries both players, either of whom can trade seats on the **Seat** tile; with a single-seater, the guest picks their own. The guest selects **Ready**, then the host selects **Launch**. In a practice game, try **Flight practice** with two trainers and bank in opposite directions. Return to the lobby from the crew screens, and have the host select **Back to briefing**. Switch to **Crew training** with one **Bulwark**, then ready up and launch again on the same invite. Swap pilot and gunner to check both stations. Repeat with a headset and a desktop player.
 
-### Headset cockpit and performance checks
+Look down at the crew screen on the free hand's console and touch **Return to lobby** to release your seat and open the room lobby inside VR. From there, choose another seat, leave the room, or select **Exit VR**. Using the headset system menu to exit while flying keeps your seat.
 
-- **Return to the lobby.** Look down at the crew screen on the free hand's console and touch **Return to lobby**. This releases your seat and opens the room lobby inside VR. Choose another seat, leave the room, or select **Exit VR**. Using the headset system menu to exit while flying keeps your seat.
-- **Gunner views.** In the **Lantern Bomber** and **Bulwark**, the seat rides the turret: push the yoke grips the way you want to turn and the view follows. Check that a slow slew is comfortable, that the horizon stays level while the pilot banks, and that the sight turns amber where the Lantern's airframe blocks the guns. Try each combination of **Gunner seat turns** and **Gunner level horizon** in the VR **Settings** or on the crew screen's **Comfort** page, and check that the guns still point where the shots go with the seat fixed and the horizon levelled. On the runway, check that the Lantern's ball turret clears the ground on its new landing gear. In the **Portside Gunship**, look left out of the aircraft and use the port scope to see and aim at game targets. The scope is a sensor display. Press the **ZOOM** button below the scope, the thumbstick, or **Z** on desktop, to cycle 1×, 2×, and 4×. With the aim grip held, higher zoom gives finer control. Press **A/X** to cycle weapons and check the selected weapon on the readout. In the Bulwark, aim near a target with Pulse or Glide bomb and check the lock box and tone before firing. The host can restart with **Retry mission** on the crew screen.
-- **Frame pacing.** Before entering VR, choose **Balanced** (default), **Performance**, or **Full resolution** in **Controls and comfort**. Choose **72 Hz**, **90 Hz**, or the headset's default there as well. The browser uses its default if it cannot apply the requested rate. Changes take effect on the next VR entry. After warming up on each headset, fly low over the water and repeat a busy convoy or bomber sortie with both players. Record the device, setting, displayed FPS, peak frame time, and slow frames from the crew screen's **Performance** page. It shows browser callback timing over roughly one second. Use Meta's Performance HUD to confirm application FPS and dropped frames on the headset. Aim for stable 72 Hz on Quest 2 (13.9 ms per frame), then check 90 Hz on Quest 3 if the browser session supports it. [Meta WebXR performance workflow](https://developers.meta.com/vr/documentation/web/webxr-perf-workflow/)
+### Record frame timing
+
+Before entering VR, choose **Balanced** (default), **Performance**, or **Full resolution** in **Controls and comfort**. Choose **72 Hz**, **90 Hz**, or the headset's default there as well. The browser uses its default if it cannot apply the requested rate. Changes take effect on the next VR entry.
+
+Warm up on each headset, then record the device, resolution and refresh settings, displayed FPS, peak frame time, and slow frames from the crew screen's **Performance** page. It shows browser callback timing over roughly one second. Use Meta's Performance HUD to confirm application FPS and dropped frames on the headset. [Meta WebXR performance workflow](https://developers.meta.com/vr/documentation/web/webxr-perf-workflow/)
 
 ### Headset timing logs
 

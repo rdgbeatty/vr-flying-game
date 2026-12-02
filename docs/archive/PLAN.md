@@ -1,13 +1,15 @@
 # PLAN.md — Cooperative VR Air Combat Sandbox
 
-**Status.** Phases 1–6 are complete. Phase 7 has saved Arcade progression, host-led mission changes within the same room, a mission tree opened by flying with aircraft bought separately, and a second island with the Swift. Phase 8 deployment is in place on GitHub Pages and Cloudflare Workers, and its cockpit, crew and weapon polish tasks are done; physical-headset checks remain. Phase 9 builds a large theater map with terrain cover, longer missions, AA threats, resupply and a cockpit map: see the [Phase 9 plan](docs/phase-9-plan.md).
+> Archived product specification and milestone contracts. See the [design overview](../DESIGN.md) for current product goals and the [roadmap](../ROADMAP.md) for planned work.
+
+**Status.** Phases 1–6 are complete. Phase 7 has saved Arcade progression, host-led mission changes within the same room, a mission tree opened by flying with aircraft bought separately, and a second island with the Swift. Phase 8 deployment is in place on GitHub Pages and Cloudflare Workers, and its cockpit, crew and weapon polish tasks are done; physical-headset checks remain. Phase 9 builds a large theater map with terrain cover, longer missions, AA threats, resupply and a cockpit map: see the [Phase 9 plan](phase-9-plan.md).
 **Target:** Meta Quest 2 and Quest 3 (standalone WebXR), plus conventional desktop browsers  
 **Stack:** TypeScript, Meta Immersive Web SDK (IWSDK), Three.js, Vite, and a lightweight TypeScript multiplayer server  
 **Working title:** Cooperative Air Combat Sandbox (placeholder; no branding work yet)
 
 ## 0. Instructions for the building agent
 
-This document defines the desired finished game, the architectural decisions that must survive across phases, and the ordered implementation milestones. It is not a request to build everything at once. It is background reference: read only the sections for the phase or feature you are changing. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the current code.
+This document defines the desired finished game, the architectural decisions that must survive across phases, and the ordered implementation milestones. It is not a request to build everything at once. It is background reference: read only the sections for the phase or feature you are changing. [docs/ARCHITECTURE.md](../ARCHITECTURE.md) maps the current code.
 
 A typical implementation request is: **Read `PLAN.md` and implement Phase 1 only.**
 
@@ -213,13 +215,13 @@ Formation, landing and race challenges remain possible later additions.
 - **Keep failure recoverable.** Training resets instantly. In theater missions a destroyed aircraft respawns at a friendly airfield while the mission carries on, and difficulty sets how many losses the crew can take.
 - **Keep AI simple and readable:** route following, holding, orbiting, attacking within range, and readable waves. No sophisticated tactics.
 - **Both players contribute.** Give the pilot activities of their own (navigation, landing, positioning for the gunner) when the gunner would otherwise have all the fun.
-- **Write missions as TypeScript scripts.** Each is a small data file plus a deterministic script on a shared mission runtime that runs unchanged on Node and in the Worker. Do not use an embedded interpreter or a visual scripting engine ([Phase 9 plan, task 9.2](docs/phase-9-plan.md#92-mission-runtime)). The training missions keep their simpler objective classes.
+- **Write missions as TypeScript scripts.** Each is a small data file plus a deterministic script on a shared mission runtime that runs unchanged on Node and in the Worker. Do not use an embedded interpreter or a visual scripting engine ([Phase 9 plan, task 9.2](phase-9-plan.md#92-mission-runtime)). The training missions keep their simpler objective classes.
 
 ### Progression
 
-- Completing missions earns credits, which buy aircraft and weapons. Missions open by completing the mission before them on a tree ([ADR 31](docs/adr/31-mission-tree.md)). Credits are saved per player, and each participating player earns the full value of a crew accomplishment.
+- Completing missions earns credits, which buy aircraft and weapons. Missions open by completing the mission before them on a tree ([ADR 31](../adr/31-mission-tree.md)). Credits are saved per player, and each participating player earns the full value of a crew accomplishment.
 - Rewards are paid once per profile and mission, in buckets such as kills, time, objectives and first clear. Reward rules are catalog data, so they can be reworked.
-- The progression system is due for a rework, informed by the theater missions. The [Phase 9 plan, task 9.10](docs/phase-9-plan.md#910-progression-rework-interview) gathers the owner's direction.
+- The progression system is due for a rework, informed by the theater missions. The [Phase 9 plan, task 9.10](phase-9-plan.md#910-progression-rework-interview) gathers the owner's direction.
 - Avoid complex inventory and economy systems.
 - Profiles are anonymous and remembered by the browser, with a private recovery code. They are stored in local SQLite for Node and in the room service's Durable Object storage when hosted. No external user accounts or microtransactions.
 
@@ -237,7 +239,7 @@ Formation, landing and race challenges remain possible later additions.
 - A secure context is required for immersive WebXR. Document a practical trusted-certificate approach for LAN devices, including whether the chosen route requires a trusted local CA, a domain/certificate or another supported HTTPS setup. Do not assume that a self-signed certificate accepted in one browser will work on the Quest. Never disable browser security or TLS validation as the standard workflow.
 - Document Windows/WSL2 LAN reachability if applicable: bind the intended server to the LAN, check firewall/port forwarding or mirrored networking, and identify the host address. Keep the game private to the home network unless explicitly requested otherwise.
 - The desired startup workflow is a single command (for example `npm run dev:lan`) followed by a URL on either client. A separate desktop localhost command is acceptable for emulator/tool integration if needed.
-- The public game is hosted: GitHub Pages serves the client and a Cloudflare Worker with a Durable Object runs the same room server code ([ADR 09](docs/adr/09-github-pages-deployment.md), [ADR 10](docs/adr/10-cloudflare-room-server.md)). Hosting must stay at $0 on provider-enforced free limits. Local and LAN play still work without internet access.
+- The public game is hosted: GitHub Pages serves the client and a Cloudflare Worker with a Durable Object runs the same room server code ([ADR 09](../adr/09-github-pages-deployment.md), [ADR 10](../adr/10-cloudflare-room-server.md)). Hosting must stay at $0 on provider-enforced free limits. Local and LAN play still work without internet access.
 - No APKs, app-store publishing, native signing, paid services, or account system.
 
 ### Official documentation to consult
@@ -294,7 +296,7 @@ Separate player identity, connection identity, aircraft identity, and crew stati
 
 ### 8.4 Code boundaries
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the current modules. Keep server code free of browser/XR globals and avoid importing rendering code into pure gameplay modules.
+[docs/ARCHITECTURE.md](../ARCHITECTURE.md) maps the current modules. Keep server code free of browser/XR globals and avoid importing rendering code into pure gameplay modules.
 
 Gameplay content is defined in separate, typed catalogs that can grow independently: **maps**, **aircraft** (airframe, flight model and seats), **weapon systems** (mounted on aircraft stations), and **missions** (map, objective, spawns, targets and requirements). Almost any aircraft should be able to fly almost any mission. A mission states what it needs, such as a gunner station or a bomb mount, rather than listing aircraft. Expect more maps, aircraft, seat types and weapons over time.
 
@@ -326,7 +328,7 @@ Pay particular attention to the following regressions:
 
 # Part III — Incremental delivery plan
 
-Phases 1–6 met their acceptance criteria in desktop browsers and the IWSDK headset emulator; the [status history](docs/archive/implementation-status-2026-11-27.md) has the evidence. Physical Quest checks are tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+Phases 1–6 met their acceptance criteria in desktop browsers and the IWSDK headset emulator; the [status history](implementation-status-2026-11-27.md) has the evidence. Physical Quest checks are tracked in [IMPLEMENTATION_STATUS.md](../../IMPLEMENTATION_STATUS.md).
 
 ## Phase 1 — Multiplayer flight and tactile controls foundation
 
@@ -406,7 +408,7 @@ This is the most important architectural phase. Keep the environment, UI, flight
 - Build a crew training mission with marked targets, separate roles and shared objectives. Allow seat selection and swapping at safe points so each player can try both roles.
 - Keep the gunner station compatible with the later helicopter and gunship variants.
 
-The bulwark station uses a powered glazed nose with a steady gunner seat and a reusable two-handle yoke. Physical Quest comfort, reach and stereo glazing checks are pending. A wider medium-aircraft variant follows those checks. [Nose station implementation and evidence](docs/ww2-nose-gunner-implementation.md)
+The bulwark station uses a powered glazed nose with a steady gunner seat and a reusable two-handle yoke. Physical Quest comfort, reach and stereo glazing checks are pending. A wider medium-aircraft variant follows those checks. [Nose station implementation and evidence](ww2-nose-gunner-implementation.md)
 
 ### Acceptance criteria
 
@@ -480,7 +482,7 @@ The bulwark station uses a powered glazed nose with a steady gunner seat and a r
 
 **Depends on:** Earlier flagship experiences accepted.
 
-**Status: in progress.** Done: saved per-player credits and unlocks, a scored starter sortie with a personal debrief, listed games, the in-headset lobby, and Assisted Crew (an autopilot for an empty pilot seat). Next: separate catalogs for maps, aircraft, weapons and missions; rooms that move through briefing, flight and debrief so a crew can change missions without leaving; then a second, larger map, more aircraft and new objectives. The detailed design and delivery gates are in [docs/phase-7-plan.md](docs/phase-7-plan.md).
+**Status: in progress.** Done: saved per-player credits and unlocks, a scored starter sortie with a personal debrief, listed games, the in-headset lobby, and Assisted Crew (an autopilot for an empty pilot seat). Next: separate catalogs for maps, aircraft, weapons and missions; rooms that move through briefing, flight and debrief so a crew can change missions without leaving; then a second, larger map, more aircraft and new objectives. The detailed design and delivery gates are in [docs/phase-7-plan.md](phase-7-plan.md).
 
 **Goal:** Turn the set of prototypes into a cohesive game with reasons to replay.
 
@@ -504,7 +506,7 @@ The bulwark station uses a powered glazed nose with a steady gunner seat and a r
 
 **Goal:** Improve the actual play experience and simplify repeated distribution rather than adding complexity indiscriminately.
 
-**Status: deployment and polish tasks done, device checks remaining.** The production build deploys to GitHub Pages from `main`, and the room service runs on Cloudflare Workers Free. Headset timing reports reach Workers Logs. The [Phase 8 plan](docs/phase-8-plan.md) delivered seat interiors, auto-lock, console controls with a crew screen, the flown glide bomb and crewmate figures. Physical-device profiling and the extended test pass below are still open; see [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+**Status: deployment and polish tasks done, device checks remaining.** The production build deploys to GitHub Pages from `main`, and the room service runs on Cloudflare Workers Free. Headset timing reports reach Workers Logs. The [Phase 8 plan](phase-8-plan.md) delivered seat interiors, auto-lock, console controls with a crew screen, the flown glide bomb and crewmate figures. Physical-device profiling and the extended test pass below are still open; see [IMPLEMENTATION_STATUS.md](../../IMPLEMENTATION_STATUS.md).
 
 - Profile and optimize on physical Quest 2 and Quest 3. Reduce unnecessary scene complexity, effects and allocations. Tune settings with measured data.
 - Polish cockpit ergonomics, controller feedback, readable indicators, sound, effects, art consistency, crash/restart transitions, and network resilience.
@@ -524,7 +526,7 @@ The bulwark station uses a powered glazed nose with a steady gunner seat and a r
 
 **Depends on:** The mission tree and Phase 8 polish.
 
-**Status: planned.** The design, the owner decisions and the task briefs are in the [Phase 9 plan](docs/phase-9-plan.md).
+**Status: planned.** The design, the owner decisions and the task briefs are in the [Phase 9 plan](phase-9-plan.md).
 
 **Goal:** Grow from island exercises to longer missions on a large map, where the terrain shapes how the crew fights.
 

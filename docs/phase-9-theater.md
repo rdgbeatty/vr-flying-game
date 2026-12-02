@@ -1,21 +1,21 @@
 # Hollow Coast — the Phase 9 theater layout
 
-**Status: approved by the owner on 29 November 2026** (task 9.3, [ADR 34](adr/34-theater-layout.md)), with one change: no fog (see Coordinates and scale). Task 9.6 builds this map. [Phase 9 plan](phase-9-plan.md#93-theater-layout)
+The owner approved the layout and the name Hollow Coast on 29 November 2026 and chose distance-based terrain detail in place of fog. The map shipped in Phase 9 wave 2. [Layout decision](adr/34-theater-layout.md) · [Implemented terrain](adr/37-theater-build.md) · [Roadmap](ROADMAP.md#remaining-phase-9-work)
 
-Hollow Coast is a 14 × 10 km stretch of coast and mountains. You fly from the friendly coast in the south, over or through the Greyspine Range, into an enemy-held basin in the north. The terrain is built so that **how the pilot flies decides how long the gunner can shoot** (owner decision 3). There are no altitude penalties anywhere, except the one canyon used by the valley run (owner decision 4).
+Hollow Coast is a 14 × 10 km stretch of coast and mountains. You fly from the friendly coast in the south, over or through the Greyspine Range, into an enemy-held basin in the north. The terrain is built so that **how the pilot flies decides how long the gunner can shoot** (owner decision 3). Only the planned valley run adds a mission-specific altitude penalty (owner decision 4).
 
 ![Hollow Coast layout](theater/hollow-coast-layout.png)
 
-The map comes from a prototype height function in [`theater/layout.py`](theater/layout.py), which also produces the cross-sections and the measurements below ([`theater/measurements.json`](theater/measurements.json)). It is a design sketch: task 9.6 rebuilds the terrain in the 9.1 format, using these shapes and numbers as targets.
+The map sketch, cross-sections, and measurements below came from the layout prototype. Use them as design estimates. ADR 37 records measurements for the built terrain. [Prototype](theater/layout.py) · [Prototype measurements](theater/measurements.json) · [Implemented terrain](adr/37-theater-build.md)
 
 ## Coordinates and scale
 
 - **Axes.** The game's axes apply: x is east and z is south, so north (−z) is at the top. The origin is near Millbridge.
-- **Play area.** x from −7 to 7 km and z from −5 to 5 km. The bounds become a rectangle rather than today's radius. The ceiling is 1,500 m, with the highest peak about 1,020 m.
+- **Play area.** The rectangular bounds run from −7 to 7 km on x and −5 to 5 km on z. The ceiling is 1,500 m, with the highest peak about 1,020 m.
 - **Runways** run north–south, because the runway contact check assumes a runway along z.
 - **No fog (owner decision).** The terrain draws out to the map edge, in tiles whose detail drops with distance, rather than fading into fog. The range, the Table and the Slot mesa are visible from anywhere on the coast as landmarks.
 
-Transit times at cruise speed, in minutes. The helicopter column uses the approved 35 m/s:
+Estimated transit times at cruise speed, in minutes. The helicopter column uses the approved 35 m/s.
 
 | Leg | km | Swift | Trainer/Bulwark | Bomber | Gunship | Helicopter |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -31,13 +31,13 @@ Transit times at cruise speed, in minutes. The helicopter column uses the approv
 | Watch Hill → North Field | 3.3 | 0.8 | 1.3 | 1.3 | 1.6 | 1.6 |
 | Slot mouth → Slot relay | 5.8 | 1.4 | 2.2 | 2.3 | 2.7 | 2.8 |
 
-Fixed-wing aircraft reach the front in 1.5 to 3 minutes from Gull Field, and in about 2 minutes from Ridge Strip. Every site is within 2 minutes of a resupply point for fixed-wing aircraft. Theater missions spawn the crew airborne near their first stage, so the opening transit is short. The long legs come when the crew flies back to rearm.
+Fixed-wing aircraft reach the front in roughly 1.5 to 3 minutes from Gull Field and about 2 minutes from Ridge Strip. For the planned missions, the layout aims for short opening legs by spawning crews near their first stage. Longer legs come when the crew flies back to rearm.
 
 ## Regions
 
 | Region | Where (x, z in km) | Height | What it is for |
 | --- | --- | --- | --- |
-| **Gull Field** | −4.2, 3.0 | 14 m | The friendly home airfield: a 900 m runway and a helipad. Every mission's first respawn point. |
+| **Gull Field** | −4.2, 3.0 | 14 m | The friendly home airfield, with a 900 m runway and a helipad. Hollow Coast free flight starts here. Theater respawn uses the nearest friendly runway or pad. |
 | **Ridge Strip** | 1.7, 2.65 | 48 m | A forward 620 m airstrip with a helipad. The closest rearm for the east and the Slot. |
 | **Pad Seven** | −0.75, 0.95 | 203 m | A forward helipad on the Gorge's west shoulder above Millbridge. The helicopter's base. |
 | **Watch Hill** | −2.35, −0.85 | 375 m | A friendly hilltop pad on the range's south slope. Rearm for the west. Also a landing zone for the supply run. |
@@ -76,7 +76,7 @@ What this means in play:
 - **The Gorge** rewards lining up with it. Flying along it gives about twice the firing time of crossing it, and flying inside gives about 2.5 times as much. A Gunship's usual orbit cannot see the depot at all. Its pilot has to fly a racetrack along the Gorge, or a tight orbit over it.
 - **The Table** hides its bunkers from anyone below the rim. Climb above it and the whole top is open.
 - **The Slot** winds enough that a target is never in view for long, even from inside. That suits a run through the canyon to a target at its end, not attacks into the canyon.
-- **The Needles and Millbridge** are built from obstacles, which the prototype does not model. Pillars and buildings block shots at street or ground level. Vehicles that circle a pillar or drive between buildings come into view and leave it as the aircraft moves. A gunner gets the most time from a slow orbit or a hover. Task 9.6 measures these with the 9.1 obstacle test.
+- **The Needles and Millbridge** use obstacle volumes for pillars and buildings. Vehicles that circle a pillar or drive between buildings come into view and leave it as the aircraft moves. A gunner gets the most time from a slow orbit or a hover. [Firing windows on the built map](adr/37-theater-build.md)
 
 **Turning room.** With assist on, the bank limits give these turn radii at cruise:
 
@@ -92,6 +92,8 @@ The Gorge's tightest bend has a radius of 410 m and the Slot's 490 m. The traine
 
 ## Target sites
 
+These sites describe planned mission objectives and cover.
+
 | Site | Where (km) | Cover | The approach that sets the gunner up | The approach that wastes the pass |
 | --- | --- | --- | --- | --- |
 | **Gorge depot** | 0.39, −1.81 | 300 m gorge walls. AA guns on both shoulders. | Fly along the Gorge, inside it or just above the shoulder. | Crossing it, or orbiting outside it. |
@@ -102,6 +104,8 @@ The Gorge's tightest bend has a radius of 410 m and the Slot's 490 m. The traine
 | **Slot relay** | 3.8, −3.6 | A bowl at the canyon's end. Hidden until the last bend. | Arrive down the Slot below the rim. | Arrive high: in the valley run it gets away. |
 
 ## Where each mission happens
+
+These routes, spawns, and encounters are plans for tasks 9.8 and 9.9. [Remaining Phase 9 work](ROADMAP.md#remaining-phase-9-work)
 
 | Mission | Task | Placement |
 | --- | --- | --- |
@@ -116,10 +120,9 @@ The Gorge's tightest bend has a radius of 410 m and the Slot's 490 m. The traine
 
 ## Findings for other tasks
 
-- **AA range.** The plan proposes AA guns with a 1.2 km range (9.4). That is 2.5 to 3.3 times the reach of the player's weapons, so guns would hit crews long before the crews could answer. **About 700 m** keeps AA dangerous but lets a crew suppress it. This is an AI decision in 9.4, so it can change without approval. ADR 34 records it, and 9.4 should adopt it.
+- **AA range.** Wave 2 uses about **700 m**, giving crews a chance to suppress the guns. [Wave 2 integration](adr/42-wave-2-integration.md)
 - **Helicopter speed.** The helicopter flew at 24 m/s. The owner raised it to about 35 m/s on every map (task 9.5). A full helicopter flight-model pass comes later.
-- **Bounds and ceiling.** The theater needs rectangular bounds and a 1,500 m ceiling in `MapDefinition` (9.6, with the leaving-the-map rule from 9.4).
-- **Obstacles.** Millbridge, the covered bridge and the Needles depend on the 9.1 obstacle volumes. Their firing windows are measured in 9.6, not here.
+- **Bounds and ceiling.** The wave 2 integration uses Hollow Coast's rectangular play area. The map has a 1,500 m ceiling. [Implemented terrain](adr/37-theater-build.md) · [Wave 2 integration](adr/42-wave-2-integration.md)
 
 ## Owner decisions (29 November 2026)
 

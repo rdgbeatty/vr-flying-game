@@ -2,7 +2,7 @@
 
 A two-player flight game. The IWSDK client (Three.js and WebXR) is in `src/client`. The deterministic simulation in `src/shared` runs on both sides. The authoritative room server in `src/server` runs under Node and inside the Cloudflare Worker (`cloudflare/worker.ts`).
 
-Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It maps the modules and lists the files to change for common tasks. Read guides, `PLAN.md` sections and ADRs only when the task needs them. `docs/archive/` is history. ADRs are in `docs/adr/`.
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It maps the modules and lists the files to change for common tasks. See the [roadmap](docs/ROADMAP.md) for planned work and [implementation status](IMPLEMENTATION_STATUS.md) for open verification. Consult guides, [design goals](docs/DESIGN.md), [ADRs](docs/adr/), and [archived plans](docs/archive/) as needed.
 
 ## Commands
 

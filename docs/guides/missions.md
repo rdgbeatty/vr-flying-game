@@ -15,6 +15,15 @@ On Quest, select **Enter VR** on the home page. Touch a tile with a fingertip or
 
 Add `?practice` to the URL, for example `http://localhost:8443/?practice`, to show **Start practice game**. Practice games are unscored and offer every mission and aircraft. The sections below use them to set up each mode.
 
+## Theater practice
+
+Open the game with `?practice` and choose **Start practice game**. In the briefing's **Mission** tile, choose a practice mission, select your aircraft, and launch once the guest is ready if you're playing together.
+
+- **Hollow Coast free flight.** Launch from Gull Field to explore Hollow Coast with unlimited ammunition. Follow the Long Valley through the Gorge or try the Slot canyon.
+- **Theater runtime practice.** Fly the staged range on Starter Island in a Trainer. Follow the heading caret and magenta beam as waypoints change. Look for the convoy, the air patrol, and ground targets along the way. [Moving map controls](controls.md#moving-map)
+
+Theater damage can cause an aircraft loss, followed by a respawn near a friendly airfield or pad. Standard ends the mission on the third loss, Hard on the second, and Relaxed allows repeated respawns. Land and slow down at a friendly service point to rearm and repair. Check the service percentage before taking off. [Damage and respawn](../adr/35-damage-and-respawn.md) · [Wave 2 integration](../adr/42-wave-2-integration.md)
+
 ## Strike Squadron
 
 Start a practice game, choose **Strike mission** and a **Trainer**, and have the second player join in their own trainer. The guest selects **Ready** and the host launches. Each aircraft starts lined up with a row of two range robots. Destroy all four for a shared score of 500 points. Gold diamonds mark live targets, bars show their health, and a green sight flash confirms your hits. The bomb's landing ring turns green when a live target is in its game blast zone.
@@ -23,8 +32,6 @@ Start a practice game, choose **Strike mission** and a **Trainer**, and have the
 | --- | --- | --- | --- |
 | Fire fixed gun | Hold the cyan stick with grip and squeeze trigger on that same controller. | Hold Space | Hold A or Cross |
 | Release bomb | Press A/X on the stick controller, or reach for the guarded **BOMB** switch beside the stick and press trigger. | B or **Drop bomb** | B or Circle |
-| Restart range | The room host presses **Retry mission** twice on the crew screen. | Host presses T, or **Retry mission** twice | Use the desktop button |
-| Moving map | Press trigger at **MODE** (north-up or track-up) or **RANGE** under the map screen, on the stick hand's console. | M opens the large map, N switches north-up or track-up, K changes the range | Use the desktop keys |
 
 Aircraft reset returns that aircraft to its approach and reloads it. A range restart returns both aircraft to their approaches and resets targets, ammo, and score. **Free play range** gives you unlimited ammo and respawns destroyed targets after three seconds. Gun rounds travel in the direction the barrel points. Aim at the vehicle beneath the diamond and lead moving targets. For guided weapons, aim near the diamond to acquire a lock.
 
@@ -48,7 +55,7 @@ Pulse flies to the locked target. After a Glide launch, steer the bomb down towa
 
 For a fresh approach, the pilot can press **Reset** to return the Bulwark to its start and reload both stations. The host can use **Retry mission** on the crew screen or the desktop panel to reset the entire mission. To swap, both players use **Return to lobby** before taking the other seat. An empty pilot seat engages Assisted Crew while the gunner is aboard. Changing seats, disconnecting or restarting cancels the active Glide.
 
-On two headsets or a headset and desktop, verify that the pilot can steer and fire while the gunner aims, locks and shoots. Check the view through the lower glazing, both grip reaches, one hand releasing mid-slew, and tracking loss while the trigger is held. Switch roles and repeat. [Nose station design and playtest evidence](../ww2-nose-gunner-implementation.md)
+For headset verification, use the [Bulwark and Lantern turret checks](../../IMPLEMENTATION_STATUS.md#cockpit-and-crew).
 
 ## Portside Gunship
 

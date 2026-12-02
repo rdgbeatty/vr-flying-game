@@ -1,6 +1,8 @@
 # Phase 8 polish plan — Cockpits, crews and weapons
 
-**Phase 8 design.** Polish makes each seat feel like a place inside an aircraft. The controls are built into the airframe, and every gunner weapon has a clear way to use it. This plan records the owner decisions from the 28 November 2026 planning session and splits the work into tasks that one agent, Claude or Codex, can each finish and verify. [Phase 8 brief](../PLAN.md#phase-8--polish-deployment-and-optional-experiments)
+> Archived Phase 8 delivery plan. See the [headset checklist](../../IMPLEMENTATION_STATUS.md#open-physical-headset-checks) for open verification.
+
+**Phase 8 design.** Polish makes each seat feel like a place inside an aircraft. The controls are built into the airframe, and every gunner weapon has a clear way to use it. This plan records the owner decisions from the 28 November 2026 planning session and splits the work into tasks that one agent, Claude or Codex, can each finish and verify. [Phase 8 brief](PLAN.md#phase-8--polish-deployment-and-optional-experiments)
 
 ## Status
 
@@ -8,11 +10,11 @@
 | --- | --- | --- | --- | --- |
 | [8.1 Rename the Tandem to the Bulwark](#81-rename-the-tandem-to-the-bulwark) | 7 | 1 | — | Done |
 | [8.2 Auto-lock replaces Mark](#82-auto-lock-replaces-mark) | 3 | 1 | 24 | Done |
-| [8.3 Airframes you can see from the seat](#83-airframes-you-can-see-from-the-seat) | 1, 2 | 1 | [25](adr/25-airframes-from-the-seat.md) | Done |
-| [8.4 Control panels and the crew screen](#84-control-panels-and-the-crew-screen) | 5 | 2 | [29](adr/29-control-panels.md) | Done |
-| [8.5 Flown glide bomb](#85-flown-glide-bomb) | 4 | 2 | [27](adr/27-flown-glide-bomb.md) | Done |
-| [8.6 Crewmate figures](#86-crewmate-figures) | 6 | 3 | [28](adr/28-crewmate-figures.md) | Done |
-| Gunner comfort toggles | 8 | — | [22](adr/22-ride-the-turret.md) | Done in `6b38a83`; headset check open. On the crew screen's Comfort page since 8.4. |
+| [8.3 Airframes you can see from the seat](#83-airframes-you-can-see-from-the-seat) | 1, 2 | 1 | [25](../adr/25-airframes-from-the-seat.md) | Done |
+| [8.4 Control panels and the crew screen](#84-control-panels-and-the-crew-screen) | 5 | 2 | [29](../adr/29-control-panels.md) | Done |
+| [8.5 Flown glide bomb](#85-flown-glide-bomb) | 4 | 2 | [27](../adr/27-flown-glide-bomb.md) | Done |
+| [8.6 Crewmate figures](#86-crewmate-figures) | 6 | 3 | [28](../adr/28-crewmate-figures.md) | Done |
+| Gunner comfort toggles | 8 | — | [22](../adr/22-ride-the-turret.md) | Done in `6b38a83`; headset check open. On the crew screen's Comfort page since 8.4. |
 
 Tasks in a wave can run in parallel. A later wave starts after the tasks it depends on are merged to `main`. The ADR numbers are reserved so that parallel branches do not collide.
 
@@ -25,7 +27,7 @@ Tasks in a wave can run in parallel. A later wave starts after the tasks it depe
 5. **Build the controls into the aircraft.** Replace the round buttons that stick out with controls that look like part of a control panel. Flight assist, comfort options, mission reset and similar choices go on a menu screen built into the aircraft, outside the main forward view.
 6. **Show the other crew member.** Show the crewmate as a seated figure whose head and hands follow that player's headset and controllers. This applies in the Kestrel, the Bulwark and the Portside Gunship. The Lantern ball turret is sealed off from the pilot and is excluded.
 7. **Rename the Tandem trainer to the Bulwark.** It is a twin-engine attack aircraft with a nose ball gun, not a trainer. Rename the internal id to `bulwark` as well. Saved unlocks and profiles may break or be wiped, including in the deployed version, because this is a development build.
-8. **Make riding the turret and levelling the horizon comfort toggles.** Done: [ADR 22](adr/22-ride-the-turret.md).
+8. **Make riding the turret and levelling the horizon comfort toggles.** Done: [ADR 22](../adr/22-ride-the-turret.md).
 
 ## Rules for every task
 
@@ -61,7 +63,7 @@ Code identifiers follow the new name. The sortie label becomes "Bulwark crew sor
 **Proposed AI decisions.**
 - While a guided weapon is selected, the server updates `crew.designation` each tick to the live target nearest the aim ray within an acquisition cone of about 8°. A held lock persists until the target leaves a cone of about 12° or is destroyed. The difference between the two cones prevents flicker. While the turret or Burst cannon is selected, the designation is cleared.
 - The client draws a lock box from the snapshot's `designation` in the scope, the sight and the world, and plays a short tone when it changes. Launching with no lock spends nothing and shows **No lock**.
-- `mark` leaves `crewActions`, the protocol, the switches, the layout, the desktop panel and the key bindings. A/X and gamepad button 1 send `cycle`. The WEAPON button goes away, and the selected weapon appears as a readout on the gunner's displays. The Bulwark gunner lesson ([ADR 19](adr/19-tandem-gunner-lesson.md)) and the control guide describe the new flow.
+- `mark` leaves `crewActions`, the protocol, the switches, the layout, the desktop panel and the key bindings. A/X and gamepad button 1 send `cycle`. The WEAPON button goes away, and the selected weapon appears as a readout on the gunner's displays. The Bulwark gunner lesson ([ADR 19](../adr/19-tandem-gunner-lesson.md)) and the control guide describe the new flow.
 - Lock-on behaviour is a property of the weapon (`kind: 'guided'` in `src/shared/weapons.ts`), so a later pilot missile can reuse it.
 
 **Files.** `src/shared/weapons.ts`, `src/shared/protocol.ts`, `src/server/room.ts`, `src/server/strike.ts`, `src/client/input.ts`, `cockpit-actions.ts`, `cockpit-layout.ts`, `cockpit.ts`, `flight-panel.ts`, `flight-text.ts`, `strike-panel.ts`, `strike-view.ts`, `gunner-scope.ts`, `index.html` and `docs/guides/controls.md`. Tests are in `tests/crew.test.ts`, `tests/client.test.ts` and `tests/browser.ts`.

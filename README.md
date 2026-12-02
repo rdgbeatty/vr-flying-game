@@ -18,15 +18,17 @@ On one device choose **Start game**. On the other, open the same site, select **
 
 ## Guides
 
-- [Missions and arcade play](docs/guides/missions.md): starting and playing each mode, Assisted Crew, and arcade progression.
-- [Controls and flight](docs/guides/controls.md): keyboard, gamepad and Quest controls, instruments, and fixed-wing handling.
-- [Headset playtesting](docs/guides/headset-playtest.md): Quest play, cockpit and frame-timing checks, timing logs, and LAN hosting.
-- [Deployment](docs/guides/deployment.md): GitHub Pages and the Cloudflare room service.
-- [Development and testing](docs/guides/development.md): automated, browser and emulator tests.
+- [Missions and arcade play](docs/guides/missions.md) covers Arcade progression, practice missions, and Assisted Crew.
+- [Controls and flight](docs/guides/controls.md) covers keyboard, gamepad and Quest controls, instruments, and fixed-wing handling.
+- [Headset playtesting](docs/guides/headset-playtest.md) covers Quest test setup, timing logs, and LAN hosting.
+- [Deployment](docs/guides/deployment.md) covers GitHub Pages and the Cloudflare room service.
+- [Development and testing](docs/guides/development.md) covers automated, browser and emulator tests.
 
 ## Project documents
 
-- [Architecture](docs/ARCHITECTURE.md): module map and where to make common changes.
-- [Implementation status](IMPLEMENTATION_STATUS.md): open verification items.
-- [Architecture decision records](docs/adr/): one numbered file per decision.
-- [PLAN.md](PLAN.md): the full product specification, for background.
+- [Game design](docs/DESIGN.md) describes the product goals and scope.
+- [Roadmap](docs/ROADMAP.md) tracks remaining Phase 9 work and the headset playtest that comes first.
+- [Implementation status](IMPLEMENTATION_STATUS.md) lists open verification checks and known limits.
+- [Architecture](docs/ARCHITECTURE.md) maps the modules and shows where to make common changes.
+- [Architecture decision records](docs/adr/) record decisions and their rationale.
+- [Documentation archive](docs/archive/) holds earlier plans, reports, and verification history.
