@@ -11,7 +11,7 @@ import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/fli
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 import { maps } from '../src/shared/maps.ts';
-import { tracerSpeed } from '../src/shared/weapons.ts';
+import { aimForFlight, tracerSpeed } from '../src/shared/weapons.ts';
 
 /** A gunner aboard without a pilot gets the autopilot, so tests of an empty aircraft leave the gunner seat empty too. */
 function escort(gunnerAboard = true) {
@@ -41,15 +41,18 @@ function escort(gunnerAboard = true) {
     send(id, { v, type: 'crew', generation: craft().generation, seq: ++seq, action });
   const aim = (target: number, fire = false, forward = false) => {
     const mount = aircraftDefinitions.fortress.aimMount;
-    const { orientation, position, generation } = craft();
+    const { orientation, position, velocity, generation } = craft();
     const point = strike().targets[target].position!;
     const old = previous[target] ?? point;
     const ticks = Math.hypot(point[0] - position[0], point[1] - position[1], point[2] - position[2]) / (tracerSpeed * STEP);
     const offset = rotateVector(orientation, ...mount.position);
     const [x, y, z, w] = orientation;
-    const body = rotateVector([-x, -y, -z, w],
-      point[0] + (point[0] - old[0]) * ticks - position[0] - offset[0],
-      point[1] + (point[1] - old[1]) * ticks + 2 - position[1] - offset[1], point[2] + (point[2] - old[2]) * ticks - position[2] - offset[2]);
+    const delta: Vec3 = [point[0] + (point[0] - old[0]) * ticks - position[0] - offset[0],
+      point[1] + (point[1] - old[1]) * ticks + 2 - position[1] - offset[1], point[2] + (point[2] - old[2]) * ticks - position[2] - offset[2]];
+    const length = Math.hypot(...delta);
+    // Rounds carry the gunship's velocity, so aim off to send them along the line to the target.
+    const aimed = aimForFlight(delta[0] / length, delta[1] / length, delta[2] / length, velocity, [0, 0, 0]);
+    const body = rotateVector([-x, -y, -z, w], ...aimed);
     const [u, h, d] = rotateVector(orientationFromEuler(0, -mount.heading, 0), ...body);
     send('gunner', { v, type: 'aim', generation, seq: ++seq, fire, command: {
       yaw: forward ? 1 : yawCommand(mount, Math.atan2(u, -d)),
@@ -176,4 +179,18 @@ test('a burst cannon launch fires from the pose the gunner was shown, like the h
   const distance = Math.hypot(...shot.position.map((value, axis) => value - pose.position[axis] - pivot[axis]));
   assert.ok(Math.abs(distance - Math.hypot(mount.muzzle, mount.muzzleOffset)) < 0.01,
     `the burst left the shown muzzle, ${distance.toFixed(2)} m from the shown pivot`);
+});
+
+test('a trigger message without a view tick keeps the gunner\'s rewind for the first round', () => {
+  const { room, craft, strike, send, claimPilot, step, seq } = escort();
+  claimPilot();
+  step(20);
+  const command = { yaw: 0, pitch: -0.5 };
+  const view = room.tick - 6;
+  send('gunner', { v, type: 'aim', generation: craft().generation, seq: seq(), command, view });
+  send('gunner', { v, type: 'aim', generation: craft().generation, seq: seq(), command, fire: true });
+  step();
+  const shot = strike().events.find((event) => event.kind === 'gun' && event.station === 'observer');
+  assert.ok(shot, 'the turret fired');
+  assert.equal(shot.fired, view);
 });

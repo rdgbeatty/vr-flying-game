@@ -380,7 +380,9 @@ class FlightGame {
         const generation = flight.generation;
         if (action === 'launch') {
           if (!this.xr.active) this.rig.aimAtPointer(this.input, definition?.aimMount);
-          this.session.send({ type: 'aim', seq: this.session.nextSequence(), generation, command: this.input.aim, fire: this.input.gun });
+          // Fire starts now rather than at the next input tick, so this message carries the view tick too.
+          this.session.send({ type: 'aim', seq: this.session.nextSequence(), generation, command: this.input.aim, fire: this.input.gun,
+            view: this.shownTick(flight) });
         }
         this.session.send({ type: 'crew', seq: this.session.nextSequence(), generation, action });
         return;
@@ -606,11 +608,11 @@ class FlightGame {
     const yaw = mount ? aimYaw(mount, this.input.aim.yaw) : 0;
     const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
     if (!pilot && mount) craft.aim(yaw, pitch);
-    this.range.render(now);
+    this.range.render(now, craft.playback.view);
     if (this.inputActive && now >= this.sendAt) {
       // A VR player's head and hands go to a crewmate who can see them, but not while riding a bomb.
       const pose = immersive && !glideRide && mate?.tracked ? this.rig.sampleCrewPose(craft.root, station, this.input.hands) : undefined;
-      this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner, craft.playback.view, pose);
+      this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner, this.shownTick(flight), pose);
     }
 
     if (capabilities.poweredTurret && mount) {
@@ -651,20 +653,26 @@ class FlightGame {
     }
     const terrain = maps[mission(strike.activity).map].terrain;
     const hit = now < this.range.hitUntil;
-    if (gun) this.sight.pilot(aircraft, gun.position, gunRange.pilot, terrain, this.world.camera, hit);
+    if (gun) this.sight.pilot(aircraft, flight.velocity, gun.position, gunRange.pilot, terrain, this.world.camera, hit);
     else if (turret) {
-      this.sight.turret(aircraft, turret, yaw, pitch, gunRange.observer, terrain, this.world.camera, hit,
+      this.sight.turret(aircraft, flight.velocity, turret, yaw, pitch, gunRange.observer, terrain, this.world.camera, hit,
         fireBlocked(turret, yaw, pitch), Boolean(flight.crew?.designation));
     }
   }
 
+  /**
+   * The server tick of the aircraft pose on screen, sent with every flight and aim message so the server fires
+   * guns along the line the player is aiming.
+   */
+  private shownTick(flight: AircraftSnapshot) {
+    return Math.round(this.views.get(viewKey(flight))!.playback.view * 100) / 100;
+  }
+
   /** Sends the pilot's flight command or the gunner's aim at the input rate. */
-  private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean, shown: number,
+  private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean, view: number,
     pose?: CrewPose) {
     this.sendAt = now + SEND_MS;
     const seq = this.session.nextSequence();
-    // The tick of the pose on screen, so the server fires guns along the line the player is aiming.
-    const view = Math.round(shown * 100) / 100;
     const tracked = pose ? { pose, view } : { view };
     if (pilot) {
       this.session.send({ type: 'flight', seq, generation, command: this.input.flight,

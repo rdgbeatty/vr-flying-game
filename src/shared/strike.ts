@@ -30,6 +30,11 @@ export interface StrikeEvent {
   aircraftId: string;
   station?: 'observer';
   shot?: number;
+  /**
+   * For a gun round, the server tick (possibly fractional) of the aircraft pose it was fired from, which the
+   * player saw. Clients time the tracer from it against the aircraft as they draw it.
+   */
+  fired?: number;
 }
 
 export interface GlidePose {

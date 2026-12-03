@@ -32,6 +32,30 @@ export type WeaponId = keyof typeof weapons;
 
 /** Gun rounds travel this many world units per second. */
 export const tracerSpeed = 720;
+/**
+ * A round leaves the muzzle at `tracerSpeed` along the aim `(x, y, z)`, plus the firing aircraft's velocity, as real
+ * rounds do: a side gun's stream stays abeam of the gun instead of trailing aft. Writes the direction of flight to
+ * `out` and returns the speed. The server flies rounds with it and the client's sight casts along it.
+ */
+export function shotFlight(x: number, y: number, z: number, velocity: readonly number[], out: Vec3) {
+  out[0] = x * tracerSpeed + velocity[0];
+  out[1] = y * tracerSpeed + velocity[1];
+  out[2] = z * tracerSpeed + velocity[2];
+  const speed = Math.hypot(out[0], out[1], out[2]);
+  out[0] /= speed; out[1] /= speed; out[2] /= speed;
+  return speed;
+}
+/**
+ * The inverse of `shotFlight`: the unit aim that sends a round from an aircraft moving at `velocity` along the unit
+ * direction `(x, y, z)`. Written to `out`.
+ */
+export function aimForFlight(x: number, y: number, z: number, velocity: readonly number[], out: Vec3) {
+  const along = x * velocity[0] + y * velocity[1] + z * velocity[2];
+  const square = velocity[0] ** 2 + velocity[1] ** 2 + velocity[2] ** 2;
+  const speed = along + Math.sqrt(Math.max(0, along * along - square + tracerSpeed * tracerSpeed));
+  for (let axis = 0; axis < 3; axis++) out[axis] = ((axis ? axis === 1 ? y : z : x) * speed - velocity[axis]) / tracerSpeed;
+  return out;
+}
 /** How far gun rounds fly before they expire, for a pilot's fixed gun and a gunner's turret. */
 export const gunRange = { pilot: 360, observer: 480 } as const;
 /** Tracers light this far downrange, or sooner on a shorter shot, so they never start on the barrel. */

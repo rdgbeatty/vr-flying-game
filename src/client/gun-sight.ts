@@ -4,6 +4,7 @@ import {
 import type { AimMount } from '../shared/aircraft.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
+import { shotFlight } from '../shared/weapons.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 
 /** The ring's size, in metres at this distance from the eye: about 0.6° across its radius. */
@@ -28,6 +29,7 @@ export class GunSight {
   private readonly from: Vec3 = [0, 0, 0];
   private readonly end: Vec3 = [0, 0, 0];
   private readonly hit: Vec3 = [0, 0, 0];
+  private readonly flight: Vec3 = [0, 0, 0];
   private readonly origin = new Vector3();
   private readonly direction = new Vector3();
   private readonly eye = new Vector3();
@@ -58,25 +60,28 @@ export class GunSight {
   // `aircraft` is the drawn aircraft root, a child of the scene, posed this frame.
 
   /** The pilot's fixed gun: a barrel at `muzzle`, in the aircraft's frame, firing along the nose. */
-  pilot(aircraft: Object3D, muzzle: Vec3, range: number, terrain: Terrain, camera: Object3D, hit: boolean) {
+  pilot(aircraft: Object3D, velocity: Vec3, muzzle: Vec3, range: number, terrain: Terrain, camera: Object3D, hit: boolean) {
     this.origin.set(...muzzle).applyQuaternion(aircraft.quaternion).add(aircraft.position);
     this.direction.set(0, 0, -1).applyQuaternion(aircraft.quaternion);
-    this.place(range, terrain, camera, hit ? confirmed : ready, false);
+    this.place(velocity, range, terrain, camera, hit ? confirmed : ready, false);
   }
 
   /** A gunner's turret at `yaw` and `pitch`, along the aim line from its pivot, as the server fires it. */
-  turret(aircraft: Object3D, mount: AimMount, yaw: number, pitch: number, range: number, terrain: Terrain,
+  turret(aircraft: Object3D, velocity: Vec3, mount: AimMount, yaw: number, pitch: number, range: number, terrain: Terrain,
     camera: Object3D, hit: boolean, blocked: boolean, locked: boolean) {
     this.origin.set(...mount.position).applyQuaternion(aircraft.quaternion).add(aircraft.position);
     const bearing = (mount.heading ?? 0) - yaw;
     const level = Math.cos(pitch);
     this.direction.set(-Math.sin(bearing) * level, Math.sin(pitch), -Math.cos(bearing) * level)
       .applyQuaternion(aircraft.quaternion);
-    this.place(range, terrain, camera, blocked ? interrupted : hit ? confirmed : ready, locked);
+    this.place(velocity, range, terrain, camera, blocked ? interrupted : hit ? confirmed : ready, locked);
   }
 
-  private place(range: number, terrain: Terrain, camera: Object3D, color: number, locked: boolean) {
-    const { origin, direction, from, end, hit } = this;
+  /** Casts the round's flight, which carries the aircraft's `velocity`, from `origin` along the aim in `direction`. */
+  private place(velocity: Vec3, range: number, terrain: Terrain, camera: Object3D, color: number, locked: boolean) {
+    const { origin, direction, from, end, hit, flight } = this;
+    shotFlight(direction.x, direction.y, direction.z, velocity, flight);
+    direction.set(flight[0], flight[1], flight[2]);
     from[0] = origin.x; from[1] = origin.y; from[2] = origin.z;
     end[0] = origin.x + direction.x * range;
     end[1] = origin.y + direction.y * range;

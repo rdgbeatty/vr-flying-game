@@ -105,12 +105,13 @@ for (let frame = 0; frame < 2600; frame++) {
   const impacts = frame % 2 === 0;
   const shots = strike['projectiles'];
   strike['events'].length = shots.length = 0;
+  const still = { position: [0, 0, 0] as Vec3, velocity: [0, 0, 0] as Vec3, orientation: [0, 0, 0, 1] as [number, number, number, number] };
   for (let round = 0; round < 200; round++) {
     const id = round % 2 ? 'blue' : 'orange';
     // The launch ray runs the real terrain query. In alternating batches all 200 rounds hit this tick.
     const from: Vec3 = [91 + (round % 5) * 0.1, impacts ? 2 : 6, -70 - Math.floor(round / 5) / 2];
     const heading: Vec3 = impacts ? [0, -1, 0] : [0, 0, -1];
-    strike['fireGun'](id, from, heading, 1, snapshot.tick, 'gun');
+    strike['fireGun'](id, from, heading, still, 1, snapshot.tick, 'gun');
   }
   assert.equal(shots.length, 200);
   const start = performance.now();

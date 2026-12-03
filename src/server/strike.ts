@@ -12,7 +12,7 @@ import type { AimCommand } from '../shared/protocol.ts';
 import { airMarkerHeight, type GlidePose, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout } from '../shared/strike.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
-  bombLanding, bombRadius, glideFlight, gunRange, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
+  bombLanding, bombRadius, glideFlight, gunRange, shotFlight, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
 import { closeSupportScript } from './mission-runtime/scripts/close-support.ts';
@@ -35,7 +35,7 @@ const releaseLock = Math.cos(radians(12));
 
 type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; target?: string };
 type Projectile = {
-  id: number; from: Vec3; direction: Vec3; distance: number; traveled: number; blocked: boolean;
+  id: number; from: Vec3; direction: Vec3; speed: number; distance: number; traveled: number; blocked: boolean;
   aircraftId: string; damage: number; effect: 'gun' | 'arc' | 'burst'; station?: 'observer';
 };
 type Glide = {
@@ -265,7 +265,7 @@ export class StrikeRange {
     const from = mountPosition(pose, mount.position);
     const heading = rotateVector(pose.orientation, 0, 0, -1);
     if (kind === 'gun') {
-      this.fireGun(aircraftId, from, heading, mount.damage, tick, mount.id === 'arc-repeater' ? 'arc' : 'gun');
+      this.fireGun(aircraftId, from, heading, pose, mount.damage, tick, mount.id === 'arc-repeater' ? 'arc' : 'gun');
     } else {
       const id = this.event(tick, 'drop', aircraftId, from);
       const landing = payload ? { to: [...this.objective.payloadTarget!] as Vec3, ticks: 35 } :
@@ -344,7 +344,7 @@ export class StrikeRange {
       if (fireBlocked(mount, aim.yaw, aim.pitch)) return;
       const { heading } = this.aimRay(pose, mount, aim);
       const muzzle = mountPosition(pose, muzzlePoint(mount, aim.yaw, aim.pitch, crew.ammo[weapon] % 2 ? -1 : 1));
-      this.fireGun(aircraftId, muzzle, [...heading], config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer');
+      this.fireGun(aircraftId, muzzle, heading, pose, config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer');
     } else {
       const ray = this.aimRay(pose, mount, aim);
       const target = crew.designation && this.lockTarget(ray, crew.designation, false);
@@ -375,14 +375,17 @@ export class StrikeRange {
     crew.readyAt[weapon] = tick + config.cooldown;
   }
 
-  private fireGun(aircraftId: string, from: Vec3, heading: Vec3, damage: number, tick: number,
+  /** Fires a round aimed along `aim` from the aircraft `pose`, whose velocity it carries. */
+  private fireGun(aircraftId: string, from: Vec3, aim: Vec3, pose: ShotPose, damage: number, tick: number,
     effect: Projectile['effect'], station?: 'observer') {
     const range = gunRange[station ?? 'pilot'];
-    const end = alongShot(from, heading, range);
+    const direction: Vec3 = [0, 0, 0];
+    const speed = shotFlight(aim[0], aim[1], aim[2], pose.velocity, direction);
+    const end = alongShot(from, direction, range);
     const blocked = this.terrain.segmentBlocked(from, end, end);
     const distance = blocked ? Math.hypot(end[0]-from[0], end[1]-from[1], end[2]-from[2]) : range;
-    const id = this.event(tick, effect, aircraftId, from, end, station);
-    this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction: heading, distance, traveled: 0, blocked });
+    const id = this.event(tick, effect, aircraftId, from, end, station, undefined, pose.tick ?? tick);
+    this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction, speed, distance, traveled: 0, blocked });
   }
 
   private targetCollision(target: Target, from: Vec3, direction: Vec3, traveled: number, end: number) {
@@ -407,7 +410,7 @@ export class StrikeRange {
   private stepProjectiles(tick: number) {
     for (let i = 0; i < this.projectiles.length;) {
       const shot = this.projectiles[i];
-      const end = Math.min(shot.distance, shot.traveled + tracerSpeed * STEP);
+      const end = Math.min(shot.distance, shot.traveled + shot.speed * STEP);
       let distance = Infinity;
       let hit: Target | undefined;
       for (const target of this.targets) {
@@ -517,9 +520,11 @@ export class StrikeRange {
     return best;
   }
 
-  private event(tick: number, kind: StrikeEvent['kind'], aircraftId: string, position: Vec3, end?: Vec3, station?: 'observer', shot?: number) {
+  private event(tick: number, kind: StrikeEvent['kind'], aircraftId: string, position: Vec3, end?: Vec3, station?: 'observer', shot?: number,
+    fired?: number) {
     const id = ++this.nextId;
-    this.events.push({ id, tick, kind, aircraftId, position, ...(station ? { station } : {}), ...(end ? { end } : {}), ...(shot ? { shot } : {}) });
+    this.events.push({ id, tick, kind, aircraftId, position, ...(station ? { station } : {}), ...(end ? { end } : {}), ...(shot ? { shot } : {}),
+      ...(fired !== undefined ? { fired } : {}) });
     return id;
   }
 

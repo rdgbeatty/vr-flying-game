@@ -124,7 +124,7 @@ test('a round through the marker misses, while a round through the hull hits aft
   const weapons = loadWeapons(strikeMounts, 'strike');
   const fire = (tick: number, height: number) => {
     const position: Vec3 = [-81, height, -157];
-    strike.fire('gun', 'blue', { position, orientation: orientationFromEuler(0, 0, 0) },
+    strike.fire('gun', 'blue', { position, velocity: [0, 0, 0], orientation: orientationFromEuler(0, 0, 0) },
       strikeMounts, weapons, tick);
   };
   fire(0, targetMarkerHeight);

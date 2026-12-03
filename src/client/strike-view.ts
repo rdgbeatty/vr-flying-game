@@ -41,7 +41,8 @@ function createEffect() {
   mesh.name = 'Strike effect';
   mesh.visible = false;
   return { mesh, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0, tick: 0,
-    origin: new Vector3(), end: new Vector3(), direction: new Vector3(), distance: 0, start: 0 };
+    origin: new Vector3(), end: new Vector3(), direction: new Vector3(), distance: 0, start: 0,
+    fired: undefined as number | undefined };
 }
 
 class StrikeAudio {
@@ -358,6 +359,7 @@ export class StrikeView {
       effect.id = event.id;
       effect.tick = event.tick;
       effect.kind = event.kind;
+      effect.fired = event.fired;
       const shot = event.kind === 'gun' || event.kind === 'arc' || event.kind === 'burst';
       const enemyTracer = event.kind === 'asset-fire';
       effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
@@ -418,7 +420,11 @@ export class StrikeView {
     this.audio.moveTurret(amount);
   }
 
-  render(now: number) {
+  /**
+   * `view` is the server tick, possibly fractional, of the aircraft poses being drawn. Gun rounds are timed from
+   * the pose they were fired from on that clock, so each stream stays with the gun as drawn.
+   */
+  render(now: number, view?: number) {
     if (!this.snapshot) return;
     const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
     this.theater?.render(blend);
@@ -449,7 +455,8 @@ export class StrikeView {
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
       if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst' || effect.kind === 'asset-fire') {
-        const head = (tick - effect.tick) * tracerSpeed / SIM_HZ;
+        const head = (effect.fired === undefined ? tick - effect.tick : (view ?? tick - SIM_HZ * 0.1) - effect.fired) *
+          tracerSpeed / SIM_HZ;
         const tail = Math.max(effect.start, head - (effect.kind === 'burst' ? 9 : 5));
         const front = Math.min(effect.distance, head);
         if (tail >= effect.distance) effect.mesh.visible = false;

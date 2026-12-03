@@ -485,12 +485,15 @@ async function remainingScenarios() {
   const movingAim = (index: number): Vec3 => {
     const snapshot = bTrace.latest()!;
     const [x, y, z] = snapshot.strike!.targets[index].position!;
-    const origin = snapshot.aircraft[0].position;
+    const { position: origin, velocity } = snapshot.aircraft[0];
+    // Rounds carry the gunship's velocity, so aim behind the target by the distance it carries them.
+    const flight = Math.hypot(x - origin[0], y - origin[1], z - origin[2]) / tracerSpeed;
+    const [ax, ay, az] = [x - velocity[0] * flight, y - velocity[1] * flight, z - velocity[2] * flight];
     const previous = bTrace.atTick(snapshot.tick - 3) ?? bTrace.atTick(snapshot.tick - 2);
     const old = previous?.strike?.targets[index].position;
-    if (!previous || !old) return [x, y, z];
-    const scale = Math.hypot(x - origin[0], y - origin[1], z - origin[2]) / tracerSpeed * 30 / (snapshot.tick - previous.tick);
-    return [x + (x - old[0]) * scale, y + (y - old[1]) * scale, z + (z - old[2]) * scale];
+    if (!previous || !old) return [ax, ay, az];
+    const scale = flight * 30 / (snapshot.tick - previous.tick);
+    return [ax + (x - old[0]) * scale, ay + (y - old[1]) * scale, az + (z - old[2]) * scale];
   };
   const targetHealth = (index: number) => bTrace.latest()?.strike?.targets[index].health;
   const trackWithTurret = async (index: number, point: (index: number) => Promise<void>) => {

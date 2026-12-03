@@ -82,8 +82,11 @@ export interface RoomOptions {
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
   'profile-open' | 'purchase' | 'watch-games' | 'join-game' }>;
 type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'aircraft' }>;
-/** The next step fires the first shot from the pose the client was showing when it sent `view`. */
-const viewLag = (tick: number, view: number | undefined) => view === undefined ? 0 : tick + 1 - view;
+/**
+ * The next step fires the first shot from the pose the client was showing when it sent `view`. A message without
+ * one keeps the player's last lag: firing from the current pose instead puts the shot metres ahead of the gun.
+ */
+const viewLag = (tick: number, view: number | undefined, previous: number) => view === undefined ? previous : tick + 1 - view;
 
 function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
   definition: MissionDefinition): AircraftSnapshot {
@@ -620,7 +623,7 @@ export class Room {
           return;
         }
         if (this.strike?.hasGlide(aircraft.spawn.id)) return;
-        player.viewLag = viewLag(this.tick, message.view);
+        player.viewLag = viewLag(this.tick, message.view, player.viewLag);
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         if (aircraft.crew && this.hasPilot(aircraft)) {
           if (!message.fire) player.turretArmed = true;
@@ -642,7 +645,7 @@ export class Room {
         if (message.generation === aircraft.generation) {
           // Throttle is persistent even if transient axes expire before the next tick.
           aircraft.state.throttle = message.command.throttle;
-          player.viewLag = viewLag(this.tick, message.view);
+          player.viewLag = viewLag(this.tick, message.view, player.viewLag);
           player.flight = {
             command: message.command, expires: now + INPUT_TIMEOUT_MS, weapons: message.weapons,
           };
