@@ -227,7 +227,8 @@ export class StrikeRange {
 
   /** Completed or ended by the host. */
   get ended() { return this.aborted || this.complete; }
-  get failed() { return this.objective.failed || this.aircraftLosses >= this.lossLimit; }
+  get succeeded() { return this.complete; }
+  get failed() { return !this.complete && (this.objective.failed || this.aircraftLosses >= this.lossLimit); }
   get wave() { return this.objective.wave; }
 
   aircraftLost() {

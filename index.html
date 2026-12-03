@@ -9,8 +9,16 @@
   <body>
     <div id="scene-container" aria-label="Flight view" tabindex="-1">
       <span id="aim-cursor" hidden>+</span>
-      <div id="aircraft-loss-fade" aria-hidden="true"></div>
     </div>
+    <dialog id="flight-outcome" aria-labelledby="outcome-title" aria-describedby="outcome-detail">
+      <h2 id="outcome-title" tabindex="-1"></h2>
+      <p id="outcome-detail" aria-live="polite"></p>
+      <div class="row">
+        <button id="outcome-continue" type="button" class="primary">Continue Flying</button>
+        <button id="outcome-retry" type="button" class="primary">Retry Mission</button>
+        <button id="outcome-menu" type="button">Return to Menu</button>
+      </div>
+    </dialog>
     <main>
       <section id="lobby" aria-labelledby="title">
         <div class="lobby-head">

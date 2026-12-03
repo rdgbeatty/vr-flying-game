@@ -100,8 +100,11 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const tile = (page: Page, id: string) => page.locator(`[data-tile="${id}"]`);
 /** A crew action on the desktop flight panel, drawn from the same menu as the VR crew screen. */
 const crew = (page: Page, id: string) => page.locator(`#crew-actions [data-tile="${id}"]`);
+const continueFlying = (page: Page) => button(page, 'Continue Flying').click();
+const returnToMenu = (page: Page) => button(page, 'Return to Menu').click();
 /** Retry asks for a second press before it restarts the mission. */
 const retry = async (page: Page) => {
+  if (await button(page, 'Continue Flying').isVisible()) await continueFlying(page);
   await crew(page, 'retry').click();
   await crew(page, 'retry').filter({ hasText: 'Confirm retry' }).click();
 };
@@ -159,7 +162,8 @@ const launch = async (host: Page, guest?: Page) => {
 
 const leave = async (page: Page) => {
   const lobby = crew(page, 'lobby');
-  if (await lobby.isVisible()) await lobby.click();
+  if (await button(page, 'Return to Menu').isVisible()) await returnToMenu(page);
+  else if (await lobby.isVisible()) await lobby.click();
   await button(page, 'Leave game').click();
   await tile(page, 'start').waitFor();
 };
@@ -450,9 +454,12 @@ async function remainingScenarios() {
   const pilotCrew = await until('The pilot should receive the same completion snapshot', () => aTrace.atTick(completedCrew.tick));
   assert.deepEqual(pilotCrew.strike, completedCrew.strike);
   assert.equal(completedCrew.strike?.score, 500);
+  await Promise.all(pages.map((page) => page.getByRole('dialog', { name: 'Mission Complete' }).waitFor()));
+  await continueFlying(a);
+  assert.equal(await b.getByRole('dialog', { name: 'Mission Complete' }).isVisible(), true);
   await crew(a, 'lobby').click();
   await until('The autopilot should fly while only the gunner is aboard', () => bTrace.latest()?.aircraft[0].autopilot);
-  await crew(b, 'lobby').click();
+  await returnToMenu(b);
   await button(a, 'Take the gunner seat').click();
   await button(b, 'Take the pilot seat').click();
   await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
@@ -700,7 +707,7 @@ async function remainingScenarios() {
       await page.getByText(firstPay).filter({ visible: true }).waitFor();
       await page.keyboard.up('Space');
     }
-    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
+    await Promise.all(pages.map(returnToMenu));
     const firstRun = aTrace.latest()!;
     assert.equal(firstRun.phase, 'debrief');
     await button(a, 'Back to briefing').click();
@@ -750,7 +757,7 @@ async function remainingScenarios() {
     for (const page of pages) {
       await page.keyboard.up('Space');
       await page.getByText(/^Mission complete · Kills \+40 · Time \+\d+ · First clear \+60$/).filter({ visible: true }).waitFor();
-      await crew(page, 'lobby').click();
+      await returnToMenu(page);
     }
     await button(a, 'Back to briefing').click();
     await chooseMission('starter', 'Training strike');
@@ -760,7 +767,7 @@ async function remainingScenarios() {
     for (const page of pages) {
       await page.keyboard.up('Space');
       await page.getByText('Mission complete · Kills +0 · Time +0 · First clear +0', { exact: true }).filter({ visible: true }).waitFor();
-      await crew(page, 'lobby').click();
+      await returnToMenu(page);
     }
     console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, and a replay pays nothing twice');
     await button(a, 'Back to briefing').click();

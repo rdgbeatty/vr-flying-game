@@ -11,6 +11,8 @@ import { FlightConnection } from './connection.ts';
 import { CrewFigure } from './crew-figure.ts';
 import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
+import { FlightOutcome } from './flight-outcome.ts';
+import { flightOutcomeText } from './flight-outcome-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
 import { MapScenery } from './map-scenery.ts';
@@ -82,6 +84,7 @@ class FlightGame {
   private readonly session: ClientSession;
   private readonly controls: SeatControls;
   private readonly handoff: SeatHandoff;
+  private readonly outcome: FlightOutcome;
   private readonly input: CockpitInput;
   private readonly rig: PlayerRig;
   private readonly glideView: GlideView;
@@ -106,6 +109,7 @@ class FlightGame {
   private inputActive = false;
   private returningToLobby = false;
   private lessonStep?: 0 | 1;
+  private dismissedOutcomeRun?: number;
   private readonly world: World;
   private readonly views: AircraftViews;
   private readonly cockpit: CockpitView;
@@ -142,6 +146,17 @@ class FlightGame {
     if (ROOM_CODE.test(code)) this.session.inviteCode = code;
 
     this.handoff = new SeatHandoff(world, this.session);
+    this.outcome = new FlightOutcome(world, {
+      resume: () => {
+        this.dismissedOutcomeRun = this.session.snapshot?.strike?.run;
+        this.render();
+      },
+      retry: () => this.session.restart(),
+      menu: () => {
+        this.dismissedOutcomeRun = this.session.snapshot?.strike?.run;
+        this.returnToLobby();
+      },
+    });
     const { session, handoff } = this;
     this.controls = {
       get capabilities() { return session.seat.capabilities; },
@@ -218,7 +233,7 @@ class FlightGame {
   /** Seated input is live while the player has control of their seat. */
   private enabled() {
     return Boolean(this.session.seat.seat && !this.returningToLobby && !this.handoff.pending && this.session.online &&
-      this.lessonStep === undefined && this.session.seat.flight?.health !== 0 &&
+      !this.outcome.active && this.lessonStep === undefined && this.session.seat.flight?.health !== 0 &&
       (this.xr.active ? this.world.session?.visibilityState === 'visible' : !document.hidden && document.hasFocus()));
   }
 
@@ -238,6 +253,7 @@ class FlightGame {
 
   /** Refreshes every DOM view and marks the VR menu for redraw. */
   private render() {
+    this.syncOutcome();
     this.session.watchGames(this.xr.active ? this.immersiveLobby.menu.browsing : this.desktopLobby.joining);
     this.desktopLobby.render();
     this.panel.render();
@@ -286,7 +302,7 @@ class FlightGame {
   }
 
   private renderLesson() {
-    const step = this.lessonStep;
+    const step = this.outcome.active ? undefined : this.lessonStep;
     const immersive = this.xr.active;
     this.panel.renderLesson(!immersive && this.lessonAvailable, immersive ? undefined : step);
     this.lessonMenu.root.visible = immersive && step !== undefined;
@@ -311,7 +327,7 @@ class FlightGame {
 
   private action(action: CockpitAction) {
     const { seat, flight, station, definition, capabilities } = this.session.seat;
-    if (!seat || this.lessonStep !== undefined) return;
+    if (!seat || this.outcome.active || this.lessonStep !== undefined) return;
     this.cockpit.flash(action);
     switch (action) {
       case 'lobby': return this.returnToLobby();
@@ -399,6 +415,8 @@ class FlightGame {
   private clearRoom() {
     this.suspend();
     this.lessonStep = undefined;
+    this.dismissedOutcomeRun = undefined;
+    this.outcome.show(undefined, this.xr.active);
     this.returningToLobby = false;
     this.xr.timing.pause();
     this.handoff.reset();
@@ -432,7 +450,6 @@ class FlightGame {
       this.map.receive(this.mapContents);
     }
     this.handoff.refresh();
-    this.handoff.aircraftLoss(now, flight?.health === 0 && before.flight?.health !== 0, flight?.respawnAt !== undefined);
     this.crewScreen.invalidate();
     const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
     if (glide?.id !== this.localGlide?.id) {
@@ -466,6 +483,17 @@ class FlightGame {
       this.input.aim.yaw = mount ? yawCommand(mount, flight.aim.yaw) : 0;
       this.input.aim.pitch = mount ? pitchCommand(mount, flight.aim.pitch) : 0;
     }
+    const hadOutcome = this.outcome.active;
+    this.syncOutcome();
+    if (hadOutcome !== this.outcome.active) this.renderLesson();
+  }
+
+  private syncOutcome() {
+    const { snapshot, seat } = this.session;
+    const notice = snapshot && seat.flight && !this.returningToLobby ?
+      flightOutcomeText(snapshot, seat.flight, snapshot.strike?.run === this.dismissedOutcomeRun) : undefined;
+    if (notice && !this.outcome.active) this.suspend();
+    this.outcome.show(notice, this.xr.active, Boolean(notice?.kind === 'failed' && seat.capabilities.host && !snapshot?.issue));
   }
 
   private changeSeat(now: number) {
@@ -566,6 +594,7 @@ class FlightGame {
     if (immersive) this.rig.updateXR(this.input, dt, active, definition.aimMount, Boolean(glideRide));
     else this.rig.updateDesktop(this.input, dt, active, station, definition.aimMount, Boolean(glideRide));
     if (this.lessonMenu.root.visible) this.lessonMenu.update(this.world, this.xr.visible);
+    if (immersive && this.outcome.active) this.outcome.update(this.xr.visible);
 
     const yaw = mount ? aimYaw(mount, this.input.aim.yaw) : 0;
     const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
@@ -586,7 +615,7 @@ class FlightGame {
     }
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
       immersive, now);
-    this.crewScreen.update(this.world, now, immersive && this.xr.visible && this.lessonStep === undefined && seated);
+    this.crewScreen.update(this.world, now, immersive && this.xr.visible && !this.outcome.active && this.lessonStep === undefined && seated);
     if (capabilities.scopeAvailable && mount) {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,
         craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew);

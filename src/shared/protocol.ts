@@ -99,6 +99,7 @@ export interface AircraftSnapshot extends FlightPose {
   aim: AimCommand;
   /** Theater damage applies to the whole aircraft. Zero means it is destroyed. */
   health?: number;
+  lossCause?: 'crash' | 'damage';
   respawnAt?: number;
   boundary?: 'warning' | 'returning';
   aero?: FixedWingTelemetry;

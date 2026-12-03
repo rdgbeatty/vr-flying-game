@@ -54,6 +54,7 @@ export interface Aircraft extends BoundaryRecovery {
   aim: AimCommand;
   generation: number;
   health: number;
+  lossCause?: AircraftSnapshot['lossCause'];
   respawnAt?: number;
   pilot: SeatSnapshot;
   weapons?: WeaponReadout;
@@ -76,7 +77,7 @@ export interface RoomOptions {
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
   'profile-open' | 'purchase' | 'watch-games' | 'join-game' }>;
 type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'aircraft' }>;
-function aircraftSnapshot({ spawn, state, generation, health, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
+function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
   definition: MissionDefinition): AircraftSnapshot {
   const [x, , z] = state.position;
   const [vx, , vz] = state.velocity;
@@ -87,7 +88,7 @@ function aircraftSnapshot({ spawn, state, generation, health, respawnAt, boundar
     id: spawn.id, archetype: spawn.archetype, generation, aim: { ...aim },
     position: [...state.position], velocity: [...state.velocity], orientation: [...state.orientation],
     throttle: state.throttle, assist: state.assist,
-    ...(definition.intensity === 'aa' ? { health, respawnAt, boundary } : {}),
+    ...(definition.intensity === 'aa' ? { health, lossCause, respawnAt, boundary } : {}),
     ...(route ? { route: { leg: routeLeg + 1, total: route.length } } : {}),
     ...(autopilot ? { autopilot: needsTakeover ? 'take-controls' as const : 'active' as const } : {}),
     ...(weapons ? { weapons: { ...weapons } } : {}),
@@ -571,7 +572,7 @@ export class Room {
     }
     if (!player.seat) return;
     const aircraft = this.aircraft.get(player.seat.aircraftId);
-    if (!aircraft || this.definition.intensity === 'aa' && (!aircraft.health || this.phase === 'debrief')) return;
+    if (!aircraft || this.definition.intensity === 'aa' && (!aircraft.health || !this.flightRuns)) return;
     const station = aircraft.config.stations.find((station) => station.role === player.seat!.role)!;
     if ((message.type === 'aim' || message.type === 'flight') && message.pose) {
       player.pose = { value: message.pose, expires: now + POSE_TIMEOUT_MS };
@@ -705,6 +706,7 @@ export class Room {
     aircraft.state = spawnFlight(spawn, aircraft.config);
     aircraft.health = aircraft.config.health;
     aircraft.respawnAt = undefined;
+    aircraft.lossCause = undefined;
     aircraft.boundary = undefined;
     aircraft.warningSince = undefined;
     aircraft.recovery = undefined;
@@ -736,8 +738,11 @@ export class Room {
   /** The first aircraft. Missions that follow an aircraft protect or track this one. */
   private get lead() { return this.aircraft.values().next().value; }
 
-  private loseAircraft(aircraft: Aircraft) {
+  private get flightRuns() { return this.phase === 'flying' || this.strike?.succeeded === true; }
+
+  private loseAircraft(aircraft: Aircraft, cause: NonNullable<AircraftSnapshot['lossCause']>) {
     aircraft.health = 0;
+    aircraft.lossCause = cause;
     aircraft.boundary = undefined;
     aircraft.warningSince = undefined;
     aircraft.recovery = undefined;
@@ -745,7 +750,7 @@ export class Room {
     this.clearGunner(aircraft);
     this.strike!.cancelGlide(aircraft.spawn.id);
     this.strike!.cancelCrewShots(aircraft.spawn.id);
-    this.strike!.aircraftLost();
+    if (!this.strike!.succeeded) this.strike!.aircraftLost();
     if (this.strike!.failed) this.phase = 'debrief';
     else aircraft.respawnAt = this.tick + 5 * SIM_HZ;
   }
@@ -759,7 +764,7 @@ export class Room {
     const theater = definition.intensity === 'aa';
     const live = this.liveTheaterAircraft;
     live.length = 0;
-    if (theater && this.phase === 'flying') {
+    if (theater && this.flightRuns) {
       for (const aircraft of this.aircraft.values()) {
         if (aircraft.respawnAt !== undefined && this.tick >= aircraft.respawnAt) {
           this.reset(aircraft, approachSpawn(aircraft.spawn, aircraft.state.position, aircraft.config, map));
@@ -774,7 +779,7 @@ export class Room {
     const observed = theater ? live[0] : followed;
     this.strike?.step(this.tick, pilotPresent, observed?.state, observed?.spawn.id,
       live[1]?.state, live);
-    for (const aircraft of live) if (!aircraft.health) this.loseAircraft(aircraft);
+    for (const aircraft of live) if (!aircraft.health) this.loseAircraft(aircraft, 'damage');
     // Endless defense restocks the gunner at each new wave.
     if (definition.endless && this.strike?.wave !== wave && followed?.crew && followed.config.crewMounts) {
       followed.crew.ammo = loadCrew(followed.config.crewMounts).ammo;
@@ -783,7 +788,7 @@ export class Room {
     const halted = Boolean(definition.followsLead && this.strike?.failed);
     const availableService = this.phase === 'flying' ? servicePoints : noService;
     for (const aircraft of this.aircraft.values()) {
-      if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || this.phase !== 'flying')) {
+      if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || !this.flightRuns)) {
         if (aircraft.crew) aircraft.crew.designation = null;
         stepService(aircraft, availableService);
         continue;
@@ -832,7 +837,7 @@ export class Room {
       if (safeCollective || recovery) state.throttle = leverSetting;
       const [x, y, z] = state.position;
       if (crashed && theater) {
-        this.loseAircraft(aircraft);
+        this.loseAircraft(aircraft, 'crash');
         continue;
       }
       if (crashed || !theater && (y > bounds.ceiling || boundaryClearance(bounds, x, z) < 0)) {
@@ -891,7 +896,7 @@ export class Room {
       })),
       aircraft: [...this.aircraft.values()].map((craft) => {
         const snapshot = aircraftSnapshot(craft, this.definition);
-        if (this.phase !== 'flying') delete snapshot.respawnAt;
+        if (!this.flightRuns) delete snapshot.respawnAt;
         const occupant = craft.pilot.occupant;
         if (snapshot.weapons && !this.payloadAvailable(occupant ? this.players.get(occupant) : undefined)) snapshot.weapons.bomb = 0;
         const poses = this.crewPoses(craft);

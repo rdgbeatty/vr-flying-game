@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { approachSpawn } from '../src/server/aircraft-recovery.ts';
+import { flightOutcomeText } from '../src/client/flight-outcome-text.ts';
 import { StrikeRange } from '../src/server/strike.ts';
 import { aircraftDefinitions, type Spawn } from '../src/shared/aircraft.ts';
 import { neutralFlight, SIM_HZ, spawnFlight, STEP } from '../src/shared/flight.ts';
@@ -85,6 +86,9 @@ test('a shootdown respawns both seats over the airfield after five seconds with 
   assert.equal(wreck.phase, 'flying');
   assert.equal(wreck.strike!.aircraftLosses, 1);
   assert.equal(wreck.aircraft[0].respawnAt, wreck.tick + 5 * SIM_HZ);
+  assert.deepEqual(flightOutcomeText(wreck, wreck.aircraft[0], false), {
+    kind: 'respawn', title: 'Aircraft Lost', detail: 'Respawning in 5 s',
+  });
   room.handle('pilot', { v, type: 'reset' }, room.tick * STEP * 1000);
   assert.equal(room.snapshot().aircraft[0].health, 0);
   advanceUntil(room, () => room.tick === wreck.tick + 5 * SIM_HZ - 1, 5 * SIM_HZ);
@@ -97,6 +101,7 @@ test('a shootdown respawns both seats over the airfield after five seconds with 
   assert.equal(recovered.strike!.theater!.stage, wreck.strike!.theater!.stage);
   assert.equal(aircraft.generation, initial.generation + 1);
   assert.equal(aircraft.respawnAt, undefined);
+  assert.equal(aircraft.lossCause, undefined);
   assert.equal(aircraft.health, config.health);
   const { x, z } = starterHelipad;
   assert.deepEqual(aircraft.position, [x, maps.island.terrain.heightAt(x, z) + 16, z]);
@@ -104,6 +109,45 @@ test('a shootdown respawns both seats over the airfield after five seconds with 
   assert.deepEqual(aircraft.weapons, initial.weapons);
   assert.deepEqual(aircraft.crew, initial.crew);
   assert.deepEqual(recovered.seats, wreck.seats);
+});
+
+test('a theater mission stays complete through a free-flight crash and respawn', () => {
+  const room = practice('hard');
+  const strike = room['strike']!;
+  strike['host'].complete();
+  room.step(STEP * 1000);
+  const cleared = room.snapshot();
+  assert.equal(cleared.phase, 'debrief');
+  assert.equal(flightOutcomeText(cleared, cleared.aircraft[0], false)?.kind, 'complete');
+  assert.equal(flightOutcomeText(cleared, cleared.aircraft[0], true), undefined);
+
+  const aircraft = room['aircraft'].get('blue')!;
+  const { state, generation } = aircraft;
+  state.position = [400, 600, 500];
+  state.velocity = [0, 0, -25];
+  const position = [...state.position];
+  room.handle('pilot', { v, type: 'flight', seq: 1, generation, command: neutralFlight(0.75) }, STEP * 1000);
+  assert.ok(room['players'].get('pilot')!.flight);
+  room.step(2 * STEP * 1000);
+  assert.notDeepEqual(state.position, position);
+
+  state.position = [400, 2, 500];
+  state.velocity = [0, -45, -25];
+  advanceUntil(room, () => aircraft.health === 0, 10);
+  const wreck = room.snapshot();
+  assert.equal(wreck.phase, 'debrief');
+  assert.equal(wreck.strike!.aircraftLosses, 0);
+  assert.deepEqual(flightOutcomeText(wreck, wreck.aircraft[0], true), {
+    kind: 'respawn', title: 'You Crashed', detail: 'Respawning in 5 s',
+  });
+  advanceUntil(room, () => room.tick === wreck.aircraft[0].respawnAt! - SIM_HZ, 5 * SIM_HZ);
+  const waiting = room.snapshot();
+  assert.deepEqual(waiting.aircraft[0].position, wreck.aircraft[0].position);
+  assert.equal(flightOutcomeText(waiting, waiting.aircraft[0], true)?.detail, 'Respawning in 1 s');
+  advanceUntil(room, () => aircraft.generation !== generation, SIM_HZ);
+  const recovered = room.snapshot();
+  assert.equal(recovered.strike?.complete, true);
+  assert.equal(flightOutcomeText(recovered, recovered.aircraft[0], true), undefined);
 });
 
 for (const [intensity, losses] of defenseIntensities.map((id, i) => [id, [4, 3, 2][i]] as const)) {
@@ -124,6 +168,9 @@ for (const [intensity, losses] of defenseIntensities.map((id, i) => [id, [4, 3, 
     const snapshot = room.snapshot();
     assert.equal(snapshot.strike!.theater!.failed, intensity !== 'relaxed');
     assert.equal(snapshot.aircraft[0].respawnAt !== undefined, intensity === 'relaxed');
+    if (intensity !== 'relaxed') assert.deepEqual(flightOutcomeText(snapshot, snapshot.aircraft[0], false), {
+      kind: 'failed', title: 'Mission Failed', detail: 'Aircraft Lost',
+    });
     assert.equal(room.handle('pilot', { v, type: 'restart', seq: 1, run: snapshot.strike!.run }, room.tick * STEP * 1000), undefined);
     assert.equal(room.snapshot().strike!.aircraftLosses, 0);
     assert.equal(room.snapshot().aircraft[0].health, config.health);

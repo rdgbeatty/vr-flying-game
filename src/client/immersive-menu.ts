@@ -17,6 +17,10 @@ export interface MenuPanelSize {
   pixels: readonly [number, number];
   /** Draw over everything, for a panel inside a cockpit that objective markers must not cover. */
   overlay?: boolean;
+  /** Layer for an overlay that needs to appear above another transparent surface. */
+  renderOrder?: number;
+  /** Detail text size in canvas pixels. */
+  detailSize?: number;
   /**
    * Read thumbsticks and buttons only from a controller held at the panel, for a screen in a cockpit whose controllers
    * fly the aircraft the rest of the time. `near` reports which hands are there.
@@ -83,6 +87,7 @@ export class ImmersiveMenu {
   private dirty = true;
   private readonly nearOnly: boolean;
   private readonly hint: string;
+  private readonly detailSize: number;
   /** Hands whose fingertip or controller tip is at the panel, updated while it is active. */
   readonly near = { left: false, right: false };
 
@@ -99,12 +104,13 @@ export class ImmersiveMenu {
     this.face = new Mesh(new PlaneGeometry(this.width, this.height), new MeshBasicMaterial({
       map: this.texture, toneMapped: false, transparent: overlay, depthTest: !overlay, depthWrite: !overlay,
     }));
-    if (overlay) this.face.renderOrder = 30;
+    if (overlay) this.face.renderOrder = size.renderOrder ?? 30;
     this.root.name = name;
     this.root.visible = false;
     this.root.add(this.face);
     this.nearOnly = size.nearOnly ?? false;
     this.hint = size.hint ?? 'Touch a tile  ·  Stick to move, A to select, B to go back';
+    this.detailSize = size.detailSize ?? 24;
   }
 
   /** Pictures for aircraft tiles. */
@@ -352,7 +358,7 @@ export class ImmersiveMenu {
     ink.font = 'bold 38px system-ui';
     ink.fillText(view.title, titleX, 60, canvas.width - titleX - PAD);
     ink.fillStyle = colors.muted;
-    ink.font = '24px system-ui';
+    ink.font = `${this.detailSize}px system-ui`;
     ink.fillText(view.detail, PAD, 110, canvas.width - PAD * 2);
     ink.font = '22px system-ui';
     view.notes.forEach((note, index) => ink.fillText(note, PAD, 140 + this.tabSpace + index * 30, canvas.width - PAD * 2));
@@ -417,7 +423,9 @@ export class ImmersiveMenu {
     const y = canvas.height - FOOTER;
     ink.fillStyle = colors.muted;
     ink.font = '20px system-ui';
-    ink.fillText(this.hint, PAD, y + 32, this.pages < 2 ? canvas.width - PAD * 2 : canvas.width - 400);
+    if (this.placed.some(({ tile }) => tile.run) || this.view.back || this.pages > 1) {
+      ink.fillText(this.hint, PAD, y + 32, this.pages < 2 ? canvas.width - PAD * 2 : canvas.width - 400);
+    }
     this.prevRect = this.nextRect = null;
     if (this.pages < 2) return;
     this.prevRect = { x: canvas.width - PAD - 222, y: y + 4, w: 104, h: 42 };
