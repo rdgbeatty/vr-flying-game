@@ -153,3 +153,27 @@ test('the gunship can fly any mission its stations support', () => {
   assert.equal(problem('shared', 'escort'), undefined, 'any armed aircraft can escort');
   assert.match(problem('fortress', 'defense')!, /needs a bomb mount/);
 });
+
+test('a burst cannon launch fires from the pose the gunner was shown, like the held turret', () => {
+  const { room, craft, strike, send, claimPilot, step, action, seq } = escort();
+  claimPilot();
+  const shown = new Map<number, { position: Vec3; orientation: [number, number, number, number] }>();
+  for (let i = 0; i < 20; i++) {
+    step();
+    const { position, orientation } = craft();
+    shown.set(room.tick, { position: [...position], orientation: [...orientation] });
+  }
+  action('gunner', 'cycle');
+  assert.equal(craft().crew?.weapon, 'burst');
+  const view = room.tick - 6;
+  send('gunner', { v, type: 'aim', generation: craft().generation, seq: seq(), command: { yaw: 0, pitch: -0.5 }, view });
+  action('gunner', 'launch');
+  const shot = strike().events.find((event) => event.kind === 'burst')!;
+  assert.ok(shot, 'the burst cannon fired');
+  const mount = aircraftDefinitions.fortress.aimMount;
+  const pose = shown.get(view)!;
+  const pivot = rotateVector(pose.orientation, ...mount.position);
+  const distance = Math.hypot(...shot.position.map((value, axis) => value - pose.position[axis] - pivot[axis]));
+  assert.ok(Math.abs(distance - Math.hypot(mount.muzzle, mount.muzzleOffset)) < 0.01,
+    `the burst left the shown muzzle, ${distance.toFixed(2)} m from the shown pivot`);
+});

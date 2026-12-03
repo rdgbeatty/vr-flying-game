@@ -1,8 +1,7 @@
 import {
   CapsuleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
-  PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
+  SphereGeometry, TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
 } from '@iwsdk/core';
-import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { box } from './geometry.ts';
 
 const skin = new MeshLambertMaterial({ color: 0x687367 });
@@ -54,20 +53,6 @@ function barrels(parent: Group, width = 0.51, y = 0, length = 0.69, start = -0.5
   }
 }
 
-/**
- * A small reflector sight glass, centred on the gunner's eye line along the bore. The reticle itself is drawn
- * out in the world where the rounds will strike (`client/gun-sight.ts`), so the glass only frames it. It has no
- * housing, which at eye level would hide the ground just below the aim.
- */
-function reflectorSight(parent: Group, x: number, y: number, z: number) {
-  const sight = new Group();
-  sight.name = 'Reflector sight';
-  sight.position.set(x, y, z);
-  parent.add(sight);
-  const pane = new Mesh(new PlaneGeometry(0.14, 0.095), lens);
-  sight.add(pane);
-}
-
 function ball(parent: Group) {
   oval(parent, 'Glazed ball', glazing, [0.87, 0.80, 0.93], 0, 0.06, -0.10);
   oval(parent, 'Lower shell', skin, [0.87, 0.795, 0.925], 0, 0.058, -0.10, halfShell);
@@ -104,9 +89,6 @@ const pivot = new Group();
 pivot.name = 'Local nose gimbal';
 poweredNoseInterior.add(pivot);
 barrels(pivot);
-// The gunner's eye, in the frame of the turret pivot.
-const noseEye = aircraftDefinitions.bulwark.stations[1].eye.map((value, axis) => value - aircraftDefinitions.bulwark.aimMount.position[axis]);
-reflectorSight(pivot, 0, noseEye[1], -0.85);
 
 for (const side of [-1, 1]) {
   rib(poweredNoseInterior, 'Slender canopy bow', [[side * 0.57, -0.65, -0.49], [side * 0.68, -0.22, -0.81],
@@ -130,7 +112,8 @@ box(poweredNoseInterior, [0.10, 0.048, 0.04], rubber, [0.37, -0.50, -0.53], 'Int
 
 /**
  * The ball turret interior, inspired by the Sperry ball. The gunner's eye is the pivot, so the guns sit
- * either side of the head and the sight hangs in front. Glazing replaces most of the real armoured shell.
+ * either side of the head. The sight is drawn in the world (`client/gun-sight.ts`). Glazing replaces most of the
+ * real armoured shell.
  */
 export const ballTurretInterior = new Group();
 ballTurretInterior.name = 'Ball turret interior';
@@ -168,7 +151,6 @@ ballGimbal.name = 'Local nose gimbal';
 ballTurretInterior.add(ballGimbal);
 // Level with the eye, which is the pivot, so the tips are where the server fires from (`muzzle` 1.25, `muzzleOffset` 0.3).
 barrels(ballGimbal, 0.30, 0, 0.80, -0.46, 0.55);
-reflectorSight(ballGimbal, 0, 0, -0.58);
 
 /** The belly ball seen from outside. Origin at the pivot; the fixed ring sits in the fuselage above it. */
 export const bellyTurret = new Group();

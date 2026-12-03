@@ -604,7 +604,10 @@ export class Room {
       if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts);
       if (!this.hasPilot(aircraft)) return;
       if (message.action === 'launch') {
-        this.strike.fireCrew(aircraft.spawn.id, aircraft.state, aimMount, aircraft.aim, crewMounts, aircraft.crew, this.tick, false);
+        // A launch fires at once, from the pose shown when the gunner's latest aim was sent, one tick sooner than
+        // a held gun's next step.
+        this.strike.fireCrew(aircraft.spawn.id, aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state), aimMount,
+          aircraft.aim, crewMounts, aircraft.crew, this.tick, false);
         if (this.strike.hasGlide(aircraft.spawn.id)) this.stopGunnerFire(aircraft);
       }
       return;
