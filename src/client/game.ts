@@ -171,7 +171,7 @@ class FlightGame {
       started: () => {
         if (!this.session.code && this.desktopLobby.joining) this.immersiveLobby.show('join');
         this.immersiveLobby.disarm();
-        this.rig.recenterPending = true;
+        this.rig.requestRecenter();
         this.suspend();
         this.syncLesson();
         this.render();
@@ -192,7 +192,7 @@ class FlightGame {
       { copyInvite: () => this.copyInvite(), refresh }, practice);
     this.immersiveLobby = new ImmersiveLobby(world, this.session, this.options, this.settings, {
       copyInvite: () => this.copyInvite(),
-      recenter: () => { this.rig.recenterPending = true; },
+      recenter: () => this.rig.requestRecenter(),
       exitVR: () => this.xr.exit(),
       changed: refresh,
     }, practice);
@@ -352,7 +352,7 @@ class FlightGame {
       case 'recenter':
         this.suspend();
         this.input.recenter();
-        this.rig.recenterPending = this.xr.active;
+        if (this.xr.active) this.rig.requestRecenter();
         return;
       case 'view':
         if (this.xr.active || this.localGlide) return;
@@ -432,7 +432,6 @@ class FlightGame {
     this.crewmate.hide();
     for (const view of this.views.values()) view.clear();
     this.immersiveLobby.afterRoomCleared();
-    this.rig.recenterPending = this.xr.active;
   }
 
   private receiveSnapshot(previous: Snapshot | undefined, before: SeatContext) {
@@ -507,7 +506,6 @@ class FlightGame {
     this.panel.setZoom(1);
     this.crewScreen.reset();
     if (this.xr.active) {
-      this.rig.recenterPending = true;
       this.immersiveLobby.show('home');
       this.immersiveLobby.disarm();
       this.handoff.reveal(now);

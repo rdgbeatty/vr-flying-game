@@ -20,8 +20,7 @@ export class PlayerRig {
   /** Seat eye point and orientation in world space. */
   readonly position = new Vector3();
   readonly orientation = new Quaternion();
-  /** Capture the headset pose as the new seated origin on the next XR frame. */
-  recenterPending = false;
+  private recenterPending = false;
   private readonly rigYaw = new Quaternion();
   private readonly yaw = new Quaternion();
   private readonly inverseSeat = new Quaternion();
@@ -46,6 +45,13 @@ export class PlayerRig {
     this.world = world;
     this.surface = surface;
     this.settings = settings;
+  }
+
+  /** Capture the physical seated origin and heading on the next tracked frame.
+   * This calibration is shared by the lobby and all seats in the session.
+   */
+  requestRecenter() {
+    this.recenterPending = true;
   }
 
   /** Moves the eye point to a station in an aircraft. */
