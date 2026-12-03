@@ -4,7 +4,7 @@ import type { Point } from './shapes.ts';
 import { gridSpacing, type Obstacle } from './index.ts';
 import {
   catmull, coastZ, PathDistance, hollowCoastGround, hollowCoastPads, hollowCoastRunways, hollowCoastTerrain, hookGullyPoints, longValley, longValleyPoints,
-  millbridge, needles, valleyFloor,
+  millbridge, needles, northBypass, northRoad, passRoad, valleyFloor,
 } from './hollow-coast.ts';
 
 // What stands on Hollow Coast: airfields, helipads, roads, the town, the Needles and the landmarks. Each solid is a
@@ -94,13 +94,6 @@ const valleyRoad = offset(valleyCourse, 40);
 const gullyTrack = [...catmull(hookGullyPoints, 10), valleyRoad[77]];
 const coastRoad = catmull([[-6500, 3300], [-4200, 3500], [-2300, 3600], [-1150, 3550], [300, 3300], [1700, 3050],
   [3000, 2500]], 10);
-const northRoad = catmull([[-1900, -4150], [-300, -3950], [900, -3650], [1500, -3700], [2600, -3800], [3800, -3600]], 10);
-const passRoad = catmull([[-4200, 2600], [-3700, 1500], [-3500, 300], [-3500, -1250], [-3700, -2300], [-4300, -2950],
-  [-3300, -3700], [-1900, -4150]], 10);
-
-// The North Road bypass reaches the west gate of North Field by the eastern edge of the Needles.
-const northBypass: readonly Point[] = [northRoad[4], [-1800, -3960], [-2460, -3890], [-3330, -3680], [-3690, -3460],
-  ...passRoad.slice(58, 69), [-2140, -4100]];
 
 /** Millbridge's streets: a grid, broken where it meets the river except along the main street to the bridge. */
 function streets(): Road[] {

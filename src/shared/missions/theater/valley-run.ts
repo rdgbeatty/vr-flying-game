@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../flight-math.ts';
-import { catmull, hollowCoastGround, slotPoints } from '../../terrain/hollow-coast.ts';
+import { catmull, hollowCoastGround, hollowCoastLandform, slotPoints } from '../../terrain/hollow-coast.ts';
 import { around, clear, road, UnitList } from './places.ts';
 import type { TheaterData, Waypoint, Zone } from './types.ts';
 
@@ -7,13 +7,16 @@ import type { TheaterData, Waypoint, Zone } from './types.ts';
 // its mouth to the relay in the bowl at its north end. Above the canyon rim for more than about 3 seconds, the crew is
 // seen and the relay starts to drive away; if it escapes, the mission fails. Afterwards the crew flies back down the Slot.
 
-/** The Slot's centre line, and the rim height beside each sample: the lower of the two mesa edges 200 m out. */
+/**
+ * The Slot's centre line, and the rim height beside each sample: the lower of the two mesa edges 200 m out. The North
+ * Road's side canyon into the bowl is not a gap in the rim.
+ */
 const centre = catmull(slotPoints, 8);
 const rims = centre.map(([x, z], i) => {
   const [ax, az] = centre[Math.max(0, i - 1)], [bx, bz] = centre[Math.min(centre.length - 1, i + 1)];
   const length = Math.hypot(bx - ax, bz - az);
   const nx = -(bz - az) / length * 200, nz = (bx - ax) / length * 200;
-  return Math.min(hollowCoastGround(x + nx, z + nz), hollowCoastGround(x - nx, z - nz));
+  return Math.min(hollowCoastLandform(x + nx, z + nz), hollowCoastLandform(x - nx, z - nz));
 });
 
 /** The rim height in metres beside the Slot sample nearest (x, z). Allocation-free, for the HUD band. */
@@ -43,7 +46,7 @@ export const valleyCheckpoints = checkpoints.length;
 const list = new UnitList();
 // The relay: command trucks in the bowl, with guards and AA. Seen, they drive west along the North Road.
 for (const [x, z] of around(3800, -3600, 40, 3)) list.add('relay', 'vehicle', clear(x, z), { health: 48, points: 20 });
-const escape: Vec3[] = road('North Road', [3800, -3600], [1500, -3700]);
+const escape: Vec3[] = road('North Road', [3800, -3600], [1600, -4120]);
 for (let i = 0; i < 3; i++) {
   list.add('relay-escape', 'vehicle', escape[0], { health: 48, points: 20,
     behavior: { kind: 'route', route: 'escape', speed: 13, offset: -i * 14 } });

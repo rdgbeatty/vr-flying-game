@@ -183,15 +183,36 @@ export class PathDistance {
     let best = this.cap;
     for (let k = this.starts[cell]; k < this.starts[cell + 1]; k++) {
       if (this.bounds[k] >= best) break;
-      best = Math.min(best, this.segment(this.items[k], x, z));
+      const d = this.segment(this.items[k], x, z);
+      if (d < best) {
+        best = d;
+        this.nearest = this.items[k];
+      }
     }
     return best;
+  }
+
+  /** After `distance` returns less than the cap: the nearest segment's index, and how far along it the point lies. */
+  nearest = 0;
+  along(x: number, z: number) {
+    const s = this.segments, o = this.nearest * 5;
+    return Math.max(0, Math.min(1, ((x - s[o]) * s[o + 2] + (z - s[o + 1]) * s[o + 3]) * s[o + 4]));
   }
 }
 
 export const longValley = new PathDistance(catmull(longValleyPoints), 1400);
 export const slot = new PathDistance(catmull(slotPoints), 1400);
 export const hookGully = new PathDistance(catmull(hookGullyPoints), 400);
+
+// The North Road runs from North Field east past the north side of the Table, then through a side canyon in the Slot
+// mesa to the relay in the Slot's bowl. The Pass Road climbs from Gull Field through Kite Pass to North Field.
+export const northRoad = catmull([[-1900, -4150], [-300, -3950], [900, -3780], [1600, -4120], [2350, -4020],
+  [2900, -3820], [3350, -3740], [3800, -3600]], 10);
+export const passRoad = catmull([[-4200, 2600], [-3700, 1500], [-3500, 300], [-3500, -1250], [-3700, -2300],
+  [-4300, -2950], [-3300, -3700], [-1900, -4150]], 10);
+// The North Road bypass reaches the west gate of North Field by the eastern edge of the Needles.
+export const northBypass: readonly Point[] = [northRoad[4], [-1800, -3960], [-2460, -3890], [-3330, -3680],
+  [-3690, -3460], ...passRoad.slice(58, 69), [-2140, -4100]];
 
 // --- Height function ----------------------------------------------------------------------------------------------
 
@@ -213,6 +234,19 @@ function carve(h: number, d: number, floor: number, halfWidth: number, wall: num
   return Math.min(h, floor + (h - floor) * smoothstep(halfWidth, halfWidth + wall, d));
 }
 
+/** 1 on a runway or apron and its levelled shoulder, falling to 0 over 30 m beyond. Roads leave these as they are. */
+function onAirfield(x: number, z: number) {
+  let paved = 0;
+  for (const runway of Object.values(hollowCoastRunways)) {
+    for (const [cx, cz, halfX, halfZ] of [[runway.x, runway.z, runway.width / 2 + 40, runway.length / 2 + 60],
+      [runway.apron.x, runway.apron.z, runway.apron.width / 2, runway.apron.length / 2]]) {
+      const outside = Math.hypot(Math.max(Math.abs(x - cx) - halfX, 0), Math.max(Math.abs(z - cz) - halfZ, 0));
+      paved = Math.max(paved, 1 - smoothstep(0, 30, outside));
+    }
+  }
+  return paved;
+}
+
 function flatten(h: number, x: number, z: number, cx: number, cz: number, halfX: number, halfZ: number,
   height: number, margin: number) {
   const outside = Math.hypot(Math.max(Math.abs(x - cx) - halfX, 0), Math.max(Math.abs(z - cz) - halfZ, 0));
@@ -229,6 +263,16 @@ export function outsideArea(x: number, z: number) {
 
 /** The ground and sea bed in metres, before the water surface. Negative under the sea. */
 export function hollowCoastGround(x: number, z: number): number {
+  return ground(x, z, roadBeds.length);
+}
+
+/** The ground before the roads are graded into it: the mesa's rim, for example, without the North Road's canyon. */
+export function hollowCoastLandform(x: number, z: number): number {
+  return ground(x, z, 0);
+}
+
+/** The ground with the first `graded` road beds cut into it. */
+function ground(x: number, z: number, graded: number): number {
   const inland = coastZ(x) - z;
   const fall = smoothstep(150, hollowCoastSeaFloorOffset, outsideArea(x, z));
   if (inland < -160 || fall >= 1) return seaFloor;
@@ -303,10 +347,76 @@ export function hollowCoastGround(x: number, z: number): number {
   const bench = gorgeLandingBench;
   h = flatten(h, x, z, bench.x, bench.z, bench.radius, bench.radius, bench.height, 32);
 
+  if (graded) {
+    const paved = onAirfield(x, z);
+    for (let i = 0; i < graded; i++) h = roadBeds[i].grade(h, x, z, paved);
+  }
+
   const sea = smoothstep(-60, 160, -inland);
   h = h * (1 - sea) + seaFloor * sea;
   return h * (1 - fall) + seaFloor * fall;
 }
+
+// --- Road beds ----------------------------------------------------------------------------------------------------
+
+/**
+ * A road graded into the ground. The bed follows the ground's long-wavelength shape but never climbs steeper than
+ * `maxGrade`: rises are cut, so a road through high ground runs in a cutting or a side canyon, and short dips are filled.
+ * Beside the bed the ground blends back over a distance that grows with the depth of the cut or fill. The river keeps
+ * its channel where a road bridges it.
+ */
+class RoadBed {
+  private readonly path: PathDistance;
+  private readonly heights: Float64Array;
+  private readonly halfWidth: number;
+
+  /** `graded`: the road beds already cut, which this one meets at their level. */
+  constructor(points: readonly Point[], halfWidth: number, maxGrade: number, graded: number) {
+    this.halfWidth = halfWidth;
+    const dense: Point[] = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1], [bx, bz] = points[i];
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / roadStep));
+      for (let k = 1; k <= steps; k++) dense.push([ax + (bx - ax) * k / steps, az + (bz - az) * k / steps]);
+    }
+    this.path = new PathDistance(dense, roadReach);
+    const lengths = dense.map((p, i) => i ? Math.hypot(p[0] - dense[i - 1][0], p[1] - dense[i - 1][1]) : 0);
+    const cut = (heights: number[]) => {
+      for (let i = 1; i < heights.length; i++) heights[i] = Math.min(heights[i], heights[i - 1] + maxGrade * lengths[i]);
+      for (let i = heights.length - 2; i >= 0; i--) heights[i] = Math.min(heights[i], heights[i + 1] + maxGrade * lengths[i + 1]);
+      return heights;
+    };
+    // Cut through high ground, then average out bumps and dips shorter than a few hundred metres. The window narrows
+    // towards each end, so the road meets an airfield or another road at its level.
+    const raw = cut(dense.map(([x, z]) => Math.max(0, ground(x, z, graded))));
+    const window = Math.round(200 / roadStep);
+    const heights = cut(raw.map((_, i) => {
+      const w = Math.min(window, i, raw.length - 1 - i);
+      let sum = 0, count = 0;
+      for (let k = i - w; k <= i + w; k++) { sum += raw[k]; count++; }
+      return sum / count;
+    }));
+    // On an airfield the road keeps the levelled ground and leaves it on an embankment no steeper than the road.
+    dense.forEach(([x, z], i) => { if (onAirfield(x, z) > 0) heights[i] = ground(x, z, graded); });
+    for (let i = 1; i < heights.length; i++) heights[i] = Math.max(heights[i], heights[i - 1] - maxGrade * lengths[i]);
+    for (let i = heights.length - 2; i >= 0; i--) heights[i] = Math.max(heights[i], heights[i + 1] - maxGrade * lengths[i + 1]);
+    this.heights = Float64Array.from(heights);
+  }
+
+  grade(h: number, x: number, z: number, paved: number) {
+    const d = this.path.distance(x, z);
+    if (d >= roadReach) return h;
+    const i = this.path.nearest, t = this.path.along(x, z);
+    const bed = this.heights[i] + (this.heights[i + 1] - this.heights[i]) * t;
+    const blend = smoothstep(this.halfWidth, this.halfWidth + 25 + 0.7 * Math.abs(h - bed), d) +
+      (1 - smoothstep(20, 45, longValley.distance(x, z))) + paved;
+    return blend >= 1 ? h : bed + (h - bed) * blend;
+  }
+}
+
+const roadStep = 10, roadReach = 230;
+const roadBeds: RoadBed[] = [];
+for (const road of [northRoad, northBypass]) roadBeds.push(new RoadBed(road, 9, 0.06, roadBeds.length));
 
 /** The solid surface the simulation flies over: the ground, or the sea's surface at 0 m. */
 export const hollowCoastTerrain: TerrainDefinition = {
