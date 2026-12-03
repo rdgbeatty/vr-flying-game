@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Group, Mesh, Object3D, Raycaster, Vector3, type Intersection } from '@iwsdk/core';
+import { Euler, Group, Mesh, Object3D, Quaternion, Raycaster, Vector3, type Intersection } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, muzzlePoint, poweredStation, type AircraftDefinition, type Archetype } from '../src/shared/aircraft.ts';
 import type { Vec3 } from '../src/shared/flight-math.ts';
 import { bluePlane, swiftPlane, bulwarkPlane } from '../src/scene-assets/aircraft.scene-asset.ts';
@@ -13,6 +13,7 @@ import {
   assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, glideScreenSize, mapScreenSize, type ConsoleSwitch,
 } from '../src/scene-assets/control-panel.scene-asset.ts';
 import { panelSpec } from '../src/client/cockpit-layout.ts';
+import { poseTurretGimbal } from '../src/client/turret-pose.ts';
 
 // Airframe geometry from the seats: every eye is inside its hull, every forward view is clear, crew can see
 // each other, and the drawn gun barrels are where the server fires from.
@@ -116,6 +117,43 @@ test('drawn gun barrel tips match the server muzzle within 5 cm', () => {
           `${archetype} barrel ${index} at aim ${yawCommand},${pitchCommand}: drawn ${drawn.toArray().map((v) => v.toFixed(3))}, ` +
           `fired ${fired.toArray().map((v) => v.toFixed(3))}`);
       });
+    }
+  }
+});
+
+test('powered cockpit barrels match the shot origin with a fixed, riding or leveled seat', () => {
+  const aircraft = new Object3D();
+  aircraft.position.set(12, 80, -35);
+  aircraft.rotation.set(0.25, -0.4, 0.35, 'YXZ');
+  const yaw = 0.72;
+  const pitch = -0.43;
+  const aim = new Quaternion().setFromEuler(new Euler(pitch, -yaw, 0, 'YXZ'));
+  const level = new Quaternion().setFromEuler(new Euler(0, 0, -0.32));
+  const seatInverse = new Quaternion();
+  for (const [definition, model] of [
+    [aircraftDefinitions.bulwark, poweredNoseInterior], [aircraftDefinitions.bomber, ballTurretInterior],
+  ] as const) {
+    const station = definition.stations[1];
+    const mount = definition.aimMount;
+    const cockpit = model.clone();
+    const gimbal = cockpit.getObjectByName('Local nose gimbal')!;
+    const tips = gimbal.children.filter(({ name }) => name === 'Muzzle').sort((a, b) => a.position.x - b.position.x);
+    assert.equal(tips.length, 2);
+    cockpit.position.set(...station.eye).applyQuaternion(aircraft.quaternion).add(aircraft.position);
+    const base = aircraft.quaternion.clone().multiply(new Quaternion().setFromEuler(new Euler(0, station.heading, 0)));
+    for (const riding of [false, true]) {
+      for (const leveled of [false, true]) {
+        cockpit.quaternion.copy(base);
+        if (riding) cockpit.quaternion.multiply(aim);
+        if (leveled) cockpit.quaternion.multiply(level);
+        poseTurretGimbal(gimbal, cockpit, aircraft, mount, yaw, pitch, seatInverse);
+        tips.forEach((tip, index) => {
+          const shot = new Vector3(...muzzlePoint(mount, yaw, pitch, index ? 1 : -1))
+            .applyQuaternion(aircraft.quaternion).add(aircraft.position);
+          assert.ok(tip.getWorldPosition(new Vector3()).distanceTo(shot) < 0.01,
+            `${definition.name} barrel ${index}, riding=${riding}, leveled=${leveled}`);
+        });
+      }
     }
   }
 });

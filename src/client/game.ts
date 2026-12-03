@@ -104,9 +104,7 @@ class FlightGame {
   private readonly mapModel = new MapModel();
   private mapContents?: MapContents;
   private mapOverlay = false;
-  private readonly mountOffset = new Vector3();
   private readonly sight: GunSight;
-  private readonly eye = new Vector3();
   private readonly flakDirection = new Vector3();
   private readonly inverseSeat = new Quaternion();
   private sendAt = 0;
@@ -616,10 +614,9 @@ class FlightGame {
     }
 
     if (capabilities.poweredTurret && mount) {
-      this.mountOffset.set(...mount.position).sub(this.eye.set(...station.eye));
       const { aim } = this.input;
       const atStop = (!mount.continuous && Math.abs(aim.yaw) >= 0.98) || Math.abs(aim.pitch) >= 0.98;
-      this.cockpit.pointTurret(this.mountOffset, yaw, pitch, riding, this.input.viewRoll, fireBlocked(mount, yaw, pitch), atStop);
+      this.cockpit.pointTurret(craft.root, mount, yaw, pitch, riding, fireBlocked(mount, yaw, pitch), atStop);
       this.range.slewSound(active ? this.input.slew : 0);
     }
     this.placeSight(craft.root, definition, capabilities, flight, mount, yaw, pitch, seated && !glideRide, now);

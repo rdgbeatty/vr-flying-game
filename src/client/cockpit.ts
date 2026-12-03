@@ -1,10 +1,10 @@
 import {
-  CanvasTexture, CapsuleGeometry, CylinderGeometry, Euler, Group, Mesh, MeshBasicMaterial,
+  CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshLambertMaterial, type Object3D, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { clamp } from '../shared/flight-math.ts';
-import { aircraftDefinitions, archetypes, type GunnerStation } from '../shared/aircraft.ts';
+import { aircraftDefinitions, archetypes, type AimMount, type GunnerStation } from '../shared/aircraft.ts';
 import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
 import { panelSwitches, switchVisible, type CockpitAction, type PanelSwitch, type SeatControls } from './cockpit-actions.ts';
@@ -16,11 +16,10 @@ import type { CockpitSettings } from './settings.ts';
 import { GunnerScope } from './gunner-scope.ts';
 import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import { StrikePanel } from './strike-panel.ts';
+import { poseTurretGimbal } from './turret-pose.ts';
 import { RimBand } from './rim-band.ts';
 import { WaypointCue } from './waypoint-cue.ts';
 
-/** The seat's view axis, about which the player rig levels the horizon. */
-const lineOfSight = new Vector3(0, 0, 1);
 const paint = (color: number) => new MeshLambertMaterial({ color });
 const knob = paint(0x4eaaa9);
 const lever = paint(0xd29355);
@@ -103,8 +102,7 @@ function leverControl(parent: Group, name: string, location: Vector3, color: Mes
 
 export class CockpitView {
   readonly root = new Group();
-  private readonly unroll = new Quaternion();
-  private readonly gunAngles = new Euler();
+  private readonly seatInverse = new Quaternion();
   private readonly stick = leverControl(this.root, 'Flight stick / cyclic', controlLocations.stick, knob);
   private readonly throttle = leverControl(this.root, 'Throttle / collective', controlLocations.throttle, lever, true);
   private readonly aiming = leverControl(this.root, 'Observer aiming grip', controlLocations.aim, lever);
@@ -156,26 +154,13 @@ export class CockpitView {
     this.pressed = { action, until: performance.now() + 280 };
   }
 
-  /**
-   * Poses the guns in the powered turret interior. When the gunner rides the turret, the whole interior
-   * already turns with it, so the guns stay ahead of the seat. Otherwise the seat stays with the airframe
-   * and the guns swing on the turret pivot. `viewRoll` is the horizon correction applied to the seat about its
-   * line of sight; a fixed seat takes it back out of the guns so they point where the shots go.
-   */
-  pointTurret(offset: Vector3, yaw: number, pitch: number, riding: boolean, viewRoll: number, blocked: boolean, atStop: boolean) {
+  /** The gun pivot stays on the airframe while the seat can follow the aim and level the horizon. */
+  pointTurret(aircraft: Object3D, mount: AimMount, yaw: number, pitch: number, riding: boolean, blocked: boolean, atStop: boolean) {
     const turret = this.turret;
     if (!turret) return;
-    turret.gimbal.position.copy(offset);
-    if (riding) {
-      turret.gimbal.rotation.set(0, 0, 0);
-      turret.cage.rotation.set(0, 0, 0);
-    } else {
-      this.unroll.setFromAxisAngle(lineOfSight, -viewRoll);
-      turret.gimbal.position.applyQuaternion(this.unroll);
-      turret.gimbal.quaternion.setFromEuler(this.gunAngles.set(pitch, -yaw, 0, 'YXZ')).premultiply(this.unroll);
-      // The lower carriage shows movement while the upper glazing and seat anchor stay steady.
-      turret.cage.rotation.set(pitch * 0.20, -yaw * 0.24, 0, 'YXZ');
-    }
+    poseTurretGimbal(turret.gimbal, this.root, aircraft, mount, yaw, pitch, this.seatInverse);
+    // The lower carriage shows movement while the upper glazing and seat anchor stay steady.
+    turret.cage.rotation.set(riding ? 0 : pitch * 0.20, riding ? 0 : -yaw * 0.24, 0, 'YXZ');
     turret.lamp.material = blocked || atStop ? noseLimit : noseReady;
   }
 
