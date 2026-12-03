@@ -1,6 +1,6 @@
 import { Terrain, type Obstacle } from './terrain/index.ts';
 import { outerObstacles, outerRunway, outerTerrain, starterObstacles, starterTerrain } from './terrain/islands.ts';
-import { hollowCoastArea, hollowCoastCeiling, hollowCoastTerrain } from './terrain/hollow-coast.ts';
+import { hollowCoastArea, hollowCoastCeiling, hollowCoastSeaFloorOffset, hollowCoastTerrain } from './terrain/hollow-coast.ts';
 import {
   gullFieldRunway, hollowCoastObstacles, hollowCoastServicePoints,
 } from './terrain/hollow-coast-sites.ts';
@@ -21,6 +21,13 @@ export const outerHelipad = { kind: 'helipad', label: 'Outer Island helipad', fr
 const lighthouseBase = new Terrain(outerTerrain).heightAt(1433, -937);
 const outerSolids = outerObstacles(lighthouseBase);
 
+const offshoreBuffer = 1000;
+const flightAreaOffset = hollowCoastSeaFloorOffset + offshoreBuffer;
+const hollowCoastFlightArea = {
+  west: hollowCoastArea.west - flightAreaOffset, east: hollowCoastArea.east + flightAreaOffset,
+  north: hollowCoastArea.north - flightAreaOffset, south: hollowCoastArea.south + flightAreaOffset,
+};
+
 /** A rectangular play area in world metres: x from west to east, z from north to south. */
 export interface PlayArea { west: number; east: number; north: number; south: number }
 
@@ -30,7 +37,7 @@ export interface MapDefinition {
    * Aircraft that leave this space reset: a ceiling in metres and a horizontal radius from the origin. A map with a
    * rectangular `area` also gives the radius that encloses it.
    */
-  bounds: { ceiling: number; radius: number; area?: PlayArea };
+  bounds: { ceiling: number; radius: number; area?: PlayArea; maxEdgeTurnLead?: number };
   runway: Runway;
   servicePoints: readonly ServicePoint[];
   terrain: Terrain;
@@ -48,8 +55,8 @@ export const maps = {
   },
   'hollow-coast': {
     label: 'Hollow Coast',
-    bounds: { ceiling: hollowCoastCeiling, radius: Math.ceil(Math.hypot(hollowCoastArea.east, hollowCoastArea.south)),
-      area: hollowCoastArea },
+    bounds: { ceiling: hollowCoastCeiling, radius: Math.ceil(Math.hypot(hollowCoastFlightArea.east, hollowCoastFlightArea.south)),
+      area: hollowCoastFlightArea, maxEdgeTurnLead: offshoreBuffer },
     runway: gullFieldRunway,
     terrain: new Terrain(hollowCoastTerrain, hollowCoastObstacles), obstacles: hollowCoastObstacles,
     servicePoints: hollowCoastServicePoints,

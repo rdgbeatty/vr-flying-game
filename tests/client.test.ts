@@ -768,7 +768,7 @@ test('map seams, bearings, distance labels and the shaded relief', () => {
   assert.equal(aaRange(practiceTheater.units[0]), undefined);
   const layers = chartLayers('hollow-coast');
   assert.equal(layers.service, maps['hollow-coast'].servicePoints);
-  assert.deepEqual(layers.bounds.area, { west: -7000, east: 7000, north: -5000, south: 5000 });
+  assert.deepEqual(layers.bounds.area, { west: -9100, east: 9100, north: -7100, south: 7100 });
   assert.ok(layers.roads.length > 5);
   assert.equal(layers.towns[0].label, 'Millbridge');
   assert.equal(layers.water.length, 1);

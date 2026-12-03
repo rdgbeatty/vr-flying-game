@@ -1,14 +1,12 @@
 import { Vector3, type Object3D, type World } from '@iwsdk/core';
-import type { MapId } from '../shared/maps.ts';
+import { maps, type MapId } from '../shared/maps.ts';
 import { woodsCell } from '../scene-assets/hollow-coast.scene-asset.ts';
 import { MapLoadingView } from './map-loading.ts';
 import { createHollowCoastTerrain, type TerrainView } from './terrain-view.ts';
 
-/**
- * Hollow Coast is drawn without fog (owner decision 18), so the far plane reaches past the whole 14 × 10 km play area
- * from any point in it, at any height up to the 1,500 m ceiling: the diagonal is 17.3 km.
- */
-export const hollowCoastFar = 18000;
+/** Hollow Coast is drawn without fog (owner decision 18), so the far plane covers the expanded flight area. */
+const { area, ceiling } = maps['hollow-coast'].bounds;
+export const hollowCoastFar = Math.hypot(area.east - area.west, area.south - area.north, ceiling) + 750;
 /**
  * A nearer far plane would not help depth precision, which the near plane sets. Raising the near plane from 3.5 to
  * 8 cm in flight over Hollow Coast more than doubles the depth resolution at range; nothing in a cockpit comes that

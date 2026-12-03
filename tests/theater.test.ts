@@ -5,7 +5,7 @@ import type { Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import {
-  catmull, gorgeSpan, hollowCoastPads, hollowCoastRunways, longValleyPoints, needles, table,
+  catmull, gorgeSpan, hollowCoastArea, hollowCoastGround, hollowCoastPads, hollowCoastRunways, longValleyPoints, needles, table,
 } from '../src/shared/terrain/hollow-coast.ts';
 import { createHollowCoastTerrain } from '../src/client/terrain-view.ts';
 import { hollowCoastFar } from '../src/client/map-scenery.ts';
@@ -35,7 +35,7 @@ function firingWindow(target: Vec3, path: Path, speed: number) {
 }
 
 test('Hollow Coast keeps the approved layout\'s area, ceiling, heights and airfields', () => {
-  assert.deepEqual(coast.bounds.area, { west: -7000, east: 7000, north: -5000, south: 5000 });
+  assert.deepEqual(hollowCoastArea, { west: -7000, east: 7000, north: -5000, south: 5000 });
   assert.equal(coast.bounds.ceiling, 1500);
   let highest = 0;
   for (let z = -5000; z <= 5000; z += 32) for (let x = -7000; x <= 7000; x += 32) highest = Math.max(highest, terrain.heightAt(x, z));
@@ -59,6 +59,18 @@ test('Hollow Coast keeps the approved layout\'s area, ceiling, heights and airfi
   // The free flight starts clear of the ground and over the sea, south of Gull Field.
   const { position } = mission('coast-flight').spawn;
   assert.ok(position[1] > terrain.heightAt(position[0], position[2]) + 100);
+});
+
+test('every Hollow Coast flight boundary has at least a kilometre of open water inside it', () => {
+  const { west, east, north, south } = coast.bounds.area;
+  for (let z = north; z <= south; z += 25) {
+    assert.ok(hollowCoastGround(west + 1000, z) < 0, `west at ${z}`);
+    assert.ok(hollowCoastGround(east - 1000, z) < 0, `east at ${z}`);
+  }
+  for (let x = west; x <= east; x += 25) {
+    assert.ok(hollowCoastGround(x, north + 1000) < 0, `north at ${x}`);
+    assert.ok(hollowCoastGround(x, south - 1000) < 0, `south at ${x}`);
+  }
 });
 
 test('terrain and obstacles give the cover the layout measured', () => {
@@ -144,5 +156,6 @@ test('terrain tiles cover every point once at any eye, and skirts close every cr
     }
   }
   // Without fog, the far plane reaches across the whole play area from its highest corner.
-  assert.ok(hollowCoastFar > Math.hypot(14000, 10000, 1500));
+  const { area, ceiling } = coast.bounds;
+  assert.ok(hollowCoastFar > Math.hypot(area.east - area.west, area.south - area.north, ceiling));
 });

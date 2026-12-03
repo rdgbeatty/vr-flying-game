@@ -326,7 +326,7 @@ export class TerrainView {
 
 const snap = (value: number) => Math.sign(value) * Math.ceil(Math.abs(value) / blockSize) * blockSize;
 
-/** Hollow Coast's tiles: full detail over the play area, and a coarser coast beyond it that slopes into the sea. */
+/** Hollow Coast's tiles: full detail over the authored terrain and coarser slopes into the sea. */
 export const hollowCoastTiles: TerrainTileSource = {
   west: snap(hollowCoastArea.west - hollowCoastMargin), east: snap(hollowCoastArea.east + hollowCoastMargin),
   north: snap(hollowCoastArea.north - hollowCoastMargin), south: snap(hollowCoastArea.south + hollowCoastMargin),

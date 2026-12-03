@@ -42,14 +42,16 @@ export interface BoundaryRecovery {
 export function updateBoundary(craft: BoundaryRecovery, state: FlightState, config: AircraftDefinition,
   bounds: MapDefinition['bounds'], tick: number) {
   const [x, y, z] = state.position, [vx, vy, vz] = state.velocity;
-  const { area, ceiling } = bounds;
+  const { area, ceiling, maxEdgeTurnLead = Infinity } = bounds;
   const clearance = boundaryClearance(bounds, x, z);
   const turnTime = config.model === 'fixed-wing' ?
     1 + Math.hypot(vx, vz) / (GRAVITY * Math.tan(config.bankLimit * 0.95)) : 2.5;
   const warningTime = turnTime + 5;
   const projected = boundaryClearance(bounds, x + vx * warningTime, z + vz * warningTime);
   const outbound = area || x * vx + z * vz >= 0;
-  const nearEdge = clearance <= 0 || outbound && boundaryClearance(bounds, x + vx * turnTime, z + vz * turnTime) <= 0;
+  // The warning can look farther ahead, but the turn must start within the map's offshore buffer when provided.
+  const nearEdge = clearance <= 0 || outbound && clearance <= maxEdgeTurnLead &&
+    boundaryClearance(bounds, x + vx * turnTime, z + vz * turnTime) <= 0;
   const nearCeiling = y >= ceiling - 15 || y + Math.max(0, vy) * 2.5 >= ceiling;
   if (craft.recovery) {
     if (clearance > 130 && projected > 0 && y < ceiling - 65 && y + vy * 8 < ceiling) {

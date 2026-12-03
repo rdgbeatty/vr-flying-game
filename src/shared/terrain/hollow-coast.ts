@@ -8,11 +8,13 @@ import type { TerrainDefinition } from './index.ts';
 // (the coast, the range, Kite Pass, the Gorge, the Slot, the Table, Hook Gully, Millbridge's basin, the airfields
 // and pads) keep the layout's shapes and numbers.
 
-/** The play area: 14 × 10 km. */
+/** The authored terrain area: 14 × 10 km. */
 export const hollowCoastArea = { west: -7000, east: 7000, north: -5000, south: 5000 } as const;
 export const hollowCoastCeiling = 1500;
-/** Land beyond the play area that slopes into the sea, so the map edge reads as a coast rather than a cliff. */
+/** The terrain mesh extends past the authored area to cover the coastal slopes. */
 export const hollowCoastMargin = 1200;
+/** The ground has reached the sea floor by this distance outside the authored area. */
+export const hollowCoastSeaFloorOffset = 1100;
 export const seaFloor = -18;
 
 /** A smooth path through the control points, as the prototype's Catmull-Rom spline. */
@@ -219,7 +221,7 @@ function flatten(h: number, x: number, z: number, cx: number, cz: number, halfX:
   return h * (1 - blend) + height * blend;
 }
 
-/** How far outside the play area a point lies, in metres. */
+/** How far outside the authored terrain area a point lies, in metres. */
 export function outsideArea(x: number, z: number) {
   const { west, east, north, south } = hollowCoastArea;
   return Math.hypot(Math.max(west - x, x - east, 0), Math.max(north - z, z - south, 0));
@@ -228,7 +230,7 @@ export function outsideArea(x: number, z: number) {
 /** The ground and sea bed in metres, before the water surface. Negative under the sea. */
 export function hollowCoastGround(x: number, z: number): number {
   const inland = coastZ(x) - z;
-  const fall = smoothstep(150, 1100, outsideArea(x, z));
+  const fall = smoothstep(150, hollowCoastSeaFloorOffset, outsideArea(x, z));
   if (inland < -160 || fall >= 1) return seaFloor;
 
   const plain = 6 + 55 * smoothstep(0, 2600, inland) + (18 + 22 * fbm(x, z, 900, 3, 11)) * smoothstep(0, 700, inland) +

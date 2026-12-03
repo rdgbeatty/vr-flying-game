@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approachSpawn } from '../src/server/aircraft-recovery.ts';
+import { approachSpawn, updateBoundary, type BoundaryRecovery } from '../src/server/aircraft-recovery.ts';
 import { flightOutcomeText } from '../src/client/flight-outcome-text.ts';
 import { StrikeRange } from '../src/server/strike.ts';
 import { aircraftDefinitions, type Spawn } from '../src/shared/aircraft.ts';
@@ -11,6 +11,7 @@ import { defenseIntensities, type DefenseIntensity } from '../src/shared/mission
 import { aaTuning } from '../src/shared/missions/theater/damage.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import { Terrain } from '../src/shared/terrain/index.ts';
+import { hollowCoastArea, hollowCoastGround } from '../src/shared/terrain/hollow-coast.ts';
 import { flyingRoom } from './rooms.ts';
 
 const config = aircraftDefinitions.helicopter;
@@ -188,9 +189,8 @@ for (const edge of ['horizontal edge', 'ceiling', 'Hollow Coast east edge']) {
     const state = room['aircraft'].get('blue')!.state;
     if (edge === 'Hollow Coast east edge') {
       // Run the real theater room at the coastal boundary, away from the mission's AA.
-      const { east } = maps['hollow-coast'].bounds.area;
       room['definition'] = { ...room['definition'], map: 'hollow-coast' };
-      state.position = [east - 320, 900, 0];
+      state.position = [hollowCoastArea.east, 900, 0];
       state.velocity = [55, 0, 0];
       state.orientation = orientationFromEuler(0, -Math.PI / 2, 0);
     } else {
@@ -198,7 +198,7 @@ for (const edge of ['horizontal edge', 'ceiling', 'Hollow Coast east edge']) {
       state.position = ceiling ? [0, bounds.ceiling - 70, 400] : [0, 150, 310 - bounds.radius];
     }
     let warningAt = 0, returning = false, restored = false;
-    for (let i = 0; i < 1800 && !restored; i++) {
+    for (let i = 0; i < 2400 && !restored; i++) {
       const command = neutralFlight(ceiling && !returning ? 1 : state.throttle);
       room.handle('pilot', { v, type: 'flight', seq: i + 1, generation: 0, command }, i * STEP * 1000);
       room.step(i * STEP * 1000);
@@ -206,6 +206,9 @@ for (const edge of ['horizontal edge', 'ceiling', 'Hollow Coast east edge']) {
       if (next.boundary === 'warning') warningAt ||= room.tick;
       if (next.boundary === 'returning') {
         assert.ok(warningAt && room.tick - warningAt >= SIM_HZ);
+        if (!returning && edge === 'Hollow Coast east edge') {
+          assert.ok(hollowCoastGround(next.position[0], next.position[2]) < 0, 'the turn starts over water');
+        }
         returning = true;
       }
       if (returning && !next.boundary) restored = true;
@@ -219,6 +222,20 @@ for (const edge of ['horizontal edge', 'ceiling', 'Hollow Coast east edge']) {
     }
   });
 }
+
+test('Hollow Coast warns of a fast approach while the pilot still has control over land', () => {
+  const { bounds } = maps['hollow-coast'];
+  const trainer = aircraftDefinitions.trainer;
+  const state = spawnFlight({ ...spawn, archetype: 'trainer', position: [hollowCoastArea.east, 900, 0] }, trainer);
+  state.velocity = [150, 0, 0];
+  assert.ok(hollowCoastGround(state.position[0], state.position[2]) > 0);
+  const craft: BoundaryRecovery = { warningSince: 0 };
+  updateBoundary(craft, state, trainer, bounds, SIM_HZ);
+  assert.equal(craft.boundary, 'warning');
+  state.position[0] = bounds.area.east - 1000;
+  updateBoundary(craft, state, trainer, bounds, SIM_HZ + 1);
+  assert.equal(craft.boundary, 'returning');
+});
 
 test('Hollow Coast free flight detects takeover and reset at the east edge', () => {
   const room = flyingRoom('0123456789', 'shared', 'coast-flight');
