@@ -175,7 +175,7 @@ class FlightGame {
       started: () => {
         if (!this.session.code && this.desktopLobby.joining) this.immersiveLobby.show('join');
         this.immersiveLobby.disarm();
-        this.rig.requestRecenter();
+        this.rig.startSession();
         this.suspend();
         this.syncLesson();
         this.render();

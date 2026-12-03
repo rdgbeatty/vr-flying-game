@@ -32,7 +32,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `thumbnails.ts` | Aircraft pictures for the lobby tiles, rendered once at load from the procedural models. |
 | `input.ts`, `menu-input.ts` | `CockpitInput` samples keyboard, mouse, gamepad and tracked controllers. `readyAfterMenu()` defines when immersive controls resume after the crew screen takes focus. |
 | `cockpit.ts`, `cockpit-layout.ts`, `instruments.ts`, `strike-panel.ts`, `gunner-scope.ts` | The local cockpit: control positions, each seat's consoles (`panelSpec`, built from `scene-assets/control-panel.scene-asset.ts`), instruments and displays. |
-| `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering, and samples the seat-local head and hand poses sent for the crewmate's figure. |
+| `player-rig.ts` | Places the player and camera: in a seat, in the VR lobby, or orbiting on desktop. Handles recentering, waiting for settled tracking on entering VR ([ADR 54](adr/54-settled-vr-calibration.md)), and samples the seat-local head and hand poses sent for the crewmate's figure. |
 | `crew-figure.ts` | `CrewFigure`: the crewmate seated in a shared cabin, from snapshot poses (`shared/crew-pose.ts`) or posed at the controls ([ADR 28](adr/28-crewmate-figures.md)). |
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |

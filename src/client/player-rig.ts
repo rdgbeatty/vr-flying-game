@@ -11,6 +11,11 @@ const vertical = new Vector3(0, 1, 0);
 const lineOfSight = new Vector3(0, 0, 1);
 const orbit = new Vector3(305, 225, 570);
 const lobbyEye = new Vector3(0, 1.55, 240.15);
+/** Steady tracked frames to wait for before calibrating on entering VR: about a quarter second at 72 Hz. */
+const settleOnStart = 18;
+/** Frames with a pose after which calibration uses whatever the headset reports: about 3 s on entry, 1 s otherwise. */
+const patienceOnStart = 216;
+const patience = 72;
 
 /**
  * Places `world.player` and the camera: in the seat, in the VR lobby, or orbiting the island
@@ -21,6 +26,13 @@ export class PlayerRig {
   readonly position = new Vector3();
   readonly orientation = new Quaternion();
   private recenterPending = false;
+  /** Steady frames still needed, and frames left before calibrating on any pose, while a recenter is pending. */
+  private settle = 0;
+  private settleRun = 1;
+  private patience = 0;
+  private watchedSpace: XRReferenceSpace | null = null;
+  /** The headset moved its origin, for example after a system recenter: the stored calibration no longer holds. */
+  private readonly onReferenceReset = () => this.requestRecenter();
   private readonly rigYaw = new Quaternion();
   private readonly yaw = new Quaternion();
   private readonly inverseSeat = new Quaternion();
@@ -52,6 +64,19 @@ export class PlayerRig {
    */
   requestRecenter() {
     this.recenterPending = true;
+    this.settle = this.settleRun = 1;
+    this.patience = patience;
+  }
+
+  /**
+   * Calibrates on entering VR. The first frames of a session can carry a pose from before tracking settles,
+   * which put the lobby menu off to the side or behind the player, so this waits for a run of tracked frames
+   * while the session is visible.
+   */
+  startSession() {
+    this.requestRecenter();
+    this.settle = this.settleRun = settleOnStart;
+    this.patience = patienceOnStart;
   }
 
   /** Moves the eye point to a station in an aircraft. */
@@ -99,9 +124,19 @@ export class PlayerRig {
   updateXR(input: CockpitInput, dt: number, active: boolean, mount: AimMount, ridingGlide = false) {
     const frame = this.world.xrFrame;
     const reference = this.world.xrReferenceSpace;
+    if (reference !== this.watchedSpace) {
+      this.watchedSpace?.removeEventListener('reset', this.onReferenceReset);
+      reference?.addEventListener('reset', this.onReferenceReset);
+      this.watchedSpace = reference;
+    }
     if (frame && reference && this.recenterPending) {
       const viewer = frame.getViewerPose(reference);
       if (viewer) {
+        const steady = !viewer.emulatedPosition && this.world.session?.visibilityState === 'visible';
+        this.settle = steady ? this.settle - 1 : this.settleRun;
+        this.patience--;
+      }
+      if (viewer && (this.settle <= 0 || this.patience <= 0)) {
         const { position, orientation } = viewer.transform;
         this.yaw.set(orientation.x, orientation.y, orientation.z, orientation.w);
         this.direction.set(0, 0, -1).applyQuaternion(this.yaw);
