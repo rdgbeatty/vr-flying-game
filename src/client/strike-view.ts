@@ -42,7 +42,7 @@ function createEffect() {
   mesh.visible = false;
   return { mesh, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0, tick: 0,
     origin: new Vector3(), end: new Vector3(), direction: new Vector3(), distance: 0, start: 0,
-    fired: undefined as number | undefined };
+    fired: undefined as number | undefined, headOffset: undefined as number | undefined };
 }
 
 class StrikeAudio {
@@ -377,6 +377,7 @@ export class StrikeView {
         effect.direction.normalize();
         // Aircraft guns light their tracers downrange, so no streak starts at (or beside) the barrel.
         effect.start = shot ? Math.min(tracerStart, effect.distance * 0.5) : 0;
+        effect.headOffset = shot ? undefined : 0;
         const width = event.kind === 'burst' ? 4.4 : event.kind === 'arc' || enemyTracer ? 2.8 : 1;
         mesh.scale.set(width, 0, width);
         mesh.quaternion.setFromUnitVectors(up, effect.direction);
@@ -455,9 +456,16 @@ export class StrikeView {
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
       if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst' || effect.kind === 'asset-fire') {
-        const head = (effect.fired === undefined ? tick - effect.tick : (view ?? tick - SIM_HZ * 0.1) - effect.fired) *
+        const distance = (effect.fired === undefined ? tick - effect.tick : (view ?? tick - SIM_HZ * 0.1) - effect.fired) *
           tracerSpeed / SIM_HZ;
-        const tail = Math.max(effect.start, head - (effect.kind === 'burst' ? 9 : 5));
+        const length = effect.kind === 'burst' ? 9 : 5;
+        if (effect.headOffset === undefined) {
+          if (distance <= effect.start) continue;
+          // A shot can arrive after its tracer would have passed the start. Keep its first streak rooted there.
+          effect.headOffset = Math.max(0, distance - effect.start - length);
+        }
+        const head = distance - effect.headOffset;
+        const tail = Math.max(effect.start, head - length);
         const front = Math.min(effect.distance, head);
         if (tail >= effect.distance) effect.mesh.visible = false;
         else {
