@@ -120,6 +120,39 @@ test('drawn gun barrel tips match the server muzzle within 5 cm', () => {
   }
 });
 
+test('the Portside gun clears the airframe, and fires level or down past the wing and engines', () => {
+  const mount = aircraftDefinitions.fortress.aimMount;
+  const model = fortress.clone();
+  model.updateMatrixWorld(true);
+  const surfaces = visibleMeshes(model).filter((mesh) => flyingSurfaces.test(mesh.name) || /Wingtip/.test(mesh.name));
+  // The tailplane crosses the lane only at the aft limit; the high wing only above the horizon, forward.
+  const wingAndEngines = surfaces.filter((mesh) => !/Tailplane|fin\b/i.test(mesh.name));
+  assert.ok(wingAndEngines.some((mesh) => /wing/i.test(mesh.name)));
+  const pivot = new Vector3(...mount.position);
+  const raycaster = new Raycaster();
+  const failures: string[] = [];
+  for (let y = -10; y <= 10; y++) {
+    for (let p = -10; p <= 10; p++) {
+      const yaw = y / 10 * mount.yawLimit;
+      const pitch = p / 10 * mount.pitchLimit;
+      for (const side of [-1, 1]) {
+        const tip = new Vector3(...muzzlePoint(mount, yaw, pitch, side));
+        const breech = new Vector3(...muzzlePoint({ ...mount, muzzle: 0 }, yaw, pitch, side));
+        raycaster.set(pivot, tip.clone().sub(pivot).normalize());
+        raycaster.far = tip.distanceTo(pivot);
+        const barrel = raycaster.intersectObjects(surfaces, false)[0];
+        if (barrel) failures.push(`barrel at yaw ${y / 10}, pitch ${p / 10}: ${barrel.object.name}`);
+        if (p > 0) continue;
+        raycaster.set(tip, tip.clone().sub(breech).normalize());
+        raycaster.far = 60;
+        const lane = raycaster.intersectObjects(wingAndEngines, false)[0];
+        if (lane) failures.push(`fire at yaw ${y / 10}, pitch ${p / 10}: ${lane.object.name}`);
+      }
+    }
+  }
+  assert.deepEqual(failures.slice(0, 8), []);
+});
+
 /** Meshes that may cross the forward view: thin frames, clear glazing, moving rotors and the gunner's own weapon. */
 const frames = /Cabin frames|Opening rims|bow/;
 const clear = /Glazed ball|Clear|Propeller disc|Main rotor|Turret swivel/;

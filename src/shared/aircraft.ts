@@ -171,14 +171,14 @@ export const aircraftDefinitions = {
   },
   fortress: {
     ...trainer, name: 'Portside Gunship', health: 150, liveries: ['fortress'], weaponMounts: undefined, crewMounts: sideGunner,
-    // The pilot sits in the glazed nose. The gunner sits aft of the wing, facing a wide port window, with the
-    // twin gun on a pintle at the sill just below eye level. The cabin between them is open.
+    // The pilot sits in the glazed nose. The gunner sits well aft of the high wing, facing a wide port window,
+    // with the twin gun on a pintle at the sill just below eye level. The cabin between them is open.
     stations: [{ ...pilot, eye: [0, 1.0, -3.6] },
-      { ...observer, eye: [-0.72, 0.55, 2.3], heading: Math.PI / 2, desktopView: { yaw: 1.15, pitch: 0.75 } }],
+      { ...observer, eye: [-0.72, 0.55, 2.65], heading: Math.PI / 2, desktopView: { yaw: 1.15, pitch: 0.75 } }],
     gunner: { station: 'port-window', turret: 'portGun', faces: 'port', scope: true },
     // The window gun model is built from these numbers, so its barrel tips are where the server fires from.
     aimMount: {
-      position: [-1.38, 0.31, 2.3], heading: Math.PI / 2, yawLimit: 1.10, pitchLimit: 0.6,
+      position: [-1.38, 0.31, 2.65], heading: Math.PI / 2, yawLimit: 1.10, pitchLimit: 0.6,
       muzzle: 0.9, muzzleOffset: 0.07,
     },
     bankLimit: radians(25),
