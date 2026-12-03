@@ -4,6 +4,7 @@ import {
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
+import { pilotGun } from './geometry.ts';
 import {
   bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
   type Eye,
@@ -46,6 +47,9 @@ const tailBoom = new Mesh(new CylinderGeometry(0.18, 0.50, 3.55, 10).rotateX(Mat
 tailBoom.name = 'Tapered tail boom';
 tailBoom.position.set(0, 0.12, 3.0);
 helicopter.add(tailBoom);
+// The pilot's chin gun, below the gunner's nose turret.
+pilotGun(helicopter, aircraftDefinitions.helicopter.weaponMounts.gun.position, 0.85,
+  { scale: [0.13, 0.11, 0.40], material: charcoal });
 for (const side of [-1, 1]) {
   const x = side * 0.92;
   helicopter.add(tube('Landing skid', [[x, -1.14, 1.30], [x, -1.14, -1.64], [x, -0.94, -2.06]], 0.083, charcoal));

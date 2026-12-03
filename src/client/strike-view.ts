@@ -5,6 +5,7 @@ import {
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp, rotateVector, type Vec3 } from '../shared/flight-math.ts';
+import { SIM_HZ } from '../shared/flight.ts';
 import { maps } from '../shared/maps.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
@@ -13,11 +14,10 @@ import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
-import { bombLanding, bombRadius, tracerSpeed } from '../shared/weapons.ts';
+import { bombLanding, bombRadius, tracerSpeed, tracerStart } from '../shared/weapons.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 import { TheaterView } from './theater-view.ts';
-import type { AircraftView } from './visuals.ts';
 
 /** Enough target slots for the mission with the most targets. */
 const targetSlots = Math.max(...Object.values(missions).filter(m => m.objective !== 'scripted').map(({ targets }) => targets.length));
@@ -41,8 +41,7 @@ function createEffect() {
   mesh.name = 'Strike effect';
   mesh.visible = false;
   return { mesh, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0, tick: 0,
-    origin: new Vector3(), end: new Vector3(), direction: new Vector3(), distance: 0,
-    portside: undefined as AircraftView | undefined, launchedAt: -Infinity };
+    origin: new Vector3(), end: new Vector3(), direction: new Vector3(), distance: 0, start: 0 };
 }
 
 class StrikeAudio {
@@ -155,7 +154,6 @@ export class StrikeView {
   flakUntil = 0;
   hitUntil = 0;
   dropReady = false;
-  portsideAircraft?: (id: string) => AircraftView | undefined;
 
   constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group) {
     this.prototypes = { unarmored: models[0].clone(), armored: armoredModels[0].clone(), bunker: bunkerModels[0].clone(),
@@ -339,13 +337,7 @@ export class StrikeView {
       if (tick - event.tick > 12) continue;
       if (event.shot) {
         const tracer = this.effects[event.shot % this.effects.length];
-        if (tracer.id === event.shot) {
-          if (tracer.portside) {
-            if (tracer.launchedAt === -Infinity) tracer.end.set(...event.position);
-            else tracer.distance = Math.min(tracer.distance,
-              this.end.set(...event.position).sub(tracer.origin).dot(tracer.direction));
-          } else tracer.mesh.visible = false;
-        }
+        if (tracer.id === event.shot) tracer.mesh.visible = false;
       }
       const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
       const flak = event.kind === 'aa-fire' || event.kind === 'flak-burst' || event.kind === 'aircraft-hit';
@@ -368,9 +360,6 @@ export class StrikeView {
       effect.kind = event.kind;
       const shot = event.kind === 'gun' || event.kind === 'arc' || event.kind === 'burst';
       const enemyTracer = event.kind === 'asset-fire';
-      const portside = shot && event.station ? this.portsideAircraft?.(event.aircraftId) : undefined;
-      effect.portside = portside?.root.visible ? portside : undefined;
-      effect.launchedAt = -Infinity;
       effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
       const { mesh } = effect;
@@ -384,6 +373,8 @@ export class StrikeView {
         effect.direction.copy(effect.end).sub(mesh.position);
         effect.distance = effect.direction.length();
         effect.direction.normalize();
+        // Aircraft guns light their tracers downrange, so no streak starts at (or beside) the barrel.
+        effect.start = shot ? Math.min(tracerStart, effect.distance * 0.5) : 0;
         const width = event.kind === 'burst' ? 4.4 : event.kind === 'arc' || enemyTracer ? 2.8 : 1;
         mesh.scale.set(width, 0, width);
         mesh.quaternion.setFromUnitVectors(up, effect.direction);
@@ -458,19 +449,8 @@ export class StrikeView {
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
       if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst' || effect.kind === 'asset-fire') {
-        // The gun is drawn on the buffered aircraft pose, with immediate aim for the local gunner.
-        // Start the visual streak on that muzzle and fly it toward the server's endpoint from there.
-        if (effect.portside && effect.launchedAt === -Infinity) {
-          effect.portside.alignPortMuzzle(effect.origin);
-          effect.direction.copy(effect.end).sub(effect.origin);
-          effect.distance = effect.direction.length();
-          effect.direction.normalize();
-          effect.mesh.quaternion.setFromUnitVectors(up, effect.direction);
-          effect.launchedAt = now;
-        }
-        const head = effect.portside ? Math.max(1, (now - effect.launchedAt) * tracerSpeed / 1000) :
-          (tick - effect.tick) * tracerSpeed / 30;
-        const tail = Math.max(0, head - (effect.kind === 'burst' ? 9 : 5));
+        const head = (tick - effect.tick) * tracerSpeed / SIM_HZ;
+        const tail = Math.max(effect.start, head - (effect.kind === 'burst' ? 9 : 5));
         const front = Math.min(effect.distance, head);
         if (tail >= effect.distance) effect.mesh.visible = false;
         else {

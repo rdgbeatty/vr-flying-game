@@ -1,5 +1,6 @@
 import { fireBlocked, muzzlePoint, wrapAngle, type AimMount } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
+import type { ShotPose } from './pose-history.ts';
 import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { SIM_HZ, STEP } from '../shared/flight.ts';
 import { maps } from '../shared/maps.ts';
@@ -11,7 +12,7 @@ import type { AimCommand } from '../shared/protocol.ts';
 import { airMarkerHeight, type GlidePose, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout } from '../shared/strike.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
-  bombLanding, bombRadius, glideFlight, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
+  bombLanding, bombRadius, glideFlight, gunRange, tracerSpeed, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
 import { closeSupportScript } from './mission-runtime/scripts/close-support.ts';
@@ -95,7 +96,7 @@ export function loadCrew(mounts: CrewMounts): CrewReadout {
   };
 }
 
-function mountPosition(pose: FlightPose, position: Vec3, out?: Vec3): Vec3 {
+function mountPosition(pose: ShotPose, position: Vec3, out?: Vec3): Vec3 {
   const offset = rotateVector(pose.orientation, ...position, out);
   for (let axis = 0; axis < 3; axis++) offset[axis] += pose.position[axis];
   return offset;
@@ -252,7 +253,7 @@ export class StrikeRange {
     this.drops.length = 0;
   }
 
-  fire(kind: Weapon, aircraftId: string, pose: FlightPose, mounts: PilotMounts, weapons: WeaponReadout, tick: number) {
+  fire(kind: Weapon, aircraftId: string, pose: ShotPose, mounts: PilotMounts, weapons: WeaponReadout, tick: number) {
     const ready = kind === 'gun' ? 'gunReadyAt' : 'bombReadyAt';
     if (this.finished || weapons[kind] === 0 || weapons[ready] > tick) return;
     const payload = Boolean(this.objective.release);
@@ -284,7 +285,7 @@ export class StrikeRange {
       damage, style: 'enemy' });
   }
 
-  private aimRay(pose: FlightPose, mount: AimMount, aim: AimCommand) {
+  private aimRay(pose: ShotPose, mount: AimMount, aim: AimCommand) {
     const yaw = (mount.heading ?? 0) - aim.yaw;
     const horizontal = Math.cos(aim.pitch);
     const { from, heading } = this.ray;
@@ -331,7 +332,7 @@ export class StrikeRange {
     if (glide) glide.steersUntil = 0;
   }
 
-  fireCrew(aircraftId: string, pose: FlightPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts,
+  fireCrew(aircraftId: string, pose: ShotPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts,
     crew: CrewReadout, tick: number, held: boolean) {
     const weapon = crew.weapon;
     if (this.finished || this.hasGlide(aircraftId) || held !== (weapon === 'turret') ||
@@ -376,7 +377,7 @@ export class StrikeRange {
 
   private fireGun(aircraftId: string, from: Vec3, heading: Vec3, damage: number, tick: number,
     effect: Projectile['effect'], station?: 'observer') {
-    const range = station ? 480 : 360;
+    const range = gunRange[station ?? 'pilot'];
     const end = alongShot(from, heading, range);
     const blocked = this.terrain.segmentBlocked(from, end, end);
     const distance = blocked ? Math.hypot(end[0]-from[0], end[1]-from[1], end[2]-from[2]) : range;

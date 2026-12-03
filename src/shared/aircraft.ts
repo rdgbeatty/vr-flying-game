@@ -140,13 +140,18 @@ const observer: Station = {
 };
 /** The Lantern Bomber's ball turret pivot, which is also the gunner's eye. */
 const bellyBall: Vec3 = [0, -1.62, 2.4];
-const fixedGuns = pilotMounts(['fixed-gun', [0, 0.12, -2.9]], ['arcade-bomb', [0, -0.24, -0.8]]);
+/**
+ * Each pilot gun is one barrel on the centreline at the nose or chin, so it needs no convergence. `gun` is its
+ * muzzle; the exterior models draw the barrel tip there and the server fires from it along the nose.
+ */
+const pilotGuns = (gun: Vec3, weapon: 'fixed-gun' | 'arc-repeater' = 'fixed-gun') =>
+  pilotMounts([weapon, gun], ['arcade-bomb', [0, -0.24, -0.8]]);
 const noseGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'glide-bomb' });
 const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
 
 const trainer: FixedWingDefinition = {
   name: 'Trainer', health: 100, model: 'fixed-wing', liveries: ['bluePlane', 'orangePlane'], stations: [pilot],
-  weaponMounts: fixedGuns, bankLimit: radians(30),
+  weaponMounts: pilotGuns([0, 0, -3.78]), bankLimit: radians(30),
   aerodynamics: {
     mass: 850, wingArea: 17.5, chord: 1.55, span: 10,
     inertia: [1250, 1900, 1350], maxThrust: 2300, cruiseSpeed: 85 / KNOTS_PER_MPS,
@@ -162,6 +167,8 @@ export const aircraftDefinitions = {
       { ...pilot, eye: [0, 1.12, -0.73] },
       { ...observer, eye: [0, 0.80, -2.84] },
     ], crewMounts: noseGunner,
+    // The nose ball fills the nose, so the pilot's gun sits in a chin fairing below it.
+    weaponMounts: pilotGuns([0, -0.62, -3.75]),
     gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },
     // A chin-style nose ball: ±80° in azimuth, 30° up to 55° down. Everything aft of it is outside its travel.
     aimMount: {
@@ -189,7 +196,9 @@ export const aircraftDefinitions = {
     },
   },
   bomber: {
-    ...trainer, name: 'Lantern Bomber', health: 180, liveries: ['bomber'], weaponMounts: fixedGuns, crewMounts: sideGunner,
+    ...trainer, name: 'Lantern Bomber', health: 180, liveries: ['bomber'], crewMounts: sideGunner,
+    // The pilot's gun fires from the low point of the glazed nose.
+    weaponMounts: pilotGuns([0, -0.25, -8.05]),
     stations: [{ ...pilot, eye: [0, 1.52, -3.15] },
       { ...observer, eye: [...bellyBall], heading: Math.PI, desktopView: { yaw: 3.1, pitch: 1.5 } }],
     gunner: { station: 'ball-turret', turret: 'bellyTurret', faces: 'rear' },
@@ -197,7 +206,7 @@ export const aircraftDefinitions = {
     // Ahead of the wing's trailing edge the belly, nacelles and propellers interrupt fire near level.
     aimMount: {
       position: [...bellyBall], heading: Math.PI, yawLimit: Math.PI, continuous: true,
-      pitchCenter: radians(-40), pitchLimit: radians(50), muzzle: 1.05, muzzleOffset: 0.2,
+      pitchCenter: radians(-40), pitchLimit: radians(50), muzzle: 1.25, muzzleOffset: 0.3,
       blocked: [{ from: radians(-80), to: radians(80), above: radians(-3) }],
     },
     bankLimit: radians(24),
@@ -210,7 +219,8 @@ export const aircraftDefinitions = {
   },
   helicopter: {
     name: 'Kestrel helicopter', health: 110, model: 'rotary-wing', liveries: ['helicopter'],
-    weaponMounts: fixedGuns, crewMounts: noseGunner,
+    // The pilot's gun sits under the chin, below the gunner's nose turret.
+    weaponMounts: pilotGuns([0, -0.58, -2.95]), crewMounts: noseGunner,
     stations: [{ ...pilot, eye: [-0.43, 0.8, -1.05] }, { ...observer, eye: [0.43, 0.8, -0.8] }],
     gunner: { station: 'helicopter-glazing', turret: 'crewTurret', faces: 'forward' },
     aimMount: { position: [0, 0.18, -2.47], yawLimit: 1.05, pitchLimit: 0.6 },
@@ -220,7 +230,7 @@ export const aircraftDefinitions = {
   },
   swift: {
     ...trainer, name: 'Swift', liveries: ['swiftPlane'], bankLimit: radians(36), stations: [{ ...pilot, eye: [0, 0.95, -0.75] }],
-    weaponMounts: pilotMounts(['arc-repeater', [0, 0.12, -3.6]], ['arcade-bomb', [0, -0.24, -0.8]]),
+    weaponMounts: pilotGuns([0, 0, -4.23], 'arc-repeater'),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 1050, wingArea: 14, chord: 1.65, span: 8.5,
       inertia: [1320, 2050, 1500], maxThrust: 4700, cruiseSpeed: 130 / KNOTS_PER_MPS,

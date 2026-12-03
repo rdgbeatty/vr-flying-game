@@ -2,6 +2,7 @@ import {
   BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Shape, SphereGeometry,
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
+import { pilotGun } from './geometry.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import {
   bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
@@ -34,6 +35,8 @@ const glazing = { position: [0, 1.12, -3.77] as Vec3, scale: [1.15, 0.60, 1.70] 
 cabinShell(bomber, ellipsoid(bomber, 'Tapered fuselage', paint, fuselageScale, [0, 0, 0]),
   ellipsoid(bomber, 'Raised cockpit glazing', glass, glazing.scale, glazing.position));
 ellipsoid(bomber, 'Glazed nose', glass, [0.79, 0.72, 1.32], [0, 0, -6.53]);
+// The pilot's gun fires from the low point of the glazed nose.
+pilotGun(bomber, aircraftDefinitions.bomber.weaponMounts.gun.position, 0.6);
 ellipsoid(bomber, 'Rear turret fairing', dark, [0.62, 0.50, 0.91], [0, 0.28, 6.58]);
 
 const wing = new Shape();

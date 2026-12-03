@@ -15,6 +15,8 @@ export class SnapshotPlayback<T> {
   alpha = 0;
 
   get latest() { return this.samples.at(-1)?.state; }
+  /** The server tick, fractional, of the pose being shown. */
+  get view() { return this.playhead; }
   get from() { return this.samples[0]?.state; }
   get to() { return this.samples[1]?.state ?? this.from; }
 

@@ -1,3 +1,4 @@
+import { PoseHistory } from './pose-history.ts';
 import type { HealthCursor } from './objectives/scripted.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, archetypes, seatId } from '../shared/aircraft.ts';
 import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
@@ -42,6 +43,8 @@ interface Player {
   lastSequence: number;
   turretUntil: number;
   turretArmed: boolean;
+  /** Ticks between the server and the aircraft pose this player's client showed, from their latest input. */
+  viewLag: number;
   flight: { command: FlightCommand; expires: number; weapons?: WeaponCommand } | null;
   /** The latest tracked head and hands from a VR player, relayed to a crewmate in the same cabin. */
   pose?: { value: CrewPose; expires: number };
@@ -64,6 +67,8 @@ export interface Aircraft extends BoundaryRecovery {
   hold: number | null;
   routeLeg: number;
   autopilot?: StraightLevel;
+  /** Recent poses, so guns fire from the pose each player saw. */
+  history: PoseHistory;
 }
 
 export interface RoomOptions {
@@ -77,6 +82,9 @@ export interface RoomOptions {
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
   'profile-open' | 'purchase' | 'watch-games' | 'join-game' }>;
 type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'aircraft' }>;
+/** The next step fires the first shot from the pose the client was showing when it sent `view`. */
+const viewLag = (tick: number, view: number | undefined) => view === undefined ? 0 : tick + 1 - view;
+
 function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
   definition: MissionDefinition): AircraftSnapshot {
   const [x, , z] = state.position;
@@ -270,7 +278,7 @@ export class Room {
       spawn, config, pilot: this.seats.get(seatId(id, 'pilot'))!, gunner: this.seats.get(seatId(id, 'observer')),
       health: config.health,
       state: spawnFlight(spawn, config), generation: this.nextGeneration(id), aim: { yaw: 0, pitch: 0 }, weapons, crew, hold: null, routeLeg: 0,
-      service: createService(weapons, crew),
+      service: createService(weapons, crew), history: new PoseHistory(),
     };
     this.aircraft.set(id, aircraft);
     return aircraft;
@@ -354,7 +362,7 @@ export class Room {
   join(id: string): boolean {
     if (this.players.size >= 2 || this.players.has(id)) return false;
     this.players.set(id, {
-      owned: [], cleared: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false,
+      owned: [], cleared: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false, viewLag: 0,
     });
     this.emptySince = null;
     this.arrange();
@@ -609,6 +617,7 @@ export class Room {
           return;
         }
         if (this.strike?.hasGlide(aircraft.spawn.id)) return;
+        player.viewLag = viewLag(this.tick, message.view);
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         if (aircraft.crew && this.hasPilot(aircraft)) {
           if (!message.fire) player.turretArmed = true;
@@ -630,6 +639,7 @@ export class Room {
         if (message.generation === aircraft.generation) {
           // Throttle is persistent even if transient axes expire before the next tick.
           aircraft.state.throttle = message.command.throttle;
+          player.viewLag = viewLag(this.tick, message.view);
           player.flight = {
             command: message.command, expires: now + INPUT_TIMEOUT_MS, weapons: message.weapons,
           };
@@ -704,6 +714,7 @@ export class Room {
   private reset(aircraft: Aircraft, spawn = aircraft.spawn) {
     if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
     aircraft.state = spawnFlight(spawn, aircraft.config);
+    aircraft.history.clear();
     aircraft.health = aircraft.config.health;
     aircraft.respawnAt = undefined;
     aircraft.lossCause = undefined;
@@ -846,14 +857,17 @@ export class Room {
         continue;
       }
       stepService(aircraft, availableService);
+      aircraft.history.record(this.tick, state);
+      // Guns fire along the line each player saw: their client draws the aircraft a little in the past.
       if (pilot?.flight?.weapons?.gun && aircraft.weapons && config.weaponMounts) {
-        this.strike?.fire('gun', aircraft.spawn.id, state, config.weaponMounts, aircraft.weapons, this.tick);
+        this.strike?.fire('gun', aircraft.spawn.id, aircraft.history.at(this.tick, pilot.viewLag, state), config.weaponMounts,
+          aircraft.weapons, this.tick);
       }
       if (aircraft.crew && this.strike && config.aimMount && config.crewMounts) {
         const gunner = aircraft.gunner?.occupant && this.players.get(aircraft.gunner.occupant);
         if (gunner && gunner.turretUntil > now) {
-          this.strike.fireCrew(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts,
-            aircraft.crew, this.tick, true);
+          this.strike.fireCrew(aircraft.spawn.id, aircraft.history.at(this.tick, gunner.viewLag, state), config.aimMount,
+            aircraft.aim, config.crewMounts, aircraft.crew, this.tick, true);
         }
         if (gunner) this.strike.updateLock(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts, aircraft.crew);
       }

@@ -32,6 +32,10 @@ export type WeaponId = keyof typeof weapons;
 
 /** Gun rounds travel this many world units per second. */
 export const tracerSpeed = 720;
+/** How far gun rounds fly before they expire, for a pilot's fixed gun and a gunner's turret. */
+export const gunRange = { pilot: 360, observer: 480 } as const;
+/** Tracers light this far downrange, or sooner on a shorter shot, so they never start on the barrel. */
+export const tracerStart = 50;
 export const bombTravel = 82;
 export const bombRadius = 29;
 export const glideFlight = {

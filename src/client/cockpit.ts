@@ -1,6 +1,6 @@
 import {
   CanvasTexture, CapsuleGeometry, CylinderGeometry, Euler, Group, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, type Object3D, PlaneGeometry, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
+  MeshLambertMaterial, type Object3D, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { clamp } from '../shared/flight-math.ts';
@@ -15,7 +15,6 @@ import {
 import type { CockpitSettings } from './settings.ts';
 import { GunnerScope } from './gunner-scope.ts';
 import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
-import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { StrikePanel } from './strike-panel.ts';
 import { RimBand } from './rim-band.ts';
 import { WaypointCue } from './waypoint-cue.ts';
@@ -37,29 +36,16 @@ const gunnerInteriors: Record<GunnerStation, string | undefined> = {
   'powered-nose': undefined,
 };
 const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
-const reticle = new MeshBasicMaterial({ color: 0xdcd3af });
-const lockSightGeometry = new PlaneGeometry(0.072, 0.072);
-let lockSightMaterial: MeshBasicMaterial | undefined;
 
 /** The moving parts of a powered turret interior in `scene-assets/powered-nose.scene-asset.ts`. */
 class TurretInterior {
   readonly gimbal;
   readonly cage;
   readonly lamp;
-  readonly reticle;
-  readonly lockBox;
   constructor(readonly root: Group) {
     this.gimbal = root.getObjectByName('Local nose gimbal')!;
     this.cage = root.getObjectByName('Moving lower cage')!;
     this.lamp = root.getObjectByName('Readiness lamp') as Mesh;
-    this.reticle = root.getObjectByName('Sight reticle') as Mesh;
-    lockSightMaterial ??= new MeshBasicMaterial({ color: lockCyan, map: lockBoxTexture(),
-      transparent: true, toneMapped: false });
-    this.lockBox = new Mesh(lockSightGeometry, lockSightMaterial);
-    this.lockBox.name = 'Sight lock box';
-    this.lockBox.position.z = 0.004;
-    this.lockBox.visible = false;
-    this.reticle.add(this.lockBox);
   }
 }
 
@@ -190,7 +176,6 @@ export class CockpitView {
       // The lower carriage shows movement while the upper glazing and seat anchor stay steady.
       turret.cage.rotation.set(pitch * 0.20, -yaw * 0.24, 0, 'YXZ');
     }
-    turret.reticle.material = blocked ? noseLimit : reticle;
     turret.lamp.material = blocked || atStop ? noseLimit : noseReady;
   }
 
@@ -212,7 +197,6 @@ export class CockpitView {
       if (turret) turret.root.visible = true;
       this.turret = turret;
     }
-    if (turret) turret.lockBox.visible = !input.flyingGlide && Boolean(flight.crew?.designation);
     this.yoke.visible = Boolean(turret);
     this.gunnerStations.visible = !pilot && !seat.poweredTurret;
     const interior = definition.gunner ? gunnerInteriors[definition.gunner.station] : undefined;

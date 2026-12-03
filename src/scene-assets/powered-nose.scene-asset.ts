@@ -2,6 +2,7 @@ import {
   CapsuleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
   PlaneGeometry, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
 } from '@iwsdk/core';
+import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { box } from './geometry.ts';
 
 const skin = new MeshLambertMaterial({ color: 0x687367 });
@@ -53,19 +54,18 @@ function barrels(parent: Group, width = 0.51, y = 0, length = 0.69, start = -0.5
   }
 }
 
-/** A small reflector sight; its reticle turns amber when the airframe blocks the guns. */
+/**
+ * A small reflector sight glass, centred on the gunner's eye line along the bore. The reticle itself is drawn
+ * out in the world where the rounds will strike (`client/gun-sight.ts`), so the glass only frames it. It has no
+ * housing, which at eye level would hide the ground just below the aim.
+ */
 function reflectorSight(parent: Group, x: number, y: number, z: number) {
   const sight = new Group();
   sight.name = 'Reflector sight';
   sight.position.set(x, y, z);
   parent.add(sight);
-  box(sight, [0.145, 0.07, 0.17], rubber, [0, -0.065, 0.036], 'Sight housing');
   const pane = new Mesh(new PlaneGeometry(0.14, 0.095), lens);
   sight.add(pane);
-  const dot = new Mesh(new TorusGeometry(0.019, 0.0018, 4, 16), cream);
-  dot.name = 'Sight reticle';
-  dot.position.z = 0.003;
-  sight.add(dot);
 }
 
 function ball(parent: Group) {
@@ -104,7 +104,9 @@ const pivot = new Group();
 pivot.name = 'Local nose gimbal';
 poweredNoseInterior.add(pivot);
 barrels(pivot);
-reflectorSight(pivot, 0, 0.18, -0.85);
+// The gunner's eye, in the frame of the turret pivot.
+const noseEye = aircraftDefinitions.bulwark.stations[1].eye.map((value, axis) => value - aircraftDefinitions.bulwark.aimMount.position[axis]);
+reflectorSight(pivot, 0, noseEye[1], -0.85);
 
 for (const side of [-1, 1]) {
   rib(poweredNoseInterior, 'Slender canopy bow', [[side * 0.57, -0.65, -0.49], [side * 0.68, -0.22, -0.81],
@@ -164,8 +166,9 @@ ballTurretInterior.add(ballCage);
 const ballGimbal = new Group();
 ballGimbal.name = 'Local nose gimbal';
 ballTurretInterior.add(ballGimbal);
-barrels(ballGimbal, 0.30, -0.25, 0.80, -0.46, 0.55);
-reflectorSight(ballGimbal, 0, -0.17, -0.58);
+// Level with the eye, which is the pivot, so the tips are where the server fires from (`muzzle` 1.25, `muzzleOffset` 0.3).
+barrels(ballGimbal, 0.30, 0, 0.80, -0.46, 0.55);
+reflectorSight(ballGimbal, 0, 0, -0.58);
 
 /** The belly ball seen from outside. Origin at the pivot; the fixed ring sits in the fuselage above it. */
 export const bellyTurret = new Group();
@@ -181,8 +184,8 @@ bellyTurret.add(bellySwivel);
 oval(bellySwivel, 'Ball shell', skin, [0.48, 0.48, 0.48], 0, 0, 0);
 oval(bellySwivel, 'Armoured window', lens, [0.25, 0.25, 0.06], 0, 0, -0.45);
 oval(bellySwivel, 'Window frame', metal, [0.29, 0.29, 0.04], 0, 0, -0.43);
-// Level with the pivot, so the tips are where the server fires from (`muzzle` 1.05, `muzzleOffset` 0.2).
-barrels(bellySwivel, 0.2, 0, 0.70, -0.36);
+// Level with the pivot, so the tips are where the server fires from (`muzzle` 1.25, `muzzleOffset` 0.3).
+barrels(bellySwivel, 0.3, 0, 0.90, -0.36);
 
 /**
  * The two-handed slewing control, after the ERCO and Sperry paired grips on a short column.

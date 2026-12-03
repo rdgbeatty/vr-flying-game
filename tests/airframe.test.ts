@@ -120,6 +120,27 @@ test('drawn gun barrel tips match the server muzzle within 5 cm', () => {
   }
 });
 
+test('each pilot gun is drawn at the server muzzle and fires clear of its own airframe', () => {
+  const raycaster = new Raycaster();
+  for (const archetype of archetypes) {
+    const definition: AircraftDefinition = aircraftDefinitions[archetype];
+    const gun = definition.weaponMounts?.gun;
+    if (!gun) continue;
+    const model = exteriors[archetype].clone();
+    if (definition.gunner && definition.aimMount) model.add(placedTurret(definition));
+    model.updateMatrixWorld(true);
+    const tip = model.getObjectByName('Pilot gun muzzle');
+    assert.ok(tip, `${archetype} should draw its pilot gun`);
+    const drawn = tip.getWorldPosition(new Vector3());
+    assert.ok(drawn.distanceTo(new Vector3(...gun.position)) < 0.05, `${archetype} pilot gun tip ${drawn.toArray()}`);
+    raycaster.set(drawn, new Vector3(0, 0, -1));
+    raycaster.far = 60;
+    const meshes = visibleMeshes(model).filter((mesh) => !/Propeller disc|Main rotor/.test(mesh.name));
+    const hit = raycaster.intersectObjects(meshes, false)[0];
+    assert.equal(hit?.object.name, undefined, `${archetype} pilot gun fires into its own ${hit?.object.name}`);
+  }
+});
+
 test('the Portside gun clears the airframe, and fires level or down past the wing and engines', () => {
   const mount = aircraftDefinitions.fortress.aimMount;
   const model = fortress.clone();

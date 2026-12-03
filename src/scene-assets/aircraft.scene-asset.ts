@@ -2,7 +2,7 @@ import {
   CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial,
   Shape, SphereGeometry, Vector2, type Material, type Vector3,
 } from '@iwsdk/core';
-import { box } from './geometry.ts';
+import { box, pilotGun } from './geometry.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import {
@@ -65,6 +65,7 @@ function plane(paint: MeshBasicMaterial) {
   box(model, [0.55, 0.19, 1.55], tips, [4.86, -0.19, 0.12]);
   box(model, [3.7, 0.15, 0.72], paint, [0, 0.07, 2.82], 'Tailplane');
   box(model, [0.15, 1.28, 0.74], paint, [0, 0.59, 2.82], 'Fin').rotation.x = -0.32;
+  pilotGun(model, aircraftDefinitions.trainer.weaponMounts!.gun.position, 0.4);
   return model;
 }
 
@@ -113,6 +114,7 @@ box(swiftPlane, [0.17, 1.3, 0.92], tips, [0, 0.65, 3.0]).rotation.x = -0.32;
 box(swiftPlane, [0.35, 0.15, 0.48], tips, [-4, -0.12, 1.8]);
 box(swiftPlane, [0.35, 0.15, 0.48], tips, [4, -0.12, 1.8]);
 bubbleCabin(swiftPlane, swiftPaint, ellipsoidHull(swiftScale), swiftCanopy, pilotEye('swift'));
+pilotGun(swiftPlane, aircraftDefinitions.swift.weaponMounts.gun.position, 0.42);
 
 const wing = new Mesh(new ExtrudeGeometry(tangentShape([
   [-5.55, -0.02], [-5.43, 0.63], [-1.50, 1.47], [1.50, 1.47],
@@ -145,6 +147,9 @@ bubbleCabin(bulwarkPlane, olive, bulwarkHull, bulwarkCanopy, pilotEye('bulwark')
   (p) => insideEllipsoid(p, noseBall.position, noseBall.scale),
   (kit) => kit.add(bulkhead(bulwarkHull, noseBall.position[2] + noseBall.scale[2] - 0.02), cabinMaterials.structure));
 streamlined('Tailplane', [1.85, 0.10, 0.60], [0, 0.14, 3.21]);
+// The pilot's chin gun runs out under the nose ball.
+pilotGun(bulwarkPlane, aircraftDefinitions.bulwark.weaponMounts.gun.position, 0.75,
+  { scale: [0.12, 0.10, 0.30], material: fittings });
 streamlined('Single vertical tail', [0.13, 0.78, 0.74], [0, 0.60, 3.26]);
 const propeller = new CylinderGeometry(0.98, 0.98, 0.018, 28).rotateX(Math.PI / 2);
 const propellerFade = new MeshBasicMaterial({ color: 0xc9ba85, transparent: true, opacity: 0.13, depthWrite: false });

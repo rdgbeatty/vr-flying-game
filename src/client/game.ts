@@ -1,10 +1,14 @@
 import { createSystem, Quaternion, Vector3, type Group, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
-import { ROOM_CODE, type Snapshot } from '../shared/protocol.ts';
+import { ROOM_CODE, type AircraftSnapshot, type Snapshot } from '../shared/protocol.ts';
 import type { CrewPose } from '../shared/crew-pose.ts';
 import { mission } from '../shared/missions/catalog.ts';
+import { maps } from '../shared/maps.ts';
+import { gunRange } from '../shared/weapons.ts';
 import type { GlidePose } from '../shared/strike.ts';
-import { aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand } from '../shared/aircraft.ts';
+import {
+  aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition,
+} from '../shared/aircraft.ts';
 import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
@@ -15,6 +19,7 @@ import { FlightOutcome } from './flight-outcome.ts';
 import { flightOutcomeText } from './flight-outcome-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
+import { GunSight } from './gun-sight.ts';
 import { MapScenery } from './map-scenery.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
@@ -24,7 +29,7 @@ import { CockpitInput } from './input.ts';
 import { DesktopLobby } from './lobby/desktop-lobby.ts';
 import { ImmersiveLobby } from './lobby/immersive-lobby.ts';
 import { PlayerRig } from './player-rig.ts';
-import { pilotPresent, type SeatContext } from './seat-context.ts';
+import { pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
 import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
 import { defaultCockpitSettings, defaultLobbyOptions, Store } from './settings.ts';
@@ -47,7 +52,6 @@ export async function startGame(world: World, surface: HTMLElement) {
     world.assets.instantiate<Group>('outerIsland'), world.assets.instantiate<Group>('controlPanel'),
     world.assets.instantiate<Group>('crewFigure'), world.assets.instantiate<Group>('hollowCoast'),
   ]);
-  range.portsideAircraft = (id) => views.get(viewKey({ id, archetype: 'fortress' }));
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const scenery = new MapScenery(world, world.scene.getObjectByName('Island airfield'), outerIsland, hollowCoast);
   const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), scenery);
@@ -101,6 +105,7 @@ class FlightGame {
   private mapContents?: MapContents;
   private mapOverlay = false;
   private readonly mountOffset = new Vector3();
+  private readonly sight: GunSight;
   private readonly eye = new Vector3();
   private readonly flakDirection = new Vector3();
   private readonly inverseSeat = new Quaternion();
@@ -125,6 +130,7 @@ class FlightGame {
     this.range = range;
     this.crewmate = crewmate;
     this.scenery = scenery;
+    this.sight = new GunSight(world);
     this.lessonMenu.root.position.set(0, -0.06, -0.84);
     this.lessonMenu.root.scale.setScalar(0.72);
     cockpit.root.add(this.lessonMenu.root);
@@ -549,6 +555,7 @@ class FlightGame {
       this.crewmate.hide();
       this.range.render(now);
       this.glideView.clear();
+      this.sight.hide();
       this.inputActive = false;
       if (immersive) {
         this.rig.seatInLobby();
@@ -603,7 +610,7 @@ class FlightGame {
     if (this.inputActive && now >= this.sendAt) {
       // A VR player's head and hands go to a crewmate who can see them, but not while riding a bomb.
       const pose = immersive && !glideRide && mate?.tracked ? this.rig.sampleCrewPose(craft.root, station, this.input.hands) : undefined;
-      this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner, pose);
+      this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner, craft.playback.view, pose);
     }
 
     if (capabilities.poweredTurret && mount) {
@@ -613,6 +620,7 @@ class FlightGame {
       this.cockpit.pointTurret(this.mountOffset, yaw, pitch, riding, this.input.viewRoll, fireBlocked(mount, yaw, pitch), atStop);
       this.range.slewSound(active ? this.input.slew : 0);
     }
+    this.placeSight(craft.root, definition, capabilities, flight, mount, yaw, pitch, seated && !glideRide, now);
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
       immersive, now);
     this.crewScreen.update(this.world, now, immersive && this.xr.visible && !this.outcome.active && this.lessonStep === undefined && seated);
@@ -631,11 +639,33 @@ class FlightGame {
     }
   }
 
+  /** Places the gun sight where the seat's gun would strike now, from the aircraft as drawn. */
+  private placeSight(aircraft: Group, definition: AircraftDefinition, seat: SeatCapabilities, flight: AircraftSnapshot,
+    mount: AimMount | undefined, yaw: number, pitch: number, seated: boolean, now: number) {
+    const strike = this.session.snapshot?.strike;
+    const gun = seat.flies && seat.armedAircraft && !strike?.defense ? definition.weaponMounts?.gun : undefined;
+    const turret = seat.gunner && !this.localGlide ? mount : undefined;
+    if (!seated || !strike || !(gun || turret)) {
+      this.sight.hide();
+      return;
+    }
+    const terrain = maps[mission(strike.activity).map].terrain;
+    const hit = now < this.range.hitUntil;
+    if (gun) this.sight.pilot(aircraft, gun.position, gunRange.pilot, terrain, this.world.camera, hit);
+    else if (turret) {
+      this.sight.turret(aircraft, turret, yaw, pitch, gunRange.observer, terrain, this.world.camera, hit,
+        fireBlocked(turret, yaw, pitch), Boolean(flight.crew?.designation));
+    }
+  }
+
   /** Sends the pilot's flight command or the gunner's aim at the input rate. */
-  private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean, pose?: CrewPose) {
+  private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean, shown: number,
+    pose?: CrewPose) {
     this.sendAt = now + SEND_MS;
     const seq = this.session.nextSequence();
-    const tracked = pose ? { pose } : {};
+    // The tick of the pose on screen, so the server fires guns along the line the player is aiming.
+    const view = Math.round(shown * 100) / 100;
+    const tracked = pose ? { pose, view } : { view };
     if (pilot) {
       this.session.send({ type: 'flight', seq, generation, command: this.input.flight,
         ...(armed ? { weapons: { gun: this.input.gun, assist: false } } : {}), ...tracked });

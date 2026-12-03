@@ -1,5 +1,5 @@
 import {
-  CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, SRGBColorSpace,
+  CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
@@ -13,8 +13,6 @@ export class StrikePanel {
   private readonly display = new Mesh(new PlaneGeometry(0.50, 0.121), new MeshBasicMaterial({
     map: this.texture, toneMapped: false,
   }));
-  private readonly reticle = new Mesh(new RingGeometry(0.028, 0.033, 18),
-    new MeshBasicMaterial({ color: 0xffdf99, toneMapped: false }));
   private first = '';
   private second = '';
   private health = '';
@@ -28,9 +26,7 @@ export class StrikePanel {
     this.texture.colorSpace = SRGBColorSpace;
     this.display.name = 'Ammo and mission display';
     this.display.position.set(0, 0.28, -1.14);
-    this.reticle.name = 'Fixed gun sight';
-    this.reticle.position.set(0, 0, -2.8);
-    this.root.add(this.display, this.reticle);
+    this.root.add(this.display);
     parent.add(this.root);
   }
 
@@ -46,8 +42,6 @@ export class StrikePanel {
     const health = aircraftStatus(flight, direction).toUpperCase();
     const scale = poweredTurret ? 0.74 : 1;
     this.display.scale.set(scale, scale * (health ? 1.45 : 1), scale);
-    this.reticle.visible = !gunner && Boolean(strike && weapons) && !strike?.defense;
-    this.reticle.material.color.setHex(hit ? 0x9ff4c4 : 0xffdf99);
     const locked = flight.crew?.designation;
     const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
     const top = takeControls ? 'TAKE CONTROLS' : hit && gunner && !strike?.complete && !lost ? 'HIT CONFIRMED' :

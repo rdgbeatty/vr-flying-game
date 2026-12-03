@@ -9,7 +9,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -82,9 +82,13 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'ping'; sent: number } |
   { type: 'headset-timing'; report: HeadsetReport } |
   { type: 'idle'; seq: number } |
-  /** A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. */
-  { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose } |
-  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose } |
+  /**
+   * A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. `view` is the server tick,
+   * possibly fractional, of the aircraft pose the client was showing, so guns fire along the line the player saw.
+   */
+  { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose; view?: number } |
+  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose;
+    view?: number } |
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
@@ -287,7 +291,9 @@ export function readClientMessage(json: string): ClientMessage | null {
       const motion = { pitch: clamp(command.pitch), yaw: clamp(command.yaw) };
       const pose = data.pose === undefined ? undefined : readCrewPose(data.pose);
       if (pose === null) return null;
-      const header = { v, seq: data.seq, generation: data.generation, ...(pose ? { pose } : {}) } as const;
+      if (data.view !== undefined && !(finite(data.view) && data.view >= 0)) return null;
+      const header = { v, seq: data.seq, generation: data.generation, ...(pose ? { pose } : {}),
+        ...(data.view !== undefined ? { view: data.view } : {}) } as const;
       if (data.type === 'aim') {
         if (data.fire !== undefined && typeof data.fire !== 'boolean') return null;
         if (data.glide !== undefined && !validSequence(data.glide)) return null;
