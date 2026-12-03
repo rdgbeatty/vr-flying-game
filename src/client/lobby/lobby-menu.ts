@@ -14,7 +14,7 @@ import {
   sharedSummary, statusText, suggestionText, unlockChoices, walletText,
 } from './lobby-text.ts';
 
-// One menu model for both lobbies. The desktop page draws it as buttons and the VR lobby as a touch panel, so
+// One menu model for both lobbies. The desktop page draws it as buttons and the VR lobby as a spatial panel, so
 // every page, label and rule lives here and the two can never drift apart.
 
 /** How much room a tile takes: hero for the main choices, card for pictures, tile for options, small for extras. */

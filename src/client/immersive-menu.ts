@@ -1,5 +1,5 @@
-import { CanvasTexture, Group, InputComponent, LinearFilter, Mesh, MeshBasicMaterial,
-  PlaneGeometry, SRGBColorSpace, Vector3, type World } from '@iwsdk/core';
+import { CanvasTexture, CylinderGeometry, Group, InputComponent, LinearFilter, Matrix4, Mesh, MeshBasicMaterial,
+  PlaneGeometry, RingGeometry, SRGBColorSpace, Vector3, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import type { MenuTile, MenuView, TileSize } from './lobby/lobby-menu.ts';
 
@@ -26,6 +26,8 @@ export interface MenuPanelSize {
    * fly the aircraft the rest of the time. `near` reports which hands are there.
    */
   nearOnly?: boolean;
+  /** Use trigger-operated laser pointers for tracked controllers. */
+  controllerLaser?: boolean;
   /** The help line in the footer. */
   hint?: string;
 }
@@ -50,6 +52,9 @@ const NEAR_MARGIN = 0.05;
 const HOVER_DEPTH = 0.07;
 /** It must back this far away before it can press again. */
 const REARM_DEPTH = 0.025;
+const LASER_RANGE = 3;
+const LASER_MISS_LENGTH = 0.4;
+const forward = new Vector3(0, 0, -1);
 
 const colors = {
   panel: '#142b36', text: '#f6fff9', muted: '#b8d8dc', tile: '#214956', primary: '#2f7f68', disabled: '#192f38',
@@ -57,9 +62,8 @@ const colors = {
 };
 
 /**
- * A canvas panel in the world that shows a lobby menu as tiles. Players press tiles by touching them with a
- * fingertip or controller tip, or move a highlight with either thumbstick and select with A or X; B or Y goes back.
- * The trigger does nothing here, so it can never fire a weapon or pick a tile by accident.
+ * A canvas panel with tile hit testing for touch and optional controller lasers.
+ * Either thumbstick can move the focus, A or X selects it, and B or Y goes back.
  */
 export class ImmersiveMenu {
   readonly root = new Group();
@@ -84,6 +88,10 @@ export class ImmersiveMenu {
   private buttonsReady = false;
   private readonly armed = { left: false, right: false };
   private readonly tip = new Vector3();
+  private readonly lasers?: Record<(typeof controllerSides)[number], ReturnType<typeof makeLaser>>;
+  private readonly panelFromWorld = new Matrix4();
+  private readonly panelFromRay = new Matrix4();
+  private readonly direction = new Vector3();
   private dirty = true;
   private readonly nearOnly: boolean;
   private readonly hint: string;
@@ -108,6 +116,9 @@ export class ImmersiveMenu {
     this.root.name = name;
     this.root.visible = false;
     this.root.add(this.face);
+    if (size.controllerLaser) {
+      this.lasers = { left: makeLaser(this.root), right: makeLaser(this.root) };
+    }
     this.nearOnly = size.nearOnly ?? false;
     this.hint = size.hint ?? 'Touch a tile  ·  Stick to move, A to select, B to go back';
     this.detailSize = size.detailSize ?? 24;
@@ -147,11 +158,20 @@ export class ImmersiveMenu {
     this.buttonsReady = false;
     this.armed.left = this.armed.right = false;
     this.near.left = this.near.right = false;
+    if (this.lasers) for (const side of controllerSides) resetLaser(this.lasers[side]);
   }
 
   update(world: World, active: boolean) {
     if (!active) this.disarm();
-    else this.sample(world);
+    else {
+      if (this.lasers) {
+        // Back and page buttons take their hit bounds from the current canvas.
+        if (this.dirty) this.draw();
+        this.face.updateWorldMatrix(true, false);
+        this.panelFromWorld.copy(this.face.matrixWorld).invert();
+      }
+      this.sample(world);
+    }
     if (this.dirty) this.draw();
   }
 
@@ -161,9 +181,21 @@ export class ImmersiveMenu {
     let held = false;
     let select = false;
     let back = false;
+    let pointed = false;
     for (const side of controllerSides) {
-      const pad = world.input.xr.gamepads[side];
-      this.poke(world, side, pad?.inputSource?.gamepad);
+      const xr = world.input.xr;
+      const pad = xr.gamepads[side];
+      const laser = this.lasers?.[side];
+      if (laser) {
+        const source = xr.getPrimaryInputSource(side);
+        if (source?.targetRayMode === 'tracked-pointer' && !source.hand && pad) {
+          pointed = this.point(world, side, source, pad, laser, !pointed) || pointed;
+        } else {
+          resetLaser(laser);
+          if (source?.hand) this.poke(world, side, source.gamepad);
+          else this.armed[side] = false;
+        }
+      } else this.poke(world, side, pad?.inputSource?.gamepad);
       if (!pad?.inputSource || (this.nearOnly && !this.near[side])) continue;
       const axes = pad.getAxesValues(InputComponent.Thumbstick);
       if (axes && Math.hypot(axes.x, axes.y) > Math.hypot(x, y)) {
@@ -191,9 +223,55 @@ export class ImmersiveMenu {
     if (!held) this.buttonsReady = true;
     if (this.buttonsReady && (select || back)) {
       this.buttonsReady = false;
-      if (back) this.view.back?.();
-      else this.placed.find(({ tile }) => tile.id === this.focus)?.tile.run?.();
+      if (!pointed) {
+        if (back) this.view.back?.();
+        else this.placed.find(({ tile }) => tile.id === this.focus)?.tile.run?.();
+      }
     }
+  }
+
+  private point(world: World, side: (typeof controllerSides)[number], source: XRInputSource,
+    pad: NonNullable<World['input']['xr']['gamepads']['left']>, laser: ReturnType<typeof makeLaser>, canPress: boolean) {
+    const reference = world.xrReferenceSpace;
+    if (!reference || !world.xrFrame?.getPose(source.targetRaySpace, reference)) {
+      resetLaser(laser);
+      return false;
+    }
+    if (laser.source !== source) {
+      resetLaser(laser);
+      this.armed[side] = false;
+      laser.source = source;
+    }
+    const trigger = pad.getButtonPressed(InputComponent.Trigger);
+    const pressed = laser.ready && pad.getButtonDown(InputComponent.Trigger);
+    laser.ready = !trigger;
+
+    // Intersect the controller's forward ray with the front of the panel in canvas space.
+    const ray = world.player.raySpaces[side];
+    ray.updateWorldMatrix(true, false);
+    this.panelFromRay.multiplyMatrices(this.panelFromWorld, ray.matrixWorld);
+    const origin = laser.beam.position.setFromMatrixPosition(this.panelFromRay);
+    const direction = this.direction.copy(forward).transformDirection(this.panelFromRay);
+    const distance = origin.z > 0 && direction.z < -0.0001 ? -origin.z / direction.z : Infinity;
+    const x = origin.x + direction.x * distance;
+    const y = origin.y + direction.y * distance;
+    const onPanel = distance <= LASER_RANGE && Math.abs(x) <= this.width / 2 && Math.abs(y) <= this.height / 2;
+    laser.beam.quaternion.setFromUnitVectors(forward, direction);
+    laser.beam.scale.z = onPanel ? distance : LASER_MISS_LENGTH;
+    laser.beam.visible = true;
+    laser.cursor.visible = onPanel;
+    if (!onPanel) return false;
+
+    const u = (x / this.width + 0.5) * this.canvas.width;
+    const v = (0.5 - y / this.height) * this.canvas.height;
+    const actionable = (this.backRect && inRect(this.backRect, u, v)) ||
+      (this.prevRect && this.page > 0 && inRect(this.prevRect, u, v)) ||
+      (this.nextRect && this.page < this.pages - 1 && inRect(this.nextRect, u, v)) || this.hit(u, v)?.tile.run;
+    laser.cursor.position.set(x, y, 0.002);
+    laser.cursor.material.color.set(actionable ? colors.focus : colors.muted);
+    if (!canPress || !pressed || !actionable || !this.press(u, v)) return false;
+    pulse(source.gamepad);
+    return true;
   }
 
   /** A fingertip or controller tip that crosses the panel's face presses what is under it. */
@@ -219,10 +297,7 @@ export class ImmersiveMenu {
     this.hover(u, v);
     if (!this.armed[side] || tip.z > 0.004) return;
     this.armed[side] = false;
-    if (this.press(u, v)) {
-      type Haptic = { pulse?(value: number, ms: number): unknown };
-      (gamepad as (Gamepad & { hapticActuators?: Haptic[] }) | undefined)?.hapticActuators?.[0]?.pulse?.(0.45, 24);
-    }
+    if (this.press(u, v)) pulse(gamepad);
   }
 
   private hover(u: number, v: number) {
@@ -247,7 +322,9 @@ export class ImmersiveMenu {
   }
 
   private hit(u: number, v: number) {
-    return this.placed.find((entry) => (entry.page === this.page || entry.page < 0) && inRect(entry, u, v));
+    for (const entry of this.placed) {
+      if ((entry.page === this.page || entry.page < 0) && inRect(entry, u, v)) return entry;
+    }
   }
 
   private turn(step: number) {
@@ -440,6 +517,26 @@ export class ImmersiveMenu {
     ink.fillText(`${this.page + 1}/${this.pages}`, this.prevRect.x - 14, y + 32);
     ink.textAlign = 'left';
   }
+}
+
+function makeLaser(root: Group) {
+  const beam = new Mesh(new CylinderGeometry(0.001, 0.001, 1, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.5),
+    new MeshBasicMaterial({ color: colors.chosen, toneMapped: false, transparent: true, opacity: 0.65, depthWrite: false }));
+  const cursor = new Mesh(new RingGeometry(0.003, 0.006, 16), new MeshBasicMaterial({ toneMapped: false }));
+  const laser = { beam, cursor, ready: false, source: undefined as XRInputSource | undefined };
+  resetLaser(laser);
+  root.add(beam, cursor);
+  return laser;
+}
+
+function resetLaser(laser: ReturnType<typeof makeLaser>) {
+  laser.beam.visible = laser.cursor.visible = laser.ready = false;
+  laser.source = undefined;
+}
+
+function pulse(gamepad?: Gamepad) {
+  type Haptic = { pulse?(value: number, ms: number): unknown };
+  (gamepad as (Gamepad & { hapticActuators?: Haptic[] }) | undefined)?.hapticActuators?.[0]?.pulse?.(0.45, 24);
 }
 
 /** A badge sits over a picture, or on its own line above the label when there is none. */

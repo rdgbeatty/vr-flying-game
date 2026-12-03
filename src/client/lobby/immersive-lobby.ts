@@ -8,13 +8,16 @@ import { LobbyMenu, type LobbyMenuActions, type LobbyPage } from './lobby-menu.t
 export type ImmersiveLobbyActions = Required<Pick<LobbyMenuActions, 'copyInvite' | 'recenter' | 'exitVR' | 'changed'>>;
 
 /**
- * The VR lobby: a touch panel in front of the seated player while they have no seat aboard a flying aircraft.
- * It sits within arm's reach, tilted back like a lectern, so a fingertip or controller tip can press its tiles.
+ * The VR lobby sits in front of the seated player outside flight. Controllers point at its tiles from a
+ * distance, and players using hand tracking can reach the panel with a fingertip.
  */
 export class ImmersiveLobby {
   readonly menu: LobbyMenu;
   private dirty = true;
-  private readonly panel = new ImmersiveMenu('Immersive flight lobby');
+  private readonly panel = new ImmersiveMenu('Immersive flight lobby', {
+    width: 0.64, pixels: [1024, 768], controllerLaser: true,
+    hint: 'Point + trigger  ·  Stick + A/X  ·  B/Y: Back',
+  });
 
   constructor(world: World, session: ClientSession, options: Store<LobbyOptions>, settings: Store<CockpitSettings>,
     actions: ImmersiveLobbyActions, practice: boolean) {
@@ -34,7 +37,7 @@ export class ImmersiveLobby {
   /** Redraw on the next frame. */
   invalidate() { this.dirty = true; }
 
-  /** Ignore a button, stick or fingertip already pressed when the menu appears. */
+  /** Ignore a trigger, button, stick or fingertip already pressed when the menu appears. */
   disarm() { this.panel.disarm(); }
 
   show(page: LobbyPage) {

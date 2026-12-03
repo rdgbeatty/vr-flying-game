@@ -28,7 +28,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `flight-text.ts`, `lobby/lobby-text.ts` | Text and choices for the HUD and both lobbies. Pure. |
 | `lobby/lobby-menu.ts` | `LobbyMenu`: every lobby page as tiles (home, join, hangar, settings, the briefing hub and its mission, aircraft and seat pickers). Both lobbies draw it. Pure. |
 | `lobby/desktop-lobby.ts`, `flight-panel.ts` | DOM views of `index.html`: the lobby tiles, and the seated panel with comfort settings. |
-| `lobby/immersive-lobby.ts`, `immersive-menu.ts` | The VR lobby: a touch panel within reach, drawn on a canvas. Touch, thumbstick with A/X, and B/Y for back. |
+| `lobby/immersive-lobby.ts`, `immersive-menu.ts` | The VR lobby draws a canvas panel within reach. Point and pull either controller trigger, touch with a tracked fingertip, or navigate with the thumbstick and A/X. B/Y goes back. |
 | `thumbnails.ts` | Aircraft pictures for the lobby tiles, rendered once at load from the procedural models. |
 | `input.ts`, `menu-input.ts` | `CockpitInput` samples keyboard, mouse, gamepad and tracked controllers. `readyAfterMenu()` defines when immersive controls resume after the crew screen takes focus. |
 | `cockpit.ts`, `cockpit-layout.ts`, `instruments.ts`, `strike-panel.ts`, `gunner-scope.ts` | The local cockpit: control positions, each seat's consoles (`panelSpec`, built from `scene-assets/control-panel.scene-asset.ts`), instruments and displays. |

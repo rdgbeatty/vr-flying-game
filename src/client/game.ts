@@ -542,7 +542,9 @@ class FlightGame {
     const immersive = this.xr.active;
     const monitor = immersive && this.settings.value.glideView === 'monitor';
     const glideRide = this.glideView.update(now, this.localGlide, !monitor, immersive);
-    this.immersiveLobby.root.visible = immersive && !flight;
+    const showLobby = immersive && !flight;
+    if (this.immersiveLobby.root.visible && !showLobby) this.immersiveLobby.disarm();
+    this.immersiveLobby.root.visible = showLobby;
     if (!flight || !station || !definition) {
       this.crewmate.hide();
       this.range.render(now);
