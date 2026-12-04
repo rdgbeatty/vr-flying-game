@@ -1,0 +1,74 @@
+import type { Group } from '@iwsdk/core';
+import { fitText, ink, surface } from './panel-surface.ts';
+
+/** The pilot's mission status along the glare shield, out of the forward view (ADR 55). */
+export interface GlareshieldText {
+  /** The short objective with counts and points; empty hides the strip. */
+  objective: string;
+  /** Gun, bomb and hold state; empty hides the plate. */
+  weapons: string;
+  /** Lit green while a bomb would hit or a lock holds. */
+  weaponsLit: boolean;
+  /** Health and its cue; empty hides the plate. */
+  health: string;
+  /** Amber while health is critical or the aircraft is down. */
+  healthAlarm: boolean;
+}
+
+const frame = '#566461';
+const face = '#131f23';
+const amber = '#ffc485';
+const gold = '#ffdb91';
+
+class Plate {
+  private readonly display;
+  private shown = '';
+  private tone = '';
+
+  constructor(parent: Group, name: string, private readonly width: number, private readonly height: number,
+    physicalWidth: number, x: number, y: number, private readonly size: number) {
+    this.display = surface(width, height, physicalWidth, physicalWidth * height / width);
+    this.display.mesh.name = name;
+    this.display.mesh.position.set(x, y, 0.018);
+    this.display.mesh.visible = false;
+    parent.add(this.display.mesh);
+  }
+
+  update(value: string, tone: 'plain' | 'lit' | 'alarm' | 'gold') {
+    this.display.mesh.visible = value !== '';
+    if (value === this.shown && tone === this.tone) return;
+    this.shown = value;
+    this.tone = tone;
+    if (!value) return;
+    const { context, texture } = this.display;
+    context.fillStyle = tone === 'alarm' ? amber : frame;
+    context.fillRect(0, 0, this.width, this.height);
+    context.fillStyle = tone === 'lit' ? '#164539' : tone === 'alarm' ? '#5e2817' : face;
+    context.fillRect(5, 5, this.width - 10, this.height - 10);
+    const color = tone === 'lit' ? '#bbffdc' : tone === 'alarm' ? '#fff5e5' : tone === 'gold' ? gold : ink;
+    fitText(context, value, this.width / 2, this.height / 2 + 2, this.width - 28, this.size, Math.round(this.size * 0.72), color);
+    texture.needsUpdate = true;
+  }
+}
+
+/**
+ * Three faces in the instrument mount's frame: the objective strip on top of the glare shield and a plate either
+ * side of the annunciator, weapons on the left and health on the right.
+ */
+export class GlareshieldStatus {
+  private readonly objective: Plate;
+  private readonly weapons: Plate;
+  private readonly health: Plate;
+
+  constructor(mount: Group) {
+    this.objective = new Plate(mount, 'Objective strip', 1024, 72, 0.60, 0, 0.214, 50);
+    this.weapons = new Plate(mount, 'Weapons plate', 400, 84, 0.25, -0.33, 0.160, 39);
+    this.health = new Plate(mount, 'Health plate', 400, 84, 0.25, 0.33, 0.160, 39);
+  }
+
+  update(status: Readonly<GlareshieldText> | undefined) {
+    this.objective.update(status?.objective ?? '', 'plain');
+    this.weapons.update(status?.weapons ?? '', status?.weaponsLit ? 'lit' : 'gold');
+    this.health.update(status?.health ?? '', status?.healthAlarm ? 'alarm' : 'plain');
+  }
+}

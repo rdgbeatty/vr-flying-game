@@ -10,7 +10,10 @@ import type { Activity } from '../src/shared/strike.ts';
 import { panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
 import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
 import { readyAfterMenu } from '../src/client/menu-input.ts';
-import { controlGuide, holdLabel, telemetry, waypointText, weaponStatus } from '../src/client/flight-text.ts';
+import {
+  controlGuide, healthAlarm, holdLabel, pilotHealth, strikeProgress, telemetry, waypointText, weaponStatus,
+} from '../src/client/flight-text.ts';
+import { interdictionTheater } from '../src/shared/missions/theater/interdiction.ts';
 import {
   aaRange, bakeRelief, chartLayers, openSea, distanceLabel, MapModel, waypointBearing,
 } from '../src/client/map-model.ts';
@@ -788,4 +791,33 @@ test('map seams, bearings, distance labels and the shaded relief', () => {
   assert.deepEqual([...relief.pixels.slice(0, 3)], [...openSea], 'open sea at the corner');
   const centre = (relief.size / 2 * relief.size + relief.size / 2) * 4;
   assert.ok(relief.pixels[centre + 1] > relief.pixels[centre + 2], 'land at the island centre');
+});
+
+test('the glare shield shows a short objective with the column tally, and the full text stays elsewhere', () => {
+  const units = interdictionTheater.units;
+  const targets = units.map((unit) => ({ id: unit.id, health: unit.health, active: unit.group !== 'reserve' }));
+  const strike = (stage: string, down: string[]): StrikeSnapshot => ({
+    activity: 'interdiction', run: 1, score: 100, complete: false, owner: null, drops: [], events: [],
+    targets: targets.map((target) => ({ ...target, health: down.includes(target.id) ? 0 : target.health })),
+    theater: { stage, groups: ['column'], health: [], positions: [], waypoints: [], achieved: [], failed: false },
+  });
+  const start = strike('approach', []);
+  assert.equal(strikeProgress(start), 'Stop the lead three vehicles or any eight before North Field');
+  assert.equal(strikeProgress(start, false, true), 'Stop the column · Lead 0/3 · Any 0/8');
+  // A lead vehicle counts toward both; a truck further back only toward any eight. The reserve does not count yet.
+  assert.equal(strikeProgress(strike('bridge', ['column-2', 'column-9', 'reserve-1']), false, true),
+    'Column past the bridge · Lead 1/3 · Any 2/8');
+  assert.equal(strikeProgress(strike('reserve-approach', ['column-1', 'reserve-1', 'reserve-5']), false, true),
+    'Stop the second column · Lead 1/3 · Any 2/8');
+  for (const stage of Object.values(interdictionTheater.stages)) assert.ok((stage.hud ?? stage.text).length <= 32);
+});
+
+test('the pilot health plate leaves flak and the flight-area warning to the annunciator', () => {
+  const flight = { archetype: 'trainer', health: 100 } as Parameters<typeof pilotHealth>[0];
+  assert.equal(pilotHealth({ ...flight, boundary: 'warning' }), 'Health 100%');
+  assert.equal(healthAlarm(flight), false);
+  assert.equal(pilotHealth({ ...flight, health: 20 }), 'Health 20% · Critical');
+  assert.equal(healthAlarm({ ...flight, health: 20 }), true);
+  assert.equal(pilotHealth({ ...flight, health: 0, respawnAt: 900 }), 'Health 0% · Respawning');
+  assert.equal(pilotHealth({ archetype: 'trainer' } as typeof flight), '');
 });

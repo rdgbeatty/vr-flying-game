@@ -3,7 +3,7 @@ import { crewWeaponLabels, weapons } from '../shared/weapons.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { armorUp, outerTargets } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
-import type { TheaterData, TheaterSnapshot } from '../shared/missions/theater/types.ts';
+import type { StageTally, TheaterData, TheaterSnapshot } from '../shared/missions/theater/types.ts';
 import { KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
@@ -22,7 +22,24 @@ function assetText(assets: NonNullable<TheaterData['assets']>, state: NonNullabl
   return text;
 }
 
-export function strikeProgress(strike: StrikeSnapshot, debrief = false) {
+/** Stopped members of a tally's group, as `LEAD 1/3 · ANY 4/8`. Units are in catalog order, as the targets are. */
+function tallyText({ group, lead, any }: StageTally, units: TheaterData['units'], targets: StrikeSnapshot['targets']) {
+  let leads = 0, stopped = 0, member = 0;
+  for (let i = 0; i < units.length; i++) {
+    if (units[i].group !== group) continue;
+    const down = targets[i]?.health === 0;
+    if (down && member < lead) leads++;
+    if (down) stopped++;
+    member++;
+  }
+  return ` · Lead ${leads}/${lead} · Any ${Math.min(stopped, any)}/${any}`;
+}
+
+/**
+ * The objective in a line. `short` is the pilot's glare-shield form: a stage's `hud` text and its tally in place of
+ * the full instruction (ADR 55).
+ */
+export function strikeProgress(strike: StrikeSnapshot, debrief = false, short = false) {
   if (strike.theater) {
     if (strike.activity === 'escort') {
       if (strike.theater.failed) return 'Convoy lost';
@@ -34,7 +51,9 @@ export function strikeProgress(strike: StrikeSnapshot, debrief = false) {
       return `${result} · ${lossCount} ${lossCount === 1 ? 'loss' : 'losses'}`;
     }
     const data = mission(strike.activity).theater;
-    const text = data?.stages[strike.theater.stage]?.text ?? 'Starting mission';
+    const stage = data?.stages[strike.theater.stage];
+    let text = (short ? stage?.hud ?? stage?.text : stage?.text) ?? 'Starting mission';
+    if (short && stage?.tally) text += tallyText(stage.tally, data!.units, strike.targets);
     return data?.assets && strike.theater.assets ? text + assetText(data.assets, strike.theater.assets) : text;
   }
   if (strike.defense) {
@@ -93,6 +112,21 @@ export const showsStrikePanel = (seat: SeatCapabilities) =>
 const fixedWingKeys = 'W/S pitch · A/D roll · Q/E yaw · Shift/Ctrl power · drag to fly · right-drag to look · C chase · R reset · F Assist/Direct · V recenter.';
 const rotaryKeys = 'W/S and A/D translate · Q/E yaw · Shift/Ctrl collective · H cycles Hover Hold, Altitude Hold, and off · R reset.';
 const holdAndFire = ' In VR, hold the stick and squeeze trigger.';
+
+/**
+ * The pilot's health plate (ADR 55). Flak and the flight-area warning go to the annunciator and the autopilot's
+ * return to the head-up alert, so only the aircraft's own state is here.
+ */
+export function pilotHealth(flight: AircraftSnapshot) {
+  if (flight.health === undefined) return '';
+  const health = flight.health / aircraftDefinitions[flight.archetype].health;
+  const cue = flight.respawnAt !== undefined ? ' · Respawning' : flight.health === 0 ? ' · Aircraft lost' :
+    health < criticalHealth ? ' · Critical' : '';
+  return `Health ${Math.round(health * 100)}%${cue}`;
+}
+
+export const healthAlarm = (flight: AircraftSnapshot) => flight.health !== undefined &&
+  flight.health < criticalHealth * aircraftDefinitions[flight.archetype].health;
 
 export function aircraftStatus(flight: AircraftSnapshot, direction: string) {
   if (flight.health === undefined) return '';

@@ -3,56 +3,116 @@ import {
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
-import { aircraftStatus, crewArsenal, defenseCue, pilotGunLabel, strikeProgress } from './flight-text.ts';
+import {
+  aircraftStatus, crewArsenal, defenseCue, healthAlarm, pilotGunLabel, pilotHealth, strikeProgress,
+} from './flight-text.ts';
+import type { GlareshieldText } from './glareshield.ts';
+import type { InstrumentPanel } from './instruments.ts';
+import { fitText } from './panel-surface.ts';
 
+const WIDTH = 512;
+/** Three rows; two-row text uses the top two thirds of the canvas, so letters keep their proportions. */
+const HEIGHT = 186;
+const TWO_ROWS = 124;
+const PANEL_WIDTH = 0.50;
+
+/**
+ * Mission text for the seat. A pilot reads it on the glare shield and the annunciator (ADR 55); a gunner on a
+ * display at the station.
+ */
 export class StrikePanel {
   readonly root = new Group();
   private readonly canvas = document.createElement('canvas');
   private readonly context = this.canvas.getContext('2d', { alpha: false })!;
   private readonly texture = new CanvasTexture(this.canvas);
-  private readonly display = new Mesh(new PlaneGeometry(0.50, 0.121), new MeshBasicMaterial({
+  private readonly display = new Mesh(new PlaneGeometry(PANEL_WIDTH, PANEL_WIDTH * HEIGHT / WIDTH), new MeshBasicMaterial({
     map: this.texture, toneMapped: false,
   }));
+  private readonly pilotText: GlareshieldText = { objective: '', weapons: '', weaponsLit: false, health: '', healthAlarm: false };
+  private readonly cue = { text: '', warning: false };
   private first = '';
   private second = '';
   private health = '';
   private lit = false;
 
-  constructor(parent: Group) {
+  constructor(parent: Group, private readonly instruments: InstrumentPanel) {
     this.root.name = 'Strike instruments';
     this.root.visible = false;
-    this.canvas.width = 512;
-    this.canvas.height = 124;
+    this.canvas.width = WIDTH;
+    this.canvas.height = HEIGHT;
     this.texture.colorSpace = SRGBColorSpace;
-    this.display.name = 'Ammo and mission display';
-    this.display.position.set(0, 0.28, -1.14);
+    this.display.name = 'Gunner mission display';
     this.root.add(this.display);
     parent.add(this.root);
   }
 
   update(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
     drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean) {
+    const shown = Boolean(flight.autopilot || strike && (flight.weapons || flight.crew || flight.health !== undefined));
+    if (!gunner) {
+      this.root.visible = false;
+      this.updatePilot(shown ? strike : undefined, flight, tick, hit, drop, direction, debrief, shown);
+      return;
+    }
+    this.instruments.glareshield.update(undefined);
+    this.instruments.setCue(undefined);
+    this.root.visible = shown;
+    if (!shown) return;
+    this.updateGunner(strike, flight, tick, hit, pilotPresent, poweredTurret, direction, debrief);
+  }
+
+  private updatePilot(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
+    drop: boolean, direction: string, debrief: boolean, shown: boolean) {
+    if (!shown) {
+      this.instruments.glareshield.update(undefined);
+      this.instruments.setCue(undefined);
+      return;
+    }
     const { weapons } = flight;
+    const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
+    const ended = strike?.complete || lost || debrief && strike?.theater;
+    const status = this.pilotText;
+    status.objective = !strike ? '' : (ended ? `${strikeProgress(strike, debrief, true)} · Host can retry` :
+      strike.defense ? `${defenseCue(strike, drop)} · ${strikeProgress(strike, debrief, true)} · ${strike.score} pts` :
+      `${strikeProgress(strike, debrief, true)} · ${strike.score} pts`).toUpperCase();
+    const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
+    status.weapons = flight.crew ? crewArsenal(flight, false, tick, true).toUpperCase() :
+      strike && (weapons || !strike.defense) ?
+        // Every fixed gun reads GUN here, so the plate fits; the desktop panel names it.
+        `GUN ${weapons?.gun ?? '∞'} · BOMB ${weapons?.bomb ?? '∞'} ${state}`.trimEnd() : '';
+    status.weaponsLit = drop;
+    status.health = pilotHealth(flight).toUpperCase();
+    status.healthAlarm = healthAlarm(flight);
+    this.instruments.glareshield.update(status);
+    // Warnings first: leaving the flight area, then flak; a confirmed hit is good news.
+    const cue = this.cue;
+    cue.text = flight.boundary === 'warning' ? 'LEAVING FLIGHT AREA' : direction ? `FLAK ${direction.toUpperCase()}` :
+      hit && !ended ? 'HIT CONFIRMED' : '';
+    cue.warning = cue.text !== 'HIT CONFIRMED';
+    this.instruments.setCue(cue.text ? cue : undefined);
+  }
+
+  private updateGunner(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
+    pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean) {
     const takeControls = flight.autopilot === 'take-controls' && !debrief;
-    this.root.visible = Boolean(flight.autopilot || strike && (weapons || flight.crew || flight.health !== undefined));
-    if (!this.root.visible) return;
     if (poweredTurret) this.display.position.set(-0.34, -0.42, -0.81);
-    else if (gunner) this.display.position.set(-0.32, -0.18, -0.78);
-    else this.display.position.set(0, 0.28, -1.14);
+    else this.display.position.set(-0.32, -0.18, -0.78);
     const health = aircraftStatus(flight, direction).toUpperCase();
+    const rows = health ? HEIGHT : TWO_ROWS;
+    // Show only the rows in use, at the canvas's own aspect.
     const scale = poweredTurret ? 0.74 : 1;
-    this.display.scale.set(scale, scale * (health ? 1.45 : 1), scale);
+    this.display.scale.set(scale, scale * rows / HEIGHT, scale);
+    this.texture.repeat.y = rows / HEIGHT;
+    this.texture.offset.y = 1 - rows / HEIGHT;
     const locked = flight.crew?.designation;
     const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
-    const top = takeControls ? 'TAKE CONTROLS' : hit && gunner && !strike?.complete && !lost ? 'HIT CONFIRMED' :
-      strike ? `${strikeProgress(strike, debrief).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
-    const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
-    const bottom = strike?.complete || lost || debrief && strike?.theater ? 'HOST CAN RETRY' : hit && !gunner ? 'HIT CONFIRMED' :
-      strike?.defense && !gunner ? defenseCue(strike, drop).toUpperCase() :
-      flight.crew ? crewArsenal(flight, gunner, tick, pilotPresent,
-        gunner && strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
-        strike ? `${pilotGunLabel(flight).toUpperCase()} ${weapons?.gun ?? '∞'}   ·   BOMB ${weapons?.bomb ?? '∞'} ${state}` : 'STRAIGHT & LEVEL';
-    const lit = Boolean(strike?.complete || lost || hit || drop || locked);
+    const top = takeControls ? 'TAKE CONTROLS' : hit && !strike?.complete && !lost ? 'HIT CONFIRMED' :
+      strike ? `${strikeProgress(strike, debrief, true).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
+    const bottom = strike?.complete || lost || debrief && strike?.theater ? 'HOST CAN RETRY' :
+      flight.crew ? crewArsenal(flight, true, tick, pilotPresent,
+        strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
+      strike ? `${pilotGunLabel(flight).toUpperCase()} ${flight.weapons?.gun ?? '∞'}` : 'STRAIGHT & LEVEL';
+    const lit = Boolean(strike?.complete || lost || hit || locked);
     if (top === this.first && bottom === this.second && health === this.health && lit === this.lit) return;
     this.first = top;
     this.second = bottom;
@@ -60,18 +120,10 @@ export class StrikePanel {
     this.lit = lit;
     const { context } = this;
     context.fillStyle = takeControls ? '#61451c' : lost ? '#692e34' : lit ? '#164539' : '#172a30';
-    context.fillRect(0, 0, 512, 124);
-    context.fillStyle = '#f0efd9';
-    context.font = '700 38px system-ui, sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(top, 256, health ? 22 : 35, 474);
-    context.fillStyle = lit ? '#bbffdc' : '#ffdb91';
-    context.fillText(bottom, 256, health ? 62 : 89, 474);
-    if (health) {
-      context.fillStyle = direction || flight.boundary ? '#ffc485' : '#f0efd9';
-      context.fillText(health, 256, 102, 474);
-    }
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+    fitText(context, top, WIDTH / 2, 36, WIDTH - 38, 38, 28, '#f0efd9');
+    fitText(context, bottom, WIDTH / 2, 90, WIDTH - 38, 38, 28, lit ? '#bbffdc' : '#ffdb91');
+    if (health) fitText(context, health, WIDTH / 2, 148, WIDTH - 38, 38, 28, direction || flight.boundary ? '#ffc485' : '#f0efd9');
     this.texture.needsUpdate = true;
   }
 }

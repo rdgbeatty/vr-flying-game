@@ -1,47 +1,20 @@
-import {
-  CanvasTexture, CircleGeometry, Group, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry,
-  Quaternion, Shape, ShapeGeometry, SRGBColorSpace,
-} from '@iwsdk/core';
+import { CircleGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Shape, ShapeGeometry } from '@iwsdk/core';
 import { addInstrumentBezel } from '../scene-assets/cockpit.scene-asset.ts';
 import { clamp, KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { serviceStatus } from './flight-text.ts';
+import { GlareshieldStatus } from './glareshield.ts';
+import { fitText, font, ink, surface, text } from './panel-surface.ts';
 
 const faceSize = 384;
 const faceDiameter = 0.245;
 const rad = Math.PI / 180;
-const ink = '#ecf2e7';
 const muted = '#bccac3';
 const marker = '#ffd787';
-const font = 'system-ui, sans-serif';
 const digits = 'ui-monospace, monospace';
 const needlePaint = new MeshBasicMaterial({ color: 0xffd993, toneMapped: false });
 const hubPaint = new MeshBasicMaterial({ color: 0x263236, toneMapped: false });
-
-function surface(width: number, height: number, physicalWidth: number, physicalHeight: number, circular = false, rasterScale = 1) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * rasterScale);
-  canvas.height = Math.round(height * rasterScale);
-  const context = canvas.getContext('2d', { alpha: false })!;
-  if (rasterScale !== 1) context.scale(rasterScale, rasterScale);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.generateMipmaps = false;
-  texture.minFilter = LinearFilter;
-  const mesh = new Mesh(circular ? new CircleGeometry(physicalWidth / 2, 48) : new PlaneGeometry(physicalWidth, physicalHeight),
-    new MeshBasicMaterial({ map: texture, toneMapped: false }));
-  return { context, texture, mesh };
-}
-
-function text(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number,
-  color = ink, family = font, weight = 700) {
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = color;
-  ctx.font = `${weight} ${size}px ${family}`;
-  ctx.fillText(value, x, y);
-}
 
 function scaleMark(ctx: CanvasRenderingContext2D, angle: number, major: boolean) {
   const outer = 168;
@@ -251,22 +224,33 @@ class AttitudeDial {
   }
 }
 
+/** A short cue that replaces the flight mode on the annunciator: good news is green, a warning amber. */
+export interface AnnunciatorCue { text: string; warning: boolean }
+
 export class InstrumentPanel {
   private readonly speed = new NeedleDial('Airspeed indicator', -0.323);
   private readonly attitude = new AttitudeDial();
   private readonly altitude = new NeedleDial('Altimeter', 0.323);
   private readonly annunciator = surface(544, 84, 0.386, 0.054);
+  readonly glareshield: GlareshieldStatus;
   private annunciation = '';
+  private mode = '';
+  private power = '';
+  private cue = '';
+  private cueWarning = false;
+  private approaching = false;
   private large = false;
+  private drawnLarge = false;
   private updatedAt = -Infinity;
   private indicatedSpeed = 0;
   private aircraft = '';
   private generation = -1;
 
   constructor(mount: Group) {
-    this.annunciator.mesh.name = 'Flight mode and stall annunciator';
+    this.annunciator.mesh.name = 'Flight mode annunciator';
     this.annunciator.mesh.position.set(0, 0.160, 0.018);
     mount.add(this.speed.group, this.attitude.group, this.altitude.group, this.annunciator.mesh);
+    this.glareshield = new GlareshieldStatus(mount);
     this.altitude.setScale(altitudeScale);
   }
 
@@ -292,27 +276,39 @@ export class InstrumentPanel {
     const heading = Math.atan2(-2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
     this.attitude.update(pitch, bank, (Math.round(heading / rad) + 360) % 360, large);
 
-    const stall = flight.aero?.stall;
-    const warning = stall === 'stalled' ? 'STALL' : stall === 'approaching' ? 'APPROACHING STALL' : '';
+    // A stall is the head-up alert's (ADR 55); an approaching stall is a warning here, ahead of any mission cue.
+    this.approaching = flight.aero?.stall === 'approaching';
     const service = serviceStatus(flight.service);
-    const mode = flight.landed ? 'LANDED' : flight.aero?.onRunway ? 'ON RUNWAY' : flight.rotaryHold === 'hover' ? 'HOVER HOLD' :
-      flight.rotaryHold === 'altitude' ? 'ALT HOLD' : flight.assist ? 'ASSIST' : 'DIRECT';
-    const power = pilot && !service ? `${Math.round(throttle * 100)}% ${aircraftDefinitions[flight.archetype].model === 'rotary-wing' ? 'COL' : 'PWR'}` : '';
-    this.updateAnnunciator(warning, service ? service.toUpperCase() : mode, power, large);
+    this.mode = service ? service.toUpperCase() : flight.landed ? 'LANDED' : flight.aero?.onRunway ? 'ON RUNWAY' :
+      flight.rotaryHold === 'hover' ? 'HOVER HOLD' : flight.rotaryHold === 'altitude' ? 'ALT HOLD' :
+      flight.assist ? 'ASSIST' : 'DIRECT';
+    this.power = pilot && !service ? `${Math.round(throttle * 100)}% ${aircraftDefinitions[flight.archetype].model === 'rotary-wing' ? 'COL' : 'PWR'}` : '';
+    this.large = large;
+    this.drawAnnunciator();
   }
 
-  private updateAnnunciator(warning: string, mode: string, power: string, large: boolean) {
-    const content = warning || `${mode}/${power}`;
-    if (content === this.annunciation && large === this.large) return;
+  /** Shows a mission cue in place of the mode, such as HIT CONFIRMED or FLAK LEFT, until it is cleared. */
+  setCue(cue: Readonly<AnnunciatorCue> | undefined) {
+    this.cue = cue?.text ?? '';
+    this.cueWarning = Boolean(cue?.warning);
+    this.drawAnnunciator();
+  }
+
+  private drawAnnunciator() {
+    const { mode, power, large } = this;
+    const cue = this.approaching ? 'APPROACHING STALL' : this.cue;
+    const warning = this.approaching || this.cueWarning;
+    const content = cue ? (warning ? '!' : '+') + cue : `${mode}/${power}`;
+    if (content === this.annunciation && large === this.drawnLarge) return;
     this.annunciation = content;
-    this.large = large;
+    this.drawnLarge = large;
     const { context, texture } = this.annunciator;
-    context.fillStyle = warning ? '#ffbe78' : '#566461';
+    context.fillStyle = cue && warning ? '#ffbe78' : '#566461';
     context.fillRect(0, 0, 544, 84);
-    context.fillStyle = warning ? '#5e2817' : '#131f23';
+    context.fillStyle = !cue ? '#131f23' : warning ? '#5e2817' : '#164539';
     context.fillRect(5, 5, 534, 74);
     const size = large ? 47 : 39;
-    if (warning) text(context, warning, 272, 44, size, '#fff5e5');
+    if (cue) fitText(context, cue, 272, 44, 510, size, 30, warning ? '#fff5e5' : '#bbffdc');
     else {
       text(context, mode, power ? 142 : 272, 44, size, '#d8e8dd');
       if (power) {

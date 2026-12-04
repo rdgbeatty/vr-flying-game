@@ -33,7 +33,7 @@ Scan left to right for airspeed, attitude with heading, and altitude in feet. Th
 
 In VR, the map has its own console screen in pilot seats and on the Portside and Kestrel gunner consoles. Bring a controller tip to **MODE** beneath the map and squeeze the trigger to switch between track-up and north-up. Use **RANGE** the same way to cycle 1, 2.5, and 6 km. On desktop the map sits in the flight panel. Press **M** for the large overlay, **N** to change orientation, or **K** to change the range.
 
-When a mission offers a waypoint, read its name and distance on the map. The pilot's heading tape shows a caret toward it, and a magenta beam marks its position in the world. [Cockpit map decision](../adr/38-cockpit-map.md)
+When a mission offers a waypoint, read its name and distance on the map. In the world, a magenta beam and diamond mark it, with its name and distance above the diamond. [Cockpit map decision](../adr/38-cockpit-map.md) · [Glare-shield HUD decision](../adr/55-glareshield-hud.md)
 
 ### Gunner views
 

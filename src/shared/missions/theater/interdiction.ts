@@ -1,7 +1,7 @@
 import type { Vec3 } from '../../flight-math.ts';
 import { maps } from '../../maps.ts';
 import { hollowCoastBridges, hollowCoastRoads } from '../../terrain/hollow-coast-sites.ts';
-import type { TheaterData, Unit, Waypoint } from './types.ts';
+import type { StageTally, TheaterData, Unit, Waypoint } from './types.ts';
 
 const terrain = maps['hollow-coast'].terrain;
 const ground = (x: number, z: number): Vec3 => [x, terrain.heightAt(x, z), z];
@@ -30,16 +30,25 @@ for (const [x, z] of [[1170, -3860], [-550, -4180], [-3830, -3380], [-2150, -445
     health: 42, points: 60, behavior: { kind: 'aa' } });
 }
 
+const tally = (group: typeof interdictionColumns[number]): StageTally =>
+  ({ group, lead: interdictionLeadCount, any: interdictionKillCount });
+
 export const interdictionTheater: TheaterData = {
   units, routes: { north: northRoad }, sites: { relay, destination }, zones: {}, airfields: {},
   groups: { column: { site: 'relay' }, reserve: { site: 'relay' }, aa: { site: 'destination' } },
   stages: {
-    approach: { text: 'Stop the lead three vehicles or any eight before North Field', waypoints: [relay, crossing, needles, destination] },
-    bridge: { text: 'Intercept the column beyond the covered bridge', waypoints: [crossing, needles, destination] },
-    needles: { text: 'Stop the column before it reaches North Field', waypoints: [needles, destination] },
-    'reserve-approach': { text: 'A second column left the Slot relay · stop its lead three or any eight', waypoints: [relay, crossing, needles, destination] },
-    'reserve-bridge': { text: 'Intercept the second column beyond the covered bridge', waypoints: [crossing, needles, destination] },
-    'reserve-needles': { text: 'Stop the second column before it reaches North Field', waypoints: [needles, destination] },
+    approach: { text: 'Stop the lead three vehicles or any eight before North Field', hud: 'Stop the column',
+      tally: tally('column'), waypoints: [relay, crossing, needles, destination] },
+    bridge: { text: 'Intercept the column beyond the covered bridge', hud: 'Column past the bridge',
+      tally: tally('column'), waypoints: [crossing, needles, destination] },
+    needles: { text: 'Stop the column before it reaches North Field', hud: 'Stop it before North Field',
+      tally: tally('column'), waypoints: [needles, destination] },
+    'reserve-approach': { text: 'A second column left the Slot relay · stop its lead three or any eight',
+      hud: 'Stop the second column', tally: tally('reserve'), waypoints: [relay, crossing, needles, destination] },
+    'reserve-bridge': { text: 'Intercept the second column beyond the covered bridge', hud: 'Second column past the bridge',
+      tally: tally('reserve'), waypoints: [crossing, needles, destination] },
+    'reserve-needles': { text: 'Stop the second column before it reaches North Field', hud: 'Stop it before North Field',
+      tally: tally('reserve'), waypoints: [needles, destination] },
   },
   objectives: { stopped: 'primary' },
 };

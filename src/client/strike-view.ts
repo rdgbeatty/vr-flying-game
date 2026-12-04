@@ -1,6 +1,6 @@
 import {
-  BufferGeometry, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
-  Object3D, RingGeometry, Sprite, SpriteMaterial,
+  BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
+  Object3D, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
   Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
@@ -18,6 +18,7 @@ import { bombLanding, bombRadius, tracerSpeed, tracerStart } from '../shared/wea
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 import { TheaterView } from './theater-view.ts';
+import { distanceLabel, type MapWaypoint } from './map-model.ts';
 
 /** Enough target slots for the mission with the most targets. */
 const targetSlots = Math.max(...Object.values(missions).filter(m => m.objective !== 'scripted').map(({ targets }) => targets.length));
@@ -35,6 +36,55 @@ const waypointMagenta = 0xff7ae8;
 const beamHeight = 420;
 const beamGeometry = new CylinderGeometry(2.2, 2.2, 1, 8, 1, true).translate(0, 0.5, 0);
 const gateGeometry = new RingGeometry(28, 33, 40).rotateX(-Math.PI / 2);
+
+/** Two lines on a transparent canvas, outlined so they read against sky and ground (ADR 55). */
+class WaypointLabel {
+  private readonly canvas = document.createElement('canvas');
+  private readonly context: CanvasRenderingContext2D;
+  private readonly texture: CanvasTexture;
+  readonly sprite: Sprite;
+  private label = '';
+  private distance = '';
+
+  constructor() {
+    this.canvas.width = 512;
+    this.canvas.height = 128;
+    this.context = this.canvas.getContext('2d')!;
+    this.texture = new CanvasTexture(this.canvas);
+    this.texture.colorSpace = SRGBColorSpace;
+    this.sprite = new Sprite(new SpriteMaterial({ map: this.texture, sizeAttenuation: false, toneMapped: false,
+      depthTest: false, depthWrite: false, transparent: true }));
+    this.sprite.name = 'Waypoint label';
+    // A screen-sized sprite like the diamond, above it: waypoints sit near the horizon, just over the glare shield.
+    this.sprite.scale.set(0.26, 0.065, 1);
+    this.sprite.center.set(0.5, -0.3);
+  }
+
+  update(waypoint: MapWaypoint | undefined, x: number, z: number) {
+    this.sprite.visible = Boolean(waypoint);
+    if (!waypoint) return;
+    const distance = distanceLabel(Math.hypot(waypoint.x - x, waypoint.z - z));
+    if (waypoint.label === this.label && distance === this.distance) return;
+    this.label = waypoint.label;
+    this.distance = distance;
+    const ctx = this.context;
+    ctx.clearRect(0, 0, 512, 128);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(20, 16, 28, 0.85)';
+    ctx.font = '700 44px system-ui, sans-serif';
+    ctx.strokeText(waypoint.label.toUpperCase(), 256, 36, 496);
+    ctx.fillStyle = '#ff9bee';
+    ctx.fillText(waypoint.label.toUpperCase(), 256, 36, 496);
+    ctx.font = '700 38px system-ui, sans-serif';
+    ctx.strokeText(distance, 256, 92);
+    ctx.fillStyle = '#f0efd9';
+    ctx.fillText(distance, 256, 92);
+    this.texture.needsUpdate = true;
+  }
+}
 
 function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
@@ -134,7 +184,9 @@ export class StrikeView {
   private readonly waypointGate = new Mesh(gateGeometry, new MeshBasicMaterial({ color: waypointMagenta, side: DoubleSide,
     toneMapped: false }));
   private readonly waypointMarker = new Sprite(new SpriteMaterial({ color: waypointMagenta, rotation: Math.PI / 4,
-    sizeAttenuation: false, toneMapped: false }));
+    sizeAttenuation: false, toneMapped: false, depthTest: false, depthWrite: false, transparent: true }));
+  /** The waypoint's name and distance over the diamond; both draw over terrain so a far waypoint stays in sight. */
+  private readonly waypointLabel = new WaypointLabel();
   private readonly defenseCue = new DefenseCue();
   private readonly assetCue = new AssetCue();
   private readonly convoy: ConvoyView;
@@ -216,7 +268,9 @@ export class StrikeView {
     this.waypointGate.name = 'Waypoint ring';
     this.waypointMarker.name = 'Waypoint diamond';
     this.waypointMarker.scale.set(0.028, 0.028, 1);
-    this.waypoint.add(this.waypointBeam, this.waypointGate, this.waypointMarker);
+    this.waypointMarker.renderOrder = this.waypointLabel.sprite.renderOrder = 10;
+    this.waypointMarker.position.y = 30;
+    this.waypoint.add(this.waypointBeam, this.waypointGate, this.waypointMarker, this.waypointLabel.sprite);
     this.root.add(this.waypoint);
     this.convoy = new ConvoyView(truck);
     this.root.add(this.convoy.root, this.defenseCue.root, this.assetCue.root);
@@ -400,7 +454,12 @@ export class StrikeView {
     this.waypoint.position.set(point[0], ground, point[2]);
     this.waypointBeam.scale.y = beamHeight;
     this.waypointGate.position.y = height + 0.4;
-    this.waypointMarker.position.y = Math.max(height, 30);
+    this.waypointMarker.position.y = this.waypointLabel.sprite.position.y = Math.max(height, 30);
+  }
+
+  /** Names the active waypoint and its distance from the aircraft at `x`, `z`; redrawn only when the text changes. */
+  labelWaypoint(waypoint: MapWaypoint | undefined, x: number, z: number) {
+    this.waypointLabel.update(waypoint, x, z);
   }
 
   /** The mission's definition of a target, found by id. */

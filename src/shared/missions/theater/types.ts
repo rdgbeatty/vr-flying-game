@@ -47,6 +47,18 @@ export interface BehaviorOptions {
 export type UnitBehavior = BehaviorOptions[keyof BehaviorOptions];
 export interface Waypoint { label: string; position: Vec3 }
 export interface Zone { center: Vec3; radius: number }
+/**
+ * A step of a theater mission. `text` is the full instruction for the briefing, map and desktop panel; `hud` is a
+ * short form for the pilot's glare shield, and `tally` counts the units the crew has stopped in a group (ADR 55).
+ */
+export interface Stage {
+  text: string;
+  hud?: string;
+  tally?: StageTally;
+  waypoints: Waypoint[];
+}
+/** Counts destroyed members of `group`: the first `lead` of them, and any `any` of them. */
+export interface StageTally { group: string; lead: number; any: number }
 export interface TheaterData {
   units: readonly Unit[];
   groups: Record<string, { site: string }>;
@@ -54,7 +66,7 @@ export interface TheaterData {
   routes: Record<string, readonly Vec3[]>;
   zones: Record<string, Zone>;
   airfields: Record<string, Waypoint>;
-  stages: Record<string, { text: string; waypoints: Waypoint[] }>;
+  stages: Record<string, Stage>;
   objectives: Record<string, 'primary' | 'secondary'>;
   assets?: Record<string, Asset>;
 }

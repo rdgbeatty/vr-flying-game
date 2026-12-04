@@ -45,7 +45,7 @@ export const coastEscortTheater: TheaterData = {
   airfields: { gull }, zones: {},
   assets: { convoy: { label: 'Convoy', position: convoy[0], health: 100, route: { route: 'convoy', speed: 10 } } },
   stages: {
-    escort: { text: 'Escort the convoy to Camp Ferris', waypoints: [ferris] },
+    escort: { text: 'Escort the convoy to Camp Ferris', hud: 'Escort the convoy', waypoints: [ferris] },
     secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris] },
   },
   objectives: { rescued: 'primary' },

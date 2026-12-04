@@ -33,7 +33,7 @@ export const practiceTheater: TheaterData = {
   stages: {
     ingress: { text: 'Fly through the range entrance', waypoints: [approach] },
     strike: { text: 'Destroy the relay', waypoints: [relay] },
-    convoy: { text: 'Watch the column advance toward the bend', waypoints: [{ label: 'Road bend', position: road[1] }] },
+    convoy: { text: 'Watch the column advance toward the bend', hud: 'Watch the column advance', waypoints: [{ label: 'Road bend', position: road[1] }] },
   },
   objectives: { relay: 'primary', convoy: 'primary', bonus: 'secondary' },
 };

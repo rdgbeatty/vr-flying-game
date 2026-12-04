@@ -18,7 +18,7 @@ import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import { StrikePanel } from './strike-panel.ts';
 import { poseTurretGimbal } from './turret-pose.ts';
 import { RimBand } from './rim-band.ts';
-import { WaypointCue } from './waypoint-cue.ts';
+import { HudAlert, hudAlert } from './hud-alert.ts';
 
 const paint = (color: number) => new MeshLambertMaterial({ color });
 const knob = paint(0x4eaaa9);
@@ -109,9 +109,9 @@ export class CockpitView {
   private readonly left = new Mesh(handGeometry, knob);
   private readonly right = new Mesh(handGeometry, lever);
   private readonly instruments: InstrumentPanel;
-  readonly strike = new StrikePanel(this.root);
+  readonly strike: StrikePanel;
   readonly scope = new GunnerScope(this.root);
-  readonly waypoint = new WaypointCue(this.root);
+  private readonly alert = new HudAlert(this.root);
   readonly rimBand = new RimBand(this.root);
   private readonly placards = placardMaterial();
   private panel?: AssembledPanel;
@@ -141,6 +141,7 @@ export class CockpitView {
     this.leftGrip = yoke.getObjectByName('Nose left grip') as Mesh;
     this.rightGrip = yoke.getObjectByName('Nose right grip') as Mesh;
     this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
+    this.strike = new StrikePanel(this.root, this.instruments);
     this.left.name = 'Left grip proxy';
     this.right.name = 'Right grip proxy';
     this.left.visible = this.right.visible = false;
@@ -227,6 +228,7 @@ export class CockpitView {
     this.left.material = left.held ? active : knob;
     this.right.material = right.held ? active : lever;
     if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now);
+    this.alert.update(pilot ? hudAlert(flight) : '');
   }
 
   /** Rebuilds the consoles when the seat, its switches or the Stick on left side change, then poses the switches. */
