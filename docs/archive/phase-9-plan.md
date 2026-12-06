@@ -19,7 +19,7 @@ Current progress and the decisions waiting on the owner: [Phase 9 status](phase-
 | [9.7 Cockpit map and waypoints](#97-cockpit-map-and-waypoints) | Claude | 9.2, 9.6 | 38 | Done |
 | [9.8 Theater missions: strike, valley run, close support, search](#98-theater-missions-strike-valley-run-close-support-search) | Claude | 9.4–9.7 | 39 | Open |
 | [9.9 Theater missions: convoys, intercept, supply run](#99-theater-missions-convoys-intercept-supply-run) | Codex | 9.4–9.7 | 40 | Open |
-| [9.10 Progression rework interview](#910-progression-rework-interview) | Claude, with the owner | 9.8, 9.9 | 41 | Open |
+| [9.10 Progression rework interview](#910-progression-rework-interview) | Claude, with the owner | 9.8, 9.9 | 41 | Done: [ADR 41](../adr/41-progression-interview.md), [Phase 10 plan](../phase-10-plan.md) |
 
 **Agents.** Owner decision 15 assigns deep technical work to Codex and visual, layout and creative work to Claude. The work runs in two lanes:
 - **Codex:** 9.1 and 9.2 in parallel, then 9.4 and 9.5 in parallel, then 9.9.

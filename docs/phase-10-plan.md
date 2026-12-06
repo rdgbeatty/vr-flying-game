@@ -1,0 +1,448 @@
+# Phase 10 plan — Polish
+
+**Phase 10 design.** Phase 9 made the game big. Phase 10 makes it feel good to play. The work comes from the owner's first two-player Theater strike playtest and the progression interview. It covers how aircraft take off and roll on a runway, what the cockpit tells the crew, how pilots bomb, and how gunners pick up and use weapons. It also covers what pulls a player from mission to mission: places, aircraft, weapons, upgrades and harder versions of missions. Each task below can be picked up by a new agent session that has not seen the conversation that produced it. [Interview decision](adr/41-progression-interview.md) · [Phase 9 plan](archive/phase-9-plan.md)
+
+## Status
+
+| Task | Kind and agent | Depends on | ADR | Status |
+| --- | --- | --- | --- | --- |
+| [10.1 Run stats](#101-run-stats) | Technical · Codex | — | 56 | Open, **first** |
+| [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Open |
+| [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Open |
+| [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Open |
+| [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Open |
+| [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Open, owner choice pending |
+| [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Open |
+| [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
+| [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
+| [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
+| [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Open |
+
+**Lanes.** Owner decision 17 splits the work three ways.
+- **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5 and 10.4.
+- **Claude with the owner:** 10.6 (a short choice), 10.7, 10.8 and 10.10, then 10.9 once a playtest has produced run stats and 10.8 has a weapon list.
+- **Claude, creative, at any time:** 10.11 and 10.12.
+
+**Next playtest gate.** 10.1 must be live. 10.2, 10.3 and 10.5 should be, because they address what went wrong in the last playtest.
+
+## Playtest findings, 4–6 December 2026
+
+The owner and a co-op crewmate flew Theater strike in the Bulwark on Standard. "We had fun, and it was enjoyable." They did not clear it.
+
+- **AA.** "Anti Air is wonderfully dangerous." The first try got them shot down several times. Dodging and shooting the guns was "fantastic" as a pilot and "hard in a good way."
+- **Glide bomb against AA.** It was the best tool. "Getting into the AA range ring so the gunner could acquire a lock was good, then evading the shots while waiting for the bomb to land was excellent." The gunner enjoyed flying it, though he may not have understood it. He never understood the Pulse.
+- **Gunnery while evading.** The gunner could not land hits while the pilot dodged, so they switched to glide bombs. The owner thinks it is a skill issue, and that building the skill could improve the game.
+- **Wish.** "A way to engage AA outside their range." That might be a player wish rather than a gameplay need, or it "might be magnificent progression."
+- **Ammunition and rearming.** The amounts were right. Deciding whether to make another pass or land to repair and rearm was "an exceptionally good co-op experience."
+- **Waypoints.** "Fantastic for knowing what to do." The crew didn't know the overall objective, but flew to waypoints and shot everything, which was what they wanted to do.
+- **Length.** Around 20 minutes without finishing, estimated at 20–30 minutes in total. "The mission felt long, and it felt like we should have succeeded much earlier." The gunner liked it but wanted a break afterwards. They destroyed the Millbridge yards, the Table bunkers, the Gorge depot and the AA around North Field. *Agent's note:* North Field's AA is optional. The primary objective there is the nine parked aircraft and fuel on the apron, so the mission was still running.
+- **Enemy airfield.** They landed at North Field hoping to rearm. The owner had seen enemies around it and its red mark on the map, but the gunner thought that wasn't enough evidence. Nothing happened, they crashed on the takeoff run, and the mission ended: "an unsatisfying failure."
+- **Ground handling.** Landing feels realistic. Leave the flare and landing alone for now. Rolling out uses too much runway, and takeoffs after rearming often ran out of runway and crashed.
+- **Takeoff.** The aircraft "pops" into the air at rotation, which "feels really bizarre as a pilot." *Agent's note:* `rollAlongRunway` in `src/shared/runway.ts` snaps the nose to 14° in one tick and adds a climb rate.
+- **Bombing as pilot.** The owner could not see the ground ring through the cockpit floor. Banking 90–120° to drop was fun to discover but not fun to use. The green "good target" ring is excellent, and guns should have it too. The owner could not find the bomb count, and dropping with **A** felt odd. *Agent's note:* in a two-seater the pilot's weapon readout (`crewArsenal` in `src/client/flight-text.ts`) never shows bombs.
+- **Weapons as tools.** The turret is "a wonderful grab and use item." More gunner weapons should work the same way. See 10.8.
+
+Measured play time was not available to the agent. Headset timing reports in Cloudflare Workers Logs (`event = headset-timing`) carry the mission, the seat and a timestamp, and Workers Free keeps them for only a few days. [Headset timing logs](guides/headset-playtest.md#headset-timing-logs)
+
+## Owner decisions
+
+From the interview and the playtest notes, 4–6 December 2026.
+
+1. **What pulls a player forward:** new places, new aircraft, harder versions of missions, and new weapons and upgrades that let you complete the harder versions.
+2. **Expand the weapons and add upgrades.** "We don't have many weapons (and the ones we do have all feel the same), and we don't have any upgrades at all. This should be expanded and explored."
+3. **The Mission page groups missions by place at the top level.** The training island and its missions gate the later areas. The flat list is cluttered, and it needs at least a tree.
+4. **More things to buy, and things should cost more.**
+5. **Keep the AA danger, the ammunition amounts, the rearm decisions and the waypoints.**
+6. **Leave landing and flare as they are for now.** Non-pilots may struggle, but don't change them yet.
+7. **Fix the takeoff pop.** "We have fine aerodynamic modelling on landing, so our flight model can handle something smoother than popping the aircraft up."
+8. **Ground handling.** Use brakes that engage after 1–2 seconds on pavement, or another way to avoid using so much runway. After rearming, offer to reset the aircraft to the front of the runway. A possible interface is a flash on the map screen asking "do you want to reset to the front of the runway", with a **Yes** button. The agent evaluates this and suggests alternatives.
+9. **Tell the crew they can't land at an enemy airfield.**
+10. **Adopt the bomb sight's green "on target" ring for guns.**
+11. **Rethink pilot bombing.** This covers seeing the target, showing the bomb count and the release control. Ideas so far: a view near the pilot's feet, a targeting camera like the Portside scope or the glide bomb view, the left trigger on the throttle hand, and a big fist-smash button on the panel instead of the guarded switch. This is a task with its own interview.
+12. **Gunner weapons as grab-and-use tools.** Grab the turret for bullets. Grab a laser pointer to guide missiles that need the laser kept on the target. Grab a joystick to fly the glide bomb into the target. Grab a still-to-be-designed device to launch lock-on, fire-and-forget missiles. Working out more weapons is a task of its own.
+13. **A way to engage AA from outside its range** is a candidate for progression.
+14. **Theater strike felt long,** and the crew needed a break afterwards.
+15. **Build run stats before the next playtest.**
+16. **No playtest card.** The owner writes notes in Notepad and pastes them into the session. Anything that makes that loop easier is welcome.
+17. **Start Phase 10, polish.** Split the work into technical tasks for Codex, tasks for Claude that need an interview before coding, and purely creative tasks for Claude. Each runs in a separate session.
+
+## Rules for every task
+
+- Read `AGENTS.md`, `docs/ARCHITECTURE.md` and the task brief below. Read other docs only as the brief needs them.
+- Work on the task's branch, `p10/<name>`, in its own worktree, using the ports below. Commit there. **Do not push, merge to `main` or deploy.** The release step does that.
+- **Interview tasks** start by asking the owner the brief's questions, one small group at a time, before writing code. Record the answers as **Owner decision** in the task's ADR, attributed to the owner's words. Changing an earlier owner decision needs the owner's approval.
+- Write the task's ADR in `docs/adr/` with its reserved number. Keep it to one or two paragraphs.
+- Run `npm run typecheck` and `npm test` before committing. Run the browser regression and take IWER screenshots on the task's own ports. Stop every server you start.
+- Add each check that needs a physical headset to `IMPLEMENTATION_STATUS.md`.
+- When a task changes how the server reads a message or what a snapshot contains, increase `PROTOCOL_VERSION` in `src/shared/protocol.ts` and say so in the commit message.
+- Keep per-frame code allocation-free. Report draw calls (`renderer.info.render.calls` from the seat) before and after adding models.
+- **Hosting stays at $0.** A task that adds server work each tick reports the server step time from the Node benchmarks and its worst-case snapshot size.
+- Keep the training missions working. The existing tests and the browser regression guard them.
+
+## 10.1 Run stats
+
+**Agent.** Codex. **Owner decisions.** 15 and 16.
+
+**Why.** Future playtests need measured numbers instead of estimates: how long each mission took, what was hit with which weapon, when the crew ran dry, what shot them down and how often they rearmed. Tasks 10.9 and 10.10 tune prices, upgrades and mission length from these numbers.
+
+**Proposed AI decisions.**
+- The server keeps one bounded `RunStats` record per run. It holds counters only, with no per-tick history. It resets on launch and Retry.
+  - **Run:**
+    - mission, intensity, aircraft and player count
+    - start and end time, and duration
+    - outcome: completed, failed on losses, failed on the objective, ended by the host, back to briefing, or room closed
+    - the time each objective and stage completed
+  - **Each seat, by aircraft and role:**
+    - for each weapon: shots, bombs or launches, hits and kills
+    - kills by unit kind
+  - **Each aircraft:**
+    - losses and their cause
+    - damage taken by source
+    - each service, with where, how long, and what it refilled
+    - seconds with the pilot gun, bombs or each crew weapon empty
+    - seconds on the ground
+- **Debrief.** The debrief on the room page and the crew screen shows a short summary: duration, outcome, objectives, kills, accuracy per weapon, losses and rearms. On desktop, a **Copy stats** button copies the summary as plain text, ready to paste into the owner's notes.
+- **Logs.** At the end of each run, including a room that closes mid-run, the server writes one structured `mission-run` event. The Worker writes it with `console.info`, as `headset-timing` does in `cloudflare/worker.ts`. Local Node appends it to the diagnostics log in `src/server/headset-diagnostics.ts`. No profile ids, and each event stays under about 4 KB.
+- Document how to find and export `mission-run` events in `docs/guides/headset-playtest.md`.
+
+**Files.**
+- New: `src/server/run-stats.ts`, `tests/run-stats.test.ts`
+- Server: `src/server/strike.ts`, `room.ts`, `room-server.ts`, `headset-diagnostics.ts`, `cloudflare/worker.ts`
+- Shared: `src/shared/protocol.ts`
+- Client: `src/client/lobby/lobby-text.ts`, `lobby-menu.ts`, `desktop-lobby.ts`, and the crew screen in `cockpit-menu.ts` / `crew-screen.ts`
+
+**Done when.**
+- Tests run a scripted Theater strike and show:
+  - correct shot, hit and kill counts for a gun, a bomb and a glide bomb
+  - a loss with its cause, and a service
+  - objective times and the outcome
+  - Retry resets the stats
+  - a closed room logs the run once
+  - the event-size bound holds
+- Desktop and IWER screenshots show the debrief.
+- `tests/strike.bench.ts` shows no step-time regression beyond noise.
+- The browser regression passes.
+
+**Deploy.** Protocol change. Deploy the Worker, then confirm that the production two-client check produces a `mission-run` event in Cloudflare Observability.
+
+## 10.2 Takeoff and ground roll
+
+**Agent.** Codex. **Owner decisions.** 6, 7 and 8.
+
+**Facts.**
+- `rollAlongRunway` in `src/shared/runway.ts` handles takeoff. At full throttle, once lift at a fixed 14° (`takeoffPitch`) reaches 1.07 g, it sets the pitch to 14° in a single tick and adds 1.25 m/s of climb. `takeoffAssist` in `src/shared/fixed-wing.ts` then trims toward a climb up to 100 m. The pilot's pitch input plays no part.
+- Braking at throttle ≤ 0.35 is 0.21 g, so stopping from about 35 m/s takes roughly 300 m.
+- Leaving the runway rectangle at any speed is a crash, which counts as a loss in a theater mission.
+- Hollow Coast runways: Gull Field is 900 m, Ridge Strip 620 m, and North Field (enemy) 700 m.
+
+**Proposed AI decisions.**
+- **Rotation is gradual.** Above each airframe's rotation speed, pulling back raises the nose at a limited rate of about 3–5°/s, up to 14°. With **ASSIST** on and no pitch input, the aircraft rotates itself at that rate.
+- **Lift-off is continuous.** The aircraft leaves the runway when lift at its current pitch exceeds its weight. Position, velocity, attitude and pitch rate carry through lift-off without a jump. Remove the one-tick pitch snap and the added climb rate. The climb assist blends in from lift-off instead of switching on.
+- **Brakes.** At throttle ≤ 0.35 on the runway, wheel braking ramps up to about 0.5 g over 1.5 s after touchdown.
+- **Overrun.** An aircraft that leaves a runway's end or edge below taxi speed (about 8 m/s) stops at the edge. Faster than that, it still crashes.
+- Landing contact limits and the flare stay unchanged (owner decision 6). The helicopter is not affected.
+
+**Files.** `src/shared/runway.ts`, `fixed-wing.ts`, and `flight-state.ts` or `aircraft.ts` if a rotation state or a per-airframe rotation speed is needed. Tests are in `tests/flight.test.ts` and `tests/service.test.ts`.
+
+**Done when.**
+- Tests cover every fixed-wing airframe (Trainer, Swift, Bulwark, Portside Gunship, Lantern Bomber) at full mission load, from a standing start at the threshold:
+  - The pitch rate stays under 6°/s from brake release to 30 m.
+  - Vertical speed changes by less than 3 m/s in any 0.25 s.
+  - Each aircraft passes 15 m before the end of a 620 m runway, with and without stick input when ASSIST is on.
+  - A normal touchdown at approach speed stops within 300 m at idle.
+  - Rolling off the end at 5 m/s stops without a loss, and at 20 m/s it crashes.
+  - The existing landing tests pass unchanged.
+- The ADR lists takeoff and stopping distances for each airframe, before and after.
+- Add a headset check for the takeoff feel.
+
+**Deploy.** The flight model runs on both sides, so release the client and the Worker together. If the snapshot's flight state changes, increase the protocol version.
+
+## 10.3 Enemy and friendly airfields in the cockpit
+
+**Agent.** Codex. **Owner decision.** 9.
+
+**Facts.**
+- `servicePoint` in `src/client/map-display.ts` draws friendly service points off-white and enemy ones pale pink (`#e8a49c`), with the same label colour.
+- Nothing in the cockpit says a field is enemy, and an enemy point silently does nothing.
+- North Field is the enemy field in every Hollow Coast mission.
+
+**Proposed AI decisions.**
+- **Map.**
+  - Enemy runways and pads are strong red, labelled "‹name› · ENEMY". Each enemy runway gets a white X, the real marking for a closed runway.
+  - Friendly service points get a green service mark and are labelled "‹name› · REARM".
+- **Cockpit.**
+  - During a landing approach to an enemy runway or pad, the annunciator shows **ENEMY FIELD · NO REARM**. That means within about 2 km, below about 300 m and slower than cruise.
+  - On the ground at an enemy point, the alert line and the crew screen show **NO REARM HERE · ENEMY FIELD**.
+- Every Hollow Coast mission's briefing notes name its friendly rearm points.
+- 10.12 paints the X and other markings on the ground itself. This task draws only the map and the cockpit text.
+
+**Files.** `src/client/map-display.ts`, `map-model.ts`, `hud-alert.ts`, `glareshield.ts`, `flight-text.ts`, `crew-screen.ts` and `lobby/lobby-text.ts`. Use `src/shared/maps.ts` if a helper is needed. Tests are in `tests/client.test.ts`.
+
+**Done when.** Client tests cover the approach and on-ground messages. IWER screenshots show the map near North Field and Ridge Strip, and the warning on approach. The browser regression passes.
+
+## 10.4 Gun sights show "on target"
+
+**Agent.** Codex. **Owner decision.** 10.
+
+**Facts.**
+- Gun sights are drawn where the rounds strike (`src/client/gun-sight.ts`, [ADR 53](adr/53-gun-sights-on-the-bullet-path.md)).
+- The bomb cue on the glare shield lights green while a bomb would hit (`src/client/glareshield.ts`).
+- The server's hit volumes are in `src/server/strike.ts`, for example the armored box `armorLow` and `armorHigh`.
+
+**Proposed AI decisions.**
+- Every gun sight turns the same green as the bomb cue when the predicted path of its rounds meets a live enemy target's hit volume within gun range. That covers the pilot's fixed guns, the Bulwark and Kestrel turrets, the Portside gun and the Lantern ball.
+- The test uses the client's target positions and the server's hit sizes. Move those sizes to `src/shared/` so both sides use one definition.
+- The glare shield's weapons lamp lights for guns too.
+- The work stays allocation-free per frame.
+
+**Files.** `src/client/gun-sight.ts`, `gunner-scope.ts`, `glareshield.ts`, `strike-view.ts` or `theater-targets.ts`, and a shared hit-volume helper. Tests are in `tests/client.test.ts` or a new sight test.
+
+**Done when.**
+- A unit test checks the predicate with a moving aircraft, a crossing target and terrain in the way.
+- IWER screenshots show the green sight in a pilot seat and a gunner seat.
+- The browser regression passes.
+
+## 10.5 What counts at each site
+
+**Agent.** Codex. **Owner decisions.** 5 and 14.
+
+**Facts.**
+- Theater strike's glare shield reads "Destroy the primary sites · N left", and the waypoints lead to the sites. Nothing says which units at a site count.
+- At North Field the primary objective is nine parked aircraft and fuel (group `airfield`). The three AA guns (`airfield-aa`) are optional. The playtest crew destroyed the guns and left the field standing.
+- The objectives come from `strikeObjectiveGroups` in `src/shared/missions/theater/theater-strike.ts`.
+
+**Proposed AI decisions.**
+- **Name what is left.** The waypoint label and the glare shield name the nearest open site's objective and how many units remain, for example "North Field · aircraft and fuel · 6 left". Theater data gains an optional short noun for each objective group.
+- **Map.** Units that count toward an open objective are drawn filled. Optional units, such as guns and escorts, are drawn hollow. Completed sites are dimmed and checked.
+- **Briefing.** The briefing notes say what counts at each primary site.
+- Apply this to every Hollow Coast mission with group objectives. Keep the existing wording where a mission already counts its units, such as the interdiction tally.
+
+**Files.** `src/shared/missions/theater/types.ts` and the mission data files, `src/server/mission-runtime/scripts/*.ts` for stage text, and `src/client/glareshield.ts`, `map-display.ts`, `map-model.ts`, `objective-views.ts` and `lobby/lobby-text.ts`. Tests are in `tests/mission-runtime.test.ts` and `tests/client.test.ts`.
+
+**Done when.**
+- Tests show the remaining count falling as a site's objective units die, while optional units leave it unchanged.
+- IWER screenshots show the glare shield and the map at North Field.
+- The browser regression passes.
+- 10.3 and 10.4 also change `glareshield.ts` and `map-display.ts`, so rebase on whichever merged first.
+
+## 10.6 Line up after service
+
+**Agent.** Claude: ask the owner, then implement. Codex can implement it from the ADR if the owner prefers. **Owner decision.** 8. **Depends on** 10.2, which shortens the rollout and makes a slow overrun safe.
+
+**Why runways run out.**
+- The aircraft is serviced wherever it stops, which is often well down the runway.
+- At idle it stops in about 300 m.
+- Turning around needs rudder at walking pace.
+- Leaving the runway's end at any speed is a crash.
+
+**Options for the owner.**
+- **A. Prompt on the map screen (the owner's idea).** When service completes, the map console flashes and asks "Line up for takeoff?" with a large **Yes**. Both crew fade out and in, and the aircraft waits at the runway's start, facing the longer way, with brakes on until the throttle comes up. It keeps the choice with the pilot and uses a screen the pilot already reaches. A gunner flying with the autopilot needs the same tile on the crew screen.
+- **B. Line up automatically after service.** Nothing to press, but it moves the crew without warning and takes away the choice to taxi.
+- **C. A "Line up" control** on the crew screen and a console switch, usable whenever the aircraft is stopped on a friendly runway. Always available, but easy to miss.
+- **D. Shorter rollouts only.** Rely on 10.2 and add a turn-around assist, with no relocation. The most immersive option, but it keeps taxiing, which is the weak part.
+- **E. Service only at a pad by the runway's start.** Realistic, but it adds taxiing.
+
+**Recommendation.** A, with C's crew-screen tile as the fallback, on top of 10.2.
+
+**Done when.**
+- The owner has chosen.
+- Tests cover lining up at both ends of each runway, refusing at an enemy field, and refusing while moving.
+- IWER screenshots show the prompt, and there is a headset check for the fade.
+
+## 10.7 Pilot bombing
+
+**Agent.** Claude, interview first. **Owner decision.** 11.
+
+**Facts.**
+- Pilots release bombs with **A/X** on the stick hand, which is the guarded **BOMB** switch on the console ([ADR 29](adr/29-control-panels.md)).
+- A drop has a 38-tick cooldown, shown as "Bomb cooling".
+- Bombs land `bombTravel` (82 m) ahead. The impact ring is drawn on the ground, where the cockpit floor hides it.
+- In two-seaters the pilot's weapon readout never shows the bomb count (`crewArsenal` in `src/client/flight-text.ts`). Fix that bug whatever the interview decides.
+- The Lantern Bomber's payload follows its own rules.
+
+**Ask the owner about:**
+- **Seeing the drop.**
+  - a window or clear panel in the cockpit floor
+  - a bomb-sight camera on the map console, like the Portside scope or the glide bomb view
+  - a release cue in the forward view, such as a drop line on the glare shield that walks toward the target, with a tone
+  - changing the delivery to a shallow dive, so the impact point stays ahead in the forward view
+- **The count and the cooldown.** Where they show, for instance on the weapons plate and the BOMB lamp.
+- **The release control.**
+  - A/X, as now
+  - the left trigger on the throttle hand
+  - a large fist-smash button on the panel
+  - an arming switch plus a release button
+- **Reach.** Check each candidate with **Stick on left**.
+
+**Done when.** The ADR records the owner's choices, a prototype has been tried in IWER, and the chosen design is implemented, or briefed for Codex.
+
+## 10.8 Gunner weapons as tools
+
+**Agent.** Claude. An interview, creative exploration, then a prototype. **Owner decisions.** 2, 12 and 13.
+
+**Facts.**
+- Every weapon in `src/shared/weapons.ts` is a damage, cooldown and ammo triple. Three things play differently:
+  - the Arc repeater gets through shields
+  - bombs get through the vault's armor
+  - Pulse and Glide bomb guide themselves after an auto-lock
+- Gunners cycle weapon slots with **A/X**. Each aircraft carries a fixed set.
+- From the playtest:
+  - The turret is "a wonderful grab and use item."
+  - The glide bomb was the best tool against AA.
+  - The Pulse was never understood.
+  - The gunner could not hit while the pilot evaded.
+
+**The owner's starting ideas.**
+- Grab the turret to shoot bullets.
+- Grab a laser pointer to fire laser-guided missiles that need the laser kept on the target.
+- Grab a joystick to fly the glide bomb into the target.
+- Grab a device still to be designed to launch lock-on, fire-and-forget missiles.
+
+**Ask the owner about:**
+- **A roster where each weapon has a job.** Which weapon for AA, armor, bunkers, moving vehicles and aircraft?
+- **Standoff weapons** that outrange AA, as an unlock.
+- **The Pulse:** what replaces it, or how it changes.
+- **Tools in each station.** How they are stowed and grabbed in the Bulwark nose, Kestrel, Portside and Lantern ball. One hand or two, and selecting without a menu.
+- **Crew awareness.** How the pilot sees which tool the gunner holds.
+- **Skill and lessons.**
+  - Gunner skill aids, for example a lead-computing sight as an upgrade.
+  - Short lessons for each new tool, as proposed in the [Phase 7 lesson brief](archive/phase-7-plan.md#3-make-the-choices-usable-from-a-headset).
+- **The Phase 7 question.** Can a gunner bring their own unlocked weapon to a crewmate's aircraft?
+
+**Done when.**
+- The ADR records the roster and interactions.
+- The first tool, suggested to be the laser designator, is prototyped and tried in IWER.
+- Implementation briefs for the rest are added to this plan.
+
+## 10.9 Progression and economy
+
+**Agent.** Claude, interview first. **Owner decisions.** 1–4 and 13. **Depends on** a playtest with 10.1 stats and on the 10.8 roster.
+
+**Facts.**
+- Everything in the Hangar costs 440 credits in total.
+- An island mission pays 100–170 credits at most. A Hollow Coast mission pays 380–645.
+- Difficulty changes AA fire and lives but not pay. A loss costs only the run.
+- Hollow Coast opens after Training strike and Island strike. The crew branch never leads there.
+- The tree and buckets are in `src/shared/missions/catalog.ts`, `rewards.ts` and `progression.ts` ([ADR 31](adr/31-mission-tree.md)). Keep rewards as data.
+
+**Ask the owner about:**
+- **Upgrades:**
+  - airframe: armor, engine, handling
+  - weapons: ammo, damage, rate, range
+  - gunner: traverse, zoom, sight
+  - support: rearm speed, lives, AA marked on the map
+- **What else credits buy,** and prices.
+- **Harder versions.** For example, Hard or Veteran tiers with more AA and new enemy types, and whether they pay more or open new things.
+- **What a loss costs.**
+- **Which training missions gate Hollow Coast.**
+- **Per-mission challenges.**
+- **The [Phase 7 pacing questions](archive/phase-7-plan.md#details-still-open-for-playtesting).** Time to first unlock for a solo pilot, two wingmen and a shared crew.
+
+**Done when.** The ADR records the design. Then either the data and Hangar changes are implemented, or Codex briefs for them are added to this plan.
+
+## 10.10 Theater mission length and pacing
+
+**Agent.** Claude. An interview, then mission design. **Owner decision.** 14. **Depends on** a playtest with 10.1 stats, and on 10.5.
+
+**Facts.**
+- Phase 9 owner decision 10 sets theater missions at 10–20 minutes on Standard. Changing that needs the owner's approval.
+- Theater strike has three primary sites (depot, Table bunkers, North Field) and two secondary sites (Needles battery, Millbridge yards).
+- The playtest crew spent about 20 minutes and believed they had finished.
+
+**Ask the owner about:**
+- the target length
+- a clear win state
+- **Theater strike's shape:**
+  - fewer primaries
+  - one site per sortie
+  - a "return to base" ending with partial credit
+  - a natural break between sites
+- what success should feel like
+
+Then apply the answers to the other seven Hollow Coast missions, using their measured run times.
+
+**Done when.** The ADR records the decisions, mission data and scripts are updated with tests, and the run times are measured in emulation.
+
+## 10.11 Mission page by place
+
+**Agent.** Claude, creative. **Owner decision.** 3.
+
+**Facts.**
+- The Mission page (`missionView` in `src/client/lobby/lobby-menu.ts`) is a flat grid of 17 Arcade missions in catalog order (`arcadeMissions`).
+- The VR panel fits three tiles to a row and runs onto more than one page.
+- Locked missions take full tiles that say "Complete X to open".
+- `MenuSection` supports a heading and tiles only.
+
+**Proposed AI decisions.**
+- **Top level: one card per place.** Islands, which hold the training on Starter and Outer Island, and Hollow Coast. Each card shows progress, such as "4 of 9 completed", or what opens it.
+- **Inside a place:** missions in tree order, with the branches visible. Locked missions are compact previews.
+- Difficulty stays with the selected mission.
+- Place gating uses the current `after` links until 10.9 changes them.
+- Desktop and VR keep drawing from the one `LobbyMenu` model.
+
+**Files.** `src/client/lobby/lobby-menu.ts`, `lobby-text.ts`, `desktop-lobby.ts`, `immersive-menu.ts` and `style.css`, plus a place grouping derived from each mission's map in `src/shared/missions/`. Tests are in `tests/client.test.ts`.
+
+**Done when.** Client tests cover grouping, gating and the selected mission. Desktop and IWER screenshots show each page. The browser regression passes.
+
+## 10.12 Enemy airfield look
+
+**Agent.** Claude, creative. **Owner decision.** 9.
+
+**Brief.**
+- Make North Field read as enemy from 1–2 km on approach:
+  - white X closed-runway markings at both ends and the middle, matching 10.3's map symbol
+  - enemy colours on the hangars
+  - enemy markings on the parked aircraft
+  - no friendly beacon or windsock
+- Give the friendly fields a lit beacon, a windsock and marked service pads.
+
+**Files.** `src/scene-assets/hollow-coast.scene-asset.ts`, `hollow-coast-ground.ts` and `helipad.ts`.
+
+**Done when.** IWER approach screenshots of North Field and Ridge Strip show the difference. Draw calls are reported before and after. The Hollow Coast frame budget holds.
+
+## Parallel runs and ports
+
+Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Install dependencies with `npm ci --onnxruntime-node-install-cuda=skip`.
+
+| Task | Branch | Room server and preview | Vite dev |
+| --- | --- | --- | --- |
+| 10.1 | `p10/stats` | 8471 | 8201 |
+| 10.2 | `p10/ground-roll` | 8472 | 8202 |
+| 10.3 | `p10/airfields` | 8473 | 8203 |
+| 10.4 | `p10/sight-cue` | 8474 | 8204 |
+| 10.5 | `p10/site-objectives` | 8475 | 8205 |
+| 10.6 | `p10/line-up` | 8476 | 8206 |
+| 10.7 | `p10/bombing` | 8477 | 8207 |
+| 10.8 | `p10/gunner-tools` | 8478 | 8208 |
+| 10.9 | `p10/progression` | 8479 | 8209 |
+| 10.10 | `p10/pacing` | 8480 | 8210 |
+| 10.11 | `p10/mission-page` | 8481 | 8211 |
+| 10.12 | `p10/enemy-field` | 8482 | 8212 |
+| Release | `main` | 8443 | 8081 |
+
+The worktree is `~/wt/p10-<name>`, for example `~/wt/p10-stats`. The browser regression and dev-server commands are in the [development guide](guides/development.md).
+
+## Starting a task
+
+**Codex.** Run one at a time, at medium effort. Check the rate-limit fields in `~/.codex/sessions/<date>/*.jsonl` before launching.
+
+```sh
+git worktree add ~/wt/p10-stats -b p10/stats main
+cd ~/wt/p10-stats && npm ci --onnxruntime-node-install-cuda=skip
+codex exec -C ~/wt/p10-stats -s workspace-write -c sandbox_workspace_write.network_access=true \
+  -c model_reasoning_effort=medium --add-dir /mnt/c/Users/rdbea/src/vr-flying-game/.git \
+  -o ~/wt/p10-stats.result.md "Read docs/phase-10-plan.md and implement task 10.1 only." < /dev/null
+```
+
+**Claude.** Start a session in the main repo and say, for example: "Read `docs/phase-10-plan.md` and run task 10.7. Interview me first."
+
+## Release
+
+Release finished tasks one at a time:
+1. A Claude session reviews the task's branch, merges it to `main`, and runs the typecheck, the tests and the browser regression on ports 8443 and 8081.
+2. It pushes `main` and confirms the GitHub Pages deployment.
+3. When server or protocol code changed, it deploys the Worker with Wrangler, checks the health endpoint and runs a one-room two-client check in production.
+4. It marks the task done in the status table above and in the [roadmap](ROADMAP.md), and removes the worktree and branch.
+
+When a release changes what the owner can fly, end it with a short playtest note listing what to try on the headsets.

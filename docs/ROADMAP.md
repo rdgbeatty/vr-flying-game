@@ -1,31 +1,28 @@
 # Roadmap
 
-## Phase 9 headset playtest
+## Phase 10 — Polish
 
-Waves 1 and 2 shipped by 30 November 2026. They brought solid terrain, the mission runtime, Hollow Coast, theater damage and respawn, landing and resupply, and the cockpit map. [Release and verification history](archive/phase-9-status-2026-11-30.md) · [Wave 2 integration decision](adr/42-wave-2-integration.md)
+Phase 10 polishes what the owner's first two-player Theater strike playtest showed: takeoff and runway handling, what the cockpit says about airfields and objectives, pilot bombing, and gunner weapons. It then reworks progression around places, aircraft, weapons, upgrades and harder versions of missions. Each task brief stands on its own, so a new Claude or Codex session can pick it up. [Phase 10 plan](phase-10-plan.md) · [Progression interview decision](adr/41-progression-interview.md)
 
-**Before wave 3, the owner playtests wave 2 on Quest 2 and Quest 3.** Try both practice entries and check Hollow Coast terrain and frame timing, cockpit map readability, theater damage and flak, and helicopter landing and service. [Open Phase 9 checks](../IMPLEMENTATION_STATUS.md#phase-9-headset-playtest) · [How to launch the practice missions](guides/missions.md#theater-practice)
-
-Wave 3 is integrated on `p9/wave-3`. [Wave 3 integration decision](adr/48-wave-3-integration.md)
-
-| Task | Where | State |
+| Task | Kind | State |
 | --- | --- | --- |
-| 9.8 Theater strike, valley run, close air support and search | Merge `5511b64`, [ADR 39](adr/39-theater-missions-a.md) | Done, integrated. |
-| 9.9 Convoy escort and interdiction, intercept and supply run | Merge `8066ec3`, [ADR 40](adr/40-theater-missions-convoys.md) | Done, integrated. |
+| [10.1 Run stats](phase-10-plan.md#101-run-stats) | Codex | **Next.** Needed before the next playtest. |
+| [10.2 Takeoff and ground roll](phase-10-plan.md#102-takeoff-and-ground-roll) | Codex | Open |
+| [10.3 Enemy and friendly airfields in the cockpit](phase-10-plan.md#103-enemy-and-friendly-airfields-in-the-cockpit) | Codex | Open |
+| [10.4 Gun sights show "on target"](phase-10-plan.md#104-gun-sights-show-on-target) | Codex | Open |
+| [10.5 What counts at each site](phase-10-plan.md#105-what-counts-at-each-site) | Codex | Open |
+| [10.6 Line up after service](phase-10-plan.md#106-line-up-after-service) | Claude, owner choice | Open. Options and a recommendation are in the brief. |
+| [10.7 Pilot bombing](phase-10-plan.md#107-pilot-bombing) | Claude, interview | Open |
+| [10.8 Gunner weapons as tools](phase-10-plan.md#108-gunner-weapons-as-tools) | Claude, interview and creative | Open |
+| [10.9 Progression and economy](phase-10-plan.md#109-progression-and-economy) | Claude, interview and creative | After a playtest with run stats, and 10.8 |
+| [10.10 Theater mission length and pacing](phase-10-plan.md#1010-theater-mission-length-and-pacing) | Claude, interview and creative | After a playtest with run stats, and 10.5 |
+| [10.11 Mission page by place](phase-10-plan.md#1011-mission-page-by-place) | Claude, creative | Open |
+| [10.12 Enemy airfield look](phase-10-plan.md#1012-enemy-airfield-look) | Claude, creative | Open |
 
-## Remaining Phase 9 work
+Codex runs one task at a time because of its usage budget. Claude sessions run the interview and creative tasks with the owner, and release finished tasks one at a time. [How to start a task](phase-10-plan.md#starting-a-task) · [Release](phase-10-plan.md#release)
 
-| Task | Scope | Assignment |
-| --- | --- | --- |
-| [9.10 Progression interview](archive/phase-9-plan.md#910-progression-rework-interview) | After playing 9.8 and 9.9, review purchases, challenges, difficulty, losses, mission order, and access to the theater with the owner. The owner chooses whether to implement the result in Phase 9 or write the Phase 10 brief. | Claude with the owner, ADR 41 |
+## Phase 9 headset checks
 
-Build around terrain as cover and keep the island missions as the training branch. Theater missions target 10–20 minutes on Standard. Only the valley run imposes an altitude penalty. [Hollow Coast layout and planned routes](phase-9-theater.md)
+Phase 9 shipped the Hollow Coast theater, its eight missions, damage and respawn, landing to rearm, and the cockpit map. Protocol 19 is live. The owner has flown Theater strike as a two-player crew. Other missions and the remaining headset checks are still open. [Open headset checks](../IMPLEMENTATION_STATUS.md#phase-9-headset-playtest) · [Phase 9 plan](archive/phase-9-plan.md) · [Wave 3 integration](adr/48-wave-3-integration.md)
 
-Free roam, gunner navigation, radar, enemy fighter dogfights, weather, night, and carrier landings are outside Phase 9. A full helicopter handling pass is deferred. [Phase 9 owner decisions](archive/phase-9-plan.md#owner-decisions)
-
-Claude reviews the wave 3 integration and handles the release. Use the task briefs for verification criteria, including the Phase 9 performance measurements, and the current guides for commands. [Task rules](archive/phase-9-plan.md#rules-for-every-task) · [Wave handoff](archive/phase-9-plan.md#integration-and-handoff) · [Development and testing](guides/development.md) · [Deployment](guides/deployment.md)
-
-## Earlier playtest follow-ups
-
-- The Bulwark yoke lesson is implemented. Carry forward the proposed short, skippable lessons for new controls and weapons. Use the current bindings when designing them. [Phase 7 lesson brief](archive/phase-7-plan.md#3-make-the-choices-usable-from-a-headset) · [Bulwark lesson decision](adr/19-tandem-gunner-lesson.md)
-- Bring the Phase 7 pacing questions to the progression interview. Compare time to first unlock for solo, wingmen, and shared crews, then review content order and whether a gunner should be able to bring a weapon unlock to a crewmate's aircraft. [Phase 7 playtest questions](archive/phase-7-plan.md#details-still-open-for-playtesting)
+Free roam, gunner navigation, radar, enemy fighter dogfights, weather, night, and carrier landings remain outside the current plan. A full helicopter handling pass is deferred. [Phase 9 owner decisions](archive/phase-9-plan.md#owner-decisions)
