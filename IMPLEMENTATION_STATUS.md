@@ -53,9 +53,8 @@ For the wave 2 playtest, launch both [theater practice missions](docs/guides/mis
 
 ### Performance and multiplayer
 
-- **Frame timing.** Use the same headset and settings for a warmed-up low pass over water, a busy convoy escort, and a bomber sortie with both players firing. Target stable 72 Hz on Quest 2 and check 90 Hz on Quest 3 when supported. [How to record frame timing](docs/guides/headset-playtest.md#record-frame-timing)
+- **Frame timing.** Use the same headset and settings for a warmed-up low pass over water, a busy convoy escort, and a bomber sortie with both players firing. Target stable 72 Hz on Quest 2 and check 90 Hz on Quest 3 when supported. On 6 December, pilot seats dropped 1–8% of frames at 72 Hz and the Bulwark nose gunner held it ([10.13](docs/phase-10-plan.md#1013-pilot-seat-frame-time)). [How to record frame timing](docs/guides/headset-playtest.md#record-frame-timing)
 - **Two players.** Fly each mission with two headsets and with a headset plus desktop, swapping roles. Include a pilot disconnect during a helicopter climb and a dropout and rejoin on the target Wi-Fi.
-- **Hosted play.** Confirm headset timing reports arrive in Workers Logs during hosted play. [How to find timing logs](docs/guides/headset-playtest.md#headset-timing-logs)
 - **LAN hosting.** When serving over your own Wi-Fi, confirm Quest Browser trusts the certificate, enters VR from the LAN hostname and keeps the WSS room open through firewall or WSL2 forwarding. [LAN setup](docs/guides/headset-playtest.md#local-headset-testing-over-wi-fi)
 
 ## Known limits

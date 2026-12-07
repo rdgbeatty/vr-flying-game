@@ -18,9 +18,10 @@
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Open |
+| [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Codex | — | 68 | Open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
-- **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5 and 10.4.
+- **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
 - **Claude with the owner:** 10.6 (a short choice), 10.7, 10.8 and 10.10, then 10.9 once a playtest has produced run stats and 10.8 has a weapon list.
 - **Claude, creative, at any time:** 10.11 and 10.12.
 
@@ -36,14 +37,48 @@ The owner and a co-op crewmate flew Theater strike in the Bulwark on Standard. "
 - **Wish.** "A way to engage AA outside their range." That might be a player wish rather than a gameplay need, or it "might be magnificent progression."
 - **Ammunition and rearming.** The amounts were right. Deciding whether to make another pass or land to repair and rearm was "an exceptionally good co-op experience."
 - **Waypoints.** "Fantastic for knowing what to do." The crew didn't know the overall objective, but flew to waypoints and shot everything, which was what they wanted to do.
-- **Length.** Around 20 minutes without finishing, estimated at 20–30 minutes in total. "The mission felt long, and it felt like we should have succeeded much earlier." The gunner liked it but wanted a break afterwards. They destroyed the Millbridge yards, the Table bunkers, the Gorge depot and the AA around North Field. *Agent's note:* North Field's AA is optional. The primary objective there is the nine parked aircraft and fuel on the apron, so the mission was still running.
+- **Length.** The owner estimated 20–30 minutes in total. The headset logs show about 44 (see below). "The mission felt long, and it felt like we should have succeeded much earlier." The gunner liked it but wanted a break afterwards. They destroyed the Millbridge yards, the Table bunkers, the Gorge depot and the AA around North Field. *Agent's note:* North Field's AA is optional. The primary objective there is the nine parked aircraft and fuel on the apron, so the mission was still running.
 - **Enemy airfield.** They landed at North Field hoping to rearm. The owner had seen enemies around it and its red mark on the map, but the gunner thought that wasn't enough evidence. Nothing happened, they crashed on the takeoff run, and the mission ended: "an unsatisfying failure."
 - **Ground handling.** Landing feels realistic. Leave the flare and landing alone for now. Rolling out uses too much runway, and takeoffs after rearming often ran out of runway and crashed.
 - **Takeoff.** The aircraft "pops" into the air at rotation, which "feels really bizarre as a pilot." *Agent's note:* `rollAlongRunway` in `src/shared/runway.ts` snaps the nose to 14° in one tick and adds a climb rate.
 - **Bombing as pilot.** The owner could not see the ground ring through the cockpit floor. Banking 90–120° to drop was fun to discover but not fun to use. The green "good target" ring is excellent, and guns should have it too. The owner could not find the bomb count, and dropping with **A** felt odd. *Agent's note:* in a two-seater the pilot's weapon readout (`crewArsenal` in `src/client/flight-text.ts`) never shows bombs.
 - **Weapons as tools.** The turret is "a wonderful grab and use item." More gunner weapons should work the same way. See 10.8.
 
-Measured play time was not available to the agent. Headset timing reports in Cloudflare Workers Logs (`event = headset-timing`) carry the mission, the seat and a timestamp, and Workers Free keeps them for only a few days. [Headset timing logs](guides/headset-playtest.md#headset-timing-logs)
+### From the headset timing logs
+
+The owner exported the session's `headset-timing` events from Cloudflare Workers Logs: 655 reports from two Quest headsets, `76ec…` and `6077…`, between 20:27 and 21:33 UTC on 6 December. Each headset kept one connection for the whole session. Both ran at 72 Hz and render scale 0.82, with fixed foveation off. [Reading the logs](guides/headset-playtest.md#headset-timing-logs)
+
+- **Session.** The owner flew Starter Island in the Bulwark from 20:27 to 20:35. Then both players flew it in two Trainers until 20:44.
+- **Theater strike length.**
+  - Reports ran from 20:44 to 21:28 in the pilot seat and from 20:45 to 21:33 in the gunner seat. That is about **44 minutes**, against the owner's estimate of 20–30 and the Phase 9 target of 10–20.
+  - The pilot's reports stop at 21:28. The gunner's continue until 21:33, with less to draw. So the logs do not show exactly when the run ended.
+- **Losses.**
+  - Six times, both seats paused together, mostly for 16–24 seconds: at 20:49, 20:56, 20:58, 21:03, 21:05 and 21:27. Reports pause while a seat is not live. Each gap fits the 5-second respawn notice after a loss, and a quick Retry would look the same.
+  - Standard ends a run at the third loss, so the crew probably retried at least once ("our first try").
+  - Between 21:05 and 21:27 they flew 22 minutes without a loss.
+  - Only run stats (10.1) can say which pause was which.
+- **Pilot seats drop frames. The Bulwark nose gunner does not.** Slow frames are intervals over 1.5 refresh intervals, as a share of all frames. The FPS and p95 columns are medians of the 10-second reports.
+
+  | Headset | Seat and mission | Slow frames | FPS | p95 frame |
+  | --- | --- | --- | --- | --- |
+  | 76ec | Bulwark pilot, Theater strike | 4.0% | 69.7 | 20 ms |
+  | 6077 | Bulwark nose gunner, Theater strike | 0.2% | 71.8 | 15 ms |
+  | 76ec | Bulwark pilot, Starter Island | 1.2% | 71.6 | 16.5 ms |
+  | 76ec | Trainer pilot, Starter Island | 0.9% | 71.6 | 17 ms |
+  | 6077 | Trainer pilot, Starter Island | 8.4% | 66.6 | 24 ms |
+
+  Main-thread work stayed far inside the 13.9 ms budget everywhere: the medians of the update p95 and the render-submission p95 never exceeded 1.4 ms and 5.9 ms.
+  - Headset 6077 is probably the slower Quest 2, because it submits the same Trainer view more slowly (4.6 ms against 3.2 ms median).
+  - Yet 6077 held 72 Hz in the gunner seat, while the faster headset dropped frames as pilot. So what the pilot sees costs more on the GPU.
+  - Every pilot seat has the moving map, which uploads a 512 × 512 texture five times a second, and the Bulwark nose has none ([ADR 38](adr/38-cockpit-map.md)).
+  - `gpuRender` was null in every report, so Quest Browser gave no GPU timer samples.
+
+  See 10.13.
+- **Load hitches.** The first report after launching Theater strike had a 120–130 ms frame on both headsets. Otherwise, a frame over 50 ms appeared in only a few reports, which fits a one-off shader compile. These spikes do not need a task yet.
+- **Server and network.**
+  - With two players in Theater strike, the Durable Object never had a scheduling gap over 10 ms. It had no stalls and skipped no simulation time.
+  - Median round trip was 63 ms for the pilot and 50 ms for the gunner, and at most 176 ms.
+  - Workers Free held the session.
 
 ## Owner decisions
 
@@ -84,14 +119,14 @@ From the interview and the playtest notes, 4–6 December 2026.
 
 **Agent.** Codex. **Owner decisions.** 15 and 16.
 
-**Why.** Future playtests need measured numbers instead of estimates: how long each mission took, what was hit with which weapon, when the crew ran dry, what shot them down and how often they rearmed. Tasks 10.9 and 10.10 tune prices, upgrades and mission length from these numbers.
+**Why.** Future playtests need measured numbers instead of estimates: how long each mission took, what was hit with which weapon, when the crew ran dry, what shot them down and how often they rearmed. Tasks 10.9 and 10.10 tune prices, upgrades and mission length from these numbers. The 6 December headset logs show when play paused, but not why. A loss and a Retry look the same.
 
 **Proposed AI decisions.**
 - The server keeps one bounded `RunStats` record per run. It holds counters only, with no per-tick history. It resets on launch and Retry.
   - **Run:**
     - mission, intensity, aircraft and player count
     - start and end time, and duration
-    - outcome: completed, failed on losses, failed on the objective, ended by the host, back to briefing, or room closed
+    - outcome: completed, failed on losses, failed on the objective, retried, ended by the host, back to briefing, or room closed
     - the time each objective and stage completed
   - **Each seat, by aircraft and role:**
     - for each weapon: shots, bombs or launches, hits and kills
@@ -348,7 +383,7 @@ From the interview and the playtest notes, 4–6 December 2026.
 **Facts.**
 - Phase 9 owner decision 10 sets theater missions at 10–20 minutes on Standard. Changing that needs the owner's approval.
 - Theater strike has three primary sites (depot, Table bunkers, North Field) and two secondary sites (Needles battery, Millbridge yards).
-- The playtest crew spent about 20 minutes and believed they had finished.
+- The headset logs show about 44 minutes in Theater strike, against the owner's estimate of 20–30, with six losses or retries. The crew believed they had finished well before the end. [Log findings](#from-the-headset-timing-logs)
 
 **Ask the owner about:**
 - the target length
@@ -401,6 +436,47 @@ Then apply the answers to the other seven Hollow Coast missions, using their mea
 
 **Done when.** IWER approach screenshots of North Field and Ridge Strip show the difference. Draw calls are reported before and after. The Hollow Coast frame budget holds.
 
+## 10.13 Pilot-seat frame time
+
+**Agent.** Codex. **Owner decision.** None. The task comes from the [6 December headset logs](#from-the-headset-timing-logs) and the open frame-timing check in `IMPLEMENTATION_STATUS.md`, which targets a stable 72 Hz on Quest 2.
+
+**Why.** Pilot seats dropped 1–8% of frames at 72 Hz. The Bulwark nose gunner held 72 Hz, on what is probably the slower headset. Main-thread work was far inside the budget, so the cost is on the GPU or in texture uploads. Quest Browser returns no GPU timer samples, so the logs cannot tell which.
+
+**Facts.**
+- **The moving map.**
+  - Every pilot seat has the moving map. `MapDisplay` in `src/client/map-display.ts` redraws its 512 × 512 canvas every 200 ms and uploads it as a texture ([ADR 38](adr/38-cockpit-map.md)).
+  - The screen sits about 65° right of the line of sight and 40° below it, so it is usually out of view.
+  - The Bulwark nose and the Lantern ball have no map.
+- **Other cockpit canvases** upload only when their text changes: the glare-shield plates (`glareshield.ts`), the HUD alert (`hud-alert.ts`) and the instruments (`instruments.ts`).
+- **The timing reports** cannot say which headset was the Quest 2. They carry no headset model, and the server gives each connection a random id (`src/server/room-server.ts`).
+- **Render settings.** Fixed foveation (`fixedFoveation` in `src/client/settings.ts`) is off by default, and the render scale is 0.82.
+
+**Proposed AI decisions.**
+- Add the headset model to the timing report, from the Quest Browser user agent where it names one, such as "Quest 2" or "Quest 3". This changes the report the server reads, so increase `PROTOCOL_VERSION`.
+- In IWER, measure each seat's draw calls, triangles and texture uploads per second from `renderer.info`:
+  - seats: the Trainer pilot, the Bulwark pilot and the Bulwark gunner
+  - maps: Starter Island and Hollow Coast
+
+  Report what the pilot seat adds.
+- Make the map cheaper:
+  - Skip a redraw and its upload while the map face is outside the view, and when nothing on it has changed.
+  - Redraw at once when it comes back into view.
+  - Keep 5 Hz while the pilot looks at it.
+- Add a URL flag that hides the map screen, for an A/B test on the headsets.
+- Keep fixed foveation off by default. The owner's headset check compares it.
+
+**Files.** `src/client/map-display.ts`, `game.ts`, `immersive-mode.ts`, `frame-timing.ts`, `src/shared/protocol.ts`, `docs/guides/headset-playtest.md`.
+
+**Done when.**
+- Tests cover the model field and the skipped redraws.
+- The ADR reports each seat's numbers before and after.
+- The browser regression passes.
+- `IMPLEMENTATION_STATUS.md` has a headset check, to fly on each headset and compare with the 6 December numbers (4% and 8%):
+  - seats: the Bulwark pilot over Hollow Coast, and the Trainer pilot on Starter Island
+  - settings: the map on, the map off, and fixed foveation on
+
+**Deploy.** Protocol change. Deploy the Worker, then confirm that `headset-timing` events in Cloudflare Observability carry the model.
+
 ## Parallel runs and ports
 
 Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Install dependencies with `npm ci --onnxruntime-node-install-cuda=skip`.
@@ -419,6 +495,7 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Insta
 | 10.10 | `p10/pacing` | 8480 | 8210 |
 | 10.11 | `p10/mission-page` | 8481 | 8211 |
 | 10.12 | `p10/enemy-field` | 8482 | 8212 |
+| 10.13 | `p10/frame-time` | 8483 | 8213 |
 | Release | `main` | 8443 | 8081 |
 
 The worktree is `~/wt/p10-<name>`, for example `~/wt/p10-stats`. The browser regression and dev-server commands are in the [development guide](guides/development.md).

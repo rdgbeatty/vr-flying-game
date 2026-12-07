@@ -28,6 +28,13 @@ In local Node play, reports append to `.iwsdk/diagnostics/headsets-<port>.jsonl`
 
 The optional `work` field reports sample counts, median, 95th percentile and peak in milliseconds. `cpuUpdate` measures elapsed time in the game's update. `cpuRender` measures main-scene render submission on the browser main thread. `gpuRender` measures the main scene's WebGL work about once every eight frames and is `null` when no valid samples are available. The main-scene timings cover the headset view. The optional Glide cockpit monitor runs inside the game update, so its GPU work sits outside the main-scene GPU query. These timings are collected during normal play without USB debugging or an additional headset app. Compare them with the 13.9 ms deadline at 72 Hz or 11.1 ms at 90 Hz. CPU submission and GPU work can overlap, and headset compositor timing is outside the browser measurements.
 
+To analyze a session, export the events from Observability as CSV.
+- **Column names.** The report's fields arrive as `source.*` columns, such as `source.work.cpuRender.p95Ms`.
+- **Missing fields.** Null fields are dropped. On Quest Browser, `gpuRender` was null in every report of the 6 December session, so the GPU time is not measured there.
+- **Headset ids.** The `headset` id is random for each connection. It stays the same while a player stays connected, and changes after a reconnect.
+- **Gaps.** Reports pause whenever the seat is not live: a loss and its 5-second respawn notice, a mission outcome, a seat change, a lesson step, or the headset menu. A pause restarts the 10-second window, so a 5-second pause leaves a gap of about 15–25 seconds. When both seats of one aircraft have a gap at the same moment, that usually marks a loss or a Retry.
+[6 December findings](../phase-10-plan.md#from-the-headset-timing-logs)
+
 ## Local headset testing over Wi-Fi
 
 Use these steps when serving a development build directly from your LAN. In this setup, the Node server serves the game files and multiplayer on the same hostname and port.

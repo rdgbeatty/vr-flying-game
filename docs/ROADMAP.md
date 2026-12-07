@@ -18,6 +18,7 @@ Phase 10 polishes what the owner's first two-player Theater strike playtest show
 | [10.10 Theater mission length and pacing](phase-10-plan.md#1010-theater-mission-length-and-pacing) | Claude, interview and creative | After a playtest with run stats, and 10.5 |
 | [10.11 Mission page by place](phase-10-plan.md#1011-mission-page-by-place) | Claude, creative | Open |
 | [10.12 Enemy airfield look](phase-10-plan.md#1012-enemy-airfield-look) | Claude, creative | Open |
+| [10.13 Pilot-seat frame time](phase-10-plan.md#1013-pilot-seat-frame-time) | Codex | Open. Pilot seats dropped frames in the 6 December headset logs. |
 
 Codex runs one task at a time because of its usage budget. Claude sessions run the interview and creative tasks with the owner, and release finished tasks one at a time. [How to start a task](phase-10-plan.md#starting-a-task) · [Release](phase-10-plan.md#release)
 
