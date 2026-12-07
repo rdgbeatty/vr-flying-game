@@ -121,45 +121,19 @@ From the interview and the playtest notes, 4–6 December 2026.
 
 **Why.** Future playtests need measured numbers instead of estimates: how long each mission took, what was hit with which weapon, when the crew ran dry, what shot them down and how often they rearmed. Tasks 10.9 and 10.10 tune prices, upgrades and mission length from these numbers. The 6 December headset logs show when play paused, but not why. A loss and a Retry look the same.
 
-**Proposed AI decisions.**
-- The server keeps one bounded `RunStats` record per run. It holds counters only, with no per-tick history. It resets on launch and Retry.
-  - **Run:**
-    - mission, intensity, aircraft and player count
-    - start and end time, and duration
-    - outcome: completed, failed on losses, failed on the objective, retried, ended by the host, back to briefing, or room closed
-    - the time each objective and stage completed
-  - **Each seat, by aircraft and role:**
-    - for each weapon: shots, bombs or launches, hits and kills
-    - kills by unit kind
-  - **Each aircraft:**
-    - losses and their cause
-    - damage taken by source
-    - each service, with where, how long, and what it refilled
-    - seconds with the pilot gun, bombs or each crew weapon empty
-    - seconds on the ground
-- **Debrief.** The debrief on the room page and the crew screen shows a short summary: duration, outcome, objectives, kills, accuracy per weapon, losses and rearms. On desktop, a **Copy stats** button copies the summary as plain text, ready to paste into the owner's notes.
-- **Logs.** At the end of each run, including a room that closes mid-run, the server writes one structured `mission-run` event. The Worker writes it with `console.info`, as `headset-timing` does in `cloudflare/worker.ts`. Local Node appends it to the diagnostics log in `src/server/headset-diagnostics.ts`. No profile ids, and each event stays under about 4 KB.
-- Document how to find and export `mission-run` events in `docs/guides/headset-playtest.md`.
+**Owner decision.** Keep counters and add a timestamped record of each flight path. The playtest needs to show where the crew spent time, when they engaged each site, when they serviced and what happened before each retry. Keep the desktop debrief easy to paste into existing notes.
 
-**Files.**
-- New: `src/server/run-stats.ts`, `tests/run-stats.test.ts`
-- Server: `src/server/strike.ts`, `room.ts`, `room-server.ts`, `headset-diagnostics.ts`, `cloudflare/worker.ts`
-- Shared: `src/shared/protocol.ts`
-- Client: `src/client/lobby/lobby-text.ts`, `lobby-menu.ts`, `desktop-lobby.ts`, and the crew screen in `cockpit-menu.ts` / `crew-screen.ts`
+**Implementation.**
+- Record one attempt per launch or Retry. Keep the outcome, weapon accuracy and kills by seat, aircraft damage and losses, time grounded and out of ammunition, and service totals.
+- Sample position, altitude, speed, heading, bank and flight mode at 1 Hz per aircraft. Timestamp site visits, stage changes, objective completion, weapon releases and impacts, kills, damage, service and interruptions. Keep target position and site separate from firing position. Bucket gunfire by second and keep exact totals.
+- Batch into the existing Durable Object SQLite database and use local SQLite for Node. Keep 30 days of runs. Retain saved batches from interrupted runs. Keep the `mission-run` log under 4 KB and key it to the run ID.
+- Show the summary on the room page and in the cockpit, with **Copy stats** on desktop. The owner can export the full record and open a local map and timeline. The report distinguishes recorded activity from player intent. [ADR 56](adr/56-mission-run-recording.md) · [Export guide](guides/headset-playtest.md#mission-run-stats)
 
 **Done when.**
-- Tests run a scripted Theater strike and show:
-  - correct shot, hit and kill counts for a gun, a bomb and a glide bomb
-  - a loss with its cause, and a service
-  - objective times and the outcome
-  - Retry resets the stats
-  - a closed room logs the run once
-  - the event-size bound holds
-- Desktop and IWER screenshots show the debrief.
-- `tests/strike.bench.ts` shows no step-time regression beyond noise.
-- The browser regression passes.
-
-**Deploy.** Protocol change. Deploy the Worker, then confirm that the production two-client check produces a `mission-run` event in Cloudflare Observability.
+- A scripted Theater strike proves both aircraft paths, site timing, cross-site kill attribution, accuracy for gun, bomb and glide bomb, partial service, a loss and respawn, and objective timing.
+- Retry starts fresh, room closure emits once, committed batches survive a restart, and the log meets its size limit.
+- Typecheck, Node tests, strike benchmark and two-browser regression pass. Desktop and IWER screenshots show the debrief.
+- The release verifies the Worker with two clients and finds the run ID in Cloudflare Observability and the owner export.
 
 ## 10.2 Takeoff and ground roll
 

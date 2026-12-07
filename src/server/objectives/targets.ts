@@ -1,4 +1,4 @@
-import type { Objective, ObjectiveHost } from './objective.ts';
+import type { Objective, ObjectiveHost, Target } from './objective.ts';
 
 /** Destroy every target. */
 export class TargetsObjective implements Objective {
@@ -6,7 +6,8 @@ export class TargetsObjective implements Objective {
   readonly wave = 0;
   restart() {}
   step() {}
-  destroyed(host: ObjectiveHost) {
+  destroyed(host: ObjectiveHost, target: Target) {
+    host.achieve?.(target.definition.id);
     if (host.targets.every((target) => !target.health)) host.complete();
   }
   snapshot() { return {}; }

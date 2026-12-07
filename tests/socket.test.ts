@@ -19,6 +19,7 @@ import { trainerAim } from './trainer-aim.ts';
 import { plan } from './rooms.ts';
 import { fromMission, type FlightPlan } from '../src/shared/missions/plan.ts';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
+import { RUN_EXPORT_PATH, type RunStore } from '../src/server/run-archive.ts';
 import { profileId } from '../src/server/profiles.ts';
 
 type ServerMessageType = ServerMessage["type"];
@@ -181,6 +182,39 @@ if (workerSocket) {
     rejoin.send('join', { code: welcome.code });
     assert.equal((await rejoin.wait('welcome')).code, welcome.code);
     await rejoin.wait('snapshot', (snapshot) => snapshot.seats[1].occupant === null && snapshot.players === 2);
+  });
+
+  const runToken = process.env.FLIGHT_RUN_EXPORT_TOKEN;
+  test('the Worker archives and exports one mission run from two clients', { skip: !runToken }, async (t) => {
+    const origin = 'https://flight.ryanbeatty.net';
+    const [host, guest] = await Promise.all([connect(workerSocket, origin), connect(workerSocket, origin)]);
+    t.after(() => { host.socket.terminate(); guest.socket.terminate(); });
+    const welcome = await launchRoom(host, { plan: plan('shared', 'theater-strike') });
+    guest.send('join', { code: welcome.code });
+    await guest.wait('welcome');
+    guest.send('claim', { seat: 'blue/observer' });
+    const flying = await guest.wait('snapshot', snapshot => !!snapshot.seats.find(seat => seat.role === 'observer')?.occupant);
+    await guest.wait('snapshot', snapshot => snapshot.tick >= flying.tick + 32);
+    host.send('end-mission', { run: flying.strike!.run });
+    const first = await host.wait('run-summary');
+    assert.deepEqual(await guest.wait('run-summary'), first);
+    assert.equal(first.summary.outcome, 'ended-by-host');
+    const url = new URL(workerSocket);
+    url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+    url.pathname = RUN_EXPORT_PATH + '/' + first.summary.id;
+    assert.equal((await fetch(url)).status, 401);
+    let stored: Awaited<ReturnType<typeof fetch>> | undefined;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      stored = await fetch(url, { headers: { Authorization: 'Bearer ' + runToken } });
+      if (stored.ok) break;
+      await delay(50);
+    }
+    assert.equal(stored?.status, 200);
+    const exported = await stored!.json() as NonNullable<ReturnType<RunStore['read']>>;
+    assert.deepEqual(exported.summary, first.summary);
+    assert.equal(exported.status, 'finished');
+    assert.ok(exported.batches.flatMap(batch => batch.samples).length >= 2);
+    assert.ok(exported.batches.some(batch => batch.events.some(event => event.kind === 'stage')));
   });
 
   test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for crew training', { timeout: 20_000 }, async (t) => {

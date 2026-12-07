@@ -1,15 +1,20 @@
-import { flyingRoom } from './rooms.ts';
+import { plan } from './rooms.ts';
+import { Room } from '../src/server/room.ts';
+import { openLocalRunArchive } from '../src/server/local-run-archive.ts';
 import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 
-const room = flyingRoom('0123456789', 'separate', 'strike');
+const recording = process.env.FLIGHT_BENCH_RECORD ? openLocalRunArchive(':memory:', () => {}) : undefined;
+const room = new Room('0123456789', { plan: plan('separate', 'strike'), archive: recording?.archive });
+room.begin(0);
 const pilots = ['blue', 'orange'];
 for (const pilot of pilots) {
-  room.join(pilot);
+  room.join(pilot, 0);
   room.handle(pilot, { v, type: 'claim', seat: `${pilot}/pilot` }, 0);
 }
 
 const timings: number[] = [];
+let archivePeak = 0;
 const bytes: number[] = [];
 const warmUp = 5000;
 const command = neutralFlight(0.456);
@@ -28,6 +33,11 @@ for (let i = 0; i < warmUp + 20_000; i++) {
   const start = performance.now();
   room.step(now);
   const duration = performance.now() - start;
+  if (recording) {
+    const archiveStart = performance.now();
+    recording.archive.advance(now);
+    if (i >= warmUp) archivePeak = Math.max(archivePeak, performance.now() - archiveStart);
+  }
   if (i >= warmUp) {
     timings.push(duration);
     bytes.push(Buffer.byteLength(JSON.stringify(room.snapshot())));
@@ -36,6 +46,8 @@ for (let i = 0; i < warmUp + 20_000; i++) {
 timings.sort((a, b) => a - b);
 bytes.sort((a, b) => a - b);
 const percentile = (values: number[], p: number) => values[Math.floor((values.length - 1) * p)];
-console.log(`Two pilots, strike range, ${timings.length} measured steps`);
+recording?.close();
+console.log(`Two pilots, strike range, ${timings.length} measured steps, recording ${recording ? 'on' : 'off'}`);
 console.log(`Step p50 ${percentile(timings, 0.5).toFixed(4)} ms · p95 ${percentile(timings, 0.95).toFixed(4)} ms`);
-console.log(`Snapshot p50 ${percentile(bytes, 0.5)} bytes · p95 ${percentile(bytes, 0.95)} bytes`);
+console.log(`Snapshot p50 ${percentile(bytes, 0.5)} bytes · p95 ${percentile(bytes, 0.95)} bytes · max ${bytes.at(-1)} bytes`);
+if (recording) console.log(`Archive maintenance peak ${archivePeak.toFixed(4)} ms per pass`);

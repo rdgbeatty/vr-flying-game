@@ -1,3 +1,6 @@
+import type { RunSummary } from '../shared/run-stats.ts';
+import { copyRunStats } from './copy-run-stats.ts';
+import { runSummaryLines } from './run-summary-text.ts';
 import { BackSide, Mesh, MeshBasicMaterial, SphereGeometry, type World } from '@iwsdk/core';
 import { element } from './dom.ts';
 import type { FlightOutcomeNotice } from './flight-outcome-text.ts';
@@ -16,10 +19,13 @@ export class FlightOutcome {
   private readonly title = element('outcome-title');
   private readonly detail = element('outcome-detail');
   private readonly resume = element<HTMLButtonElement>('outcome-continue');
+  private readonly stats = element('outcome-stats');
+  private readonly copy = element<HTMLButtonElement>('outcome-copy-stats');
+  private summary?: RunSummary;
   private readonly retry = element<HTMLButtonElement>('outcome-retry');
   private readonly menu = element<HTMLButtonElement>('outcome-menu');
   private readonly panel = new ImmersiveMenu('Flight outcome', {
-    width: 0.72, pixels: [1024, 330], overlay: true, renderOrder: 910, detailSize: 33,
+    width: 0.72, pixels: [1024, 600], overlay: true, renderOrder: 910, detailSize: 33,
     hint: 'Touch a button  ·  Stick to move, A or X to select',
   });
   private readonly shade = new Mesh(new SphereGeometry(0.24, 12, 8), new MeshBasicMaterial({
@@ -33,6 +39,9 @@ export class FlightOutcome {
     this.resume.addEventListener('click', actions.resume);
     this.retry.addEventListener('click', actions.retry);
     this.menu.addEventListener('click', actions.menu);
+    this.copy.addEventListener('click', async () => {
+      if (this.summary && await copyRunStats(this.summary)) this.copy.textContent = 'Stats copied';
+    });
     this.shade.renderOrder = 900;
     this.shade.visible = false;
     world.createTransformEntity(this.shade);
@@ -42,11 +51,12 @@ export class FlightOutcome {
 
   get active() { return this.notice !== undefined; }
 
-  show(notice: FlightOutcomeNotice | undefined, immersive: boolean, canRetry = false) {
+  show(notice: FlightOutcomeNotice | undefined, immersive: boolean, canRetry = false, summary?: RunSummary) {
     const before = this.notice;
     if (!before && !notice) return;
     const newNotice = before?.kind !== notice?.kind || before?.title !== notice?.title;
-    const changed = newNotice || before?.detail !== notice?.detail || canRetry !== this.canRetry;
+    const changed = newNotice || before?.detail !== notice?.detail || canRetry !== this.canRetry || summary !== this.summary;
+    this.summary = summary;
     this.notice = notice;
     this.canRetry = canRetry;
     if (newNotice || !immersive || !notice) {
@@ -60,14 +70,23 @@ export class FlightOutcome {
     if (changed) {
       this.title.textContent = notice.title;
       this.detail.textContent = notice.detail;
+      const lines = summary ? runSummaryLines(summary) : [];
+      this.stats.replaceChildren(...lines.map(text => {
+        const item = document.createElement('li');
+        item.textContent = text;
+        return item;
+      }));
+      this.stats.hidden = !summary;
+      this.copy.hidden = !summary;
+      this.copy.textContent = 'Copy stats';
       this.resume.hidden = notice.kind !== 'complete';
-      this.retry.hidden = notice.kind !== 'failed' || !canRetry;
+      this.retry.hidden = notice.kind !== 'failed' && notice.kind !== 'ended' || !canRetry;
       this.menu.hidden = notice.kind === 'respawn';
       const tiles: MenuTile[] = [];
       if (!this.resume.hidden) tiles.push({ id: 'continue', label: 'Continue Flying', size: 'hero', primary: true, run: this.actions.resume });
       if (!this.retry.hidden) tiles.push({ id: 'retry', label: 'Retry Mission', size: 'hero', primary: true, run: this.actions.retry });
       if (!this.menu.hidden) tiles.push({ id: 'menu', label: 'Return to Menu', size: 'hero', run: this.actions.menu });
-      this.panel.show({ title: notice.title, detail: notice.detail, notes: [], sections: [{ tiles }] });
+      this.panel.show({ title: notice.title, detail: notice.detail, notes: lines, sections: [{ tiles }] });
     }
     if (immersive) this.dialog.close();
     else if (!this.dialog.open || newNotice) {

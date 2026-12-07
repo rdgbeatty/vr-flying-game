@@ -189,7 +189,9 @@ export class ScriptedObjective implements Objective, MissionApi {
 
   damageAsset(id: string, amount: number) {
     const asset = this.asset(id);
+    const before = asset.health;
     asset.health = Math.max(0, asset.health - amount);
+    this.host.assetDamage?.(id, before - asset.health, asset.position);
   }
 
   reveal(index: number) { this.found.add(index); }
@@ -198,6 +200,7 @@ export class ScriptedObjective implements Objective, MissionApi {
   stage(id: string) {
     if (!this.data.stages[id]) throw new Error('Unknown stage ' + id);
     this.stageId = id;
+    this.host.stage?.(id);
   }
 
   achieve(id: string) {
@@ -258,7 +261,9 @@ export class ScriptedObjective implements Objective, MissionApi {
     to[0] = asset.position[0]; to[1] = asset.position[1] + sightHeight; to[2] = asset.position[2];
     if (Math.hypot(to[0] - x, to[1] - from[1], to[2] - z) > range || this.terrain.segmentBlocked(from, to)) return;
     target.nextShot = this.roomTick + interval;
+    const before = asset.health;
     asset.health = Math.max(0, asset.health - damage);
+    this.host.assetDamage?.(id, before - asset.health, asset.position);
     this.host.assetFire?.([...from], [...to]);
   }
 

@@ -1,3 +1,5 @@
+import { copyRunStats } from './copy-run-stats.ts';
+import { runSummaryLines } from './run-summary-text.ts';
 import { rotateVector } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
@@ -43,7 +45,12 @@ export class FlightPanel {
     this.session = session;
     this.controls = controls;
     this.settings = settings;
-    this.crew = new CrewMenu(session, controls, settings, { ...actions, changed: () => this.renderCrew() }, { platform: 'desktop' });
+    this.crew = new CrewMenu(session, controls, settings, { ...actions, changed: () => this.renderCrew(),
+      copyStats: async () => {
+        const stats = session.debriefStats ?? session.lastRun;
+        if (stats && await copyRunStats(stats)) session.setNotice('Run stats copied.');
+      },
+    }, { platform: 'desktop' });
     element('gunner-lesson-next').onclick = () => actions.advanceLesson();
     element('gunner-lesson-skip').onclick = () => actions.dismissLesson();
     for (const action of ['drop', 'hold', 'zoom'] as const) element(action).onclick = () => actions.action(action);
@@ -150,6 +157,9 @@ export class FlightPanel {
     element('arcade-flight').hidden = snapshot?.mode !== 'arcade';
     const summary = earningsSummary(snapshot, session.earnings);
     if (summary !== undefined) element('flight-earnings').textContent = summary;
+    const stats = session.debriefStats ?? session.lastRun;
+    element('flight-run-stats').textContent = stats ? runSummaryLines(stats).join(' · ') : '';
+    element('flight-run-stats').hidden = !stats;
     if (!station || !definition) return;
     element('station').textContent = stationTitle(definition, station, capabilities);
     element('strike-panel').hidden = !showsStrikePanel(capabilities);

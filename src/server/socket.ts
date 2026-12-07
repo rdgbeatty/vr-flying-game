@@ -1,3 +1,4 @@
+import type { RunArchive } from './run-archive.ts';
 import type { EventEmitter } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
@@ -7,8 +8,8 @@ import type { HeadsetDiagnostics } from './headset-diagnostics.ts';
 import { MAX_MESSAGE_BYTES, RoomServer, TIMER_MS } from './room-server.ts';
 import type { Profiles } from './profiles.ts';
 
-export function attachFlightServer(server: EventEmitter, diagnostics?: HeadsetDiagnostics, allowedOrigin?: string, profiles?: Profiles) {
-  const rooms = new RoomServer(diagnostics, undefined, profiles);
+export function attachFlightServer(server: EventEmitter, diagnostics?: HeadsetDiagnostics, allowedOrigin?: string, profiles?: Profiles, archive?: RunArchive) {
+  const rooms = new RoomServer(diagnostics, undefined, profiles, archive);
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   const alive = new WeakSet<WebSocket>();
 
@@ -47,11 +48,15 @@ export function attachFlightServer(server: EventEmitter, diagnostics?: HeadsetDi
     }
   }, 2000);
 
+  let closed = false;
   function close() {
+    if (closed) return;
+    closed = true;
     clearInterval(tick);
     clearInterval(heartbeat);
     for (const socket of sockets.clients) socket.terminate();
     sockets.close();
+    rooms.close();
     diagnostics?.close();
   }
   server.once('close', close);

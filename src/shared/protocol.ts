@@ -1,3 +1,4 @@
+import type { RunSummary } from './run-stats.ts';
 import { archetypes, type Archetype, type SeatRole } from './aircraft.ts';
 import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-state.ts';
 import { clamp } from './flight-math.ts';
@@ -9,7 +10,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 21;
+export const PROTOCOL_VERSION = 22;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -154,6 +155,7 @@ export interface Snapshot {
 }
 
 export type ServerMessage =
+  { type: 'run-summary'; room: string; summary: RunSummary } |
   { type: 'welcome'; v: typeof PROTOCOL_VERSION; playerId: string; code: string; headsetLogging?: true } |
   { type: 'left' } |
   { type: 'games'; games: GameListing[] } |

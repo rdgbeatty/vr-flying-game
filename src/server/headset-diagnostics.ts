@@ -1,3 +1,5 @@
+import type { RunSummary } from '../shared/run-stats.ts';
+import { missionRunLog } from './run-archive.ts';
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs';
 import { dirname } from 'node:path';
 import { HeadsetTiming } from './headset-timing.ts';
@@ -26,6 +28,10 @@ export class HeadsetDiagnostics extends HeadsetTiming {
     } catch (error) {
       console.warn(`Headset diagnostics file unavailable: ${String(error)}`);
     }
+  }
+
+  missionRun(summary: RunSummary) {
+    if (this.log?.writable) this.log.write(JSON.stringify(missionRunLog(summary)) + '\n');
   }
 
   close() {

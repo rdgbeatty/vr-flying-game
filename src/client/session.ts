@@ -1,3 +1,4 @@
+import type { RunSummary } from '../shared/run-stats.ts';
 import { theaterTargets } from './theater-targets.ts';
 import { maps } from '../shared/maps.ts';
 import { mission } from '../shared/missions/catalog.ts';
@@ -54,6 +55,12 @@ export class ClientSession {
   profile: Profile | undefined;
   recoveryCode = '';
   earnings: Earnings | undefined;
+  lastRun?: RunSummary;
+
+  get debriefStats() {
+    const { snapshot, lastRun } = this;
+    return snapshot?.phase === 'debrief' && lastRun?.run === snapshot.strike?.run ? lastRun : undefined;
+  }
   games: GameListing[] | undefined;
   /** A create or join request is waiting for the server. */
   requestPending = false;
@@ -152,6 +159,10 @@ export class ClientSession {
         this.progressMessage = message.message;
         if (this.seat.seat) this.notice = message.message;
         break;
+      case 'run-summary':
+        if (message.room !== this.code) return;
+        this.lastRun = message.summary;
+        break;
       case 'earnings':
         this.earnings = message;
         break;
@@ -206,6 +217,7 @@ export class ClientSession {
     this.code = this.playerId = undefined;
     this.snapshot = undefined;
     this.earnings = undefined;
+    this.lastRun = undefined;
     this.seat = unseated;
     this.events.cleared();
   }

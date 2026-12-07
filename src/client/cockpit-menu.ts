@@ -1,3 +1,4 @@
+import { runSummaryLines } from './run-summary-text.ts';
 import type { CockpitAction, SeatControls } from './cockpit-actions.ts';
 import { switchVisible } from './cockpit-actions.ts';
 import { crewHelp, stationTitle, flightMode, serviceStatus } from './flight-text.ts';
@@ -23,6 +24,7 @@ export interface CrewMenuActions {
   action(action: CockpitAction): void;
   returnToLobby(): void;
   switchSeat(): void;
+  copyStats?(): void;
   /** The page or a pending confirmation changed: redraw. */
   changed(): void;
   /** The player is leaving their seat for the lobby. */
@@ -96,6 +98,10 @@ export class CrewMenu {
   /** Lines of text above a page's tiles. */
   notes(page: CrewPage): string[] {
     if (page === 'help') return crewHelp(this.controls.capabilities, this.session.seat.flight);
+    if (page === 'mission') {
+      const stats = this.session.debriefStats ?? this.session.lastRun;
+      return stats ? runSummaryLines(stats) : [];
+    }
     if (page !== 'performance') return [];
     const timing = this.options.timing;
     if (!timing?.fps) return ['Measuring frame time…'];
@@ -158,6 +164,10 @@ export class CrewMenu {
     mission.push({ id: 'lobby', label: exiting ? 'Returning…' : 'Return to lobby', detail: 'Leave your seat', size: 'tile',
       run: exiting ? undefined : () => actions.returnToLobby() });
     if (!seat.flies && switchSeat) mission.push(switchSeat);
+    const stats = session.debriefStats ?? session.lastRun;
+    if (stats && this.options.platform === 'desktop' && actions.copyStats) {
+      mission.push({ id: 'copy-stats', label: 'Copy stats', size: 'tile', run: actions.copyStats });
+    }
     sections.push({ tiles: mission });
     return sections;
   }

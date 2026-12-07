@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { attachFlightServer } from './src/server/socket.ts';
 import { HeadsetDiagnostics } from './src/server/headset-diagnostics.ts';
 import { publicSocketUrl } from './src/shared/socket-url.ts';
+import { openLocalRunArchive } from './src/server/local-run-archive.ts';
 import { openLocalProfiles } from './src/server/local-profiles.ts';
 
 export default defineConfig(({ mode }) => {
@@ -17,10 +18,13 @@ export default defineConfig(({ mode }) => {
         name: 'flight-server',
         configureServer(server) {
           if (server.httpServer) {
+            const diagnostics = new HeadsetDiagnostics(resolve('.iwsdk', 'diagnostics', 'headsets-dev.jsonl'));
             const store = openLocalProfiles(resolve('.iwsdk', 'profiles', 'flight.sqlite'));
-            attachFlightServer(server.httpServer, new HeadsetDiagnostics(resolve('.iwsdk', 'diagnostics', 'headsets-dev.jsonl')),
-              undefined, store.profiles);
+            const runs = openLocalRunArchive(resolve('.iwsdk', 'diagnostics', `runs-dev-${Number(process.env.FLIGHT_DEV_PORT) || 8081}.sqlite`),
+              summary => diagnostics.missionRun(summary));
+            attachFlightServer(server.httpServer, diagnostics, undefined, store.profiles, runs.archive);
             server.httpServer.once('close', store.close);
+            server.httpServer.once('close', runs.close);
           }
         },
       },

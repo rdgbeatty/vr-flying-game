@@ -1,3 +1,6 @@
+import type { RunArchive } from './run-archive.ts';
+import type { RunStats } from './run-stats.ts';
+import type { RunOutcome, RunSummary } from '../shared/run-stats.ts';
 import { PoseHistory } from './pose-history.ts';
 import type { HealthCursor } from './objectives/scripted.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, archetypes, seatId } from '../shared/aircraft.ts';
@@ -77,6 +80,7 @@ export interface RoomOptions {
   plan?: FlightPlan;
   /** Saves arcade rewards. Sandbox rooms never award. */
   award?: (run: number, award: Award) => void;
+  archive?: RunArchive;
 }
 
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
@@ -136,6 +140,9 @@ export class Room {
   /** Targets destroyed and the tick the current run began, for the kills and time reward buckets. */
   private kills = 0;
   private runStart = 0;
+  private readonly archive?: RunArchive;
+  private stats?: RunStats;
+  lastRun?: RunSummary;
   private readonly award?: (run: number, award: Award) => void;
   private readonly earnings = new Map<string, RunEarnings>();
   tick = 0;
@@ -143,6 +150,7 @@ export class Room {
 
   constructor(code: string, options: RoomOptions = {}) {
     this.code = code;
+    this.archive = options.archive;
     this.mode = options.mode ?? 'sandbox';
     this.listed = options.listed ?? false;
     this.award = this.mode === 'arcade' ? options.award : undefined;
@@ -244,13 +252,13 @@ export class Room {
   }
 
   /** Starts a run of the plan: spawns the aircraft and the mission, and boards every seated player. */
-  begin() {
+  begin(now = performance.now()) {
     const { plan } = this;
     this.suggestion = undefined;
     this.definition = mission(plan.mission);
     this.aircraft.clear();
     this.run++;
-    this.startRun();
+    this.startRun(now);
     const scored = this.award && this.definition.rewards.length > 0;
     this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, plan.intensity, this.run,
       scored ? {
@@ -261,6 +269,7 @@ export class Room {
         },
         complete: () => this.payCompletion(),
       } : undefined);
+    if (this.strike) this.strike.stats = this.stats;
     const positions = spawnPoints(plan.mission, plan.aircraft);
     for (const [index, archetype] of plan.aircraft.entries()) this.spawnAircraft(index, archetype, positions[index]);
     for (const player of this.players.values()) {
@@ -284,6 +293,7 @@ export class Room {
       service: createService(weapons, crew), history: new PoseHistory(),
     };
     this.aircraft.set(id, aircraft);
+    this.stats?.newAircraft(aircraft);
     return aircraft;
   }
 
@@ -307,7 +317,10 @@ export class Room {
     this.spawnAircraft(index, archetype, spawnPoints(this.plan.mission, this.plan.aircraft)[index]);
   }
 
-  private startRun() {
+  private startRun(now: number) {
+    this.stats = this.archive?.create({ id: crypto.randomUUID(), run: this.run, mission: this.plan.mission,
+      intensity: this.plan.intensity, aircraft: [...this.plan.aircraft], players: this.players.size, startedAt: Date.now() },
+    this.definition, now, this.tick);
     this.earnings.clear();
     this.kills = 0;
     this.runStart = this.tick;
@@ -339,17 +352,44 @@ export class Room {
     return this.mode === 'sandbox' || this.definition.objective === 'defense' || Boolean(player?.payload);
   }
 
+  private finishRun(outcome: RunOutcome) {
+    if (!this.stats) return;
+    this.lastRun = this.stats.finish(outcome);
+    this.archive?.finished(this.lastRun);
+    this.stats = undefined;
+    if (this.strike) this.strike.stats = undefined;
+  }
+
+  close(now: number) {
+    if (this.emptySince === null) this.stats?.clock(now, this.tick);
+    this.finishRun('room-closed');
+  }
+
+  private terminalOutcome() {
+    const strike = this.strike;
+    if (!strike) return;
+    if (strike.succeeded) return 'completed';
+    if (strike.failed) return strike.failedOnLosses ? 'failed-losses' : 'failed-objective';
+    if (strike.aborted) return 'ended-by-host';
+  }
+
   /** Replays the current plan from the start. */
-  private retry() {
+  private retry(now: number) {
     if (!this.strike) return;
+    this.finishRun(this.terminalOutcome() ?? 'retried');
     this.strike.restart(++this.run);
-    this.startRun();
+    this.startRun(now);
+    this.strike.stats = this.stats;
     this.phase = 'flying';
-    for (const aircraft of this.aircraft.values()) this.reset(aircraft);
+    for (const aircraft of this.aircraft.values()) {
+      this.reset(aircraft);
+      this.stats?.newAircraft(aircraft);
+    }
   }
 
   /** Lands everyone back in the briefing. Players keep their chosen seats. */
   private toBriefing() {
+    this.finishRun(this.terminalOutcome() ?? 'back-to-briefing');
     this.strike = undefined;
     this.aircraft.clear();
     this.phase = 'briefing';
@@ -362,12 +402,14 @@ export class Room {
     this.arrange();
   }
 
-  join(id: string): boolean {
+  join(id: string, now = performance.now()): boolean {
     if (this.players.size >= 2 || this.players.has(id)) return false;
     this.players.set(id, {
       owned: [], cleared: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false, viewLag: 0,
     });
     this.emptySince = null;
+    this.stats?.clock(now, this.tick);
+    this.stats?.event('crew-count', { count: this.players.size });
     this.arrange();
     if (this.mode === 'sandbox') this.dropIn(this.players.get(id)!);
     return true;
@@ -400,9 +442,11 @@ export class Room {
   leave(id: string, now: number) {
     const player = this.players.get(id);
     if (!player) return;
+    this.stats?.clock(now, this.tick);
     const hosted = id === this.owner();
     this.release(player);
     this.players.delete(id);
+    this.stats?.event('crew-count', { count: this.players.size });
     if (this.suggestion?.by === id) this.suggestion = undefined;
     if (!this.players.size) this.emptySince = now;
     // The next host leads with their own single-seater.
@@ -420,6 +464,7 @@ export class Room {
       player.seat = null;
       return;
     }
+    this.stats?.event('seat', { aircraft: aircraft.spawn.id, role: player.seat.role, count: 0 });
     this.strike?.cancelGlide(aircraft.spawn.id);
     if (player.seat.role === 'pilot') {
       const { state } = aircraft;
@@ -447,7 +492,10 @@ export class Room {
     player.pose = undefined;
     player.turretUntil = 0;
     player.turretArmed = false;
-    if (!switching) this.updateAutopilot(aircraft);
+    if (!switching) {
+      this.updateAutopilot(aircraft);
+      if (!this.hasPilot(aircraft)) this.stats?.trackGap(aircraft);
+    }
   }
 
   private stopGunnerFire(aircraft: Aircraft) {
@@ -477,7 +525,10 @@ export class Room {
     player.seat = seat;
     seat.occupant = id;
     const aircraft = this.aircraft.get(seat.aircraftId);
-    if (aircraft) this.updateAutopilot(aircraft);
+    if (aircraft) {
+      this.updateAutopilot(aircraft);
+      this.stats?.event('seat', { aircraft: aircraft.spawn.id, role: seat.role, count: 1 });
+    }
   }
 
   private hasPilot(aircraft: Aircraft) {
@@ -488,6 +539,7 @@ export class Room {
   handle(id: string, message: RoomMessage, now: number): string | undefined {
     const player = this.players.get(id);
     if (!player) return 'Join a room first.';
+    this.stats?.clock(now, this.tick);
     const host = id === this.owner();
     if (message.type === 'claim') {
       if (this.mode === 'arcade' && !player.profileId) return 'Open a flight profile before taking a seat.';
@@ -531,7 +583,7 @@ export class Room {
       }
       const problem = this.accessProblem();
       if (problem) return problem;
-      this.begin();
+      this.begin(now);
       return;
     }
     if (message.type === 'briefing') {
@@ -563,13 +615,14 @@ export class Room {
       // A launched mission keeps its aircraft if a crewmate leaves, but a new attempt needs the crew's own unlocks.
       const problem = this.accessProblem();
       if (problem) return problem;
-      this.retry();
+      this.retry(now);
       return;
     }
     if (message.type === 'end-mission') {
       if (message.run !== this.strike?.run) return;
       if (!host) return 'Only the room host can end the mission.';
       this.strike.abort();
+      this.finishRun(this.terminalOutcome() ?? 'ended-by-host');
       for (const craft of this.aircraft.values()) this.clearGunner(craft);
       return;
     }
@@ -654,7 +707,7 @@ export class Room {
       case 'reset':
         if (this.definition.intensity === 'aa') break;
         if (this.definition.followsLead && aircraft === this.lead && this.strike) {
-          this.retry();
+          this.retry(now);
           break;
         }
         this.reset(aircraft);
@@ -718,6 +771,8 @@ export class Room {
   }
 
   private reset(aircraft: Aircraft, spawn = aircraft.spawn) {
+    this.stats?.endService(aircraft.spawn.id, false);
+    this.stats?.trackGap(aircraft);
     if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
     aircraft.state = spawnFlight(spawn, aircraft.config);
     aircraft.history.clear();
@@ -758,6 +813,8 @@ export class Room {
   private get flightRuns() { return this.phase === 'flying' || this.strike?.succeeded === true; }
 
   private loseAircraft(aircraft: Aircraft, cause: NonNullable<AircraftSnapshot['lossCause']>) {
+    if (cause === 'crash') this.stats?.damage(aircraft.spawn.id, aircraft.health, 'crash', aircraft.state.position);
+    this.stats?.loss(aircraft, cause === 'crash' ? 'crash' : undefined);
     aircraft.health = 0;
     aircraft.lossCause = cause;
     aircraft.boundary = undefined;
@@ -774,6 +831,7 @@ export class Room {
 
   step(now: number) {
     this.tick++;
+    if (this.emptySince === null) this.stats?.clock(now, this.tick);
     for (const player of this.players.values()) if (player.pose && now >= player.pose.expires) player.pose = undefined;
     const { definition } = this;
     const map = maps[definition.map];
@@ -801,13 +859,18 @@ export class Room {
     if (definition.endless && this.strike?.wave !== wave && followed?.crew && followed.config.crewMounts) {
       followed.crew.ammo = loadCrew(followed.config.crewMounts).ammo;
     }
-    if (this.phase === 'flying' && this.strike && (this.strike.ended || this.strike.failed)) this.phase = 'debrief';
+    const outcome = this.terminalOutcome();
+    if (outcome) {
+      if (this.phase === 'flying') this.phase = 'debrief';
+      this.finishRun(outcome);
+    }
     const halted = Boolean(definition.followsLead && this.strike?.failed);
     const availableService = this.phase === 'flying' ? servicePoints : noService;
     for (const aircraft of this.aircraft.values()) {
       if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || !this.flightRuns)) {
         if (aircraft.crew) aircraft.crew.designation = null;
-        stepService(aircraft, availableService);
+        this.stats?.trackGap(aircraft);
+        stepService(aircraft, availableService, this.stats);
         continue;
       }
       const pilot = aircraft.pilot.occupant ? this.players.get(aircraft.pilot.occupant) : undefined;
@@ -858,11 +921,14 @@ export class Room {
         continue;
       }
       if (crashed || !theater && (y > bounds.ceiling || boundaryClearance(bounds, x, z) < 0)) {
+        const cause = crashed ? 'crash' : 'boundary';
+        this.stats?.damage(aircraft.spawn.id, aircraft.health, cause, state.position);
+        this.stats?.loss(aircraft, cause);
         if (aircraft === followed) this.strike?.leadLost();
         this.reset(aircraft);
         continue;
       }
-      stepService(aircraft, availableService);
+      stepService(aircraft, availableService, this.stats);
       aircraft.history.record(this.tick, state);
       // Guns fire along the line each player saw: their client draws the aircraft a little in the past.
       if (pilot?.flight?.weapons?.gun && aircraft.weapons && config.weaponMounts) {
@@ -877,7 +943,10 @@ export class Room {
         }
         if (gunner) this.strike.updateLock(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts, aircraft.crew);
       }
+      this.stats?.observe(aircraft, recovery ? 'recovery' : autopilot ? 'autopilot' :
+        aircraft.hold !== null || state.model === 'rotary-wing' && state.hold ? 'hold' : pilot?.flight ? 'pilot' : 'idle');
     }
+    if (this.stats && this.strike?.failed) this.finishRun(this.terminalOutcome()!);
   }
 
   private owner() { return this.players.keys().next().value ?? null; }

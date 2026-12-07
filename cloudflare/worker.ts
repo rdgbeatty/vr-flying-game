@@ -1,3 +1,4 @@
+import { exportRuns, missionRunLog, RunArchive, RunStore, RUN_EXPORT_PATH, type SqlDatabase } from '../src/server/run-archive.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { SOCKET_PATH } from '../src/shared/protocol.ts';
 import { HeadsetTiming } from '../src/server/headset-timing.ts';
@@ -7,6 +8,7 @@ import { Profiles } from '../src/server/profiles.ts';
 interface Env {
   ROOM_SERVER: DurableObjectNamespace<FlightRooms>;
   GAME_ORIGIN: string;
+  FLIGHT_RUN_EXPORT_TOKEN?: string;
 }
 
 const MAX_ROOMS = 8;
@@ -20,6 +22,10 @@ export default {
       const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
       return new Response(request.method === 'HEAD' ? null : '{"status":"ok"}', { headers });
     }
+    if (path === RUN_EXPORT_PATH || path.startsWith(RUN_EXPORT_PATH + '/')) {
+      if (!env.FLIGHT_RUN_EXPORT_TOKEN || request.method !== 'GET') return new Response(null, { status: 404 });
+      return env.ROOM_SERVER.getByName('flight-rooms').fetch(request);
+    }
     if (path !== SOCKET_PATH) return new Response('Not found', { status: 404 });
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('WebSocket upgrade required', { status: 426 });
@@ -32,12 +38,16 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 export class FlightRooms extends DurableObject<Env> {
-  private readonly rooms = new RoomServer(new HeadsetTiming((report) => {
-    console.info({ event: 'headset-timing', ...report });
-  }), MAX_ROOMS, new Profiles({
+  private readonly database: SqlDatabase = {
     exec: (sql, ...args) => this.ctx.storage.sql.exec(sql, ...args).toArray(),
     transaction: (write) => this.ctx.storage.transactionSync(write),
-  }));
+  };
+  private readonly archive = new RunArchive(new RunStore(this.database), (summary) => {
+    console.info(missionRunLog(summary));
+  });
+  private readonly rooms = new RoomServer(new HeadsetTiming((report) => {
+    console.info({ event: 'headset-timing', ...report });
+  }), MAX_ROOMS, new Profiles(this.database), this.archive);
   private readonly connections = new Map<WebSocket, Connection>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -50,7 +60,10 @@ export class FlightRooms extends DurableObject<Env> {
     }
   }
 
-  fetch(): Response {
+  fetch(request: Request): Response | Promise<Response> {
+    if (new URL(request.url).pathname !== SOCKET_PATH) {
+      return exportRuns(request, this.env.FLIGHT_RUN_EXPORT_TOKEN, this.archive.store);
+    }
     if (this.connections.size >= MAX_CONNECTIONS) {
       return new Response('Flight room server is busy', { status: 503 });
     }

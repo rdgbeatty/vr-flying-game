@@ -1,3 +1,4 @@
+import { copyRunStats } from '../copy-run-stats.ts';
 import type { Archetype } from '../../shared/aircraft.ts';
 import { element } from '../dom.ts';
 import type { ClientSession } from '../session.ts';
@@ -26,7 +27,12 @@ export class DesktopLobby {
   constructor(session: ClientSession, options: Store<LobbyOptions>, settings: Store<CockpitSettings>,
     actions: DesktopLobbyActions, practice: boolean) {
     this.session = session;
-    this.menu = new LobbyMenu(session, options, settings, { copyInvite: actions.copyInvite, changed: actions.refresh },
+    this.menu = new LobbyMenu(session, options, settings, {
+      copyInvite: actions.copyInvite, changed: actions.refresh,
+      copyStats: async (summary) => {
+        if (await copyRunStats(summary)) session.setNotice('Run stats copied.');
+      },
+    },
       { platform: 'desktop', practice });
     element('lobby-back').onclick = () => this.view?.back?.();
     const field = element<HTMLInputElement>('code-input');

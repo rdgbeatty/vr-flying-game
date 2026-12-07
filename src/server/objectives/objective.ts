@@ -29,6 +29,8 @@ export interface CrewAircraft {
 export interface ObjectiveHost {
   readonly targets: readonly Target[];
   achieve?(id: string): void;
+  stage?(id: string): void;
+  assetDamage?(id: string, amount: number, position: Vec3): void;
   addScore(points: number): void;
   /** Completes the mission. */
   complete(): void;

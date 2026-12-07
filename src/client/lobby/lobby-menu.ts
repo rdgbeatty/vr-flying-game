@@ -1,3 +1,5 @@
+import type { RunSummary } from '../../shared/run-stats.ts';
+import { runSummaryLines } from '../run-summary-text.ts';
 import { aircraftDefinitions, archetypes, type Archetype } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
 import { activities, mission, missionBlocker, type Activity } from '../../shared/missions/catalog.ts';
@@ -59,6 +61,7 @@ export type LobbyPage = 'home' | 'join' | 'code' | 'restore' | 'hangar' | 'setti
 
 export interface LobbyMenuActions {
   copyInvite(): void;
+  copyStats?(summary: RunSummary): void;
   /** Navigation or an option changed: redraw and update the game-directory subscription. */
   changed(): void;
   recenter?(): void;
@@ -278,7 +281,10 @@ export class LobbyMenu {
     ];
     const title = roomTitle(snapshot);
     if (snapshot.phase !== 'briefing') return this.flightView(snapshot, status, title, extras);
-    const notes = [...missionBrief(snapshot.plan), sharedSummary(session), suggestionText(session), snapshot.issue]
+    const previous = session.lastRun;
+    if (previous) this.addCopyStats(extras, previous);
+    const notes = [...missionBrief(snapshot.plan), sharedSummary(session), suggestionText(session), snapshot.issue,
+      ...(previous ? runSummaryLines(previous) : [])]
       .filter((line): line is string => Boolean(line));
     return {
       title, detail: status || (session.hosting ? 'Choose the mission and aircraft, then launch.' :
@@ -351,6 +357,11 @@ export class LobbyMenu {
   }
 
   /** A player out of their seat during a flight: rejoin, and the host's mission controls. */
+  private addCopyStats(tiles: MenuTile[], stats: RunSummary) {
+    const { copyStats } = this.actions;
+    if (copyStats) tiles.push({ id: 'copy-stats', label: 'Copy stats', size: 'small', run: () => copyStats(stats) });
+  }
+
   private flightView(snapshot: Snapshot, status: string, title: string, extras: MenuTile[]): MenuView {
     const { session } = this;
     const seats: MenuTile[] = snapshot.seats.filter((seat) => !seat.occupant).map((seat) => ({
@@ -368,10 +379,12 @@ export class LobbyMenu {
       host.push({ id: 'briefing', label: 'Back to briefing', size: 'tile', run: () => session.openBriefing() });
     }
     const earnings = earningsSummary(snapshot, session.earnings);
+    const stats = snapshot.phase === 'debrief' ? session.debriefStats : session.lastRun;
+    if (stats) this.addCopyStats(extras, stats);
     return {
       title, detail: status || `${phaseNames[snapshot.phase]} · ${seats.length ? 'Take a seat to rejoin the flight.' :
         'Waiting for the host to return to the briefing.'}`,
-      notes: earnings ? [earnings] : [], sections: [{ tiles: seats }, { tiles: host }, { tiles: extras }],
+      notes: [...(earnings ? [earnings] : []), ...(stats ? runSummaryLines(stats) : [])], sections: [{ tiles: seats }, { tiles: host }, { tiles: extras }],
     };
   }
 

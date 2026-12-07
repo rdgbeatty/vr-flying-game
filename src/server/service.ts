@@ -1,3 +1,4 @@
+import type { RunStats } from './run-stats.ts';
 import { STEP } from '../shared/flight.ts';
 import { isGrounded, type FlightState } from '../shared/flight-state.ts';
 import type { ServicePoint } from '../shared/maps.ts';
@@ -18,24 +19,30 @@ export function createService(weapons?: WeaponReadout, crew?: CrewReadout) {
 const roundsThisTick = (capacity: number, tick: number) =>
   Math.floor(capacity * tick / serviceTicks) - Math.floor(capacity * (tick - 1) / serviceTicks);
 
-function repairAndRearmAircraft(aircraft: Aircraft) {
+function repairAndRearmAircraft(aircraft: Aircraft, stats?: RunStats) {
   const { service: { ticks, pilotCapacity, crewCapacity }, weapons, crew } = aircraft;
   if (weapons && pilotCapacity) {
     for (const weapon of pilotWeapons) {
       const capacity = pilotCapacity[weapon], remaining = weapons[weapon];
       if (capacity !== null && remaining !== null) {
         weapons[weapon] = Math.min(capacity, remaining + roundsThisTick(capacity, ticks));
+        if (stats) stats.restore(aircraft.spawn.id, weapons[weapon]! - remaining, aircraft.config.weaponMounts![weapon].id);
       }
     }
   }
   if (crew && crewCapacity) {
     for (const weapon of crewWeapons) {
       const capacity = crewCapacity[weapon];
-      crew.ammo[weapon] = Math.min(capacity, crew.ammo[weapon] + roundsThisTick(capacity, ticks));
+      const remaining = crew.ammo[weapon];
+      crew.ammo[weapon] = Math.min(capacity, remaining + roundsThisTick(capacity, ticks));
+      if (stats && crew.ammo[weapon] > remaining) stats.restore(aircraft.spawn.id,
+        crew.ammo[weapon] - remaining, aircraft.config.crewMounts![weapon]!.id);
     }
   }
   const capacity = aircraft.config.health;
-  aircraft.health = Math.min(capacity, aircraft.health + roundsThisTick(capacity, ticks));
+  const health = aircraft.health;
+  aircraft.health = Math.min(capacity, health + roundsThisTick(capacity, ticks));
+  stats?.restore(aircraft.spawn.id, aircraft.health - health);
 }
 
 function friendlyServicePoint(state: FlightState, points: readonly ServicePoint[]) {
@@ -48,16 +55,19 @@ function friendlyServicePoint(state: FlightState, points: readonly ServicePoint[
   }
 }
 
-export function stepService(aircraft: Aircraft, points: readonly ServicePoint[]) {
+export function stepService(aircraft: Aircraft, points: readonly ServicePoint[], stats?: RunStats) {
   const { service } = aircraft;
   const point = aircraft.health > 0 ? friendlyServicePoint(aircraft.state, points) : undefined;
   if (point !== service.point) {
+    stats?.endService(aircraft.spawn.id, false);
+    if (point) stats?.startService(aircraft.spawn.id, point.label, aircraft.state.position);
     service.point = point;
     service.ticks = 0;
   }
   if (point && service.ticks < serviceTicks) {
     service.ticks++;
-    repairAndRearmAircraft(aircraft);
+    repairAndRearmAircraft(aircraft, stats);
+    if (service.ticks === serviceTicks) stats?.endService(aircraft.spawn.id, true);
   }
 }
 

@@ -15,7 +15,7 @@ export interface AATarget {
 }
 
 type FlakEvent = (tick: number, kind: 'aa-fire' | 'flak-burst' | 'aircraft-hit',
-  aircraft: string, position: Vec3, end?: Vec3) => void;
+  aircraft: string, position: Vec3, end?: Vec3, damage?: number) => void;
 type AATuning = typeof aaTuning[keyof typeof aaTuning];
 
 const speed = 165;
@@ -96,9 +96,10 @@ export class AntiAir {
         closest = along;
       }
       if (hit) {
-        hit.health = Math.max(0, hit.health - this.tuning.damage);
+        const before = hit.health;
+      hit.health = Math.max(0, hit.health - this.tuning.damage);
         this.event(tick, 'aircraft-hit', hit.spawn.id,
-          [x + dx * closest, y + dy * closest, z + dz * closest], shell.from);
+          [x + dx * closest, y + dy * closest, z + dz * closest], shell.from, before - hit.health);
       } else if (end < shell.distance) {
         i++;
         continue;

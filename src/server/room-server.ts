@@ -1,3 +1,4 @@
+import type { RunArchive } from './run-archive.ts';
 import type { HealthCursor } from './objectives/scripted.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { STEP } from '../shared/flight.ts';
@@ -21,7 +22,7 @@ function randomHex(bytes: number) {
 interface Connection {
   send: (message: string) => void;
   canSendSnapshot?: () => boolean;
-  membership?: { room: Room; playerId: string; cursor: HealthCursor };
+  membership?: { room: Room; playerId: string; cursor: HealthCursor; lastRun?: string };
   headset?: { id: string; nextReportAt: number; nextHeadlineAt: number };
   profile?: string;
   openingProfile?: boolean;
@@ -34,16 +35,18 @@ export class RoomServer {
   private readonly diagnostics?: FlightDiagnostics;
   private readonly maxRooms: number;
   private readonly profiles?: Profiles;
+  private readonly archive?: RunArchive;
   private last = performance.now();
   private carry = 0;
   private published = this.last;
   private pendingAwards: { room: Room; run: number; award: Award }[] = [];
   private retryAwardsAt = 0;
 
-  constructor(diagnostics?: FlightDiagnostics, maxRooms = 100, profiles?: Profiles) {
+  constructor(diagnostics?: FlightDiagnostics, maxRooms = 100, profiles?: Profiles, archive?: RunArchive) {
     this.diagnostics = diagnostics;
     this.maxRooms = maxRooms;
     this.profiles = profiles;
+    this.archive = archive;
   }
 
   get hasRooms() { return this.rooms.size > 0; }
@@ -92,6 +95,14 @@ export class RoomServer {
       message ??= JSON.stringify(this.listedGames());
       connection.send(message);
     }
+  }
+
+  private sendRunSummary(connection: Connection) {
+    const membership = connection.membership;
+    const summary = membership?.room.lastRun;
+    if (!membership || !summary || membership.lastRun === summary.id) return;
+    connection.send(JSON.stringify({ type: 'run-summary', room: membership.room.code, summary } satisfies ServerMessage));
+    membership.lastRun = summary.id;
   }
 
   private sendEarnings(connection: Connection, room: Room) {
@@ -212,7 +223,7 @@ export class RoomServer {
         let code: string;
         do { code = randomHex(5).toUpperCase(); } while (this.rooms.has(code));
         room = new Room(code, {
-          mode: message.mode, listed: message.listed === true,
+          mode: message.mode, listed: message.listed === true, archive: this.archive,
           award: (run, award) => this.pendingAwards.push({ room: room!, run, award }),
         });
         this.rooms.set(code, room);
@@ -224,7 +235,7 @@ export class RoomServer {
       }
       if (!room) return error('Room not found. Check the code or create a new room.');
       const playerId = crypto.randomUUID();
-      if (!room.join(playerId)) return error('The room already has two players.');
+      if (!room.join(playerId, now)) return error('The room already has two players.');
       if (room.mode === 'arcade' && connection.profile && profile && !room.setProfile(playerId, connection.profile, profile)) {
         room.leave(playerId, now);
         return error('This flight profile is already in the room.');
@@ -235,7 +246,10 @@ export class RoomServer {
         ...(this.diagnostics ? { headsetLogging: true } : {}),
       });
       this.sendEarnings(connection, room);
-      if (connection.canSendSnapshot?.() !== false) send(room.snapshot(connection.membership.cursor));
+      if (connection.canSendSnapshot?.() !== false) {
+        this.sendRunSummary(connection);
+        send(room.snapshot(connection.membership.cursor));
+      }
       if (room.listed) this.publishGames();
       return;
     }
@@ -269,6 +283,13 @@ export class RoomServer {
     }
   }
 
+  close() {
+    const now = performance.now();
+    for (const room of this.rooms.values()) room.close(now);
+    this.archive?.close(now);
+    this.rooms.clear();
+  }
+
   advance() {
     const now = performance.now();
     const gap = now - this.last;
@@ -277,7 +298,10 @@ export class RoomServer {
     this.diagnostics?.scheduler(now, gap, due - this.carry);
     this.last = now;
     for (const [code, room] of this.rooms) {
-      if (room.emptySince !== null && now - room.emptySince > ROOM_GRACE_MS) this.rooms.delete(code);
+      if (room.emptySince !== null && now - room.emptySince > ROOM_GRACE_MS) {
+        room.close(now);
+        this.rooms.delete(code);
+      }
     }
     let directoryChanged = false;
     for (; this.carry >= STEP_MS; this.carry -= STEP_MS) {
@@ -287,6 +311,7 @@ export class RoomServer {
         if (room.listed && room.players.size && room.phase !== phase) directoryChanged = true;
       }
     }
+    this.archive?.advance(now);
     this.saveAwards(now);
     if (directoryChanged) this.publishGames();
     if (now - this.published < SNAPSHOT_MS) return;
@@ -296,6 +321,7 @@ export class RoomServer {
       const membership = connection.membership;
       if (!membership || connection.canSendSnapshot?.() === false) continue;
       const { room, cursor } = membership;
+      this.sendRunSummary(connection);
       if (mission(room.activity).theater) {
         connection.send(JSON.stringify(room.snapshot(cursor)));
         continue;

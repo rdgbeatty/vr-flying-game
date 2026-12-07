@@ -494,11 +494,12 @@ class FlightGame {
   }
 
   private syncOutcome() {
-    const { snapshot, seat } = this.session;
+    const { snapshot, seat, debriefStats } = this.session;
     const notice = snapshot && seat.flight && !this.returningToLobby ?
-      flightOutcomeText(snapshot, seat.flight, snapshot.strike?.run === this.dismissedOutcomeRun) : undefined;
+      flightOutcomeText(snapshot, seat.flight, snapshot.strike?.run === this.dismissedOutcomeRun, debriefStats?.outcome) : undefined;
     if (notice && !this.outcome.active) this.suspend();
-    this.outcome.show(notice, this.xr.active, Boolean(notice?.kind === 'failed' && seat.capabilities.host && !snapshot?.issue));
+    const canRetry = (notice?.kind === 'failed' || notice?.kind === 'ended') && seat.capabilities.host && !snapshot?.issue;
+    this.outcome.show(notice, this.xr.active, canRetry, notice && notice.kind !== 'respawn' ? debriefStats : undefined);
   }
 
   private changeSeat(now: number) {

@@ -6,6 +6,10 @@ Use the [roadmap](docs/ROADMAP.md) for planned work. When a check passes, remove
 
 Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [headset playtest guide](docs/guides/headset-playtest.md) for setup and timing measurements.
 
+### Phase 10 headset playtest
+
+- **Mission run stats (ADR 56).** On the next two-player Theater strike, check that both seats can read the debrief without leaning. Compare the copied run ID, service stop and site timings against your notes and the owner timeline. [Playtest guide](docs/guides/headset-playtest.md#mission-run-stats)
+
 ### Phase 9 headset playtest
 
 For the wave 2 playtest, launch both [theater practice missions](docs/guides/missions.md#theater-practice).

@@ -1,14 +1,15 @@
+import type { RunOutcome } from '../shared/run-stats.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import type { AircraftSnapshot, Snapshot } from '../shared/protocol.ts';
 
 export interface FlightOutcomeNotice {
-  kind: 'complete' | 'failed' | 'respawn';
+  kind: 'complete' | 'failed' | 'ended' | 'respawn';
   title: string;
   detail: string;
 }
 
-export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, dismissed: boolean): FlightOutcomeNotice | undefined {
+export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, dismissed: boolean, outcome?: RunOutcome): FlightOutcomeNotice | undefined {
   const { strike, tick, phase } = snapshot;
   const loss = flight.lossCause === 'crash' ? 'You Crashed' : 'Aircraft Lost';
   if (flight.respawnAt !== undefined) {
@@ -16,6 +17,9 @@ export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, 
     return { kind: 'respawn', title: loss, detail: seconds > 0 ? `Respawning in ${seconds} s` : 'Respawning…' };
   }
   if (phase !== 'debrief') return;
+  if (outcome === 'ended-by-host' && !dismissed) {
+    return { kind: 'ended', title: 'Mission Ended', detail: mission(snapshot.plan.mission).label };
+  }
   if (strike?.complete) {
     if (dismissed) return;
     return { kind: 'complete', title: 'Mission Complete', detail: mission(snapshot.plan.mission).label };

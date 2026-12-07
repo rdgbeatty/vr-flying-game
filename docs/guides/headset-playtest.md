@@ -35,6 +35,30 @@ To analyze a session, export the events from Observability as CSV.
 - **Gaps.** Reports pause whenever the seat is not live: a loss and its 5-second respawn notice, a mission outcome, a seat change, a lesson step, or the headset menu. A pause restarts the 10-second window, so a 5-second pause leaves a gap of about 15–25 seconds. When both seats of one aircraft have a gap at the same moment, that usually marks a loss or a Retry.
 [6 December findings](../phase-10-plan.md#from-the-headset-timing-logs)
 
+## Mission run stats
+
+After an attempt, the room page and the cockpit show elapsed time, outcome, objectives, kills, weapon accuracy, losses and rearms. Use **Copy stats** on desktop to paste the summary and run ID into your notes.
+
+In Cloudflare, open **Workers & Pages → flight-sandbox-api → Observability** and filter for `mission-run`. Look for the run ID from the debrief. Export the filtered results as CSV for a playtest you want to keep. Locally, the same structured event is written to the headset diagnostics JSONL file. The detailed archive is retained for 30 days and can be exported separately.
+
+The owner export uses the `FLIGHT_RUN_EXPORT_TOKEN` Worker secret. Provision it with `npx wrangler secret put FLIGHT_RUN_EXPORT_TOKEN` during release and keep the same value in your shell environment. For a standalone local preview, set the variable before starting the server and pass its loopback base URL to each command. The local archive is in `.iwsdk/diagnostics/runs-<port>.sqlite`. IWSDK development writes `runs-dev-<port>.sqlite`. To export a development run, stop IWSDK and point the standalone preview at that database with `--run-archive-db`.
+
+```bash
+npm run mission-runs -- list --mission theater-strike --since 2026-12-06
+npm run mission-runs -- export RUN_ID --output theater-run.json
+npm run mission-runs -- report --input theater-run.json --output theater-run.html
+```
+
+Open the HTML report in a browser. Move the time slider or select a timeline time to locate that moment on the map. The report shows first arrival and kills by site, objective completion, service stops, damage, losses, and each aircraft's track. Filter the timeline to **Flight activity** to see when transit, circling, quiet flight and maneuvering under fire occurred. The time-by-activity table totals those estimates from 1 Hz samples and timed combat events. Use your notes to describe what the crew intended during those periods. Service records show health and rounds restored. If an attempt was interrupted by a server restart, the report ends at the most recent saved batch.
+
+The debrief renders on [desktop](../phase-10-evidence/desktop-debrief.png) and in the [headset emulator](../phase-10-evidence/iwer-debrief.png).
+
+For a two-client release check, set `FLIGHT_API_TEST_URL` to the Worker WebSocket URL and run:
+
+```bash
+node --experimental-strip-types --test --test-name-pattern='archives and exports one mission run' tests/socket.test.ts
+```
+
 ## Local headset testing over Wi-Fi
 
 Use these steps when serving a development build directly from your LAN. In this setup, the Node server serves the game files and multiplayer on the same hostname and port.

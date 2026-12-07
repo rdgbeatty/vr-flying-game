@@ -13,7 +13,9 @@
     <dialog id="flight-outcome" aria-labelledby="outcome-title" aria-describedby="outcome-detail">
       <h2 id="outcome-title" tabindex="-1"></h2>
       <p id="outcome-detail" aria-live="polite"></p>
+      <ul id="outcome-stats" hidden></ul>
       <div class="row">
+        <button id="outcome-copy-stats" type="button" hidden>Copy stats</button>
         <button id="outcome-continue" type="button" class="primary">Continue Flying</button>
         <button id="outcome-retry" type="button" class="primary">Retry Mission</button>
         <button id="outcome-menu" type="button">Return to Menu</button>
@@ -60,6 +62,7 @@
         <div id="arcade-flight" hidden>
           <p id="flight-earnings" aria-live="polite"></p>
         </div>
+        <p id="flight-run-stats" hidden></p>
         <button id="hold" type="button" hidden>Heading Hold</button>
         <div id="strike-panel" hidden>
           <p id="strike-status"></p>

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Sandbox run</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #eaf1f7; background: #0d1520; }
+  * { box-sizing: border-box; }
+  body { max-width: 1320px; margin: auto; padding: 1.5rem; }
+  h1, h2 { margin: 0 0 .5rem; }
+  p { margin: 0 0 1rem; }
+  header p, small { color: #b6c7d8; }
+  .main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr); gap: 1rem; }
+  section { background: #141f2c; border: 1px solid #34465a; border-radius: .6rem; padding: 1rem; }
+  canvas { width: 100%; height: auto; background: #0c1520; border-radius: .3rem; }
+  label { display: block; }
+  input[type=range] { width: 100%; accent-color: #75d6ff; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  td, th { text-align: left; border-bottom: 1px solid #34465a; padding: .35rem; }
+  #events { overflow: auto; max-height: 48rem; margin-top: .5rem; }
+  #events tr { cursor: pointer; }
+  #events tr[aria-current=true] { background: #29445b; }
+  button, select { padding: .2rem .4rem; font: inherit; color: inherit; background: #1b3043; border: 1px solid #56748e; border-radius: .2rem; }
+  @media (max-width: 760px) { .main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><p id="details"></p></header>
+<main class="main">
+  <section>
+    <h2>Flight path</h2>
+    <canvas id="map" width="960" height="580" aria-label="Flight paths and mission sites"></canvas>
+    <label for="time">Elapsed <output id="clock"></output></label>
+    <input type="range" id="time" value="0" min="0" step="any">
+    <p id="position" aria-live="off"></p>
+    <h2>Time by activity</h2>
+    <p><small>Categories use recorded flight and combat. Transit, quiet flight and maneuvering describe aircraft motion.</small></p>
+    <table id="activity"></table>
+    <h2>Objective sites</h2>
+    <table id="sites"></table>
+  </section>
+  <section>
+    <h2>Timeline</h2>
+    <label>Events <select id="filter">
+      <option value="milestones">Milestones</option><option value="all">All events</option>
+      <option value="combat">Combat</option><option value="service">Service</option>
+      <option value="activity">Flight activity</option>
+    </select></label>
+    <div id="events"><table><thead><tr><th>Time</th><th>Event</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+</main>
+<script id="run" type="application/json"><!-- Run data --></script>
+<script>
+  const find = id => document.getElementById(id);
+  const run = JSON.parse(find('run').textContent);
+  const { header, summary, geography } = run;
+  const order = (a, b) => a.ms - b.ms || a.tick - b.tick || a.order - b.order;
+  const samples = run.batches.flatMap(batch => batch.samples).sort(order);
+  const events = run.batches.flatMap(batch => batch.events).sort(order);
+  const time = find('time');
+  const end = Math.max(summary?.durationMs ?? 0, run.throughMs);
+  time.max = end;
+  const stamp = ms => {
+    const seconds = Math.floor(ms / 1000);
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  };
+  const clock = ms => stamp(ms) + '.' + String(Math.floor(ms % 1000)).padStart(3, '0');
+  const label = text => String(text ?? '').replaceAll('-', ' ');
+  const siteLabel = id => geography.sites[id]?.label ?? label(id);
+  const colors = ['#75d6ff', '#ffba76'];
+  const ids = [...new Set(samples.map(sample => sample.aircraft))];
+  const tracks = ids.map(id => samples.filter(sample => sample.aircraft === id));
+  const canvas = find('map');
+  const ctx = canvas.getContext('2d');
+  const sites = Object.entries(geography.sites);
+  const landmarks = [...new Map([...Object.values(geography.service ?? {}), ...Object.values(geography.airfields),
+    ...sites.map(([, site]) => site)].map(site => [site.label, site])).values()];
+  const points = [...samples.map(({ x, z }) => [x, z]), ...landmarks.map(({ position: [x, , z] }) => [x, z])];
+  for (const { position, targetPosition } of events) {
+    for (const point of [position, targetPosition]) if (point) points.push([point[0], point[2]]);
+  }
+  let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
+  for (const [x, z] of points) {
+    west = Math.min(west, x);
+    east = Math.max(east, x);
+    north = Math.min(north, z);
+    south = Math.max(south, z);
+  }
+  if (!points.length) [west, east, north, south] = [-500, 500, -500, 500];
+  const scale = Math.min((canvas.width - 126) / (east - west + 400), (canvas.height - 90) / (south - north + 400));
+  const screenX = x => canvas.width / 2 + (x - (west + east) / 2) * scale;
+  const screenY = z => canvas.height / 2 + (z - (north + south) / 2) * scale;
+  const continuous = (a, b) => a.generation === b.generation && b.tick - a.tick <= 40 && b.ms - a.ms <= 2200 &&
+    Math.hypot(a.x - b.x, a.z - b.z) < 330 &&
+    !gaps.get(b.aircraft)?.some(gap => gap.ms > a.ms && gap.ms <= b.ms);
+  const gaps = new Map(ids.map(id => [id, events.filter(event => event.aircraft === id && event.kind === 'track-gap')]));
+  let selected;
+  find('title').textContent = label(header.mission) + ' · ' + geography.map;
+  find('details').textContent = new Date(header.startedAt).toISOString() + ' · ' + label(summary?.outcome ?? run.status) +
+    ' · ' + stamp(end) + ' · ' + header.id + (summary?.traceIncomplete ? ' · Trace contains gaps' : '');
+  function dot(x, y, radius) { ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.fill(); }
+  function draw() {
+    const now = Number(time.value);
+    find('clock').value = clock(now);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#253448';
+    for (let x = Math.floor(west / 500) * 500; x <= east + 500; x += 500) {
+      ctx.beginPath(); ctx.moveTo(screenX(x), 0); ctx.lineTo(screenX(x), canvas.height); ctx.stroke();
+    }
+    for (let z = Math.floor(north / 500) * 500; z <= south + 500; z += 500) {
+      ctx.beginPath(); ctx.moveTo(0, screenY(z)); ctx.lineTo(canvas.width, screenY(z)); ctx.stroke();
+    }
+    ctx.font = '16px system-ui';
+    ctx.fillStyle = '#d6e3f0';
+    ctx.fillText('N ↑', 14, 27);
+    ctx.fillText('500 m grid', 14, 51);
+    for (const { label, position: [x, , z], friendly } of landmarks) {
+      ctx.fillStyle = friendly === false ? '#ffa792' : '#d6e3f0';
+      dot(screenX(x), screenY(z), 4);
+      ctx.fillText(label, screenX(x) + 8, screenY(z) - 8);
+    }
+    const positions = [];
+    tracks.forEach((track, index) => {
+      ctx.strokeStyle = ctx.fillStyle = colors[index % colors.length];
+      ctx.lineWidth = 2;
+      for (const past of [false, true]) {
+        ctx.globalAlpha = past ? 1 : .2;
+        ctx.beginPath();
+        for (let i = 1; i < track.length; i++) {
+          const a = track[i - 1], b = track[i];
+          if ((b.ms <= now) !== past || !continuous(a, b)) continue;
+          ctx.moveTo(screenX(a.x), screenY(a.z)); ctx.lineTo(screenX(b.x), screenY(b.z));
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      const sample = track.findLast(sample => sample.ms <= now);
+      if (sample && now - sample.ms < 2200 && !gaps.get(sample.aircraft).some(gap => gap.ms > sample.ms && gap.ms <= now)) {
+        const x = screenX(sample.x), y = screenY(sample.z);
+        dot(x, y, 6);
+        ctx.fillText(sample.aircraft, x + 10, y + 14);
+        positions.push(sample.aircraft + ' ' + Math.round(sample.y) + ' m MSL · ' + Math.round(sample.speed) + ' m/s · ' + sample.mode);
+      }
+    });
+    if (selected) {
+      for (const [index, point] of [selected.position, selected.targetPosition].entries()) {
+        if (!point) continue;
+        ctx.fillStyle = index ? '#ffd676' : '#fff';
+        dot(screenX(point[0]), screenY(point[2]), 7);
+      }
+    }
+    find('position').textContent = positions.join(' / ') || 'No aircraft sample at this time';
+  }
+  function describe(event) {
+    if (event.kind === 'activity') {
+      return [event.aircraft, event.id, siteLabel(event.site), 'until ' + stamp(event.ms + event.durationMs)].filter(Boolean).join(' · ');
+    }
+    const id = event.kind === 'stage' ? geography.stages?.[event.id]?.text ?? label(event.id) : label(event.id);
+    const fields = [event.aircraft, label(event.kind), siteLabel(event.site), event.target, id,
+      label(event.weapon), label(event.source)];
+    if (event.kind === 'gunfire') fields.push(event.count + ' fired, ' + event.hits + ' hits');
+    if (event.kind === 'service-end') {
+      fields.push(stamp(event.durationMs) + (event.complete ? ' complete' : ' partial'));
+      if (event.amount) fields.push(event.amount + ' health repaired');
+      for (const [weapon, count] of Object.entries(event.restored ?? {})) fields.push(count + ' ' + label(weapon));
+    } else if (event.amount) fields.push(String(event.amount));
+    if (event.kind === 'crew-count') fields.push(String(event.count));
+    if (event.kind === 'impact') fields.push(event.hits ? 'hit' : 'miss');
+    return fields.filter(Boolean).join(' · ');
+  }
+  const combat = ['release', 'impact', 'gunfire', 'kill', 'threat', 'damage', 'loss', 'asset-damage'];
+  const detail = ['gunfire', 'threat', 'track-start', 'track-gap', 'seat', 'crew-count'];
+  function timeline() {
+    const filter = find('filter').value;
+    const rows = find('rows');
+    rows.replaceChildren();
+    const shown = allEvents.filter(e => filter === 'activity' && e.kind === 'activity' || filter === 'all' || filter === 'combat' && combat.includes(e.kind) ||
+      filter === 'service' && e.kind.startsWith('service') || filter === 'milestones' && e.kind !== 'activity' && !detail.includes(e.kind));
+    for (const event of shown) {
+      const row = rows.insertRow();
+      const button = document.createElement('button');
+      button.textContent = clock(event.ms);
+      button.onclick = () => {
+        rows.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        row.setAttribute('aria-current', 'true');
+        time.value = event.ms;
+        selected = event;
+        draw();
+      };
+      row.insertCell().append(button);
+      row.insertCell().textContent = describe(event);
+    }
+  }
+  function table(id, headings, rows) {
+    const head = find(id).createTHead().insertRow();
+    for (const heading of headings) {
+      const cell = document.createElement('th'); cell.scope = 'col'; cell.textContent = heading; head.append(cell);
+    }
+    const body = find(id).createTBody();
+    for (const values of rows) {
+      const row = body.insertRow();
+      for (const value of values) row.insertCell().textContent = value;
+    }
+  }
+  const intervals = [];
+  const activities = tracks.flatMap((track, index) => {
+    const totals = new Map();
+    const relevant = events.filter(e => e.aircraft === ids[index] && combat.includes(e.kind));
+    let cursor = 0, threat = -Infinity, engagement = -Infinity, interval;
+    for (let i = 1; i < track.length; i++) {
+      const a = track[i - 1], b = track[i];
+      while (cursor < relevant.length && relevant[cursor].ms <= b.ms) {
+        const event = relevant[cursor++];
+        if (event.kind === 'threat' || event.kind === 'damage') threat = event.ms;
+        else engagement = event.ms;
+      }
+      if (!continuous(a, b)) { interval = undefined; continue; }
+      const turn = Math.abs(((b.heading - a.heading + 540) % 360) - 180);
+      const activity = b.grounded ? 'Grounded' : b.ms - threat < 6500 ?
+        (Math.abs(b.bank) > 25 || turn > 12 ? 'Maneuvering under fire' : 'Under fire') :
+        b.ms - engagement < 5000 ? 'Engaged' : b.site && (Math.abs(b.bank) > 18 || turn > 10) ? 'Circling near a site' :
+        b.site ? 'Quiet near a site' : b.speed > 20 && turn < 10 ? 'Transit' : 'Quiet flight';
+      totals.set(activity, (totals.get(activity) ?? 0) + b.ms - a.ms);
+      if (!interval || interval.id !== activity || interval.site !== b.site) {
+        interval = { kind: 'activity', aircraft: ids[index], id: activity, site: b.site, ms: a.ms, tick: a.tick,
+          order: 0, position: [a.x, a.y, a.z] };
+        intervals.push(interval);
+      }
+      interval.durationMs = b.ms - interval.ms;
+      interval.targetPosition = [b.x, b.y, b.z];
+    }
+    return [...totals].sort((a, b) => b[1] - a[1]).map(([activity, ms]) => [ids[index], activity, stamp(ms)]);
+  });
+  table('activity', ['Aircraft', 'Activity', 'Time'], activities);
+  const withGroups = Object.keys(geography.objectiveGroups ?? {}).length > 0;
+  const siteHeadings = ['Site', 'First arrival', 'First kill', ...(withGroups ? ['Objective kills', 'Other kills'] : ['Kills']), 'Objective'];
+  table('sites', siteHeadings, sites.map(([id, site]) => {
+    const arrival = events.find(e => e.kind === 'site-enter' && e.site === id);
+    const kills = events.filter(e => e.kind === 'kill' && e.site === id);
+    const groups = geography.objectiveGroups?.[id] ?? [];
+    const primary = kills.filter(e => groups.includes(e.group));
+    const objective = events.find(e => e.kind === 'objective' && e.id === id);
+    return [site.label, arrival ? stamp(arrival.ms) : '—', kills.length ? stamp(kills[0].ms) : '—',
+      ...(withGroups ? [primary.length, kills.length - primary.length] : [kills.length]),
+      objective ? stamp(objective.ms) : geography.objectives[id] ? 'Open' : '—'];
+  }));
+  const allEvents = [...events, ...intervals.filter(interval => interval.durationMs >= 1500)].sort(order);
+  find('filter').onchange = timeline;
+  time.oninput = () => { selected = undefined; draw(); };
+  timeline();
+  draw();
+</script>
+</body>
+</html>

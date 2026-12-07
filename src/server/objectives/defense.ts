@@ -128,8 +128,12 @@ export class DefenseObjective implements Objective {
       return;
     }
     if (!lead || finished) return;
+    const stage = this.sortie.state.stage;
+    host.stage?.(stage);
     this.sortie.step(lead, host.targets as Target[], (from, damage) => host.fireAtLead(from, damage));
+    if (stage !== this.sortie.state.stage) host.stage?.(this.sortie.state.stage);
     if (this.sortie.state.stage === 'secured') {
+      host.achieve?.('exit');
       host.addScore(SECURED_POINTS);
       host.complete();
       host.clearDrops();
@@ -152,6 +156,8 @@ export class DefenseObjective implements Objective {
 
   payloadDelivered(host: ObjectiveHost) {
     this.sortie.delivered();
+    host.stage?.(this.sortie.state.stage);
+    host.achieve?.('payload');
     host.addScore(PAYLOAD_POINTS);
   }
 

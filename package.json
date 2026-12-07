@@ -16,7 +16,8 @@
     "preview": "node --experimental-strip-types src/server/start.ts --host 127.0.0.1",
     "dev:lan": "node --experimental-strip-types src/server/start.ts",
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test \"tests/*.test.ts\"",
-    "test:browser": "node --experimental-strip-types tests/browser.ts"
+    "test:browser": "node --experimental-strip-types tests/browser.ts",
+    "mission-runs": "node --experimental-strip-types scripts/mission-runs.ts"
   },
   "dependencies": {
     "@iwsdk/core": "1.1.0",
