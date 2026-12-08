@@ -8,6 +8,15 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
+- **Pilot bombing (ADR 62).** Fly Low-level strike in the Bulwark, then Theater strike as a crew.
+  - Dive at a target at 30–40° from about 100 m. Check that the ring shows just above the objective strip, turns green on the target, and that the plate reads **DROP NOW**.
+  - Release with the throttle hand's trigger while holding the throttle. Check that it never fires by accident when you grab or let go of the lever, and that A/X on the stick hand still drops.
+  - Read **BOMB 3 · BOMB COOLING** on the plate after a drop.
+  - Judge the arcade fall (4 m/s²). Does a dive feel right? Is pulling out of it safe? Is the 500 m lob from a level drop at 100 m acceptable near AA? Should the ring sit higher?
+  - Try a convoy truck to check that the ring leads moving targets.
+  - Repeat in the Kestrel and the Lantern pilot seat, and with **Stick on left**.
+
+  [ADR 62](docs/adr/62-pilot-bombing.md)
 - **Line up after service (ADR 61).** Land at Gull Field in the Bulwark with a crewmate, stop and wait for service to complete. Check that the map's prompt catches the pilot's eye, that YES is easy to press with a hand and the trigger, and that both seats fade out and back in comfortably. The aircraft should face down the runway the way it landed, held by the brakes until the throttle comes up. Also try the crew screen's Line up tile. [ADR 61](docs/adr/61-line-up-after-service.md)
 - **Airfield identification (ADR 58).** In a two-seat Hollow Coast sortie, read the red **North Field · ENEMY** runway and white X, and the green **Ridge Strip · REARM** mark, from the pilot's moving map. Note whether North Field's two labels and the range-ring label crowd each other. Fly a low, slow approach to North Field and read **ENEMY FIELD · NO REARM** on the annunciator. Touch down and check the pilot's head-up alert and both crew screens for **NO REARM HERE · ENEMY FIELD**. At Ridge Strip, check that the enemy warning clears and the normal service readout appears after stopping. [ADR 58](docs/adr/58-airfield-identification.md)
 - **Gun sights on target (ADR 59).** In a pilot seat and each gunner station, bring the ring across a live target, including a crossing drone or vehicle. Check that the green ring reads clearly in stereo before firing and goes back to amber on a miss, through a ridge, out of range or on an empty gun. Check that the pilot’s weapons plate lights with the ring, that the Portside scope tracks the same shot through each zoom level, and that the Lantern’s blocked arc still shows the interrupter. [ADR 59](docs/adr/59-gun-sight-on-target.md)

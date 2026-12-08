@@ -15,7 +15,7 @@ import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
-import { bombLanding, bombRadius, tracerSpeed, tracerStart } from '../shared/weapons.ts';
+import { bombHeight, bombLanding, bombRadius, tracerSpeed, tracerStart } from '../shared/weapons.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
@@ -210,6 +210,8 @@ export class StrikeView {
   flakUntil = 0;
   hitUntil = 0;
   dropReady = false;
+  private readonly bombRelease: Vec3 = [0, 0, 0];
+  private readonly bombImpact: Vec3 = [0, 0, 0];
 
   constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group) {
     this.prototypes = { unarmored: models[0].clone(), armored: armoredModels[0].clone(), bunker: bunkerModels[0].clone(),
@@ -375,17 +377,25 @@ export class StrikeView {
     if (!air && !snapshot.defense && bombMount && !observer && !snapshot.complete && flight?.weapons &&
       flight.weapons.bomb !== 0 && flight.weapons.bombReadyAt <= tick) {
       const offset = rotateVector(flight.orientation, ...bombMount.position);
-      const { to: point } = bombLanding([flight.position[0] + offset[0], flight.position[1] + offset[1], flight.position[2] + offset[2]],
-        rotateVector(flight.orientation, 0, 0, -1), terrain);
-      this.dropReady = snapshot.targets.some(({ id, health, position, active }) => {
+      const release = this.bombRelease;
+      for (let axis = 0; axis < 3; axis++) release[axis] = flight.position[axis] + offset[axis];
+      const { to: point, ticks: fall } = bombLanding(release, flight.velocity, terrain, this.bombImpact);
+      // Lead moving targets over the bomb's fall, as the gun sights do over a round's flight (ADR 59, ADR 62).
+      const seconds = fall / SIM_HZ;
+      this.dropReady = snapshot.targets.some(({ id, health, position, active }, index) => {
         if (active === false || !health) return false;
         const spec = this.targetSpec(snapshot, id);
         if (spec?.kind === 'air') return false;
         const [x, , z] = position ?? spec?.position ?? [Infinity, 0, Infinity];
-        return Math.hypot(x - point[0], z - point[2]) <= bombRadius;
+        const velocity = this.gunTargets[index]?.velocity;
+        return Math.hypot(x + (velocity?.[0] ?? 0) * seconds - point[0], z + (velocity?.[2] ?? 0) * seconds - point[2]) <=
+          bombRadius;
       });
       this.dropCue.visible = true;
       this.dropCue.position.set(point[0], point[1] + 0.28, point[2]);
+      // Grow the ring with distance so a long level drop still shows it a few degrees across.
+      const range = Math.hypot(point[0] - flight.position[0], point[1] - flight.position[1], point[2] - flight.position[2]);
+      this.dropCue.scale.setScalar(Math.max(1, range / 160));
       this.dropCue.material.color.setHex(this.dropReady ? cueReady : cueGold);
     }
     this.receiveEvents(snapshot.events, tick, now, flight, observer);
@@ -536,7 +546,7 @@ export class StrikeView {
       const t = clamp((tick - drop.start) / (drop.impact - drop.start), 0, 1);
       const height = drop.style ?
         drop.from[1] + (drop.to[1] - drop.from[1]) * t :
-        drop.from[1] + (drop.to[1] - drop.from[1]) * t * t;
+        bombHeight(drop.from, drop.to, (drop.impact - drop.start) / SIM_HZ, (tick - drop.start) / SIM_HZ);
       mesh.material.color.setHex(drop.style === 'enemy' ? 0xff6c48 :
         drop.style === 'pulse' ? 0x80eaff : 0xffbc68);
       mesh.scale.setScalar(drop.style === 'enemy' ? 1.4 : 0.85);

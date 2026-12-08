@@ -73,15 +73,21 @@ export function strikeProgress(strike: StrikeSnapshot, debrief = false, short = 
     strike.complete ? 'Strike complete' : `Targets ${destroyed}/${strike.targets.length}`;
 }
 
-export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: number, pilotPresent: boolean, glide = false) {
+export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: number, pilotPresent: boolean, glide = false,
+  dropReady = false) {
   const crew = flight.crew!;
   const guided = aircraftDefinitions[flight.archetype].crewMounts?.[crew.weapon]?.kind === 'guided';
   const lock = crew.designation ? `Lock ${crew.designation.toUpperCase()}` : 'No lock';
-  if (!gunner && flight.rotaryHold) {
-    return `Gun ${flight.weapons?.gun ?? 0} · ${flight.rotaryHold === 'hover' ? 'Hover hold' : 'Alt hold'}`;
-  }
   if (!gunner && flight.route) return `Route ${flight.headingHold ? 'on' : 'off'} · Leg ${flight.route.leg}/${flight.route.total}`;
-  if (!gunner) return `Gun ${flight.weapons?.gun ?? 0} · ${flight.headingHold ? 'Hold on' : guided ? lock : 'Ready'}`;
+  if (!gunner) {
+    // The pilot's own bombs and their cooldown come first: the crew pilot drops them (ADR 62).
+    const { weapons } = flight;
+    const bombs = weapons && aircraftDefinitions[flight.archetype].weaponMounts?.bomb ? ` · Bomb ${weapons.bomb ?? '∞'}` : '';
+    const hold = flight.rotaryHold ? flight.rotaryHold === 'hover' ? 'Hover hold' : 'Alt hold' : '';
+    const state = bombs && weapons!.bombReadyAt > tick ? 'Bomb cooling' : bombs && dropReady ? 'Drop now' :
+      hold || (flight.headingHold ? 'Hold on' : guided ? lock : 'Ready');
+    return `Gun ${weapons?.gun ?? 0}${bombs} · ${state}`;
+  }
   const state = glide ? 'In flight' : !pilotPresent ? 'Pilot away' : guided && !crew.designation ? lock :
     crew.readyAt[crew.weapon] > tick ? 'Cooling' : guided ? lock : 'Ready';
   return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}`;
@@ -158,8 +164,12 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
     const lines = [seat.rotaryPilot ? 'Grip the cyclic to fly and the collective for lift.' :
       'Grip the stick to fly and the throttle for power.'];
     if (seat.armedAircraft) lines.push('Trigger on the held stick fires the guns.');
-    if (seat.armedAircraft && !seat.payloadLocked && (!seat.crewPilot || seat.payloadPilot)) {
-      lines.push(`A or X on the stick hand ${seat.payloadPilot ? 'drops the payload' : 'drops a bomb'}: the guarded BOMB switch.`);
+    if (seat.armedAircraft && !seat.payloadLocked) {
+      // Crew pilots have no BOMB switch on the console (ADR 29); their triggers and A/X still drop (ADR 62).
+      const bombSwitch = !seat.crewPilot || seat.payloadPilot ? ', or the guarded BOMB switch' : '';
+      lines.push(`Trigger on the held ${seat.rotaryPilot ? 'collective' : 'throttle'} ${seat.payloadPilot ? 'drops the payload' : 'drops a bomb'}. ` +
+        `So does A or X on the stick hand${bombSwitch}.`);
+      if (!seat.payloadPilot) lines.push('Bombs keep your speed as they fall. Dive at the target to see the ring; green means on target.');
     }
     if (seat.crewPilot || seat.rotaryPilot) {
       lines.push(`A or X on the other hand: ${holdLabel(seat, flight)}, the HOLD switch.`);
@@ -187,8 +197,9 @@ function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, str
     const view = faces && faces !== 'forward' ? ` Give the gunner a clear view to ${faces}.` : '';
     return ` H toggles Route Assist.${view} Steer to take over. T restarts (host).`;
   }
-  if (seat.crewPilot) return ` Space fires · H toggles Heading Hold · T restarts (host).${holdAndFire}`;
-  if (strike) return ` Space fires guns · T restarts (host).${holdAndFire}${seat.payloadLocked ? '' : ' B or BOMB drops a bomb.'}`;
+  const bomb = !seat.armedAircraft || seat.payloadLocked ? '' : seat.crewPilot ? ' B drops a bomb.' : ' B or BOMB drops a bomb.';
+  if (seat.crewPilot) return ` Space fires · H toggles Heading Hold · T restarts (host).${holdAndFire}${bomb}`;
+  if (strike) return ` Space fires guns · T restarts (host).${holdAndFire}${bomb}`;
   return '';
 }
 
@@ -203,7 +214,8 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
   if (seat.flies) {
     if (seat.rotaryPilot) {
       return (flight?.health === undefined ? rotaryKeys : rotaryKeys.replace(' · R reset', '')) +
-        (seat.armedAircraft ? ' Space fires the fixed guns. In VR, squeeze trigger while grabbing the cyclic.' : '');
+        (seat.armedAircraft ? ' Space fires the fixed guns. In VR, squeeze trigger while grabbing the cyclic.' : '') +
+        (seat.armedAircraft && !seat.payloadLocked ? ' B drops a bomb.' : '');
     }
     return (flight?.health === undefined ? fixedWingKeys : fixedWingKeys.replace(' · R reset', '')) +
       pilotMissionHint(seat, flight, strike);
@@ -299,7 +311,7 @@ export function weaponStatus(strike: StrikeSnapshot, flight: AircraftSnapshot, s
   if (strike.defense && !seat.gunner) return defenseCue(strike, dropReady);
   const confirmed = hit ? ' · Hit confirmed' : '';
   if (flight.crew) return crewArsenal(flight, seat.gunner, tick, pilotPresent,
-    seat.gunner && strike.glides?.some((glide) => glide.aircraftId === flight.id)) + confirmed;
+    seat.gunner && strike.glides?.some((glide) => glide.aircraftId === flight.id), dropReady) + confirmed;
   const { gun, bomb, bombReadyAt } = flight.weapons ?? { gun: 0, bomb: 0, bombReadyAt: 0 };
   return `${pilotGunLabel(flight)} ${gun ?? '∞'} · Bomb ${bomb ?? '∞'}` +
     (confirmed || (bombReadyAt > tick ? ' · Bomb cooling' : dropReady ? ' · Drop now' : ''));

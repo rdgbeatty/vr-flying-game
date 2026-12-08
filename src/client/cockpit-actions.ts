@@ -18,6 +18,12 @@ export interface SeatControls {
   readonly seatSwitch: SeatSwitchOffer;
 }
 
+/**
+ * Whether the seat can release a bomb or payload, by any control. Crew pilots have no BOMB switch on the console
+ * (ADR 29) but release with the throttle hand's trigger, A/X on the stick hand or B on the keyboard (ADR 62).
+ */
+export const dropAvailable = ({ capabilities: seat }: SeatControls) => seat.armedAircraft && !seat.payloadLocked;
+
 export function switchVisible({ capabilities: seat, seatSwitch }: SeatControls, action: SwitchAction) {
   switch (action) {
     case 'recenter':

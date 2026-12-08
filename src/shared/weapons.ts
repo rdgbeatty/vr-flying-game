@@ -60,17 +60,10 @@ export function aimForFlight(x: number, y: number, z: number, velocity: readonly
 export const gunRange = { pilot: 360, observer: 480 } as const;
 /** Tracers light this far downrange, or sooner on a shorter shot, so they never start on the barrel. */
 export const tracerStart = 1;
-export const bombTravel = 82;
 export const bombRadius = 29;
 export const glideFlight = {
   speed: 60, turnRate: radians(25), minPitch: radians(-65), seconds: 20, radius: bombRadius,
 };
-
-export function bombPoint(from: Vec3, heading: Vec3): Vec3 {
-  const length = Math.hypot(heading[0], heading[2]);
-  return length < 0.01 ? [from[0], 0, from[2]] :
-    [from[0] + heading[0] / length * bombTravel, 0, from[2] + heading[2] / length * bombTravel];
-}
 
 // Pilot stations fire a fixed gun and drop bombs.
 
@@ -125,19 +118,38 @@ export interface CrewReadout {
   readyAt: Record<CrewWeapon, number>;
 }
 
-/** First contact on the arcade bomb's 35-tick parabola. Used for both the sight and the authoritative drop. */
-export function bombLanding(from: Vec3, heading: Vec3, terrain: Terrain) {
-  const to = bombPoint(from, heading);
-  to[1] = terrain.heightAt(to[0], to[2]);
-  const previous: Vec3 = [...from], next: Vec3 = [0, 0, 0];
-  const ticks = 35;
-  for (let tick = 1; tick <= ticks; tick++) {
-    const t = tick/ticks;
-    next[0] = from[0] + (to[0]-from[0])*t;
-    next[1] = from[1] + (to[1]-from[1])*t*t;
-    next[2] = from[2] + (to[2]-from[2])*t;
-    if (terrain.segmentBlocked(previous, next, next)) return { to: next, ticks: tick };
-    previous[0] = next[0]; previous[1] = next[1]; previous[2] = next[2];
+/**
+ * Pilot bombs keep the aircraft's velocity at release and fall under gravity (ADR 62), so in a dive the impact
+ * point sits just below the flight path. Gravity is an arcade 4 m/s²: with real gravity a 30° dive put the ring
+ * behind the Bulwark's glare shield, which leaves only about 3° clear below the line of sight. Now a 30–40° dive
+ * from 60–100 m puts it 1.5–3.5° below the flight path. One step per simulation tick (`SIM_HZ`).
+ */
+export const bombFlight = { gravity: 4, step: 1 / 30, maxTicks: 600 } as const;
+
+/**
+ * First contact on a released bomb's fall. Used for both the sight and the authoritative drop.
+ * Pass `out` from per-snapshot code to avoid allocating the landing point.
+ */
+export function bombLanding(from: Vec3, velocity: Vec3, terrain: Terrain, out: Vec3 = [0, 0, 0]) {
+  const { gravity, step, maxTicks } = bombFlight;
+  let px = from[0], py = from[1], pz = from[2];
+  for (let tick = 1; tick <= maxTicks; tick++) {
+    const t = tick * step;
+    out[0] = from[0] + velocity[0] * t;
+    out[1] = from[1] + velocity[1] * t - 0.5 * gravity * t * t;
+    out[2] = from[2] + velocity[2] * t;
+    bombSegmentStart[0] = px; bombSegmentStart[1] = py; bombSegmentStart[2] = pz;
+    if (terrain.segmentBlocked(bombSegmentStart, out, out)) return { to: out, ticks: tick };
+    px = out[0]; py = out[1]; pz = out[2];
   }
-  return { to, ticks };
+  out[1] = terrain.heightAt(out[0], out[2]);
+  return { to: out, ticks: maxTicks };
+}
+const bombSegmentStart: Vec3 = [0, 0, 0];
+
+/** Height of a pilot bomb `seconds` after release, rebuilt from the drop's ends and flight time. */
+export function bombHeight(from: Vec3, to: Vec3, flightSeconds: number, seconds: number) {
+  const { gravity } = bombFlight;
+  const climb = flightSeconds > 0 ? (to[1] - from[1] + 0.5 * gravity * flightSeconds * flightSeconds) / flightSeconds : 0;
+  return from[1] + climb * seconds - 0.5 * gravity * seconds * seconds;
 }

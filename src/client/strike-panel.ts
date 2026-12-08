@@ -80,7 +80,7 @@ export class StrikePanel {
       strike.defense ? `${defenseCue(strike, drop)} · ${strikeProgress(strike, debrief, true)} · ${strike.score} pts` :
       `${strikeProgress(strike, debrief, true)} · ${strike.score} pts`).toUpperCase();
     const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
-    status.weapons = flight.crew ? crewArsenal(flight, false, tick, true).toUpperCase() :
+    status.weapons = flight.crew ? crewArsenal(flight, false, tick, true, false, drop).toUpperCase() :
       strike && (weapons || !strike.defense) ?
         // Every fixed gun reads GUN here, so the plate fits; the desktop panel names it.
         `GUN ${weapons?.gun ?? '∞'} · BOMB ${weapons?.bomb ?? '∞'} ${state}`.trimEnd() : '';

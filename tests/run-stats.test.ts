@@ -147,7 +147,8 @@ test('real gun, bomb and glide impacts credit the firing seat and count multi-ki
   strike.fire('gun', 'blue', pose, weaponMounts!, weapons, 30);
   for (let tick = 31; tick < 44; tick++) strike.step(tick);
   assert.equal(targets[0].health, 0);
-  strike.fire('bomb', 'blue', pose, weaponMounts!, weapons, 44);
+  // Released at 90 m/s and sinking 3.5 m/s from 5 m, a bomb falls for 0.9 s and lands among the targets 82 m out (ADR 62).
+  strike.fire('bomb', 'blue', { ...pose, velocity: [0, -3.5, -90] }, weaponMounts!, weapons, 44);
   assert.doesNotMatch(JSON.stringify(strike.snapshot(null).drops), /"stats"/, 'flight snapshots carry no recording details');
   for (let tick = 45; tick < 81; tick++) strike.step(tick);
   assert.deepEqual(targets.slice(1, 3).map(target => target.health), [0, 0]);

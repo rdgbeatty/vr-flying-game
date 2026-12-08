@@ -8,12 +8,12 @@ import { fromMission, withMission } from '../src/shared/missions/plan.ts';
 import type { Profile, Unlock } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type AircraftSnapshot, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
-import { panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
+import { dropAvailable, panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
 import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
 import { readyAfterMenu } from '../src/client/menu-input.ts';
 import {
   airfieldWarning, controlGuide, healthAlarm, holdLabel, hudAlert, pilotHealth, strikeProgress, telemetry, waypointText,
-  weaponStatus,
+  weaponStatus, crewHelp,
 } from '../src/client/flight-text.ts';
 import { interdictionTheater } from '../src/shared/missions/theater/interdiction.ts';
 import {
@@ -807,6 +807,20 @@ test('flight text describes the seat', () => {
   const strike = seated('separate', 'strike', { a: 'blue/pilot' });
   const blue = deriveSeat(strike, 'a', undefined);
   assert.equal(weaponStatus(strike.strike!, blue.flight!, blue.capabilities, strike.tick, true, false, true), 'Gun 80 · Bomb 4 · Drop now');
+  // A crew pilot sees their own bombs and cooldown (ADR 62).
+  assert.match(weaponStatus(crew.strike!, pilot.flight!, pilot.capabilities, crew.tick, true, false, false), /^Gun \d+ · Bomb \d+ · Ready$/);
+  assert.match(weaponStatus(crew.strike!, pilot.flight!, pilot.capabilities, crew.tick, true, false, true), /^Gun \d+ · Bomb \d+ · Drop now$/);
+  const cooling = { ...pilot.flight!, weapons: { ...pilot.flight!.weapons!, bombReadyAt: crew.tick + 10 } };
+  assert.match(weaponStatus(crew.strike!, cooling, pilot.capabilities, crew.tick, true, false, false), /^Gun \d+ · Bomb \d+ · Bomb cooling$/);
+  const crewed = seated('shared', 'theater-strike', { a: 'blue/pilot', b: 'blue/observer' });
+  const theater = deriveSeat(crewed, 'a', undefined);
+  assert.ok(theater.capabilities.crewPilot && theater.capabilities.armedAircraft);
+  // A crew pilot has no BOMB switch on the console but can still drop (ADR 62).
+  assert.equal(switchVisible(controls(crewed, 'a'), 'drop'), false);
+  assert.equal(dropAvailable(controls(crewed, 'a')), true);
+  assert.equal(dropAvailable(controls(crewed, 'b')), false);
+  assert.match(controlGuide(theater.capabilities, theater.flight, crewed.strike), /B drops a bomb\./);
+  assert.ok(crewHelp(theater.capabilities, theater.flight).some((line) => /Trigger on the held throttle drops a bomb\. So does A or X on the stick hand\.$/.test(line)));
 });
 
 test('the map shows a training mission: the island, its runway, its targets and both aircraft', () => {

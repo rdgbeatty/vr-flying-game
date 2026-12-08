@@ -390,6 +390,8 @@ export class CockpitInput {
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
         this.flight.pitch = deadZone((hand.pose.z - hand.origin.z) * sensitivity / 0.13);
       } else if (hand.held === 'Throttle') {
+        // The throttle hand's trigger releases a bomb, as the stick's fires the gun (ADR 62). A/X on the stick still drops.
+        if (seat.armedAircraft && hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action('drop');
         // Integrate displacement since the last pose so regrabbing never jumps the lever.
         this.flight.throttle = clamp(this.flight.throttle + (hand.origin.z - hand.pose.z) * (seat.rotaryPilot ? 2.8 : 3.8), 0, 1);
         hand.origin.copy(hand.pose);
