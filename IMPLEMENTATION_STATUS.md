@@ -9,6 +9,15 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 ### Phase 10 headset playtest
 
 - **Site objectives (ADR 60).** Fly the Bulwark toward North Field in Theater strike. Read the target name and count on the waypoint and glare shield from the normal pilot position. On the map, distinguish the filled apron targets from the hollow AA guns and check whether the runway and site labels are easy to read together. Destroy a gun, then an apron target. Verify the count drops on the apron kill and check for the dim site checkmark when the last apron target goes down with AA still up. [ADR 60](docs/adr/60-site-objectives.md)
+- **Laser designator (ADR 63).** Fly Crew training, then Theater strike, as a two-player crew in the Bulwark, with the gunner in the nose.
+  - **Taking it.** Without being told how, can the gunner find the designator in its clip left of the yoke and take it with a squeeze? Is it comfortable to keep the right hand on the yoke while the left points? Letting go should return it to the clip. Try **Stick on left**, which puts the clip on the right.
+  - **Pointing.** Does the beam leave the lens where the hand points? Judge the beam's thickness and the dot's size from the gunner's seat, at 200 m and at 1 km.
+  - **Range.** Is the range beside the dot readable? Does the dot read clearly as green on a target in reach, white on ground in reach and amber beyond 600 m?
+  - **Firing.** Launch with the trigger and keep the dot on an AA gun while the pilot dodges. The missile should follow the dot and kill the gun with one hit. Then let go of the designator in flight: the missile should fly on and miss.
+  - **Labels and lamps.** Can the gunner read LASER on top and the two lamps on the back, and do the lamps go out as missiles are spent?
+  - **The pilot's view.** Does the pilot see the beam leave the nose and the dot on the ground, and does that help the crew talk about the target? The nose station sits under the pilot's panel, so the pilot cannot see the gunner's figure holding the designator. Is the beam enough, or should the Bulwark show the tool some other way?
+
+  [ADR 63](docs/adr/63-gunner-tools.md)
 - **Pilot bombing (ADR 62).** Fly Low-level strike in the Bulwark, then Theater strike as a crew.
   - Dive at a target at 30–40° from about 100 m. Check that the ring shows just above the objective strip, turns green on the target, and that the plate reads **DROP NOW**.
   - Release with the throttle hand's trigger while holding the throttle. Check that it never fires by accident when you grab or let go of the lever, and that A/X on the stick hand still drops.

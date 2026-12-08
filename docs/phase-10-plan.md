@@ -13,7 +13,7 @@
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
-| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator prototype built; briefs 10.8.1–10.8.5 open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
@@ -344,6 +344,82 @@ From the interview and the playtest notes, 4–6 December 2026.
 - The ADR records the roster and interactions.
 - The first tool, suggested to be the laser designator, is prototyped and tried in IWER.
 - Implementation briefs for the rest are added to this plan.
+
+**Owner choice, 8 December.** [ADR 63](adr/63-gunner-tools.md) records the full set of answers.
+- **Roster.** Each tool has one job and one grip:
+  - turret: aircraft, vehicles, soft targets
+  - laser designator and missile: armor and single targets
+  - glide bomb flown with a joystick: bunkers and AA clusters
+  - Seeker: aircraft and fast movers. It replaces the Pulse.
+  - The Burst cannon stays on the Portside and Lantern.
+- **Counters are soft.** The Arc repeater's armor rule goes, and the Swift keeps a faster gun with more rounds.
+- **Selecting.** Grab only, with one hand on the yoke and one on the tool.
+- **Pilot awareness.** The pilot learns about the gunner only from the world: the beam, the dot, and the tool in the crewmate's hand. Nothing about the gunner goes on the pilot's plate.
+- **Stations have character.** Handheld tools are the gunner's own kit.
+- **Upgrades.** A stabiliser and a lead pipper. Standoff comes through both a laser range upgrade and a long-range glide bomb, and range feedback comes first.
+- **No help cards.** Tools carry labels on the object.
+
+The designator prototype is on `p10/gunner-tools`. The briefs below cover the rest. Each one adds its AI decisions to ADR 63, uses the 10.8 branch name with a suffix, such as `p10/gunner-tools-seeker`, and uses the 10.8 ports.
+
+### 10.8.1 Range readouts
+
+**Agent.** Codex. **Owner decision.** Standoff needs range feedback first.
+- The turret sight shows the distance to its impact point beside the ring, using the designator's `RangeLabel` from `src/client/laser-view.ts`.
+- With the glide bomb selected, a cue shows whether a locked target is within glide reach. Reach depends on height: the bomb flies at 60 m/s for 20 s and descends at no more than 65°. The cue is green when the target is in reach and amber when it is not.
+- **Files.** `gun-sight.ts`, `laser-view.ts`, and a shared `glideReach(height, distance)` helper in `src/shared/weapons.ts`.
+- **Done when.** A test covers `glideReach`, IWER screenshots show both readouts, and the browser regression passes.
+
+### 10.8.2 The Seeker replaces the Pulse
+
+**Agent.** Claude, creative. **Stations.** The Bulwark nose and the Kestrel.
+- **The tool.** A short launcher tube with a sighting ring, held in one hand and pointed. It stows in a second clip on the free hand's side.
+- **Lock.** Held on an aircraft or vehicle within 8° and 480 m, it growls with a rising tone. After about 1 s the tone holds steady and the lock is set. Reuse the server's auto-lock (`lockTarget` in `src/server/strike.ts`) with the Seeker's ray instead of the turret's.
+- **Firing.** The trigger launches, and the missile flies to the locked target on its own. It is soft against armor and bunkers.
+- **Changes.** Remove `pulse` from `crewMounts` and the A/X cycle. Retire Pulse from the run stats weapon list.
+- **Files.** `src/shared/weapons.ts`, `src/server/strike.ts` and `room.ts`, `src/client/laser-view.ts` (generalise it to a tool view), `input.ts`, `game.ts`, and a new `src/scene-assets/seeker.scene-asset.ts`.
+- **Done when.**
+  - Tests cover the lock and launch.
+  - An IWER screenshot shows the lock.
+  - The browser regression's Pulse step uses the Seeker.
+  - The protocol version goes up.
+
+### 10.8.3 The glide stick, and grab only
+
+**Agent.** Claude. **After** 10.8.2.
+- **The tool.** A small joystick box in a clip on the stick hand's side. Grabbing it and pulling its trigger launches at the auto-lock, as today. Tilting the stick then flies the bomb, replacing the thumbstick steering. Letting go of the box leaves the bomb flying straight.
+- **Grab only.** Once the glide stick and the Seeker exist, remove A/X weapon cycling in VR. The yoke fires only the turret. Desktop keeps G.
+- **Files.** `input.ts`, `glide-view.ts`, `game.ts`, `flight-text.ts` and `strike.ts` (`cycle`), and a new scene asset.
+- **Done when.**
+  - Tests cover launching and steering from the stick's tilt.
+  - An IWER screenshot shows the stick in hand.
+  - The browser regression passes.
+  - A headset check covers steering by stick feel.
+
+### 10.8.4 The designator in the Kestrel and the Portside
+
+**Agent.** Codex.
+- Add `laser: 'laser-missile'` to the Kestrel's and the Portside's crew mounts.
+- Add a clip position for each station in `designatorClip` in `src/client/cockpit-layout.ts`, on the free hand's side and clear of the scope and the lever.
+- Add a launch point for each aircraft to `laserFlight`, or move the launch point onto the aircraft definition.
+- **Done when.** Room tests cover a launch from each station, IWER screenshots show each clip, and the airframe tests keep the clips inside the cabin.
+
+### 10.8.5 The Swift's repeater
+
+**Agent.** Codex. **Owner decision.** Remove the armor rule, raise the fire rate and the ammunition.
+- `arc-repeater` becomes `repeater`, labelled "Repeater". Set `cooldown: 3`, `ammo: 107` and `damage: 12`. That is 10 rounds a second for the same 10.7 s of fire as the standard gun.
+- Remove the `'arc'` shot effect and its armor exception in `projectileDamage`.
+- Remove the Arc repeater practice mission.
+- **Done when.** The catalog, strike and client tests pass with the practice mission gone, and the browser regression passes.
+
+### Carried into 10.9
+
+These are unlocks, so the progression interview prices and gates them:
+- the gunner's kit, meaning which handheld tools a new gunner owns
+- the laser range upgrade, about 1.2 km against the AA's 700 m
+- the long-range glide bomb
+- the turret stabiliser and the lead pipper
+
+Until then, every gunner carries every tool their station fits.
 
 ## 10.9 Progression and economy
 

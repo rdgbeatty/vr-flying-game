@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, CanvasTexture, CircleGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry,
+  CanvasTexture, CircleGeometry, ConeGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry,
   Quaternion, Vector3, type World,
 } from '@iwsdk/core';
 import type { Station } from '../shared/aircraft.ts';
@@ -71,14 +71,15 @@ class Beam {
 
   constructor(name: string) {
     this.root.name = name;
-    // A unit cone along +Y with its tip at the origin, scaled to the beam's length.
+    // A unit cone along +Y with its tip at the origin, scaled to the beam's length. Normal blending keeps it red over
+    // grass, where an additive red reads as the amber of the beyond-reach cue.
     const geometry = new ConeGeometry(1, 1, 10, 1, true).translate(0, -0.5, 0).rotateX(Math.PI);
     this.cone = new Mesh(geometry, new MeshBasicMaterial({
-      color: beamRed, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+      color: beamRed, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false, fog: false,
     }));
     this.cone.name = `${name} beam`;
     this.cone.frustumCulled = false;
-    this.dot = new Mesh(new CircleGeometry(0.011, 14), this.dotMaterial);
+    this.dot = new Mesh(new CircleGeometry(0.014, 14), this.dotMaterial);
     this.dot.name = `${name} dot`;
     this.dot.renderOrder = 1000;
     this.dot.frustumCulled = false;
@@ -115,7 +116,7 @@ class RangeLabel {
     this.canvas.width = 256;
     this.canvas.height = 64;
     this.texture = new CanvasTexture(this.canvas);
-    this.mesh = new Mesh(new PlaneGeometry(0.096, 0.024).translate(0.064, 0.016, 0), new MeshBasicMaterial({
+    this.mesh = new Mesh(new PlaneGeometry(0.24, 0.06).translate(0.144, 0.03, 0), new MeshBasicMaterial({
       map: this.texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
     }));
     this.mesh.name = 'Designator range';
@@ -130,7 +131,7 @@ class RangeLabel {
     this.color = color;
     const context = this.canvas.getContext('2d')!;
     context.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    context.font = 'bold 46px system-ui, sans-serif';
+    context.font = 'bold 52px system-ui, sans-serif';
     context.textBaseline = 'middle';
     context.lineWidth = 8;
     context.strokeStyle = 'rgba(0, 0, 0, 0.75)';

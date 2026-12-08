@@ -29,3 +29,36 @@
   - Its beam is on while it is held, and the trigger launches.
   - The missile goes wherever the dot goes. If the designator is let go, the missile flies straight on and is lost.
   - Missiles are few and decisive: two a sortie. Each kills an AA gun or an armored vehicle with one hit and a small blast, and flies about 4 s at its full range of about 600 m.
+
+**AI decision.** The designator prototype in the Bulwark nose:
+- **Numbers.** The laser missile does 60 damage, and AA guns and armor have 28 to 48 health, so one hit kills them. Bunkers have 72, so they stay the glide bomb's job. The 8 m blast catches a neighbour without clearing a site. The missile flies at 150 m/s, turns at up to 80°/s and is lost after 6 s. It launches from under the fuselage. It launches only when the dot is on terrain or a target within the 600 m reach, with nothing else in flight and after a 1.5 s cooldown. The beam reaches 2 km, so the gunner can range targets beyond reach.
+- **The beam on the wire.** While the designator is held, each aim message carries a seat-local ray in centimetres and thousandths, measured against the airframe, as the crew poses are ([`shared/laser.ts`](../../src/shared/laser.ts)). The server rebuilds the ray from the aircraft pose the gunner saw, using the same history as gunfire. It casts the ray against terrain and live targets and steers the missile to the spot. The snapshot returns the ray and spot for the pilot's view. Protocol 26.
+- **The tool itself.** It sits in a clip left of the yoke, or right of it with **Stick on left**. A squeeze within 10 cm takes it from the clip, and letting go returns it there. The beam leaves the lens along the controller's pointing ray, and the model sits at the grip. Desktop uses L to raise it, and Space to launch.
+- **Labels and lamps.** LASER is stencilled on a yellow plate on top. Two lamps on the back show the missiles left, and the next lamp shows amber while the missile cannot launch yet. Only the gunner sees the range beside the dot.
+- **The dot's colour.** It shows green on a target in reach, white on ground in reach, and amber beyond reach. The beam stays red, with normal blending so it does not turn amber over grass.
+- **Transitional A/X.** A/X still cycles the Pulse and glide until their grab tools exist ([10.8.2 and 10.8.3](../phase-10-plan.md#1082-the-seeker-replaces-the-pulse)).
+- **The other stations.** The Kestrel and the Portside get the designator in [10.8.4](../phase-10-plan.md#1084-the-designator-in-the-kestrel-and-the-portside).
+
+**Verification.** [`tests/laser.test.ts`](../../tests/laser.test.ts) covers:
+- the ray's wire format;
+- the seat-to-world frames;
+- a one-hit kill;
+- a missile following the dot, and a missile lost on release;
+- each launch refusal;
+- the room relaying and clearing the beam.
+
+IWER screenshots of a two-player Bulwark crew are in [phase-10-evidence](../phase-10-evidence/), with names starting `designator-`. They show:
+- the designator in its clip;
+- the designator taken and pointed at a truck 210 m away, with a green dot and range;
+- an amber dot at 767 m;
+- the launch, with one lamp out and the other amber;
+- the wreck.
+
+From the pilot's seat, the beam and a red dot show through the left glazing. Nothing about the gunner appears on the pilot's plate. The nose station is under the pilot's panel, so the pilot cannot see the gunner's figure holding the tool. The headset check asks the owner whether the beam is enough.
+
+Draw calls across both eyes:
+- With the designator stowed, it adds 14 of the gunner's 254.
+- Held, with the beam, dot and range label, it adds 20 of 262.
+- A crewmate's designator and beam add up to 18 to the pilot's view.
+
+All 234 Node tests pass, and the two-browser regression passes.
