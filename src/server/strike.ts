@@ -1,6 +1,6 @@
 import type { RunShot, RunStats } from './run-stats.ts';
 import type { WeaponId } from '../shared/weapons.ts';
-import { fireBlocked, muzzlePoint, wrapAngle, type AimMount, type Station } from '../shared/aircraft.ts';
+import { fireBlocked, muzzlePoint, wrapAngle, type AircraftDefinition, type AimMount, type Station } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
 import type { ShotPose } from './pose-history.ts';
 import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
@@ -363,17 +363,20 @@ export class StrikeRange {
 
   /**
    * Launches a laser missile at the held designator's dot, if the dot is within the missile's reach and no other
-   * of this aircraft's missiles is in flight. It leaves along the aircraft's nose and turns for the dot.
+   * of this aircraft's missiles is in flight. It leaves along the launcher bearing and turns for the dot.
    */
-  fireLaser(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number) {
+  fireLaser(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number,
+    launch: NonNullable<AircraftDefinition['laserLaunch']>) {
     const config = mounts.laser;
     const laser = this.designators.get(aircraftId);
     if (!config || this.finished || !laser?.struck || laser.distance > laserFlight.reach || this.hasMissile(aircraftId) ||
       crew.ammo.laser === 0 || crew.readyAt.laser > tick) return false;
-    const position = mountPosition(pose, laserFlight.launch);
+    const position = mountPosition(pose, launch.position);
+    const bearing = launch.heading ?? 0;
     const id = this.event(tick, 'drop', aircraftId, [...position], undefined, 'observer');
     this.missiles.set(id, {
-      id, kind: 'laser', aircraftId, position, heading: rotateVector(pose.orientation, 0, 0, -1), damage: config.damage,
+      id, kind: 'laser', aircraftId, position, heading: rotateVector(pose.orientation, -Math.sin(bearing), 0, -Math.cos(bearing)),
+      damage: config.damage,
       expires: tick + laserFlight.seconds * SIM_HZ, stats: this.stats?.fire(aircraftId, 'observer', config.id, id, [...position], false),
     });
     crew.ammo.laser--;
@@ -428,7 +431,7 @@ export class StrikeRange {
     const target = seeker?.locked ? seeker.target : undefined;
     if (!config || this.finished || !target?.health || target.active === false || crew.ammo.seeker === 0 ||
       crew.readyAt.seeker > tick) return false;
-    const position = mountPosition(pose, laserFlight.launch);
+    const position = mountPosition(pose, seekerFlight.launch);
     const id = this.event(tick, 'drop', aircraftId, [...position], undefined, 'observer');
     this.missiles.set(id, {
       id, kind: 'seeker', aircraftId, position, heading: [...seeker!.heading], damage: config.damage, target,

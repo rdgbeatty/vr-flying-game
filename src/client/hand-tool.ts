@@ -33,6 +33,7 @@ export class HandTool {
   readonly ray: LaserRay = [0, 0, 0, 0, 0, -1000];
   /** The lamps for the missiles left, lit green, and amber while one cools or flies. */
   private readonly lamps: MeshBasicMaterial[];
+  private readonly headOffset: readonly [number, number, number];
   private lampState = -1;
 
   /**
@@ -40,7 +41,8 @@ export class HandTool {
    * `headOffset`. Nodes marked `userData.lamp` keep their own materials so they can light, and those marked
    * `userData.moving` stay unmerged so they can move; `lampNames` are the missile lamps in order.
    */
-  constructor(model: Object3D, mateName: string, lampNames: readonly string[], private readonly headOffset: readonly [number, number, number]) {
+  constructor(model: Object3D, mateName: string, lampNames: readonly string[], headOffset: readonly [number, number, number]) {
+    this.headOffset = headOffset;
     // One draw per material; the lamps stay separate so they can light.
     mergeByMaterial(model, (node) => Boolean(node.userData.lamp || node.userData.moving));
     model.traverse((node) => {

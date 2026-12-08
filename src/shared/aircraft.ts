@@ -90,6 +90,8 @@ interface Airframe {
   bankLimit: number;
   weaponMounts?: PilotMounts;
   crewMounts?: CrewMounts;
+  /** Laser missile launcher in aircraft-local metres, with bearing left of the nose in radians. */
+  laserLaunch?: { position: Vec3; heading?: number };
   aimMount?: AimMount;
   gunner?: {
     station: GunnerStation;
@@ -148,12 +150,6 @@ const bellyBall: Vec3 = [0, -1.62, 2.4];
  */
 const pilotGuns = (gun: Vec3, weapon: 'fixed-gun' | 'arc-repeater' = 'fixed-gun') =>
   pilotMounts([weapon, gun], ['arcade-bomb', [0, -0.24, -0.8]]);
-/** The Kestrel's gunner has the turret and carries the Seeker in a clip; the glide bomb is the Bulwark's (ADR 63). */
-const noseGunner = crewMounts({ turret: 'nose-turret', seeker: 'seeker' });
-/** The Bulwark nose also carries the laser designator and the glide stick. */
-const bulwarkGunner = crewMounts({ turret: 'nose-turret', glide: 'glide-bomb', laser: 'laser-missile', seeker: 'seeker' });
-const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
-
 const trainer: FixedWingDefinition = {
   name: 'Trainer', health: 100, model: 'fixed-wing', liveries: ['bluePlane', 'orangePlane'], stations: [pilot],
   weaponMounts: pilotGuns([0, 0, -3.78]), bankLimit: radians(30),
@@ -171,7 +167,8 @@ export const aircraftDefinitions = {
     ...trainer, name: 'Bulwark', health: 120, liveries: ['bulwarkPlane'], stations: [
       { ...pilot, eye: [0, 1.12, -0.73] },
       { ...observer, eye: [0, 0.80, -2.84] },
-    ], crewMounts: bulwarkGunner,
+    ], crewMounts: crewMounts({ turret: 'nose-turret', glide: 'glide-bomb', laser: 'laser-missile', seeker: 'seeker' }),
+    laserLaunch: { position: [0, -1.05, -1.2] },
     // The nose ball fills the nose, so the pilot's gun sits in a chin fairing below it.
     weaponMounts: pilotGuns([0, -0.62, -3.75]),
     gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },
@@ -182,7 +179,9 @@ export const aircraftDefinitions = {
     },
   },
   fortress: {
-    ...trainer, name: 'Portside Gunship', health: 150, liveries: ['fortress'], weaponMounts: undefined, crewMounts: sideGunner,
+    ...trainer, name: 'Portside Gunship', health: 150, liveries: ['fortress'], weaponMounts: undefined,
+    crewMounts: crewMounts({ turret: 'side-turret', burst: 'burst-cannon', laser: 'laser-missile' }),
+    laserLaunch: { position: [-1.42, -0.67, 2.3], heading: Math.PI / 2 },
     // The pilot sits in the glazed nose. The gunner sits well aft of the high wing, facing a wide port window,
     // with the twin gun on a pintle at the sill just below eye level. The cabin between them is open.
     stations: [{ ...pilot, eye: [0, 1.0, -3.6] },
@@ -201,7 +200,8 @@ export const aircraftDefinitions = {
     },
   },
   bomber: {
-    ...trainer, name: 'Lantern Bomber', health: 180, liveries: ['bomber'], crewMounts: sideGunner,
+    ...trainer, name: 'Lantern Bomber', health: 180, liveries: ['bomber'],
+    crewMounts: crewMounts({ turret: 'side-turret', burst: 'burst-cannon' }),
     // The pilot's gun fires from the low point of the glazed nose.
     weaponMounts: pilotGuns([0, -0.25, -8.05]),
     stations: [{ ...pilot, eye: [0, 1.52, -3.15] },
@@ -225,7 +225,9 @@ export const aircraftDefinitions = {
   helicopter: {
     name: 'Kestrel helicopter', health: 110, model: 'rotary-wing', liveries: ['helicopter'],
     // The pilot's gun sits under the chin, below the gunner's nose turret.
-    weaponMounts: pilotGuns([0, -0.58, -2.95]), crewMounts: noseGunner,
+    weaponMounts: pilotGuns([0, -0.58, -2.95]),
+    crewMounts: crewMounts({ turret: 'nose-turret', laser: 'laser-missile', seeker: 'seeker' }),
+    laserLaunch: { position: [0, -0.96, -1.45] },
     stations: [{ ...pilot, eye: [-0.43, 0.8, -1.05] }, { ...observer, eye: [0.43, 0.8, -0.8] }],
     gunner: { station: 'helicopter-glazing', turret: 'crewTurret', faces: 'forward' },
     aimMount: { position: [0, 0.18, -2.47], yawLimit: 1.05, pitchLimit: 0.6 },

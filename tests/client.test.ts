@@ -75,7 +75,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(bulwark.designator, true, 'the Bulwark nose carries the laser designator');
   assert.equal(bulwark.seeker, true, 'and the Seeker');
   const kestrel = deriveSeat(seated('rotary', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
-  assert.deepEqual([kestrel.seeker, kestrel.designator], [true, false], 'the Kestrel gunner carries only the Seeker');
+  assert.deepEqual([kestrel.seeker, kestrel.designator], [true, true]);
   assert.equal(bulwark.poweredTurret, true);
   assert.equal(bulwark.flies, false);
   assert.equal(bulwark.host, false);
@@ -83,6 +83,8 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   const gunship = deriveSeat(seated('fortress', 'escort', { a: 'blue/observer' }), 'a', undefined).capabilities;
   assert.equal(gunship.scopeAvailable, true);
   assert.equal(gunship.windowGun, true);
+  assert.equal(gunship.designator, true);
+  assert.equal(gunship.gunChoice, true);
   assert.equal(gunship.poweredTurret, false);
 
   const bomber = deriveSeat(seated('bomber', 'defense', { a: 'blue/pilot' }), 'a', undefined).capabilities;

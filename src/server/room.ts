@@ -709,15 +709,18 @@ export class Room {
         return;
       }
       if (!aircraft.crew || !this.strike) return;
-      const { aimMount, crewMounts } = aircraft.config;
+      const { aimMount, crewMounts, laserLaunch } = aircraft.config;
       if (station.role !== 'observer' || !aimMount || !crewMounts) return;
       if (this.strike.hasGlide(aircraft.spawn.id)) return;
       if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts);
       if (!this.hasPilot(aircraft)) return;
       if (message.action === 'laser' || message.action === 'seeker') {
         const pose = aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state);
-        if (message.action === 'laser') this.strike.fireLaser(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick);
-        else this.strike.fireSeeker(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick);
+        if (message.action === 'laser' && laserLaunch) {
+          this.strike.fireLaser(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick, laserLaunch);
+        } else if (message.action === 'seeker') {
+          this.strike.fireSeeker(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick);
+        }
         return;
       }
       if (message.action === 'launch') {

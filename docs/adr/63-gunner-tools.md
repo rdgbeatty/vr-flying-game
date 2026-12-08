@@ -37,7 +37,6 @@
 - **Labels and lamps.** LASER is stencilled on a yellow plate on top. Two lamps on the back show the missiles left, and the next lamp shows amber while the missile cannot launch yet. Only the gunner sees the range beside the dot.
 - **The dot's colour.** It shows green on a target in reach, white on ground in reach, and amber beyond reach. The beam stays red, with normal blending so it does not turn amber over grass.
 - **Transitional A/X.** A/X cycled the turret and the glide bomb until the glide stick existed. [10.8.3](../phase-10-plan.md#1083-the-glide-stick-and-grab-only) removed it.
-- **The other stations.** The Kestrel and the Portside get the designator in [10.8.4](../phase-10-plan.md#1084-the-designator-in-the-kestrel-and-the-portside).
 
 **AI decision.** The Seeker ([10.8.2](../phase-10-plan.md#1082-the-seeker-replaces-the-pulse)), in the Bulwark nose and the Kestrel:
 - **Numbers.** Three Seekers a sortie, a 40-tick cooldown and 96 damage, so one hit kills an aircraft or a soft vehicle. Armor and bunkers take a quarter, so they stay the designator's and the glide bomb's jobs. The missile flies at 170 m/s, turns at up to 120°/s, is lost after 5 s and has a 6 m blast.
@@ -97,3 +96,7 @@ Draw calls across both eyes:
 - A crewmate's designator and beam add up to 18 to the pilot's view.
 
 All 234 Node tests pass, and the two-browser regression passes.
+
+**AI decision.** In [10.8.4](../phase-10-plan.md#1084-the-designator-in-the-kestrel-and-the-portside), the Kestrel clips the designator ahead of the moving map and above the Seeker. The Portside clips it above the window sill, across from the aim lever and scope. Both clips mirror with **Stick on left**. Laser launch positions live on the airframes. The Kestrel fires forward from between the skids, and the Portside fires toward the window's side from low on the port fuselage so the missile can turn toward nearby targets. The designator uses the existing protocol 28 aim and launch messages.
+
+Room tests exercise the beam relay, launch position and bearing in all three stations. Airframe tests check the stowed model in both handedness settings and the clearance from each launcher. [Kestrel clip in IWER](../phase-10-evidence/designator-kestrel-clip.png) · [Portside clip in IWER](../phase-10-evidence/designator-portside-clip.png)

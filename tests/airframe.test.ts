@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Euler, Group, Mesh, Object3D, Quaternion, Raycaster, Vector3, type Intersection } from '@iwsdk/core';
+import { Box3, Euler, Group, Mesh, Object3D, Quaternion, Raycaster, Vector3, type Intersection } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, muzzlePoint, poweredStation, type AircraftDefinition, type Archetype } from '../src/shared/aircraft.ts';
 import type { Vec3 } from '../src/shared/flight-math.ts';
 import { bluePlane, swiftPlane, bulwarkPlane } from '../src/scene-assets/aircraft.scene-asset.ts';
 import { bomber } from '../src/scene-assets/bomber.scene-asset.ts';
 import { crewTurret } from '../src/scene-assets/crew-turret.scene-asset.ts';
+import { designator, designatorLens } from '../src/scene-assets/designator.scene-asset.ts';
 import { fortress, portGun } from '../src/scene-assets/fortress.scene-asset.ts';
 import { helicopter } from '../src/scene-assets/helicopter.scene-asset.ts';
 import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior } from '../src/scene-assets/powered-nose.scene-asset.ts';
 import {
   assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, glideScreenSize, mapLineUpButton, mapScreenSize, type ConsoleSwitch,
 } from '../src/scene-assets/control-panel.scene-asset.ts';
-import { panelSpec } from '../src/client/cockpit-layout.ts';
+import { controlLocations, panelSpec, scopePlacement, toolClip } from '../src/client/cockpit-layout.ts';
+import { HandTool } from '../src/client/hand-tool.ts';
 import { poseTurretGimbal } from '../src/client/turret-pose.ts';
 
 // Airframe geometry from the seats: every eye is inside its hull, every forward view is clear, crew can see
@@ -210,6 +212,54 @@ test('the Portside gun clears the airframe, and fires level or down past the win
     }
   }
   assert.deepEqual(failures.slice(0, 8), []);
+});
+
+test('the Kestrel and Portside designators stow inside the cabin and clear of the controls', () => {
+  for (const archetype of ['helicopter', 'fortress'] as const) {
+    const station = aircraftDefinitions[archetype].stations[1];
+    const enclosure = visibleMeshes(shellOf(archetype));
+    for (const mirror of [false, true]) {
+      const clip = toolClip('laser', archetype, station.role, mirror, new Vector3());
+      const label = `${archetype}${mirror ? ' with Stick on left' : ''}`;
+      assert.ok(clip, `${label} needs a clip`);
+      assert.ok(mirror ? clip.x > 0 : clip.x < 0, `${label} clip goes on the free hand's side`);
+
+      const cockpit = new Group();
+      const model = designator.clone();
+      const tool = new HandTool(model, 'Crewmate designator', ['Designator lamp 1', 'Designator lamp 2'], designatorLens);
+      tool.stow(cockpit, clip);
+      const { min, max } = new Box3().setFromObject(model, true);
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+        const point = seatPoint(station.eye, station.heading, [x, y, z]);
+        assert.ok(enclosure.some((mesh) => insideMesh(mesh, point)), `${label} stowed designator leaves the cabin`);
+      }
+
+      const stickSide = mirror ? -1 : 1;
+      const aim = controlLocations.aim.clone();
+      aim.x *= stickSide;
+      assert.ok(clip.distanceTo(aim) > 0.27, `${label} clip and aim-grip grab areas overlap`);
+      const neighbor = archetype === 'fortress' ? new Vector3(...scopePlacement.position) :
+        toolClip('seeker', archetype, station.role, false, new Vector3())!;
+      neighbor.x *= stickSide;
+      assert.ok(clip.distanceTo(neighbor) > 0.2, `${label} clip is too close to the scope or Seeker`);
+    }
+  }
+});
+
+test('each laser missile launcher fires clear of the airframe', () => {
+  for (const archetype of archetypes) {
+    const definition: AircraftDefinition = aircraftDefinitions[archetype];
+    const launcher = definition.laserLaunch;
+    assert.equal(Boolean(launcher), Boolean(definition.crewMounts?.laser), `${archetype} needs a launcher for its designator`);
+    if (!launcher) continue;
+    const model = exteriors[archetype].clone();
+    model.add(placedTurret(definition));
+    model.updateMatrixWorld(true);
+    const direction = new Vector3(0, 0, -1).applyAxisAngle(new Vector3(0, 1, 0), launcher.heading ?? 0);
+    const ray = new Raycaster(new Vector3(...launcher.position), direction, 0, 5);
+    const hit = ray.intersectObjects(visibleMeshes(model), false)[0];
+    assert.equal(hit?.object.name, undefined, `${archetype} missile fires into its own ${hit?.object.name}`);
+  }
 });
 
 /** Meshes that may cross the forward view: thin frames, clear glazing, moving rotors and the gunner's own weapon. */

@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { aircraftDefinitions, type Station } from '../src/shared/aircraft.ts';
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
-import { radians, type Orientation, type Vec3 } from '../src/shared/flight-math.ts';
+import { radians, rotateVector, type Orientation, type Vec3 } from '../src/shared/flight-math.ts';
 import { DIRECTION_SCALE, laserWorld, quantizeLaser, readLaserRay, type LaserRay } from '../src/shared/laser.ts';
 import { maps } from '../src/shared/maps.ts';
 import { rangeTargets } from '../src/shared/missions/range.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { crewMounts as mountsFor, laserFlight, weapons } from '../src/shared/weapons.ts';
+import { laserFlight, weapons } from '../src/shared/weapons.ts';
 import { loadCrew, steerToward, StrikeRange } from '../src/server/strike.ts';
 
 const bulwark = aircraftDefinitions.bulwark;
@@ -72,16 +72,16 @@ test('aim messages carry a valid designator beam and refuse a malformed one', ()
 });
 
 test('the designator is a handheld tool that A/X never cycles to', () => {
-  assert.deepEqual(crewMounts.order, ['turret', 'glide']);
-  assert.equal(crewMounts.laser?.id, 'laser-missile');
-  assert.equal(aircraftDefinitions.helicopter.crewMounts.laser, undefined, 'only the Bulwark nose carries it in the prototype');
-  assert.deepEqual(mountsFor({ turret: 'side-turret', laser: 'laser-missile' }).order, ['turret']);
-  const crew = loadCrew(crewMounts);
-  assert.equal(crew.ammo.laser, weapons['laser-missile'].ammo);
-  const strike = new StrikeRange('crew');
-  for (let i = 0; i < 6; i++) {
-    strike.cycle(crew, crewMounts);
-    assert.notEqual(crew.weapon, 'laser');
+  assert.equal(aircraftDefinitions.bomber.crewMounts.laser, undefined);
+  for (const [definition, order] of [
+    [bulwark, ['turret', 'glide']],
+    [aircraftDefinitions.helicopter, ['turret']],
+    [aircraftDefinitions.fortress, ['turret', 'burst']],
+  ] as const) {
+    const mounts = definition.crewMounts;
+    assert.deepEqual(mounts.order, order);
+    assert.equal(mounts.laser?.id, 'laser-missile');
+    assert.equal(loadCrew(mounts).ammo.laser, weapons['laser-missile'].ammo);
   }
 });
 
@@ -93,10 +93,10 @@ test('the beam stops on the first target or terrain, and a laser missile follows
   const point = aimPoint('east-1');
   assert.ok(Math.hypot(spot[0] - point[0], spot[2] - point[2]) < 6, 'the dot is on the target, not the ground behind it');
 
-  assert.ok(strike.fireLaser('blue', at, crewMounts, crew, tick()));
+  assert.ok(strike.fireLaser('blue', at, crewMounts, crew, tick(), bulwark.laserLaunch));
   assert.equal(crew.ammo.laser, 1);
   assert.equal(strike.snapshot(null).missiles?.length, 1);
-  assert.ok(!strike.fireLaser('blue', at, crewMounts, crew, tick() + 60), 'one missile in flight at a time');
+  assert.ok(!strike.fireLaser('blue', at, crewMounts, crew, tick() + 60, bulwark.laserLaunch), 'one missile in flight at a time');
   const distance = Math.hypot(point[0] + 63, point[1] - 60, point[2] + 40);
   let impact = 0;
   for (; !impact && tick() < 4 * SIM_HZ;) {
@@ -113,7 +113,7 @@ test('the beam stops on the first target or terrain, and a laser missile follows
 test('a laser missile goes where the dot goes', () => {
   const { strike, crew, at, designate, health, step } = range();
   designate('east-1');
-  assert.ok(strike.fireLaser('blue', at, crewMounts, crew, 0));
+  assert.ok(strike.fireLaser('blue', at, crewMounts, crew, 0, bulwark.laserLaunch));
   step(8);
   for (let i = 0; i < 4 * SIM_HZ && health('west-1'); i++) {
     designate('west-1');
@@ -126,7 +126,7 @@ test('a laser missile goes where the dot goes', () => {
 test('letting go of the designator sends the missile straight on and it is lost', () => {
   const { strike, crew, at, designate, health, step } = range();
   designate('east-1');
-  assert.ok(strike.fireLaser('blue', at, crewMounts, crew, 0));
+  assert.ok(strike.fireLaser('blue', at, crewMounts, crew, 0, bulwark.laserLaunch));
   designate(undefined);
   assert.equal(strike.designatorSpot('blue'), undefined);
   step(laserFlight.seconds * SIM_HZ + 1);
@@ -140,32 +140,32 @@ test('launches need a dot within reach, ammunition and a finished cooldown', () 
   const far = range([-63, 60, 600]);
   far.designate('east-1');
   assert.ok(far.strike.designatorSpot('blue'));
-  assert.ok(!far.strike.fireLaser('blue', far.at, crewMounts, far.crew, 0));
+  assert.ok(!far.strike.fireLaser('blue', far.at, crewMounts, far.crew, 0, bulwark.laserLaunch));
   assert.equal(far.crew.ammo.laser, 2);
 
   // Into open sky there is no dot.
   const sky = range();
   sky.strike.designate('blue', sky.at, station, quantizeLaser(0, 0, -0.3, 0, 1, -1));
   assert.equal(sky.strike.designatorSpot('blue'), undefined);
-  assert.ok(!sky.strike.fireLaser('blue', sky.at, crewMounts, sky.crew, 0));
+  assert.ok(!sky.strike.fireLaser('blue', sky.at, crewMounts, sky.crew, 0, bulwark.laserLaunch));
 
   // Nobody holds the designator.
-  assert.ok(!sky.strike.fireLaser('blue', sky.at, crewMounts, sky.crew, 0));
+  assert.ok(!sky.strike.fireLaser('blue', sky.at, crewMounts, sky.crew, 0, bulwark.laserLaunch));
 
   const empty = range();
   empty.crew.ammo.laser = 0;
   empty.designate('east-1');
-  assert.ok(!empty.strike.fireLaser('blue', empty.at, crewMounts, empty.crew, 0));
+  assert.ok(!empty.strike.fireLaser('blue', empty.at, crewMounts, empty.crew, 0, bulwark.laserLaunch));
 
   const cooling = range();
   cooling.designate('east-1');
-  assert.ok(cooling.strike.fireLaser('blue', cooling.at, crewMounts, cooling.crew, 0));
+  assert.ok(cooling.strike.fireLaser('blue', cooling.at, crewMounts, cooling.crew, 0, bulwark.laserLaunch));
   cooling.step(60);
   assert.equal(cooling.health('east-1'), 0);
   cooling.crew.readyAt.laser = 200;
   cooling.designate('west-1');
-  assert.ok(!cooling.strike.fireLaser('blue', cooling.at, crewMounts, cooling.crew, 61));
-  assert.ok(cooling.strike.fireLaser('blue', cooling.at, crewMounts, cooling.crew, 200));
+  assert.ok(!cooling.strike.fireLaser('blue', cooling.at, crewMounts, cooling.crew, 61, bulwark.laserLaunch));
+  assert.ok(cooling.strike.fireLaser('blue', cooling.at, crewMounts, cooling.crew, 200, bulwark.laserLaunch));
   assert.equal(cooling.crew.ammo.laser, 0);
 });
 
@@ -178,48 +178,58 @@ test('steering turns at most the limit along the great circle', () => {
   assert.deepEqual(heading, [1, 0, 0]);
 });
 
-test('the room relays the held designator to both crew and launches on the gunner\'s request', () => {
-  const room = flyingRoom('ABCDE12345', 'shared', 'crew');
-  const time = () => room.tick * STEP * 1000;
-  const send = (id: string, message: Parameters<typeof room.handle>[1]) => room.handle(id, message, time());
-  for (const [id, role] of [['pilot', 'pilot'], ['gunner', 'observer']]) {
-    room.join(id);
-    send(id, { v, type: 'claim', seat: 'blue/' + role });
-  }
-  const craft = () => room.snapshot().aircraft[0];
-  const step = (count = 1) => {
-    for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
-  };
-  let seq = 0;
-  const pilot = () => send('pilot', { v, type: 'flight', seq: ++seq, generation: craft().generation, command: neutralFlight(0.5) });
-  const ground: LaserRay = quantizeLaser(0, -0.2, -0.3, 0, -0.5, -0.87);
-  const aim = (laser?: LaserRay) => send('gunner', { v, type: 'aim', seq: ++seq, generation: craft().generation,
-    command: { yaw: 0, pitch: 0 }, ...(laser ? { laser } : {}) });
+for (const [preset, archetype] of [['shared', 'bulwark'], ['rotary', 'helicopter'], ['fortress', 'fortress']] as const) {
+  test(`${archetype} relays the gunner's designator and fires from its launcher`, () => {
+    const room = flyingRoom('ABCDE12345', preset, 'crew');
+    const launcher = aircraftDefinitions[archetype].laserLaunch;
+    const time = () => room.tick * STEP * 1000;
+    const send = (id: string, message: Parameters<typeof room.handle>[1]) => room.handle(id, message, time());
+    for (const [id, role] of [['pilot', 'pilot'], ['gunner', 'observer']]) {
+      room.join(id);
+      send(id, { v, type: 'claim', seat: 'blue/' + role });
+    }
+    const craft = () => room.snapshot().aircraft[0];
+    const step = (count = 1) => {
+      for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
+    };
+    let seq = 0;
+    const pilot = () => send('pilot', { v, type: 'flight', seq: ++seq, generation: craft().generation, command: neutralFlight(0.5) });
+    const ground: LaserRay = quantizeLaser(0, -0.2, -0.3, 0, -0.5, -0.87);
+    const aim = (laser?: LaserRay) => send('gunner', { v, type: 'aim', seq: ++seq, generation: craft().generation,
+      command: { yaw: 0, pitch: 0 }, ...(laser ? { laser } : {}) });
 
-  pilot();
-  aim(ground);
-  step();
-  const held = craft().laser;
-  assert.deepEqual(held?.ray, ground);
-  assert.ok(held?.spot, 'the beam strikes the ground about 100 m ahead');
-  assert.ok(held.spot[1] < craft().position[1] - 40);
+    pilot();
+    aim(ground);
+    step();
+    const held = craft().laser;
+    assert.deepEqual(held?.ray, ground);
+    assert.ok(held?.spot, 'the beam strikes the ground about 100 m ahead');
+    assert.ok(held.spot[1] < craft().position[1] - 40);
 
-  send('gunner', { v, type: 'crew', seq: ++seq, generation: craft().generation, action: 'laser' });
-  assert.equal(room.snapshot().strike?.missiles?.length, 1);
-  assert.equal(craft().crew?.ammo.laser, 1);
-  send('pilot', { v, type: 'crew', seq: ++seq, generation: craft().generation, action: 'laser' });
-  assert.equal(craft().crew?.ammo.laser, 1, 'only the gunner launches');
+    const { position, orientation, generation } = craft();
+    send('gunner', { v, type: 'crew', seq: ++seq, generation, action: 'laser' });
+    const [missile] = room.snapshot().strike?.missiles ?? [];
+    assert.ok(missile);
+    assert.equal(missile.kind, 'laser');
+    const offset = rotateVector(orientation, ...launcher.position);
+    missile.position.forEach((value, axis) => assert.ok(Math.abs(value - position[axis] - offset[axis]) < 1e-6));
+    const heading = archetype === 'fortress' ? rotateVector(orientation, -1, 0, 0) : rotateVector(orientation, 0, 0, -1);
+    missile.heading.forEach((value, axis) => assert.ok(Math.abs(value - heading[axis]) < 1e-6));
+    assert.equal(craft().crew?.ammo.laser, 1);
+    send('pilot', { v, type: 'crew', seq: ++seq, generation: craft().generation, action: 'laser' });
+    assert.equal(craft().crew?.ammo.laser, 1, 'only the gunner launches');
 
-  aim();
-  step();
-  assert.equal(craft().laser, undefined, 'letting go switches the beam off');
-  aim(ground);
-  step();
-  assert.ok(craft().laser);
-  send('gunner', { v, type: 'idle', seq: ++seq });
-  step();
-  assert.equal(craft().laser, undefined);
-  aim(ground);
-  step(Math.ceil(0.4 * SIM_HZ));
-  assert.equal(craft().laser, undefined, 'a beam not refreshed within the input timeout goes out');
-});
+    aim();
+    step();
+    assert.equal(craft().laser, undefined, 'letting go switches the beam off');
+    aim(ground);
+    step();
+    assert.ok(craft().laser);
+    send('gunner', { v, type: 'idle', seq: ++seq });
+    step();
+    assert.equal(craft().laser, undefined);
+    aim(ground);
+    step(Math.ceil(0.4 * SIM_HZ));
+    assert.equal(craft().laser, undefined, 'a beam not refreshed within the input timeout goes out');
+  });
+}

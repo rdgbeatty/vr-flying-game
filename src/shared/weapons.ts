@@ -84,17 +84,18 @@ export function glideReach(height: number, distance: number) {
  */
 export const laserFlight = {
   reach: 600, designatorRange: 2000, speed: 150, turnRate: radians(80), radius: 8, seconds: 6,
-  /** Where the missile leaves the aircraft, in its frame: below the fuselage, clear of the nose ball. */
-  launch: [0, -1.05, -1.2] as Vec3,
 };
 
 /**
  * The Seeker's fire-and-forget missile ([ADR 63](../../docs/adr/63-gunner-tools.md)). Held on a target within the
  * auto-lock's cone and reach for `lockTicks`, the tube locks; the missile then flies to the locked target on its
- * own, from the same launch point as the laser missile, and is lost after `seconds`. Its blast catches targets
+ * own, launching from below the fuselage, and is lost after `seconds`. Its blast catches targets
  * within `radius`. Armor and bunkers take `soft` of its damage, so they stay the laser missile's and glide bomb's job.
  */
-export const seekerFlight = { speed: 170, turnRate: radians(120), seconds: 5, radius: 6, lockTicks: 30, soft: 0.25 };
+export const seekerFlight = {
+  speed: 170, turnRate: radians(120), seconds: 5, radius: 6, lockTicks: 30, soft: 0.25,
+  launch: [0, -1.05, -1.2] as Vec3,
+};
 
 // Pilot stations fire a fixed gun and drop bombs.
 
