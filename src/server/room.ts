@@ -990,7 +990,7 @@ export class Room {
     state.angularVelocity[0] = state.angularVelocity[1] = state.angularVelocity[2] = 0;
     orientationFromEuler(0, heading, 0, state.orientation);
     state.throttle = state.power = 0;
-    state.takeoffSurface = undefined;
+    state.takeoff = undefined;
     state.aero = { angleOfAttack: 0, sideslip: 0, loadFactor: 1, stall: 'normal', onRunway: true };
     aircraft.hold = null;
     aircraft.history.clear();

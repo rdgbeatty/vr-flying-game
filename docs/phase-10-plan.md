@@ -258,7 +258,7 @@ From the interview and the playtest notes, 4–6 December 2026.
 
 **Recommendation.** A, with C's crew-screen tile as the fallback, on top of 10.2.
 
-**Owner choice, 7 December.** A, with the crew-screen tile, lining up at the threshold behind the aircraft and facing the way it landed. Built on `p10/line-up` before 10.2, which it does not need: today's model lifts every airframe off within 202 m of the lined-up start. [ADR 61](adr/61-line-up-after-service.md)
+**Owner choice, 7 December.** A, with the crew-screen tile, lining up at the threshold behind the aircraft and facing the way it landed. Built before 10.2 and released after it. With 10.2, every airframe climbs through 15 m within 407 m of the lined-up start. [ADR 61](adr/61-line-up-after-service.md)
 
 **Done when.**
 - The owner has chosen.

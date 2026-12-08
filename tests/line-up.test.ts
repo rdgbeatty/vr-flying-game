@@ -155,7 +155,7 @@ test('a serviced Bulwark lines up at either end of Gull Field and Ridge Strip an
   }
 });
 
-test('a lined-up Bulwark takes off from Ridge Strip before the runway ends', () => {
+test('a lined-up Bulwark climbs through 15 m before Ridge Strip ends', () => {
   const runway = runwayNamed(coast, 'Ridge Strip');
   const { aircraft, step, request } = crewOnTheCoast();
   park(aircraft, runway, runway.z - 200, north);
@@ -164,14 +164,18 @@ test('a lined-up Bulwark takes off from Ridge Strip before the runway ends', () 
   step(0, fadeTicks);
   const generation = aircraft.generation;
   let liftOff: number | undefined;
-  for (let i = 0; i < 40 * SIM_HZ && liftOff === undefined; i++) {
+  let clear: number | undefined;
+  for (let i = 0; i < 40 * SIM_HZ && clear === undefined; i++) {
     step(1);
     const { state } = aircraft;
-    if (state.model === 'fixed-wing' && !state.aero.onRunway) liftOff = state.position[2];
+    if (state.model !== 'fixed-wing') continue;
+    if (liftOff === undefined && !state.aero.onRunway) liftOff = state.position[2];
+    if (state.position[1] - runway.surface >= 15) clear = state.position[2];
   }
-  assert.ok(liftOff !== undefined, 'the aircraft lifts off');
+  assert.ok(liftOff !== undefined && clear !== undefined, 'the aircraft lifts off and climbs');
   assert.equal(aircraft.generation, generation, 'without a crash');
-  assert.ok(liftOff > runway.z - runway.length / 2, 'on the pavement');
+  // The aircraft faces north (−z), so the pavement ends at the runway's smaller z.
+  assert.ok(clear > runway.z - runway.length / 2, 'through 15 m over the pavement');
 });
 
 test('line-up is refused while rolling, before service completes, at an enemy field, from the gunner seat and for an old generation', () => {
