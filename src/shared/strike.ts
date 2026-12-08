@@ -47,9 +47,10 @@ export interface GlidePose {
   turnRate: number;
 }
 
-/** A laser missile in flight, steering for its designator's dot. */
+/** A missile in flight: a laser missile steering for its designator's dot, or a Seeker flying to its locked target. */
 export interface MissileFlight {
   id: number;
+  kind: 'laser' | 'seeker';
   aircraftId: string;
   position: Vec3;
   /** Unit direction of flight. */
@@ -75,7 +76,7 @@ export interface StrikeSnapshot {
   defense?: DefenseSnapshot;
   aircraftLosses?: number;
   flak?: FlakFlight[];
-  drops: { id: number; from: Vec3; to: Vec3; start: number; impact: number; style?: 'pulse' | 'enemy' | 'payload' }[];
+  drops: { id: number; from: Vec3; to: Vec3; start: number; impact: number; style?: 'enemy' | 'payload' }[];
   glides?: GlidePose[];
   missiles?: MissileFlight[];
   events: StrikeEvent[];

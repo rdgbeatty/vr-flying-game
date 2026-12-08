@@ -19,7 +19,8 @@ import {
 import { targetHitDistance, targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
-  bombLanding, bombRadius, glideFlight, gunRange, laserFlight, shotFlight, type CrewMounts, type CrewReadout, type PilotMounts,
+  bombLanding, bombRadius, glideFlight, gunRange, laserFlight, seekerFlight, shotFlight, type CrewMounts, type CrewReadout,
+  type PilotMounts,
   type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
@@ -41,7 +42,7 @@ import { RangeObjective, TargetsObjective } from './objectives/targets.ts';
 const acquireLock = Math.cos(radians(8));
 const releaseLock = Math.cos(radians(12));
 
-type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; target?: string; stats?: RunShot };
+type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; stats?: RunShot };
 type Projectile = {
   id: number; from: Vec3; direction: Vec3; speed: number; distance: number; traveled: number; blocked: boolean;
   aircraftId: string; damage: number; effect: 'gun' | 'arc' | 'burst'; station?: 'observer'; stats?: RunShot;
@@ -52,7 +53,13 @@ type Glide = {
 const glideSteeringTicks = 8;
 /** A held designator's beam in the world, and where it strikes within the designator's range. */
 type Designator = { from: Vec3; direction: Vec3; spot: Vec3; distance: number; struck: boolean };
-type Missile = MissileFlight & { damage: number; expires: number; stats?: RunShot };
+/**
+ * A held Seeker's ray in the world and the target it is held on, from `since`. It locks once held there for
+ * `seekerFlight.lockTicks`.
+ */
+type Seeker = { from: Vec3; heading: Vec3; target?: Target; since: number; locked: boolean };
+/** A missile in flight. A Seeker flies to `target` while it lives. */
+type Missile = MissileFlight & { damage: number; expires: number; target?: Target; stats?: RunShot };
 
 const alongShot = (from: Vec3, direction: Vec3, distance: number): Vec3 =>
   [from[0] + direction[0] * distance, from[1] + direction[1] * distance, from[2] + direction[2] * distance];
@@ -69,9 +76,9 @@ export function loadWeapons(mounts: PilotMounts, activity: StrikeActivity): Weap
 export function loadCrew(mounts: CrewMounts): CrewReadout {
   return {
     designation: null, weapon: 'turret',
-    ammo: { turret: mounts.turret.ammo, pulse: mounts.pulse?.ammo ?? 0, glide: mounts.glide?.ammo ?? 0, burst: mounts.burst?.ammo ?? 0,
-      laser: mounts.laser?.ammo ?? 0 },
-    readyAt: { turret: 0, pulse: 0, glide: 0, burst: 0, laser: 0 },
+    ammo: { turret: mounts.turret.ammo, glide: mounts.glide?.ammo ?? 0, burst: mounts.burst?.ammo ?? 0,
+      laser: mounts.laser?.ammo ?? 0, seeker: mounts.seeker?.ammo ?? 0 },
+    readyAt: { turret: 0, glide: 0, burst: 0, laser: 0, seeker: 0 },
   };
 }
 
@@ -127,7 +134,9 @@ export class StrikeRange {
   private readonly drops: Drop[] = [];
   private readonly glides = new Map<string, Glide>();
   private readonly designators = new Map<string, Designator>();
-  private readonly missiles = new Map<string, Missile>();
+  private readonly seekers = new Map<string, Seeker>();
+  /** Missiles in flight, by shot id. */
+  private readonly missiles = new Map<number, Missile>();
   private readonly projectiles: Projectile[] = [];
   private readonly events: StrikeEvent[] = [];
   private readonly host: ObjectiveHost;
@@ -200,6 +209,7 @@ export class StrikeRange {
     this.drops.length = this.events.length = 0;
     this.glides.clear();
     this.designators.clear();
+    this.seekers.clear();
     this.missiles.clear();
     this.projectiles.length = 0;
     for (const target of this.targets) {
@@ -237,6 +247,7 @@ export class StrikeRange {
     this.drops.length = 0;
     this.glides.clear();
     this.designators.clear();
+    this.seekers.clear();
     this.missiles.clear();
     this.projectiles.length = 0;
     if (this.antiAir) this.antiAir.shells.length = 0;
@@ -304,10 +315,9 @@ export class StrikeRange {
     if (mounts[crew.weapon]?.kind !== 'guided') crew.designation = null;
   }
 
+  /** Cancels the gunner's guided missiles in flight, as an aircraft reset or a gunner leaving does. */
   cancelCrewShots(aircraftId: string) {
-    for (let i = this.drops.length - 1; i >= 0; i--) {
-      if (this.drops[i].aircraftId === aircraftId && this.drops[i].target) this.drops.splice(i, 1);
-    }
+    for (const [id, missile] of this.missiles) if (missile.aircraftId === aircraftId) this.missiles.delete(id);
   }
 
   cancelGlide(aircraftId: string) { this.glides.delete(aircraftId); }
@@ -352,12 +362,12 @@ export class StrikeRange {
   fireLaser(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number) {
     const config = mounts.laser;
     const laser = this.designators.get(aircraftId);
-    if (!config || this.finished || !laser?.struck || laser.distance > laserFlight.reach || this.missiles.has(aircraftId) ||
+    if (!config || this.finished || !laser?.struck || laser.distance > laserFlight.reach || this.hasMissile(aircraftId) ||
       crew.ammo.laser === 0 || crew.readyAt.laser > tick) return false;
     const position = mountPosition(pose, laserFlight.launch);
     const id = this.event(tick, 'drop', aircraftId, [...position], undefined, 'observer');
-    this.missiles.set(aircraftId, {
-      id, aircraftId, position, heading: rotateVector(pose.orientation, 0, 0, -1), damage: config.damage,
+    this.missiles.set(id, {
+      id, kind: 'laser', aircraftId, position, heading: rotateVector(pose.orientation, 0, 0, -1), damage: config.damage,
       expires: tick + laserFlight.seconds * SIM_HZ, stats: this.stats?.fire(aircraftId, 'observer', config.id, id, [...position], false),
     });
     crew.ammo.laser--;
@@ -365,7 +375,63 @@ export class StrikeRange {
     return true;
   }
 
-  hasMissile(aircraftId: string) { return this.missiles.has(aircraftId); }
+  /** Whether one of this aircraft's missiles of `kind` is in flight. */
+  hasMissile(aircraftId: string, kind: Missile['kind'] = 'laser') {
+    for (const missile of this.missiles.values()) if (missile.aircraftId === aircraftId && missile.kind === kind) return true;
+    return false;
+  }
+
+  /**
+   * The gunner's held Seeker, cast from the aircraft pose they saw, or `undefined` when nobody holds it. It holds on
+   * the target the auto-lock finds along its ray, aimed at the target itself rather than its marker, and locks once
+   * held there for `seekerFlight.lockTicks`. Moving to another target starts again ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   */
+  seek(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined, tick: number) {
+    if (!ray || this.finished) {
+      this.seekers.delete(aircraftId);
+      return;
+    }
+    let seeker = this.seekers.get(aircraftId);
+    if (!seeker) {
+      seeker = { from: [0, 0, 0], heading: [0, 0, 0], since: tick, locked: false };
+      this.seekers.set(aircraftId, seeker);
+    }
+    laserWorld(pose.position, pose.orientation, station, ray, seeker.from, seeker.heading);
+    const target = this.lockTarget(seeker, seeker.target?.definition.id ?? null, true, true);
+    if (target !== seeker.target) {
+      seeker.target = target;
+      seeker.since = tick;
+    }
+    seeker.locked = Boolean(target) && tick - seeker.since >= seekerFlight.lockTicks;
+  }
+
+  /** The target the held Seeker is on, and whether it has locked. */
+  seekerLock(aircraftId: string): { target?: string; locked: boolean } | undefined {
+    const seeker = this.seekers.get(aircraftId);
+    if (!seeker) return undefined;
+    return { ...(seeker.target ? { target: seeker.target.definition.id } : {}), locked: seeker.locked };
+  }
+
+  /**
+   * Launches a Seeker at its locked target. It leaves from under the fuselage along the tube's ray and flies to the
+   * target on its own, so the gunner can put the tube down or lock the next one.
+   */
+  fireSeeker(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number) {
+    const config = mounts.seeker;
+    const seeker = this.seekers.get(aircraftId);
+    const target = seeker?.locked ? seeker.target : undefined;
+    if (!config || this.finished || !target?.health || target.active === false || crew.ammo.seeker === 0 ||
+      crew.readyAt.seeker > tick) return false;
+    const position = mountPosition(pose, laserFlight.launch);
+    const id = this.event(tick, 'drop', aircraftId, [...position], undefined, 'observer');
+    this.missiles.set(id, {
+      id, kind: 'seeker', aircraftId, position, heading: [...seeker!.heading], damage: config.damage, target,
+      expires: tick + seekerFlight.seconds * SIM_HZ, stats: this.stats?.fire(aircraftId, 'observer', config.id, id, [...position], false),
+    });
+    crew.ammo.seeker--;
+    crew.readyAt.seeker = tick + config.cooldown;
+    return true;
+  }
 
   hasGlide(aircraftId: string) { return this.glides.has(aircraftId); }
 
@@ -407,22 +473,17 @@ export class StrikeRange {
       const from: Vec3 = [...ray.from];
       const id = this.event(tick, 'drop', aircraftId, from, undefined, 'observer');
       const stats = this.stats?.fire(aircraftId, 'observer', config.id, id, from, false);
-      if (weapon === 'pulse') {
-        this.drops.push({ id, from, to: this.aimPoint(target), start: tick, impact: tick + mounts.pulse!.travelTicks,
-          aircraftId, damage: config.damage, target: target.definition.id, style: weapon, stats });
-      } else {
-        const [x, y, z] = ray.heading;
-        const yaw = Math.atan2(x, -z);
-        const pitch = clamp(Math.atan2(y, Math.hypot(x, z)), glideFlight.minPitch, 0);
-        const position: Vec3 = [...from];
-        const glide: Glide = {
-          pose: { id, aircraftId, position, yaw, pitch, turnRate: 0 },
-          ray: { from: position, heading: [0, 0, 0] }, damage: config.damage, expires: tick + glideFlight.seconds * SIM_HZ,
-          steering: { yaw: 0, pitch: 0 }, steersUntil: 0, stats,
-        };
-        this.glideHeading(glide);
-        this.glides.set(aircraftId, glide);
-      }
+      const [x, y, z] = ray.heading;
+      const yaw = Math.atan2(x, -z);
+      const pitch = clamp(Math.atan2(y, Math.hypot(x, z)), glideFlight.minPitch, 0);
+      const position: Vec3 = [...from];
+      const glide: Glide = {
+        pose: { id, aircraftId, position, yaw, pitch, turnRate: 0 },
+        ray: { from: position, heading: [0, 0, 0] }, damage: config.damage, expires: tick + glideFlight.seconds * SIM_HZ,
+        steering: { yaw: 0, pitch: 0 }, steersUntil: 0, stats,
+      };
+      this.glideHeading(glide);
+      this.glides.set(aircraftId, glide);
     }
     crew.ammo[weapon]--;
     crew.readyAt[weapon] = tick + config.cooldown;
@@ -537,18 +598,23 @@ export class StrikeRange {
     }
   }
 
-  /** Laser missiles turn toward their designator's dot, if it is still held, and fly on straight if not. */
+  /**
+   * Laser missiles turn toward their designator's dot, if it is still held, and fly on straight if not. Seekers
+   * turn toward their target while it lives.
+   */
   private stepMissiles(tick: number) {
-    const turn = laserFlight.turnRate * STEP;
-    const distance = laserFlight.speed * STEP;
-    for (const [aircraftId, missile] of this.missiles) {
+    for (const [id, missile] of this.missiles) {
       if (tick > missile.expires) {
-        this.missiles.delete(aircraftId);
+        this.missiles.delete(id);
         continue;
       }
-      const { position, heading } = missile;
-      const spot = this.designatorSpot(aircraftId);
-      if (spot) steerToward(heading, spot[0] - position[0], spot[1] - position[1], spot[2] - position[2], turn);
+      const { position, heading, target } = missile;
+      const flight = missile.kind === 'seeker' ? seekerFlight : laserFlight;
+      const turn = flight.turnRate * STEP;
+      const distance = flight.speed * STEP;
+      const goal = missile.kind === 'laser' ? this.designatorSpot(missile.aircraftId) :
+        target?.health && target.active !== false ? this.aimPoint(target) : undefined;
+      if (goal) steerToward(heading, goal[0] - position[0], goal[1] - position[1], goal[2] - position[2], turn);
       for (let axis = 0; axis < 3; axis++) this.end[axis] = position[axis] + heading[axis] * distance;
       let hit = this.terrain.segmentBlocked(position, this.end, this.end)
         ? Math.min(distance, Math.hypot(this.end[0] - position[0], this.end[1] - position[1], this.end[2] - position[2]))
@@ -570,14 +636,15 @@ export class StrikeRange {
   /** The missile bursts: the target it struck and any other live target within the blast take its damage. */
   private impactMissile(missile: Missile, point: Vec3, struck: Target | undefined, tick: number) {
     const { aircraftId, id } = missile;
-    this.missiles.delete(aircraftId);
+    this.missiles.delete(id);
     this.event(tick, 'impact', aircraftId, point, undefined, 'observer', id);
+    const radius = missile.kind === 'seeker' ? seekerFlight.radius : laserFlight.radius;
     for (const target of this.targets) {
       if (!target.health || target.active === false) continue;
       const [x, y, z] = target.position;
       const air = this.airTargets || target.definition.kind === 'air';
-      if (target === struck || Math.hypot(x - point[0], y + (air ? 0 : 2) - point[1], z - point[2]) <= laserFlight.radius) {
-        this.damage(target, missile.damage, aircraftId, tick, 'observer', undefined, id, missile.stats);
+      if (target === struck || Math.hypot(x - point[0], y + (air ? 0 : 2) - point[1], z - point[2]) <= radius) {
+        this.damage(target, missileDamage(missile, target), aircraftId, tick, 'observer', undefined, id, missile.stats);
       }
     }
     if (missile.stats) this.stats?.impact(missile.stats, point);
@@ -689,14 +756,7 @@ export class StrikeRange {
         this.event(tick, 'impact', drop.aircraftId, drop.to);
         continue;
       }
-      const station = drop.target ? 'observer' : undefined;
-      this.event(tick, 'impact', drop.aircraftId, drop.to, undefined, station);
-      if (drop.target) {
-        const target = this.targets.find(({ definition }) => definition.id === drop.target);
-        if (target) this.damage(target, drop.damage, drop.aircraftId, tick, station, undefined, undefined, drop.stats);
-        if (drop.stats) this.stats?.impact(drop.stats, drop.to);
-        continue;
-      }
+      this.event(tick, 'impact', drop.aircraftId, drop.to);
       for (const target of this.targets) {
         if (target.definition.kind === 'air') continue;
         const [x, , z] = target.position;
@@ -710,6 +770,7 @@ export class StrikeRange {
       this.glides.clear();
       this.missiles.clear();
       this.designators.clear();
+      this.seekers.clear();
     }
     while (this.events.length > 0 && this.events[0].tick < tick - 30) this.events.shift();
   }
@@ -727,13 +788,20 @@ export class StrikeRange {
       ...objective,
       ...(this.antiAir ? { aircraftLosses: this.aircraftLosses } : {}),
       ...(flak?.length ? { flak: flak.map(({ from, to, start, impact }) => ({ from, to, start, impact })) } : {}),
-      drops: this.drops.map(({ aircraftId, damage, target, stats, ...drop }) => drop), events: this.events.slice(),
+      drops: this.drops.map(({ aircraftId, damage, stats, ...drop }) => drop), events: this.events.slice(),
       ...(this.glides.size ? { glides: [...this.glides.values()].map(({ pose }) =>
         ({ ...pose, position: [...pose.position] as Vec3 })) } : {}),
-      ...(this.missiles.size ? { missiles: [...this.missiles.values()].map(({ id, aircraftId, position, heading }) =>
-        ({ id, aircraftId, position: [...position] as Vec3, heading: [...heading] as Vec3 })) } : {}),
+      ...(this.missiles.size ? { missiles: [...this.missiles.values()].map(({ id, kind, aircraftId, position, heading }) =>
+        ({ id, kind, aircraftId, position: [...position] as Vec3, heading: [...heading] as Vec3 })) } : {}),
     };
   }
+}
+
+/** A Seeker is soft against armor and bunkers, so they stay the laser missile's and glide bomb's job (ADR 63). */
+function missileDamage(missile: Missile, target: Target) {
+  const kind = target.definition.kind;
+  return missile.kind === 'seeker' && (kind === 'armored' || kind === 'bunker')
+    ? Math.max(1, Math.round(missile.damage * seekerFlight.soft)) : missile.damage;
 }
 
 /**

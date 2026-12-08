@@ -15,7 +15,7 @@ import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
-import { bombHeight, bombLanding, bombRadius, laserFlight, tracerSpeed, tracerStart } from '../shared/weapons.ts';
+import { bombHeight, bombLanding, bombRadius, laserFlight, seekerFlight, tracerSpeed, tracerStart } from '../shared/weapons.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 
@@ -23,6 +23,7 @@ const forward = new Vector3(0, 0, -1);
 const missileBody = new CylinderGeometry(0.28, 0.28, 3.6, 8).rotateX(Math.PI / 2);
 const missileFlame = new CylinderGeometry(0.34, 0.05, 2.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 3);
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
+import { lampReady, lampWaiting } from './hand-tool.ts';
 import { TheaterView } from './theater-view.ts';
 import { distanceLabel, type MapWaypoint } from './map-model.ts';
 
@@ -147,6 +148,43 @@ class StrikeAudio {
     sound.stop(start + length);
   }
 
+  private growlTone?: OscillatorNode;
+  private growlGain?: GainNode;
+  private growlDepth?: GainNode;
+  private growlLevel = -1;
+
+  /**
+   * The Seeker's tone ([ADR 63](../../docs/adr/63-gunner-tools.md)): silent with nothing held on a target, a buzzing
+   * growl that rises in pitch as `progress` runs from 0 to 1 while it holds one, then a steady higher tone once locked.
+   */
+  growl(state: 'off' | 'tone' | 'locked', progress: number) {
+    const context = this.context;
+    if (context?.state !== 'running') return;
+    const level = state === 'off' ? -1 : state === 'locked' ? 2 : Math.floor(clamp(progress, 0, 1) * 12) / 12;
+    if (level === this.growlLevel) return;
+    this.growlLevel = level;
+    if (!this.growlTone) {
+      this.growlTone = context.createOscillator();
+      this.growlTone.type = 'square';
+      this.growlGain = context.createGain();
+      this.growlGain.gain.value = 0;
+      // A low square wave beats the tone's volume, which makes the growl.
+      const buzz = context.createOscillator();
+      buzz.type = 'square';
+      buzz.frequency.value = 22;
+      this.growlDepth = context.createGain();
+      this.growlDepth.gain.value = 0;
+      buzz.connect(this.growlDepth).connect(this.growlGain.gain);
+      this.growlTone.connect(this.growlGain).connect(context.destination);
+      this.growlTone.start();
+      buzz.start();
+    }
+    const now = context.currentTime;
+    this.growlTone.frequency.setTargetAtTime(state === 'locked' ? 1050 : 420 + Math.max(0, level) * 380, now, 0.03);
+    this.growlGain!.gain.setTargetAtTime(state === 'off' ? 0 : 0.022, now, 0.02);
+    this.growlDepth!.gain.setTargetAtTime(state === 'tone' ? 0.018 : 0, now, 0.02);
+  }
+
   moveTurret(amount: number) {
     const context = this.context;
     if (context?.state !== 'running') return;
@@ -186,14 +224,17 @@ export class StrikeView {
   private readonly flakTransform = new Object3D();
   private readonly bombs = Array.from({ length: 8 }, () =>
     new Mesh(burst, new MeshBasicMaterial({ color: 0xffbc68, toneMapped: false })));
-  /** Laser missiles in flight (ADR 63): a pale body with a hot exhaust, drawn larger than life to read at range. */
-  private readonly missiles = Array.from({ length: 2 }, () => {
+  /**
+   * Missiles in flight (ADR 63): a laser missile's pale body or a Seeker's olive one, each with a hot exhaust, drawn
+   * larger than life to read at range. A crew can have a laser missile and three Seekers up at once.
+   */
+  private readonly missiles = Array.from({ length: 8 }, () => {
     const root = new Group();
-    root.name = 'Laser missile';
-    root.add(new Mesh(missileBody, new MeshBasicMaterial({ color: 0xe9ece4, toneMapped: false })),
-      new Mesh(missileFlame, new MeshBasicMaterial({ color: 0xffa040, toneMapped: false })));
+    root.name = 'Missile';
+    const body = new MeshBasicMaterial({ color: 0xe9ece4, toneMapped: false });
+    root.add(new Mesh(missileBody, body), new Mesh(missileFlame, new MeshBasicMaterial({ color: 0xffa040, toneMapped: false })));
     root.visible = false;
-    return root;
+    return { root, body };
   });
   private readonly missileDirection = new Vector3();
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
@@ -225,6 +266,10 @@ export class StrikeView {
   private arrivedAt = 0;
   private lastEvent = 0;
   private heardLock: string | null = null;
+  private growlTarget?: string;
+  private growlSince = 0;
+  private readonly seekerTone: SpriteMaterial;
+  private readonly seekerLocked: SpriteMaterial;
   private warningAt = 0;
   flakFrom?: Vec3;
   flakUntil = 0;
@@ -241,6 +286,12 @@ export class StrikeView {
     this.dropCue.name = 'Bomb landing cue';
     this.dropCue.visible = false;
     const lockMaterial = new SpriteMaterial({ map: lockBoxTexture(), color: lockCyan, toneMapped: false });
+    // The Seeker's box frames the target's body: amber while it growls, green once locked. It draws over terrain so a
+    // target behind a crest still shows what the tube is on.
+    const seekerMaterial = (color: number) => new SpriteMaterial({ map: lockBoxTexture(), color, toneMapped: false,
+      depthTest: false, depthWrite: false, transparent: true });
+    this.seekerTone = seekerMaterial(lampWaiting);
+    this.seekerLocked = seekerMaterial(lampReady);
     this.targets = models.map((model, index) => {
       const root = new Group();
       root.name = `Range target ${index + 1}`;
@@ -251,6 +302,11 @@ export class StrikeView {
       lockBox.name = 'Target lock box';
       lockBox.scale.set(13, 13, 1);
       lockBox.visible = false;
+      const seekerBox = new Sprite(this.seekerTone);
+      seekerBox.name = 'Seeker lock box';
+      seekerBox.scale.set(8, 8, 1);
+      seekerBox.renderOrder = 9;
+      seekerBox.visible = false;
       diamond.position.y = missions.strike.markerHeight;
       const track = marker(8, 1.25, 0x2c2d26);
       track.name = 'Target health track';
@@ -270,9 +326,9 @@ export class StrikeView {
       const shield = armored.getObjectByName('Armor indicator')!;
       const shell = bunker.getObjectByName('Armor indicator')!;
       drone.visible = false;
-      root.add(model, drone, armored, bunker, diamond, lockBox, track, health, stem, wreck);
+      root.add(model, drone, armored, bunker, diamond, lockBox, seekerBox, track, health, stem, wreck);
       this.root.add(root);
-      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, lockBox, track, health, stem,
+      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, lockBox, seekerBox, track, health, stem,
         from: new Vector3(), to: new Vector3() };
     });
     for (const bomb of this.bombs) {
@@ -280,7 +336,7 @@ export class StrikeView {
       bomb.scale.set(0.85, 0.85, 0.85);
       this.root.add(bomb);
     }
-    for (const missile of this.missiles) this.root.add(missile);
+    for (const missile of this.missiles) this.root.add(missile.root);
     for (const effect of this.effects) this.root.add(effect.mesh);
     this.flak.name = 'Incoming flak';
     this.flak.count = 0;
@@ -311,6 +367,12 @@ export class StrikeView {
     const audibleLock = snapshot && observer ? designation ?? null : null;
     if (this.heardLock !== audibleLock && observer && snapshot) this.audio.play(audibleLock ? 'lock' : 'unlock');
     this.heardLock = audibleLock;
+    // The gunner hears the Seeker they hold: a growl that rises over the second it takes to lock.
+    const seeker = snapshot && observer ? flight?.seeker : undefined;
+    if (seeker?.target !== this.growlTarget) this.growlSince = now;
+    this.growlTarget = seeker?.target;
+    this.audio.growl(seeker?.locked ? 'locked' : seeker?.target ? 'tone' : 'off',
+      (now - this.growlSince) / (seekerFlight.lockTicks / SIM_HZ * 1000));
     if (!snapshot) {
       this.theater?.dispose();
       this.theater = undefined;
@@ -388,6 +450,10 @@ export class StrikeView {
       target.health.scale.x = 7.4 * (hp / spec.health);
       target.health.material.color.setHex(intact ? (spec.kind === 'armored' ? arcCyan : cueReady) : cueGold);
       target.lockBox.visible = hp > 0 && designation === info.id;
+      // The Seeker locks the body: 2 m up on a ground target, as the server aims.
+      target.seekerBox.visible = hp > 0 && flight?.seeker?.target === info.id;
+      target.seekerBox.material = flight?.seeker?.locked ? this.seekerLocked : this.seekerTone;
+      target.seekerBox.position.y = air ? 0 : 2;
       target.diamond.visible = hp > 0 && !target.lockBox.visible;
       target.diamond.material.color.setHex(spec.kind === 'armored' && intact ? arcCyan : cueGold);
       target.diamond.material.rotation = spec.kind ? 0 : Math.PI / 4;
@@ -530,7 +596,7 @@ export class StrikeView {
   private clearEffects() {
     for (const effect of this.effects) effect.mesh.visible = false;
     for (const bomb of this.bombs) bomb.visible = false;
-    for (const missile of this.missiles) missile.visible = false;
+    for (const missile of this.missiles) missile.root.visible = false;
     this.flak.count = 0;
     this.flakFrom = undefined;
     this.flakUntil = this.warningAt = 0;
@@ -559,12 +625,14 @@ export class StrikeView {
     const tick = this.tick + Math.min(3, (now - this.arrivedAt) * 0.03);
     this.renderFlak(tick);
     for (let i = 0; i < this.missiles.length; i++) {
-      const missile = this.missiles[i];
+      const { root: missile, body } = this.missiles[i];
       const flight = this.snapshot.missiles?.[i];
       missile.visible = Boolean(flight);
       if (!flight) continue;
+      const seeker = flight.kind === 'seeker';
+      body.color.setHex(seeker ? 0x9aa67f : 0xe9ece4);
       // Fly on from the snapshot along the missile's heading until the next one arrives.
-      const ahead = laserFlight.speed * (tick - this.tick) / SIM_HZ;
+      const ahead = (seeker ? seekerFlight.speed : laserFlight.speed) * (tick - this.tick) / SIM_HZ;
       const direction = this.missileDirection.set(...flight.heading);
       missile.position.set(...flight.position).addScaledVector(direction, ahead);
       missile.quaternion.setFromUnitVectors(forward, direction);
@@ -578,8 +646,7 @@ export class StrikeView {
       const height = drop.style ?
         drop.from[1] + (drop.to[1] - drop.from[1]) * t :
         bombHeight(drop.from, drop.to, (drop.impact - drop.start) / SIM_HZ, (tick - drop.start) / SIM_HZ);
-      mesh.material.color.setHex(drop.style === 'enemy' ? 0xff6c48 :
-        drop.style === 'pulse' ? 0x80eaff : 0xffbc68);
+      mesh.material.color.setHex(drop.style === 'enemy' ? 0xff6c48 : 0xffbc68);
       mesh.scale.setScalar(drop.style === 'enemy' ? 1.4 : 0.85);
       mesh.position.set(drop.from[0] + (drop.to[0] - drop.from[0]) * t, height,
         drop.from[2] + (drop.to[2] - drop.from[2]) * t);

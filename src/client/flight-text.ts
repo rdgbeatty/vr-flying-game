@@ -90,9 +90,12 @@ export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: num
   }
   const state = glide ? 'In flight' : !pilotPresent ? 'Pilot away' : guided && !crew.designation ? lock :
     crew.readyAt[crew.weapon] > tick ? 'Cooling' : guided ? lock : 'Ready';
-  // The designator is held rather than cycled (ADR 63), so its missiles follow whatever weapon is selected.
-  const laser = aircraftDefinitions[flight.archetype].crewMounts?.laser ? ` · Laser ${crew.ammo.laser}` : '';
-  return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}${laser}`;
+  // The handheld tools are held rather than cycled (ADR 63), so their missiles follow whatever weapon is selected.
+  const mounts = aircraftDefinitions[flight.archetype].crewMounts;
+  const laser = mounts?.laser ? ` · Laser ${crew.ammo.laser}` : '';
+  const tone = flight.seeker?.locked ? ' locked' : flight.seeker?.target ? ' tone' : '';
+  const seeker = mounts?.seeker ? ` · Seeker ${crew.ammo.seeker}${tone}` : '';
+  return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}${laser}${seeker}`;
 }
 
 export function defenseCue(strike: StrikeSnapshot, ready: boolean) {
@@ -233,9 +236,10 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
     : 'In VR, grab the amber grip to aim and squeeze the trigger to fire.';
   const mounts = flight && aircraftDefinitions[flight.archetype].crewMounts;
   const lockHint = mounts?.order.some((slot) => mounts[slot]?.kind === 'guided')
-    ? ' Guide the sight onto a target and wait for the lock box and tone before launching Pulse or Glide bomb.' : '';
+    ? ' Guide the sight onto a target and wait for the lock box and tone before launching the Glide bomb.' : '';
   const laserHint = mounts?.laser ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
-  return 'Mouse aims · G cycles weapons · Space fires. ' + grip + ' Press A or X in VR to cycle weapons.' + lockHint + laserHint +
+  const seekerHint = mounts?.seeker ? ' K takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
+  return 'Mouse aims · G cycles weapons · Space fires. ' + grip + ' Press A or X in VR to cycle weapons.' + lockHint + laserHint + seekerHint +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
 }
 

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { flyingRoom } from './rooms.ts';
+import { flyingRoom, seekerRay } from './rooms.ts';
+import { maps } from '../src/shared/maps.ts';
+import { mission } from '../src/shared/missions/catalog.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, fireBlocked, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
-import { glideFlight, glideReach, type CrewAction } from '../src/shared/weapons.ts';
+import { glideFlight, glideReach, seekerFlight, type CrewAction } from '../src/shared/weapons.ts';
 const crewMounts = aircraftDefinitions.bulwark.crewMounts;
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
@@ -94,14 +96,14 @@ test('one bulwark pilot and gunner fire independently with seat-authorized comma
   assert.ok(state().weapons!.gun! < 80);
 });
 
-test('Pulse acquires the nearest sight angle, retains it between cones and spends nothing without a lock', () => {
+test('the glide bomb\'s auto-lock acquires the nearest sight angle, retains it between cones and spends nothing without a lock', () => {
   const { state, strike, gunner, aim, step } = training();
   aim(1);
   step();
   assert.equal(state().crew?.designation, null, 'the turret never locks');
   gunner('cycle');
   step(3);
-  assert.equal(state().crew?.weapon, 'pulse');
+  assert.equal(state().crew?.weapon, 'glide');
   assert.equal(state().crew?.designation, 'east-1');
   aim(1, false, radians(10));
   step();
@@ -113,40 +115,21 @@ test('Pulse acquires the nearest sight angle, retains it between cones and spend
   step();
   assert.equal(state().crew?.designation, null, 'the acquisition cone is narrower');
   gunner('launch');
-  assert.equal(state().crew?.ammo.pulse, 3);
-  assert.equal(state().crew?.readyAt.pulse, 0);
-  assert.equal(strike().drops.length, 0);
+  assert.equal(state().crew?.ammo.glide, 3);
+  assert.equal(state().crew?.readyAt.glide, 0);
+  assert.equal(strike().glides, undefined);
   aim(1);
   step();
   assert.equal(state().crew?.designation, 'east-1');
   aim(1, false, radians(15));
   gunner('launch');
-  assert.equal(state().crew?.ammo.pulse, 3, 'aim sent immediately before launch still releases a stale lock');
-  aim(1);
-  step();
-  gunner('cycle');
-  assert.equal(state().crew?.designation, 'east-1', 'a second guided weapon retains the lock');
-  gunner('cycle');
-  assert.equal(state().crew?.weapon, 'turret');
-  assert.equal(state().crew?.designation, null);
-});
-
-test('Pulse keeps its lock-and-launch timing and acquires another live target after impact', () => {
-  const { state, strike, gunner, aim, step } = training();
-  gunner('cycle');
+  assert.equal(state().crew?.ammo.glide, 3, 'aim sent immediately before launch still releases a stale lock');
   aim(1);
   step();
   assert.equal(state().crew?.designation, 'east-1');
-  gunner('launch');
-  const shot = strike().drops[0];
-  assert.equal(shot.style, 'pulse');
-  assert.equal(shot.impact - shot.start, 30);
-  step(29);
-  assert.equal(strike().targets[1].health, 48);
-  step();
-  assert.equal(strike().targets[1].health, 0);
-  assert.equal(strike().score, 100);
-  assert.equal(state().crew!.designation, 'east-2', 'the next eligible target acquires lock');
+  gunner('cycle');
+  assert.equal(state().crew?.weapon, 'turret');
+  assert.equal(state().crew?.designation, null);
 });
 
 /** Locks with the aim at `lockPitch`, then launches a Glide at `pitch`, within the lock's release cone. */
@@ -230,7 +213,6 @@ test('an early Glide detonation releases control and applies splash to nearby ta
 function launchGlide(fixture: ReturnType<typeof training>) {
   const { state, strike, gunner, aim, step } = fixture;
   gunner('cycle');
-  gunner('cycle');
   gunner('launch');
   assert.equal(state().crew!.ammo.glide, 3, 'no lock spends no ammunition');
   aim(0);
@@ -306,14 +288,19 @@ test('heading hold yields to the pilot and release, disconnect, and shared reset
   send('gunner', { v, type: 'idle', seq: next() });
   step(12);
   assert.equal(state().crew!.ammo.turret, ammo);
-  gunner('cycle');
-  aim(1);
-  step();
-  gunner('launch');
-  assert.equal(strike().drops.length, 1);
+  // A Seeker held on a robot for a second, then launched.
+  const [tx, , tz] = strikeTargets[1].position;
+  const robot: Vec3 = [tx, maps[mission('crew').map].terrain.heightAt(tx, tz) + 2, tz];
+  for (let i = 0; i <= seekerFlight.lockTicks; i++) {
+    send('gunner', { v, type: 'aim', seq: next(), generation: state().generation, command: { yaw: 0, pitch: 0 },
+      seeker: seekerRay(state().position, state().orientation, aircraftDefinitions.bulwark.stations[1], robot) });
+    step();
+  }
+  gunner('seeker');
+  assert.equal(strike().missiles?.length, 1);
   room.leave('pilot', 0);
   assert.ok(state().autopilot, 'the autopilot takes over while the gunner is aboard');
-  assert.equal(strike().drops.length, 1, 'the guided shot flies on');
+  assert.equal(strike().missiles?.length, 1, 'the guided shot flies on');
   const cruising = state().position;
   step(34);
   assert.notDeepEqual(state().position, cruising);

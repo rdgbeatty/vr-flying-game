@@ -148,9 +148,10 @@ const bellyBall: Vec3 = [0, -1.62, 2.4];
  */
 const pilotGuns = (gun: Vec3, weapon: 'fixed-gun' | 'arc-repeater' = 'fixed-gun') =>
   pilotMounts([weapon, gun], ['arcade-bomb', [0, -0.24, -0.8]]);
-const noseGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'glide-bomb' });
-/** The Bulwark nose also carries the laser designator, the first handheld tool (ADR 63). */
-const bulwarkGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'glide-bomb', laser: 'laser-missile' });
+/** The Kestrel's gunner cycles the turret and glide bomb, and carries the Seeker in a clip (ADR 63). */
+const noseGunner = crewMounts({ turret: 'nose-turret', glide: 'glide-bomb', seeker: 'seeker' });
+/** The Bulwark nose also carries the laser designator. */
+const bulwarkGunner = crewMounts({ turret: 'nose-turret', glide: 'glide-bomb', laser: 'laser-missile', seeker: 'seeker' });
 const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
 
 const trainer: FixedWingDefinition = {

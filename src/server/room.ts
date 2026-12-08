@@ -55,6 +55,8 @@ interface Player {
   pose?: { value: CrewPose; expires: number };
   /** A gunner's held designator beam, from their latest aim ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
   laser?: { ray: LaserRay; expires: number };
+  /** A gunner's held Seeker, pointing along its ray, from their latest aim. */
+  seeker?: { ray: LaserRay; expires: number };
 }
 
 export interface Aircraft extends BoundaryRecovery {
@@ -412,7 +414,7 @@ export class Room {
       player.flight = null;
       player.turretUntil = 0;
       player.turretArmed = false;
-      player.laser = undefined;
+      player.laser = player.seeker = undefined;
     }
     this.arrange();
   }
@@ -508,7 +510,7 @@ export class Room {
     player.seat = null;
     player.flight = null;
     player.pose = undefined;
-    player.laser = undefined;
+    player.laser = player.seeker = undefined;
     player.turretUntil = 0;
     player.turretArmed = false;
     if (!switching) {
@@ -522,7 +524,7 @@ export class Room {
     if (gunner) {
       gunner.turretUntil = 0;
       gunner.turretArmed = false;
-      gunner.laser = undefined;
+      gunner.laser = gunner.seeker = undefined;
     }
   }
 
@@ -674,7 +676,7 @@ export class Room {
     if (message.type === 'idle') {
       player.flight = null;
       player.pose = undefined;
-      player.laser = undefined;
+      player.laser = player.seeker = undefined;
       player.turretUntil = 0;
       player.turretArmed = false;
       if (player.seat?.role === 'observer') this.strike?.idleGlide(player.seat.aircraftId);
@@ -706,9 +708,10 @@ export class Room {
       if (this.strike.hasGlide(aircraft.spawn.id)) return;
       if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts);
       if (!this.hasPilot(aircraft)) return;
-      if (message.action === 'laser') {
-        this.strike.fireLaser(aircraft.spawn.id, aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state), crewMounts,
-          aircraft.crew, this.tick);
+      if (message.action === 'laser' || message.action === 'seeker') {
+        const pose = aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state);
+        if (message.action === 'laser') this.strike.fireLaser(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick);
+        else this.strike.fireSeeker(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick);
         return;
       }
       if (message.action === 'launch') {
@@ -731,6 +734,7 @@ export class Room {
         player.viewLag = viewLag(this.tick, message.view, player.viewLag);
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         player.laser = message.laser && aircraft.config.crewMounts?.laser ? { ray: message.laser, expires: now + INPUT_TIMEOUT_MS } : undefined;
+        player.seeker = message.seeker && aircraft.config.crewMounts?.seeker ? { ray: message.seeker, expires: now + INPUT_TIMEOUT_MS } : undefined;
         if (aircraft.crew && this.hasPilot(aircraft)) {
           if (!message.fire) player.turretArmed = true;
           player.turretUntil = message.fire && player.turretArmed ? now + INPUT_TIMEOUT_MS : 0;
@@ -998,13 +1002,15 @@ export class Room {
             aircraft.aim, config.crewMounts, aircraft.crew, this.tick, true);
         }
         if (gunner) this.strike.updateLock(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts, aircraft.crew);
-        // The designator's beam is cast from the pose the gunner saw, like their guns.
+        // The designator's beam and the Seeker's ray are cast from the pose the gunner saw, like their guns.
         if (gunner && gunner.laser && gunner.laser.expires <= now) gunner.laser = undefined;
+        if (gunner && gunner.seeker && gunner.seeker.expires <= now) gunner.seeker = undefined;
         const laser = gunner ? gunner.laser?.ray : undefined;
-        const gunnerStation = laser && config.stations.find((entry) => entry.role === 'observer');
-        if (laser && gunnerStation && gunner) {
-          this.strike.designate(aircraft.spawn.id, aircraft.history.at(this.tick, gunner.viewLag, state), gunnerStation, laser);
-        } else this.strike.designate(aircraft.spawn.id, state, config.stations[0], undefined);
+        const seeker = gunner ? gunner.seeker?.ray : undefined;
+        const gunnerStation = (laser || seeker) && config.stations.find((entry) => entry.role === 'observer');
+        const seen = gunner && gunnerStation ? aircraft.history.at(this.tick, gunner.viewLag, state) : state;
+        this.strike.designate(aircraft.spawn.id, seen, gunnerStation || config.stations[0], gunnerStation ? laser : undefined);
+        this.strike.seek(aircraft.spawn.id, seen, gunnerStation || config.stations[0], gunnerStation ? seeker : undefined, this.tick);
       }
       this.stats?.observe(aircraft, recovery ? 'recovery' : autopilot ? 'autopilot' :
         aircraft.hold !== null || state.model === 'rotary-wing' && state.hold ? 'hold' : pilot?.flight ? 'pilot' : 'idle');
@@ -1070,6 +1076,15 @@ export class Room {
     return { ray: [...laser.ray] as LaserRay, ...(spot ? { spot: [...spot] as Vec3 } : {}) };
   }
 
+  /** The gunner's held Seeker: its ray, for the crewmate's figure to hold, and the target it is on or locked. */
+  private seekerReadout({ spawn, gunner }: Aircraft): AircraftSnapshot['seeker'] {
+    const seeker = gunner?.occupant ? this.players.get(gunner.occupant)?.seeker : undefined;
+    if (!seeker || !this.strike) return undefined;
+    const lock = this.strike.seekerLock(spawn.id);
+    return { ray: [...seeker.ray] as LaserRay, ...(lock?.target ? { target: lock.target } : {}),
+      ...(lock?.locked ? { locked: true as const } : {}) };
+  }
+
   get activity(): Activity { return this.plan.mission; }
 
   snapshot(cursor?: HealthCursor): Snapshot {
@@ -1098,6 +1113,8 @@ export class Room {
         if (poses) snapshot.poses = poses;
         const laser = this.designatorReadout(craft);
         if (laser) snapshot.laser = laser;
+        const seeker = this.seekerReadout(craft);
+        if (seeker) snapshot.seeker = seeker;
         return snapshot;
       }),
       ...(this.strike ? { strike: this.strike.snapshot(this.owner(), cursor) } : {}),

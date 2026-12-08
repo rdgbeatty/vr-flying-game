@@ -56,8 +56,8 @@ test('loadouts, targets and weapons come from their catalogs', () => {
   assert.deepEqual(missions.starter.targets, missions.strike.targets.slice(0, 2));
   assert.deepEqual(missions.crew.targets.map(({ health }) => health), [48, 48, 120, 120]);
   const bulwark = aircraftDefinitions.bulwark.crewMounts;
-  assert.deepEqual(bulwark.order, ['turret', 'pulse', 'glide']);
-  assert.equal(bulwark.pulse?.travelTicks, weapons.pulse.travelTicks);
+  assert.deepEqual(bulwark.order, ['turret', 'glide']);
+  assert.equal(bulwark.seeker?.damage, weapons.seeker.damage);
   assert.deepEqual(aircraftDefinitions.fortress.crewMounts.order, ['turret', 'burst']);
   assert.equal(aircraftDefinitions.bomber.weaponMounts?.gun.ammo, weapons['fixed-gun'].ammo);
 });

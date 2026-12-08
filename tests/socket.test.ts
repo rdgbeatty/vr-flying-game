@@ -550,7 +550,7 @@ test('crew WebSocket routes weapon actions to the owning seat only', { timeout: 
   gunner.send('reset');
   gunner.send('flight', { seq: 1, generation: 0, command: neutralFlight(1), weapons: { gun: true, assist: true } });
   gunner.send('crew', { seq: 2, generation: 0, action: 'cycle' });
-  const selected = await pilot.wait('snapshot', (state) => state.aircraft[0]?.crew?.weapon === 'pulse');
+  const selected = await pilot.wait('snapshot', (state) => state.aircraft[0]?.crew?.weapon === 'glide');
   assert.equal(selected.aircraft[0].generation, 0);
   assert.equal(selected.aircraft[0].weapons?.gun, 80);
   assert.ok(selected.aircraft[0].throttle < 0.5);

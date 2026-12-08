@@ -40,7 +40,7 @@ test('a fixed wing lands, stops, services both stations and takes off again', ()
   const pilotCapacity = { ...weapons };
   const crewCapacity = { ...crew.ammo };
   weapons.gun = weapons.bomb = 0;
-  crew.ammo.turret = crew.ammo.pulse = crew.ammo.glide = 0;
+  crew.ammo.turret = crew.ammo.seeker = crew.ammo.glide = 0;
   crew.weapon = 'glide';
 
   step(0);

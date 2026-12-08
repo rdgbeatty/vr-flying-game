@@ -72,7 +72,7 @@ test('aim messages carry a valid designator beam and refuse a malformed one', ()
 });
 
 test('the designator is a handheld tool that A/X never cycles to', () => {
-  assert.deepEqual(crewMounts.order, ['turret', 'pulse', 'glide']);
+  assert.deepEqual(crewMounts.order, ['turret', 'glide']);
   assert.equal(crewMounts.laser?.id, 'laser-missile');
   assert.equal(aircraftDefinitions.helicopter.crewMounts.laser, undefined, 'only the Bulwark nose carries it in the prototype');
   assert.deepEqual(mountsFor({ turret: 'side-turret', laser: 'laser-missile' }).order, ['turret']);

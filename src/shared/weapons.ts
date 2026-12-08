@@ -3,7 +3,7 @@ import { radians, type Vec3 } from './flight-math.ts';
 
 // Weapon systems. Aircraft mount them at stations; missions decide how much ammunition each mount starts with.
 
-export type WeaponKind = 'gun' | 'bomb' | 'turret' | 'burst' | 'guided' | 'laser';
+export type WeaponKind = 'gun' | 'bomb' | 'turret' | 'burst' | 'guided' | 'laser' | 'seeker';
 
 export interface WeaponDefinition {
   label: string;
@@ -13,8 +13,6 @@ export interface WeaponDefinition {
   /** Rounds in a full load. */
   ammo: number;
   damage: number;
-  /** Ticks from launch to impact for guided weapons. */
-  travelTicks?: number;
 }
 
 export const weapons = {
@@ -24,10 +22,11 @@ export const weapons = {
   'nose-turret': { label: 'Turret', kind: 'turret', cooldown: 5, ammo: 90, damage: 18 },
   'side-turret': { label: 'Turret', kind: 'turret', cooldown: 4, ammo: 100, damage: 15 },
   'burst-cannon': { label: 'Burst cannon', kind: 'burst', cooldown: 28, ammo: 7, damage: 84 },
-  pulse: { label: 'Pulse', kind: 'guided', cooldown: 40, ammo: 3, damage: 96, travelTicks: 30 },
   'glide-bomb': { label: 'Glide bomb', kind: 'guided', cooldown: 55, ammo: 3, damage: 120 },
   // One hit kills an AA gun or armored vehicle (48 health); a bunker (72) takes two (ADR 63).
   'laser-missile': { label: 'Laser missile', kind: 'laser', cooldown: 45, ammo: 2, damage: 60 },
+  // One hit kills an aircraft or a soft vehicle; armor and bunkers take a quarter (ADR 63, `seekerFlight.soft`).
+  seeker: { label: 'Seeker', kind: 'seeker', cooldown: 40, ammo: 3, damage: 96 },
 } satisfies Record<string, WeaponDefinition>;
 
 export type WeaponId = keyof typeof weapons;
@@ -89,6 +88,14 @@ export const laserFlight = {
   launch: [0, -1.05, -1.2] as Vec3,
 };
 
+/**
+ * The Seeker's fire-and-forget missile ([ADR 63](../../docs/adr/63-gunner-tools.md)). Held on a target within the
+ * auto-lock's cone and reach for `lockTicks`, the tube locks; the missile then flies to the locked target on its
+ * own, from the same launch point as the laser missile, and is lost after `seconds`. Its blast catches targets
+ * within `radius`. Armor and bunkers take `soft` of its damage, so they stay the laser missile's and glide bomb's job.
+ */
+export const seekerFlight = { speed: 170, turnRate: radians(120), seconds: 5, radius: 6, lockTicks: 30, soft: 0.25 };
+
 // Pilot stations fire a fixed gun and drop bombs.
 
 export type Weapon = 'gun' | 'bomb';
@@ -105,13 +112,14 @@ export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): Pilo
 }
 
 // Gunner stations carry up to four weapon slots and cycle through them in mount order. Handheld tools are picked
-// up rather than cycled (ADR 63): the laser designator is live while the gunner holds it.
+// up rather than cycled (ADR 63): the laser designator and the Seeker are live while the gunner holds them.
 
-export const crewWeapons = ['turret', 'pulse', 'glide', 'burst', 'laser'] as const;
+export const crewWeapons = ['turret', 'glide', 'burst', 'laser', 'seeker'] as const;
 export type CrewWeapon = typeof crewWeapons[number];
-export const handheldTools = ['laser'] as const satisfies readonly CrewWeapon[];
+export const handheldTools = ['laser', 'seeker'] as const satisfies readonly CrewWeapon[];
+export type HandheldTool = typeof handheldTools[number];
 export const crewWeaponLabels: Record<CrewWeapon, string> = {
-  turret: 'Turret', pulse: 'Pulse', glide: 'Glide bomb', burst: 'Burst cannon', laser: 'Laser missile',
+  turret: 'Turret', glide: 'Glide bomb', burst: 'Burst cannon', laser: 'Laser missile', seeker: 'Seeker',
 };
 
 interface CrewSlot { id: WeaponId; kind: WeaponKind; cooldown: number; ammo: number; damage: number }
@@ -119,9 +127,9 @@ export interface CrewMounts {
   order: readonly CrewWeapon[];
   turret: CrewSlot;
   burst?: CrewSlot;
-  pulse?: CrewSlot & { travelTicks: number };
   glide?: CrewSlot;
   laser?: CrewSlot;
+  seeker?: CrewSlot;
 }
 
 /** Fills a gunner station's slots from the weapon catalog. The turret slot is required. */
@@ -130,14 +138,14 @@ export function crewMounts(slots: { turret: WeaponId } & Partial<Record<Exclude<
     .filter((slot) => crewWeapons.includes(slot) && !(handheldTools as readonly CrewWeapon[]).includes(slot));
   const mounts: Record<string, unknown> = { order };
   for (const slot of Object.keys(slots) as CrewWeapon[]) {
-    const { kind, cooldown, ammo, damage, travelTicks } = weapons[slots[slot]!] as WeaponDefinition;
-    mounts[slot] = { id: slots[slot], kind, cooldown, ammo, damage, ...(travelTicks ? { travelTicks } : {}) };
+    const { kind, cooldown, ammo, damage } = weapons[slots[slot]!] as WeaponDefinition;
+    mounts[slot] = { id: slots[slot], kind, cooldown, ammo, damage };
   }
   return mounts as unknown as CrewMounts;
 }
 
-/** `laser` launches a laser missile at the held designator's dot. */
-export const crewActions = ['cycle', 'launch', 'hold', 'laser'] as const;
+/** `laser` launches a laser missile at the held designator's dot, and `seeker` a Seeker at its locked target. */
+export const crewActions = ['cycle', 'launch', 'hold', 'laser', 'seeker'] as const;
 export type CrewAction = typeof crewActions[number];
 
 export interface CrewReadout {

@@ -195,7 +195,7 @@ test('the archive retains interrupted batches, enforces owner export, and expire
 });
 
 test('the mission-run summary stays below 4 KB with populated aircraft and weapon counters', () => {
-  const weaponIds = ['fixed-gun', 'arcade-bomb', 'nose-turret', 'pulse', 'glide-bomb', 'burst-cannon'] as const;
+  const weaponIds = ['fixed-gun', 'arcade-bomb', 'nose-turret', 'seeker', 'glide-bomb', 'burst-cannon'] as const;
   const count = 99_999_999;
   const aircraft = ['blue', 'orange'];
   const units = { air: count, bunker: count, armored: count, unarmored: count, vehicle: count, target: count };

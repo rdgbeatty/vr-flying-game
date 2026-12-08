@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 26;
+export const PROTOCOL_VERSION = 27;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -90,11 +90,12 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   /**
    * A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. `view` is the server tick,
    * possibly fractional, of the aircraft pose the client was showing, so guns fire along the line the player saw.
-   * `laser` is the beam of the designator a gunner holds ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   * `laser` is the beam of the designator a gunner holds, and `seeker` the pointing ray of their Seeker
+   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). A gunner holds one tool at a time.
    */
   { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose; view?: number } |
   { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose;
-    view?: number; laser?: LaserRay } |
+    view?: number; laser?: LaserRay; seeker?: LaserRay } |
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
@@ -132,6 +133,11 @@ export interface AircraftSnapshot extends FlightPose {
    * found it striking terrain or a target within the designator's range.
    */
   laser?: { ray: LaserRay; spot?: Vec3 };
+  /**
+   * The gunner's Seeker while held: its pointing ray, seat-local to the gunner's station, and the target it is
+   * held on. `locked` is set once it has been held there long enough to launch.
+   */
+  seeker?: { ray: LaserRay; target?: string; locked?: true };
 }
 
 export interface SeatSnapshot {
@@ -327,9 +333,11 @@ export function readClientMessage(json: string): ClientMessage | null {
         if (data.detonate !== undefined && (data.detonate !== true || data.glide === undefined)) return null;
         const laser = data.laser === undefined ? undefined : readLaserRay(data.laser);
         if (laser === null) return null;
+        const seeker = data.seeker === undefined ? undefined : readLaserRay(data.seeker);
+        if (seeker === null || (laser && seeker)) return null;
         return { ...header, type: data.type, command: motion, ...(data.fire === true ? { fire: true } : {}),
           ...(data.glide !== undefined ? { glide: data.glide } : {}), ...(data.detonate === true ? { detonate: true } : {}),
-          ...(laser ? { laser: [...laser] as LaserRay } : {}) };
+          ...(laser ? { laser: [...laser] as LaserRay } : {}), ...(seeker ? { seeker: [...seeker] as LaserRay } : {}) };
       }
       if (!finite(command.roll) || !finite(command.throttle)) return null;
       const weapons = record(data.weapons);

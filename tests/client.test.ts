@@ -8,6 +8,7 @@ import { fromMission, withMission } from '../src/shared/missions/plan.ts';
 import type { Profile, Unlock } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type AircraftSnapshot, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
+import type { LaserRay } from '../src/shared/laser.ts';
 import { dropAvailable, panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
 import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
 import { readyAfterMenu } from '../src/client/menu-input.ts';
@@ -64,7 +65,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, glideAvailable: false, designator: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: true,
+    rotaryPilot: false, gunner: false, glideAvailable: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 
@@ -72,6 +73,9 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(bulwark.gunner, true);
   assert.equal(bulwark.glideAvailable, true);
   assert.equal(bulwark.designator, true, 'the Bulwark nose carries the laser designator');
+  assert.equal(bulwark.seeker, true, 'and the Seeker');
+  const kestrel = deriveSeat(seated('rotary', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
+  assert.deepEqual([kestrel.seeker, kestrel.designator], [true, false], 'the Kestrel gunner carries only the Seeker');
   assert.equal(bulwark.poweredTurret, true);
   assert.equal(bulwark.flies, false);
   assert.equal(bulwark.host, false);
@@ -813,11 +817,13 @@ test('flight text describes the seat', () => {
   assert.equal(waypointText('Relay', '300 M', 2), 'Waypoint: Relay · 300 m · ahead');
   assert.equal(holdLabel(pilot.capabilities, pilot.flight), 'Heading Hold');
   assert.match(telemetry(pilot.flight!, true, 0.5), /^\d+ m {2}· {2}\d+ kt {2}· {2}50% {2}· {2}Assist/);
-  assert.match(weaponStatus(crew.strike!, gunner.flight!, gunner.capabilities, crew.tick, true, true, false), /Turret \d+ · Ready · Laser 2 · Hit confirmed/);
-  const pulse = { ...gunner.flight!, crew: { ...gunner.flight!.crew!, weapon: 'pulse' as const } };
-  assert.match(weaponStatus(crew.strike!, pulse, gunner.capabilities, crew.tick, true, false, false), /Pulse 3 · No lock/);
-  pulse.crew.designation = 'west-1';
-  assert.match(weaponStatus(crew.strike!, pulse, gunner.capabilities, crew.tick, true, false, false), /Pulse 3 · Lock WEST-1/);
+  assert.match(weaponStatus(crew.strike!, gunner.flight!, gunner.capabilities, crew.tick, true, true, false), /Turret \d+ · Ready · Laser 2 · Seeker 3 · Hit confirmed/);
+  const glide = { ...gunner.flight!, crew: { ...gunner.flight!.crew!, weapon: 'glide' as const } };
+  assert.match(weaponStatus(crew.strike!, glide, gunner.capabilities, crew.tick, true, false, false), /Glide bomb 3 · No lock/);
+  glide.crew.designation = 'west-1';
+  assert.match(weaponStatus(crew.strike!, glide, gunner.capabilities, crew.tick, true, false, false), /Glide bomb 3 · Lock WEST-1 · Laser 2 · Seeker 3$/);
+  const seeking = { ...gunner.flight!, seeker: { ray: [0, 0, 0, 0, 0, -1000] as LaserRay, target: 'west-1', locked: true as const } };
+  assert.match(weaponStatus(crew.strike!, seeking, gunner.capabilities, crew.tick, true, false, false), /Seeker 3 locked$/);
   const strike = seated('separate', 'strike', { a: 'blue/pilot' });
   const blue = deriveSeat(strike, 'a', undefined);
   assert.equal(weaponStatus(strike.strike!, blue.flight!, blue.capabilities, strike.tick, true, false, true), 'Gun 80 · Bomb 4 · Drop now');

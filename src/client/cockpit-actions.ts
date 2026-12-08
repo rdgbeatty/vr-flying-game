@@ -10,7 +10,7 @@ export const panelSwitches = ['assist', 'hold', 'drop', 'zoom', 'map-mode', 'map
 export type PanelSwitch = typeof panelSwitches[number];
 /** Every action a seat can take from a console switch, the crew screen, the desktop panel or a key. */
 export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gunner-help' | 'lobby' | 'switch-seat' | 'line-up';
-export type CockpitAction = SwitchAction | 'view' | 'cycle' | 'launch' | 'laser' | 'detonate' | 'map';
+export type CockpitAction = SwitchAction | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'detonate' | 'map';
 
 /** The read-only seat state shared by input, the cockpit and the flight panel. */
 export interface SeatControls {

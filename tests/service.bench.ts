@@ -43,7 +43,7 @@ for (let frame = 0; frame < 11_000; frame++) {
   if (frame % 300 === 0) for (const { service, weapons, crew } of aircraft) {
     service.ticks = 0;
     weapons!.gun = weapons!.bomb = 0;
-    crew!.ammo.turret = crew!.ammo.pulse = crew!.ammo.glide = 0;
+    crew!.ammo.turret = crew!.ammo.seeker = crew!.ammo.glide = 0;
   }
   const start = performance.now();
   room.step(frame * STEP * 1000);

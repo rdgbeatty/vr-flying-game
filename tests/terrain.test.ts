@@ -106,14 +106,14 @@ test('retained lock and release both require a clear sightline to the hull', () 
   const craft = aircraftDefinitions.bulwark, mounts = craft.crewMounts!;
   const mount = { ...craft.aimMount, position: [0,0,0] as Vec3 };
   const crew = loadCrew(mounts);
-  crew.weapon = 'pulse';
+  crew.weapon = 'glide';
   const aim = { yaw: 0, pitch: 0 };
   const clear = pose([-81,47,-80]);
   range.updateLock('blue', clear, mount, aim, mounts, crew);
   assert.equal(crew.designation, 'west-1');
   const covered = pose([-240,47,-245], -Math.PI/2);
   range.fireCrew('blue', covered, mount, aim, mounts, crew, 1, false);
-  assert.equal(crew.ammo.pulse, mounts.pulse!.ammo);
+  assert.equal(crew.ammo.glide, mounts.glide!.ammo);
   range.updateLock('blue', clear, mount, aim, mounts, crew);
   range.updateLock('blue', covered, mount, aim, mounts, crew);
   assert.equal(crew.designation, null);

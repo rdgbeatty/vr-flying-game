@@ -3,6 +3,7 @@ import { clamp, deadZone, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
+import { handheldTools, type HandheldTool } from '../shared/weapons.ts';
 import type { CockpitAction, SeatControls, SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
@@ -13,8 +14,14 @@ const thumbstickDeadZone = 0.14;
 /** Powered turret slew rates at full yoke, in radians per second. */
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
-type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator';
-/** How near a hand must be to the designator's clip to take it, in metres. */
+type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker';
+/** The control a hand takes from each handheld tool's clip. */
+const toolControls = { laser: 'Designator', seeker: 'Seeker' } as const satisfies Record<HandheldTool, Control>;
+const heldTool = (control: Control | CockpitAction | null) =>
+  control === 'Designator' ? 'laser' : control === 'Seeker' ? 'seeker' : null;
+/** The desktop key that takes each tool and puts it back. */
+const toolKeys = { KeyL: 'laser', KeyJ: 'seeker' } as const satisfies Record<string, HandheldTool>;
+/** How near a hand must be to a tool's clip to take it, in metres. */
 const clipRadius = 0.10;
 
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
@@ -82,15 +89,17 @@ export class CockpitInput {
   /** Hands at the crew screen, which takes their buttons and thumbstick while they are there. */
   atScreen: { readonly left: boolean; readonly right: boolean } = { left: false, right: false };
   /**
-   * The laser designator's clip in the seat's frame, set by the game for a seat that carries one ([ADR 63](../../docs/adr/63-gunner-tools.md)).
-   * In VR a hand squeezes at the clip to take it and lets go to put it back; on desktop L takes it and puts it back.
+   * The handheld tools' clips in the seat's frame, set by the game for a seat that carries them
+   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). In VR a hand squeezes at a clip to take its tool and lets go to put
+   * it back; on desktop L takes the laser designator and J the Seeker, and the same key puts it back. The gunner
+   * holds one tool at a time, so the aim message carries at most one.
    */
-  designatorClip: Vector3 | null = null;
-  designatorHand: 'left' | 'right' | null = null;
-  designatorDesktop = false;
-  /** The held designator's grip position and pointing rotation in the seat's frame, as hand poses are. */
-  readonly designatorPose = { position: new Vector3(), rotation: new Quaternion() };
-  get designatorHeld() { return this.designatorHand !== null || this.designatorDesktop; }
+  readonly toolClips: Record<HandheldTool, Vector3 | null> = { laser: null, seeker: null };
+  /** The tool in hand, and in VR the hand holding it; on desktop the hand is null. */
+  tool: HandheldTool | null = null;
+  toolHand: 'left' | 'right' | null = null;
+  /** The held tool's grip position and pointing rotation in the seat's frame, as hand poses are. */
+  readonly toolPose = { position: new Vector3(), rotation: new Quaternion() };
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
@@ -130,13 +139,15 @@ export class CockpitInput {
       const seat = this.controls.capabilities;
       if (!seat.role || !this.enabled() || event.repeat || event.altKey || event.metaKey ||
         (event.ctrlKey && !movementCodes.has(event.code))) return;
-      if (seat.designator && event.code === 'KeyL') {
-        this.designatorDesktop = !this.designatorDesktop;
+      const tool = toolKeys[event.code as keyof typeof toolKeys];
+      if (tool && (tool === 'laser' ? seat.designator : seat.seeker)) {
+        this.tool = this.tool === tool ? null : tool;
+        this.toolHand = null;
         return;
       }
       const action = actions.get(event.code);
       if (action) this.action(action);
-      if (seat.gunner && event.code === 'Space') this.action(this.designatorDesktop ? 'laser' : 'launch');
+      if (seat.gunner && event.code === 'Space') this.action(this.tool ?? 'launch');
       if (movementCodes.has(event.code) && (event.code !== 'Space' || seat.armedAircraft || seat.gunner)) {
         this.keys.add(event.code);
         event.preventDefault();
@@ -216,8 +227,7 @@ export class CockpitInput {
     this.yoke.yaw = this.yoke.pitch = 0;
     this.windowGrip.set(0, 0, 0);
     this.slew = 0;
-    this.designatorHand = null;
-    this.designatorDesktop = false;
+    this.tool = this.toolHand = null;
     for (const side of SIDES) this.loseHand(this.hands[side]);
     this.neutral();
     this.glide.yaw = this.glide.pitch = 0;
@@ -287,10 +297,10 @@ export class CockpitInput {
       this.flight.throttle = clamp(this.flight.throttle + (Number(more) - Number(less)) * dt * 0.36, 0, 1);
     }
     if (!this.flyingGlide && (seat.armedAircraft || seat.gunner)) {
-      // With the designator in hand, the fire control launches a laser missile instead of firing the turret.
-      this.gun = !this.designatorDesktop && (k.has('Space') || use(0));
+      // With a tool in hand, the fire control launches its missile instead of firing the turret.
+      this.gun = !this.tool && (k.has('Space') || use(0));
       if (use(1) && !this.padBomb) this.action(seat.gunner ? 'cycle' : 'drop');
-      if (seat.gunner && use(0) && !this.padFire) this.action(this.designatorDesktop ? 'laser' : 'launch');
+      if (seat.gunner && use(0) && !this.padFire) this.action(this.tool ?? 'launch');
     }
     this.padBomb = use(1);
     this.padFire = use(0);
@@ -327,7 +337,7 @@ export class CockpitInput {
       const space = source?.gripSpace;
       const tracking = space && frame.getPose(space, reference);
       if (!pad || !tracking || (tracking.emulatedPosition && !this.iwer)) {
-        if (this.designatorHand === side) this.designatorHand = null;
+        if (this.toolHand === side) this.tool = this.toolHand = null;
         this.loseHand(hand);
         continue;
       }
@@ -369,11 +379,15 @@ export class CockpitInput {
       const grabRadius = seat.poweredTurret ? 0.135 : 0.17;
       const reach = hand.pose.distanceToSquared(this.goal);
       hand.hover = reach < grabRadius ** 2 ? control : null;
-      // The designator's clip, when the other hand does not already hold it and it is nearer than the grip.
-      const clip = seat.designator ? this.designatorClip : null;
-      if (clip && this.designatorHand === null) {
+      // A tool's clip, when no tool is in hand and the clip is nearer than the grip.
+      let nearer = hand.hover === null ? Infinity : reach;
+      for (const tool of handheldTools) {
+        const clip = this.toolClips[tool];
+        if (!clip || this.tool !== null) continue;
         const toClip = hand.pose.distanceToSquared(clip);
-        if (toClip < clipRadius ** 2 && (hand.hover === null || toClip < reach)) hand.hover = 'Designator';
+        if (toClip >= clipRadius ** 2 || toClip >= nearer) continue;
+        hand.hover = toolControls[tool];
+        nearer = toClip;
       }
       let switchNear: SwitchAction | undefined;
       let nearest = Infinity;
@@ -392,10 +406,12 @@ export class CockpitInput {
         !pad.getButtonPressed(InputComponent.Y_Button) &&
         !pad.getButtonPressed(InputComponent.A_Button) && !pad.getButtonPressed(InputComponent.X_Button));
       if (!squeeze) hand.held = null;
-      if (this.designatorHand === side && hand.held !== 'Designator') this.designatorHand = null;
-      if (hand.armed && squeeze && !hand.squeeze && hand.hover === 'Designator' && !hand.held) {
-        hand.held = 'Designator';
-        this.designatorHand = side;
+      if (this.toolHand === side && heldTool(hand.held) === null) this.tool = this.toolHand = null;
+      const clipped = heldTool(hand.hover);
+      if (hand.armed && squeeze && !hand.squeeze && clipped && !hand.held) {
+        hand.held = toolControls[clipped];
+        this.tool = clipped;
+        this.toolHand = side;
         const actuator = (pad.gamepad as Gamepad & { hapticActuators?: { pulse(intensity: number, ms: number): Promise<boolean> }[] })
           .hapticActuators?.[0];
         if (actuator) void actuator.pulse(0.3, 45).catch(() => {});
@@ -420,15 +436,16 @@ export class CockpitInput {
       // The throttle hand's A or X works the hold, so neither frequent pilot action needs a reach.
       if ((seat.crewPilot || seat.rotaryPilot) && side !== stickSide && face) this.action('hold');
       if (seat.scopeAvailable && hand.armed && pad.getButtonDown(InputComponent.Thumbstick)) this.action('zoom');
-      if (hand.held === 'Designator') {
-        // The beam leaves along the controller's pointing ray; the model sits at the grip.
-        this.designatorPose.position.copy(hand.pose);
+      const holding = heldTool(hand.held);
+      if (holding) {
+        // The tool points along the controller's pointing ray; the model sits at the grip.
+        this.toolPose.position.copy(hand.pose);
         const ray = frame.getPose(source.targetRaySpace, reference);
         if (ray) {
           const q = ray.transform.orientation;
-          this.designatorPose.rotation.set(q.x, q.y, q.z, q.w).premultiply(rigYaw);
+          this.toolPose.rotation.set(q.x, q.y, q.z, q.w).premultiply(rigYaw);
         }
-        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action('laser');
+        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action(holding);
       } else if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
@@ -525,10 +542,10 @@ export class CockpitInput {
     }
     // A grip transition or tracking loss must not turn an already-held trigger into a shot.
     if (!left.trigger && !right.trigger) this.yokeSafe = true;
-    // The hand holding the designator launches with its trigger, never the guns.
-    const leftFire = left.armed && left.held !== 'Designator' &&
+    // The hand holding a tool launches with its trigger, never the guns.
+    const leftFire = left.armed && heldTool(left.held) === null &&
       (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
-    const rightFire = right.armed && right.held !== 'Designator' &&
+    const rightFire = right.armed && heldTool(right.held) === null &&
       (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
     if (!gunner || !this.yokeSafe) return;
     this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);
