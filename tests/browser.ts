@@ -18,8 +18,8 @@ import type { Activity } from '../src/shared/strike.ts';
 import { plan, type Preset } from './rooms.ts';
 
 const { values: { scenario } } = parseArgs({ options: { scenario: { type: 'string' } } });
-if (scenario !== undefined && scenario !== 'separate-aircraft') {
-  throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario separate-aircraft or omit --scenario for the full run.`);
+if (scenario !== undefined && scenario !== 'separate-aircraft' && scenario !== 'seat-swap') {
+  throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario separate-aircraft or --scenario seat-swap.`);
 }
 
 const origin = process.env.FLIGHT_TEST_URL ?? 'http://127.0.0.1:8443/';
@@ -865,8 +865,37 @@ async function remainingScenarios() {
   }
 }
 
+async function seatSwapScenario() {
+  await create('shared', 'crew');
+  await launch(a, b);
+  const pilot = await until('Host should be in the pilot seat', () => aTrace.latest()?.seats[0].occupant);
+  const gunner = await until('Guest should be in the gunner seat', () => bTrace.latest()?.seats[1].occupant);
+  const generation = craft(aTrace, 'blue')!.generation;
+  await button(b, 'Ask to swap seats').click();
+  const waiting = button(b, 'Waiting for crewmate');
+  await waiting.waitFor();
+  assert.equal(await waiting.isDisabled(), true);
+  const accept = button(a, 'Accept seat swap');
+  await accept.waitFor();
+  assert.deepEqual(aTrace.latest()?.seats.map((seat) => seat.occupant), [pilot, gunner]);
+  await accept.click();
+  await Promise.all([
+    a.getByText('Bulwark · Gunner', { exact: true }).waitFor(),
+    b.getByText('Bulwark · Pilot', { exact: true }).waitFor(),
+  ]);
+  for (const client of [aTrace, bTrace]) {
+    assert.deepEqual(client.latest()?.seats.map((seat) => seat.occupant), [gunner, pilot]);
+    assert.equal(client.latest()?.seatSwap, undefined);
+    assert.equal(craft(client, 'blue')?.generation, generation);
+  }
+  await leave(a);
+  await leave(b);
+  console.log('Co-op seat swap: gunner requests, pilot accepts, both clients change roles in the same aircraft');
+}
+
 try {
-  await separateAircraft();
+  if (scenario !== 'seat-swap') await separateAircraft();
+  if (scenario !== 'separate-aircraft') await seatSwapScenario();
   if (scenario === undefined) await remainingScenarios();
   assert.deepEqual(errors, []);
 } finally {

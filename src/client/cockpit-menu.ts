@@ -146,8 +146,10 @@ export class CrewMenu {
           run: () => actions.action('line-up') }] : []),
       ] });
     }
+    const { seatSwap: request, alternateSeat } = session.seat;
     const switchSeat: MenuTile | undefined = seatSwitch.label ? {
-      id: 'switch-seat', label: seatSwitch.label, detail: 'Assisted Crew', size: 'tile',
+      id: 'switch-seat', label: seatSwitch.label, size: 'tile',
+      detail: request && request.to === session.playerId ? 'Requested by your crewmate' : alternateSeat?.occupant ? undefined : 'Assisted Crew',
       run: seatSwitch.available ? () => actions.switchSeat() : undefined,
     } : undefined;
     if (seat.flies && flight) {

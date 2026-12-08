@@ -8,12 +8,12 @@ const FADE_OUT_MS = 180;
 const TIMEOUT_MS = 3000;
 
 /**
- * Assisted Crew seat changes. In VR the view fades to black before the request is sent
+ * Moving to a vacant seat or accepting a crew swap. In VR the view fades to black before the move is sent
  * and fades back in once the server moves the player. The same fade covers a line-up after service (ADR 61).
  */
 export class SeatHandoff {
   offer: SeatSwitchOffer = noSeatSwitch;
-  private request?: { from: string; to: string; at: number; sent: boolean };
+  private request?: { from: string; to: string; swap?: number; at: number; sent: boolean };
   private fadeOutAt = -Infinity;
   /** When the server began a line-up, which holds the view dark until the aircraft has moved. */
   private coverAt?: number;
@@ -35,9 +35,9 @@ export class SeatHandoff {
 
   /** Starts a change to the other seat. Returns false when that seat is unavailable. */
   begin(now: number) {
-    const { seat, alternateSeat } = this.session.seat;
-    if (!seat || !alternateSeat || alternateSeat.occupant) return false;
-    this.request = { from: seat.id, to: alternateSeat.id, at: now, sent: false };
+    const { seat, alternateSeat, seatSwap } = this.session.seat;
+    if (!seat || !alternateSeat || (alternateSeat.occupant && seatSwap?.to !== seat.occupant)) return false;
+    this.request = { from: seat.id, to: alternateSeat.id, swap: seatSwap?.id, at: now, sent: false };
     this.refresh();
     return true;
   }
@@ -89,7 +89,9 @@ export class SeatHandoff {
     this.fade.material.opacity = seatOpacity;
     if (request && !request.sent && (!immersive || seatOpacity === 1)) {
       request.sent = true;
-      this.session.send({ type: 'switch-seat', from: request.from, seat: request.to, seq: this.session.nextSequence() });
+      const seq = this.session.nextSequence();
+      this.session.send(request.swap === undefined ? { type: 'switch-seat', from: request.from, seat: request.to, seq } :
+        { type: 'accept-seat-swap', request: request.swap, seq });
     }
     return timedOut;
   }

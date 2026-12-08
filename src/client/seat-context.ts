@@ -1,5 +1,5 @@
 import { aircraftDefinitions, poweredStation, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
-import type { AircraftSnapshot, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
+import type { AircraftSnapshot, SeatSnapshot, SeatSwapRequest, Snapshot } from '../shared/protocol.ts';
 import type { Profile } from '../shared/progression.ts';
 import { armsPilots, mission } from '../shared/missions/catalog.ts';
 import { showsCrewmate } from '../shared/crew-pose.ts';
@@ -39,8 +39,9 @@ export interface SeatCapabilities {
 
 export interface SeatContext {
   readonly seat?: SeatSnapshot;
-  /** The other seat in the same aircraft, offered only in Assisted Crew rooms. */
+  /** The other seat in the same aircraft, available for an empty-seat move or a crew swap. */
   readonly alternateSeat?: SeatSnapshot;
+  readonly seatSwap?: SeatSwapRequest;
   readonly flight?: AircraftSnapshot;
   readonly airfieldWarning?: AirfieldWarning;
   readonly definition?: AircraftDefinition;
@@ -87,7 +88,8 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const lineUp = flies && snapshot.phase === 'flying' && !flight.liningUp ?
     lineUpOffer(maps[planned.map], flight) : undefined;
   return {
-    seat, alternateSeat, flight, definition, station, ...(crewmate ? { crewmate } : {}), ...(lineUp ? { lineUp } : {}),
+    seat, alternateSeat, seatSwap: snapshot.seatSwap, flight, definition, station,
+    ...(crewmate ? { crewmate } : {}), ...(lineUp ? { lineUp } : {}),
     airfieldWarning: airfieldWarning(flight, maps[planned.map]),
     capabilities: {
       role,
@@ -114,7 +116,7 @@ function crewmateOf(flight: AircraftSnapshot, definition: AircraftDefinition, ot
   return station && (other.occupant || autopilot) ? { station, tracked: Boolean(other.occupant) } : undefined;
 }
 
-/** The Assisted Crew seat change offered on the desktop panel and the crew screen. */
+/** The seat change offered on the desktop panel and the crew screen. */
 export interface SeatSwitchOffer {
   /** Desktop button text, or empty when no seat change is offered. */
   readonly label: string;
@@ -123,11 +125,15 @@ export interface SeatSwitchOffer {
 
 export const noSeatSwitch: SeatSwitchOffer = Object.freeze({ label: '', available: false });
 
-export function seatSwitchOffer({ alternateSeat: target, flight }: SeatContext, pending: boolean): SeatSwitchOffer {
+export function seatSwitchOffer({ seat, alternateSeat: target, flight, seatSwap }: SeatContext, pending: boolean): SeatSwitchOffer {
   if (!target) return noSeatSwitch;
-  const label = pending ? 'Switching…' : target.occupant ? 'Seat occupied' :
-    target.role === 'pilot' ? 'Take controls' : flight?.crew ? 'Switch to gunner' : 'Switch to observer';
-  return { label, available: !pending && !target.occupant };
+  if (pending) return { label: 'Switching…', available: false };
+  if (target.occupant) {
+    if (seatSwap && seatSwap.by === seat?.occupant) return { label: 'Waiting for crewmate', available: false };
+    return { label: seatSwap ? 'Accept seat swap' : 'Ask to swap seats', available: flight?.health !== 0 };
+  }
+  const label = target.role === 'pilot' ? 'Take controls' : flight?.crew ? 'Switch to gunner' : 'Switch to observer';
+  return { label, available: true };
 }
 
 /** Whether a pilot is flying, including the Assisted Crew autopilot. */

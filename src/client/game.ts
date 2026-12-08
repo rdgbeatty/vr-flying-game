@@ -421,7 +421,13 @@ class FlightGame {
   }
 
   private switchSeat() {
-    if (!this.enabled() || !this.handoff.begin(performance.now())) return;
+    if (!this.enabled() || !this.handoff.offer.available) return;
+    const { seat, alternateSeat, seatSwap } = this.session.seat;
+    if (seat && alternateSeat?.occupant && !seatSwap) {
+      this.session.requestSeatSwap(seat.id, alternateSeat.id, alternateSeat.occupant);
+      return;
+    }
+    if (!this.handoff.begin(performance.now())) return;
     this.suspend();
     this.xr.timing.pause();
     this.render();

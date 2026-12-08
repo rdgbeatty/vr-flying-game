@@ -118,7 +118,8 @@ test('cockpit switches match the seat', () => {
     'only frequent actions are console switches');
   assert.equal(switchVisible(controls(crew, 'b'), 'map-mode'), true, 'every seat reads the map');
   assert.equal(switchVisible(controls(crew, 'b'), 'assist'), false);
-  assert.equal(switchVisible(controls(crew, 'b'), 'switch-seat'), false, 'no seat change without Assisted Crew');
+  assert.equal(switchVisible(controls(crew, 'b'), 'switch-seat'), true, 'either crewmate can request a swap');
+  assert.equal(switchVisible(controls(strike, 'b'), 'switch-seat'), false, 'wingmen fly separate aircraft');
 });
 
 test('Assisted Crew offers the open seat and blocks it while a change is pending', () => {
@@ -130,9 +131,23 @@ test('Assisted Crew offers the open seat and blocks it while a change is pending
   assert.equal(seatSwitchOffer(context, true).label, 'Switching…');
   const gunner = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }), 'a', undefined);
   assert.equal(seatSwitchOffer(gunner, false).label, 'Take controls');
-  const full = deriveSeat(seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'a', undefined);
-  assert.equal(seatSwitchOffer(full, false).label, 'Seat occupied');
   assert.equal(seatSwitchOffer(unseated, false), noSeatSwitch);
+});
+
+test('the crew tablet distinguishes an offer to request, waiting and acceptance', () => {
+  const snapshot = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
+  const swap = (state: Snapshot, player: string) => tile(crew(state, player).menu.view(), 'switch-seat')!;
+  for (const player of ['a', 'b']) {
+    const offer = swap(snapshot, player);
+    assert.equal(offer.label, 'Ask to swap seats');
+    assert.ok(offer.run);
+  }
+  const requested: Snapshot = { ...snapshot, seatSwap: { id: 0, by: 'b', to: 'a' } };
+  assert.equal(swap(requested, 'b').label, 'Waiting for crewmate');
+  assert.equal(swap(requested, 'b').run, undefined);
+  const acceptance = swap(requested, 'a');
+  assert.equal(acceptance.label, 'Accept seat swap');
+  assert.ok(acceptance.run);
 });
 
 test('the crewmate figure is the other seat in a shared cabin, a player or the autopilot', () => {
@@ -569,9 +584,7 @@ test('the crew screen offers the pilot a line-up once service is complete on a f
 test('the crew screen gives gunners their turret comfort, the lesson and the seat offer', () => {
   const bulwark = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
   const guest = crew(bulwark, 'b');
-  assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['lobby', 'switch-seat'], 'a guest gunner only leaves');
-  assert.equal(tile(guest.menu.view(), 'switch-seat')!.label, 'Seat occupied');
-  assert.equal(tile(guest.menu.view(), 'switch-seat')!.run, undefined);
+  assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['lobby', 'switch-seat']);
   const comfort = guest.page('comfort');
   assert.deepEqual(tiles(comfort).map(({ id }) => id),
     ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach', 'glide-view']);

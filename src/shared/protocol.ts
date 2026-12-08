@@ -10,7 +10,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 24;
+export const PROTOCOL_VERSION = 25;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -78,6 +78,8 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'watch-games'; watching: boolean } |
   { type: 'claim'; seat: string } |
   { type: 'switch-seat'; from: string; seat: string; seq: number } |
+  { type: 'request-seat-swap'; from: string; seat: string; peer: string; seq: number } |
+  { type: 'accept-seat-swap'; request: number; seq: number } |
   { type: 'release' } |
   { type: 'leave' } |
   { type: 'ping'; sent: number } |
@@ -134,6 +136,8 @@ export interface SeatSnapshot {
   ready?: true;
 }
 
+export interface SeatSwapRequest { id: number; by: string; to: string }
+
 export interface Snapshot {
   type: 'snapshot';
   tick: number;
@@ -154,6 +158,7 @@ export interface Snapshot {
   listed?: true;
   players: number;
   seats: SeatSnapshot[];
+  seatSwap?: SeatSwapRequest;
   aircraft: AircraftSnapshot[];
   strike?: StrikeSnapshot;
 }
@@ -264,9 +269,15 @@ export function readClientMessage(json: string): ClientMessage | null {
       return typeof data.seat === 'string' && data.seat.length <= 32 ?
         { v, type: data.type, seat: data.seat } : null;
     case 'switch-seat':
-      return typeof data.from === 'string' && data.from.length <= 32 && typeof data.seat === 'string' &&
-        data.seat.length <= 32 && validSequence(data.seq) ?
-        { v, type: data.type, from: data.from, seat: data.seat, seq: data.seq } : null;
+    case 'request-seat-swap': {
+      const { from, seat, seq, peer } = data;
+      if (typeof from !== 'string' || from.length > 32 || typeof seat !== 'string' || seat.length > 32 || !validSequence(seq)) return null;
+      if (data.type === 'switch-seat') return { v, type: data.type, from, seat, seq };
+      return typeof peer === 'string' && peer.length <= 64 ? { v, type: data.type, from, seat, peer, seq } : null;
+    }
+    case 'accept-seat-swap':
+      return validSequence(data.request) && validSequence(data.seq) ?
+        { v, type: data.type, request: data.request, seq: data.seq } : null;
     case 'ping':
       return finite(data.sent) ? { v, type: data.type, sent: data.sent } : null;
     case 'headset-timing': {

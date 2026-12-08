@@ -15,7 +15,7 @@ import {
 import { INPUT_TIMEOUT_MS, neutralFlight, SIM_HZ, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
 import { isGrounded } from '../shared/flight-state.ts';
 import type { FlightCommand, FlightState } from '../shared/flight-state.ts';
-import type { AimCommand, AircraftSnapshot, ClientMessage, RoomPhase, SeatSnapshot, Snapshot } from '../shared/protocol.ts';
+import type { AimCommand, AircraftSnapshot, ClientMessage, RoomPhase, SeatSnapshot, SeatSwapRequest, Snapshot } from '../shared/protocol.ts';
 
 import type { Activity, WeaponCommand, WeaponReadout } from '../shared/strike.ts';
 import { cycleRotaryHold } from '../shared/rotary-wing.ts';
@@ -140,6 +140,8 @@ export class Room {
   plan: FlightPlan;
   /** A guest's proposed plan, waiting for the host. */
   private suggestion?: { by: string; plan: FlightPlan };
+  private seatSwap?: SeatSwapRequest;
+  private nextSeatSwap = 0;
   private definition: MissionDefinition;
   private strike?: StrikeRange;
   /** Each launch and retry is a new run, starting at 0. */
@@ -325,6 +327,7 @@ export class Room {
   }
 
   private startRun(now: number) {
+    this.seatSwap = undefined;
     this.stats = this.archive?.create({ id: crypto.randomUUID(), run: this.run, mission: this.plan.mission,
       intensity: this.plan.intensity, aircraft: [...this.plan.aircraft], players: this.players.size, startedAt: Date.now() },
     this.definition, now, this.tick);
@@ -399,6 +402,7 @@ export class Room {
     this.finishRun(this.terminalOutcome() ?? 'back-to-briefing');
     this.strike = undefined;
     this.aircraft.clear();
+    this.seatSwap = undefined;
     this.phase = 'briefing';
     for (const player of this.players.values()) {
       player.ready = false;
@@ -464,6 +468,9 @@ export class Room {
 
   private release(player: Player, switching = false) {
     if (!player.seat) return;
+    if (this.seatSwap && (this.seatSwap.by === player.seat.occupant || this.seatSwap.to === player.seat.occupant)) {
+      this.seatSwap = undefined;
+    }
     player.ready = false;
     const aircraft = this.aircraft.get(player.seat.aircraftId);
     if (!aircraft) {
@@ -606,14 +613,39 @@ export class Room {
       if (message.seq <= player.lastSequence) return;
       player.lastSequence = message.seq;
     }
-    if (message.type === 'switch-seat') {
+    if (message.type === 'switch-seat' || message.type === 'request-seat-swap') {
       const from = player.seat;
       const to = this.seats.get(message.seat);
       if (this.phase === 'briefing' || !from || from.id !== message.from || !to ||
         to.aircraftId !== from.aircraftId || to === from) return 'That seat change is unavailable.';
+      if (message.type === 'request-seat-swap') {
+        if (to.occupant !== message.peer || !this.aircraft.get(from.aircraftId)?.health) return 'That seat swap is unavailable.';
+        this.seatSwap ??= { id: this.nextSeatSwap++, by: id, to: message.peer };
+        return;
+      }
       if (to.occupant) return 'That seat is occupied.';
       this.release(player, true);
       this.occupy(id, player, to);
+      return;
+    }
+    if (message.type === 'accept-seat-swap') {
+      const request = this.seatSwap;
+      if (!request || request.id !== message.request || request.to !== id) return 'That seat swap is no longer available.';
+      const other = this.players.get(request.by);
+      const mine = player.seat;
+      const theirs = other?.seat;
+      if (!mine || !other || !theirs || mine.aircraftId !== theirs.aircraftId ||
+        !this.aircraft.get(mine.aircraftId)?.health) return 'That seat swap is no longer available.';
+      this.release(player, true);
+      this.release(other, true);
+      // Board the new pilot first so the autopilot never takes over during the exchange.
+      if (theirs.role === 'pilot') {
+        this.occupy(id, player, theirs);
+        this.occupy(request.by, other, mine);
+      } else {
+        this.occupy(request.by, other, mine);
+        this.occupy(id, player, theirs);
+      }
       return;
     }
     if (message.type === 'restart') {
@@ -645,8 +677,9 @@ export class Room {
     const aircraft = this.aircraft.get(player.seat.aircraftId);
     if (!aircraft || this.definition.intensity === 'aa' && (!aircraft.health || !this.flightRuns)) return;
     const station = aircraft.config.stations.find((station) => station.role === player.seat!.role)!;
-    if ((message.type === 'aim' || message.type === 'flight') && message.pose) {
-      player.pose = { value: message.pose, expires: now + POSE_TIMEOUT_MS };
+    if (message.type === 'aim' || message.type === 'flight') {
+      if (message.type !== station.input || message.generation !== aircraft.generation) return;
+      if (message.pose) player.pose = { value: message.pose, expires: now + POSE_TIMEOUT_MS };
     }
     if (message.type === 'crew') {
       if (message.generation !== aircraft.generation) return;
@@ -677,7 +710,7 @@ export class Room {
     }
     if (message.type === 'aim') {
       const mount = aircraft.config.aimMount;
-      if (station.input === 'aim' && mount && message.generation === aircraft.generation) {
+      if (mount) {
         if (message.glide !== undefined) {
           this.strike?.steerGlide(aircraft.spawn.id, message.glide, message.command, this.tick, message.detonate);
           return;
@@ -702,14 +735,10 @@ export class Room {
         }
         break;
       case 'flight':
-        if (message.generation === aircraft.generation) {
-          // Throttle is persistent even if transient axes expire before the next tick.
-          aircraft.state.throttle = message.command.throttle;
-          player.viewLag = viewLag(this.tick, message.view, player.viewLag);
-          player.flight = {
-            command: message.command, expires: now + INPUT_TIMEOUT_MS, weapons: message.weapons,
-          };
-        }
+        // Throttle is persistent even if transient axes expire before the next tick.
+        aircraft.state.throttle = message.command.throttle;
+        player.viewLag = viewLag(this.tick, message.view, player.viewLag);
+        player.flight = { command: message.command, expires: now + INPUT_TIMEOUT_MS, weapons: message.weapons };
         break;
       case 'reset':
         if (this.definition.intensity === 'aa') break;
@@ -1018,7 +1047,7 @@ export class Room {
   snapshot(cursor?: HealthCursor): Snapshot {
     const briefing = this.phase === 'briefing';
     const issue = this.phase !== 'flying' ? this.accessProblem() : undefined;
-    const { suggestion } = this;
+    const { suggestion, seatSwap } = this;
     return {
       type: 'snapshot', code: this.code, tick: this.tick, mode: this.mode, phase: this.phase, host: this.owner(),
       plan: { ...this.plan, aircraft: [...this.plan.aircraft] }, players: this.players.size,
@@ -1028,6 +1057,7 @@ export class Room {
         { crewAircraft: archetypes.filter((archetype) => ownsAircraft(archetype, this.crewOwned())),
           crewMissions: arcadeMissions.filter((id) => missionOpen(id, this.crewAccess().cleared)) } : {}),
       ...(this.listed ? { listed: true as const } : {}),
+      ...(seatSwap ? { seatSwap: { ...seatSwap } } : {}),
       seats: [...this.seats.values()].map((seat) => ({
         ...seat, ...(briefing && seat.occupant && this.players.get(seat.occupant)?.ready ? { ready: true as const } : {}),
       })),

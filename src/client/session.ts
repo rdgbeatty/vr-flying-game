@@ -208,7 +208,7 @@ export class ClientSession {
     this.snapshot = snapshot;
     this.seat = deriveSeat(snapshot, this.playerId, this.profile);
     this.events.snapshot(previous, before);
-    if (!previous || lobbyChanged(previous, snapshot)) this.events.changed();
+    if (!previous || roomViewChanged(previous, snapshot)) this.events.changed();
   }
 
   private clearRoom() {
@@ -284,6 +284,10 @@ export class ClientSession {
   claim(seat: string) { this.send({ type: 'claim', seat }); }
   release() { this.send({ type: 'release' }); }
 
+  requestSeatSwap(from: string, seat: string, peer: string) {
+    this.send({ type: 'request-seat-swap', from, seat, peer, seq: this.nextSequence() });
+  }
+
   endMission() {
     const strike = this.snapshot?.strike;
     if (strike) this.send({ type: 'end-mission', run: strike.run });
@@ -301,11 +305,11 @@ export class ClientSession {
   }
 }
 
-/** Whether anything the lobby shows changed between snapshots. */
-function lobbyChanged(previous: Snapshot, next: Snapshot) {
+/** Whether the lobby or a seated action changed between snapshots. */
+function roomViewChanged(previous: Snapshot, next: Snapshot) {
   if (previous.players !== next.players || previous.phase !== next.phase || previous.host !== next.host ||
     previous.strike?.run !== next.strike?.run || previous.strike?.complete !== next.strike?.complete ||
-    previous.seats.length !== next.seats.length) return true;
+    previous.seats.length !== next.seats.length || previous.seatSwap?.id !== next.seatSwap?.id) return true;
   const a = previous.plan;
   const b = next.plan;
   if (a.mission !== b.mission || a.intensity !== b.intensity ||

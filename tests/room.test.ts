@@ -73,6 +73,8 @@ test('protocol validates layout, version, sequence and bounded inputs', () => {
   assert.equal(parse({ v: 42, type: 'join', code: '0123456789' }), null);
   assert.equal(parse({ v, type: 'create', layout: 'toString' }), null);
   assert.equal(parse({ v, type: 'idle', seq: -1 }), null);
+  assert.equal(parse({ v, type: 'request-seat-swap', from: 'blue/pilot', seat: 'blue/observer', seq: 0 }), null);
+  assert.equal(parse({ v, type: 'accept-seat-swap', request: -1, seq: 0 }), null);
   assert.equal(parse({ v, type: 'aim', seq: 0, generation: 0, command: { yaw: 'right', pitch: 0 } }), null);
   assert.deepEqual(parse({ v, type: 'flight', seq: 0, generation: 0,
     command: { yaw: 10, pitch: -100, roll: 0, throttle: 10 } }), {
@@ -149,6 +151,54 @@ test('assisted seat handoff is atomic and preserves a maneuvering bomber and its
   assert.equal(room.snapshot().seats[0].occupant, 'solo');
   assert.equal(room.snapshot().aircraft[0].autopilot, undefined);
   assert.equal(room.snapshot().aircraft[0].generation, 0);
+});
+
+test('co-op swaps require acceptance from the seated crewmate and preserve the aircraft and mission', () => {
+  const room = flyingRoom('0123456789', 'shared', 'crew');
+  room.join('host');
+  room.join('guest');
+  room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  room.handle('guest', { v, type: 'claim', seat: 'blue/observer' }, 0);
+  const proposal = { v, type: 'request-seat-swap', seq: 1, from: 'blue/observer', seat: 'blue/pilot', peer: 'host' } as const;
+  assert.equal(room.handle('guest', proposal, 0), undefined);
+  const request = room.snapshot().seatSwap!;
+  assert.deepEqual(request, { id: 0, by: 'guest', to: 'host' });
+  // A second request can cross the first on the wire. Acceptance is a separate action.
+  assert.equal(room.handle('host', { ...proposal, from: 'blue/pilot', seat: 'blue/observer', peer: 'guest' }, 0), undefined);
+  const accept = { v, type: 'accept-seat-swap', seq: 2, request: request.id } as const;
+  assert.match(room.handle('guest', accept, 0)!, /no longer available/);
+  assert.deepEqual(room.snapshot().seats.map((seat) => seat.occupant), ['host', 'guest']);
+  assert.deepEqual(room.snapshot().seatSwap, request);
+
+  room.handle('host', { v, type: 'flight', seq: 2, generation: 0, command: { ...neutralFlight(0.6), roll: 0.25 } }, 0);
+  room.step(33);
+  const before = room.snapshot();
+  assert.equal(before.aircraft[0].throttle, 0.6);
+  assert.equal(room.handle('host', { ...accept, seq: 3 }, 33), undefined);
+  const after = room.snapshot();
+  assert.deepEqual(after.seats.map((seat) => seat.occupant), ['guest', 'host']);
+  assert.equal(after.host, 'host');
+  assert.deepEqual(after.aircraft, before.aircraft);
+  assert.deepEqual(after.strike, before.strike);
+  assert.equal(after.seatSwap, undefined);
+  assert.match(room.handle('host', { ...accept, seq: 4 }, 33)!, /no longer available/);
+
+  room.handle('host', { v, type: 'flight', seq: 5, generation: 0, command: neutralFlight(1) }, 33);
+  assert.equal(room.snapshot().aircraft[0].throttle, 0.6, 'only the new pilot can fly');
+  room.handle('guest', { v, type: 'flight', seq: 3, generation: 0, command: neutralFlight(0.5) }, 33);
+  assert.equal(room.snapshot().aircraft[0].throttle, 0.5);
+
+  const swapBack = { ...proposal, from: 'blue/pilot', seat: 'blue/observer', seq: 4 };
+  assert.equal(room.handle('guest', swapBack, 33), undefined);
+  const stale = room.snapshot().seatSwap!.id;
+  room.handle('host', { v, type: 'release' }, 33);
+  assert.equal(room.snapshot().seatSwap, undefined);
+  room.handle('host', { v, type: 'claim', seat: 'blue/observer' }, 33);
+  assert.equal(room.handle('guest', { ...swapBack, seq: 5 }, 33), undefined);
+  assert.match(room.handle('host', { ...accept, seq: 6, request: stale }, 33)!, /no longer available/);
+  assert.equal(room.handle('host', { ...accept, seq: 7, request: room.snapshot().seatSwap!.id }, 33), undefined);
+  assert.deepEqual(room.snapshot().seats.map((seat) => seat.occupant), ['host', 'guest']);
+  assert.equal(room.snapshot().aircraft[0].autopilot, undefined);
 });
 
 test('assisted helicopter holds a hover and stops the assist when the observer leaves', () => {
