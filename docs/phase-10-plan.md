@@ -9,7 +9,7 @@
 | [10.1 Run stats](#101-run-stats) | Technical · Codex | — | 56 | Live |
 | [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Live |
 | [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Live |
-| [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Open |
+| [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Live |
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Open |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Open |
@@ -217,6 +217,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 - A unit test checks the predicate with a moving aircraft, a crossing target and terrain in the way.
 - IWER screenshots show the green sight in a pilot seat and a gunner seat.
 - The browser regression passes.
+
+**Released.** The client and Worker are live on protocol 23, which this task did not change. Its server change only moved the hit volumes into `src/shared/target-hit-volume.ts`. The branch was rebased onto 10.3, and the release moved its headset check into the Phase 10 list. The owner confirmed on 7 December that the Cloudflare account is still on Workers Free with nothing paid activated. The production two-client check passed. [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/47983615874)
 
 ## 10.5 What counts at each site
 
