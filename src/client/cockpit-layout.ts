@@ -1,7 +1,7 @@
 import { Euler, Vector3 } from '@iwsdk/core';
 import type { Archetype, SeatRole } from '../shared/aircraft.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
-import type { HandheldTool } from '../shared/weapons.ts';
+import type { GunnerTool } from '../shared/weapons.ts';
 import type { ConsoleSwitch, PanelSpec, Placement, SideConsole } from '../scene-assets/control-panel.scene-asset.ts';
 
 // Seat-local positions of cockpit controls in metres, relative to the eye point, with the seat facing -Z.
@@ -77,7 +77,7 @@ const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
   'bomber/observer': { screen: [-0.34, -0.33, -0.06], scale: 0.62, mount: 'bracket' },
   // The Kestrel's seats sit side by side, each close to its own door.
   'helicopter/pilot': narrowPilot,
-  'helicopter/observer': { ...gunnerPanel, screen: [-0.42, -0.44, -0.04], glideScreen: [0.30, -0.43, -0.28],
+  'helicopter/observer': { ...gunnerPanel, screen: [-0.42, -0.44, -0.04],
     scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.50), map: [-0.42, -0.40, -0.34], mapScale: 0.8 },
 };
 
@@ -130,15 +130,17 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
  * on the free hand's side, the left before mirroring, so that hand leaves the yoke or aim grip for one while the other
  * keeps aiming the turret. In the Bulwark nose the designator is outboard of the left yoke grip and ahead of the crew
  * screen, with the Seeker below it. The Kestrel gunner sits on the right with the aim grip by the door, so the Seeker
- * hangs low on the centre console, between the crew screen and the map. They ride with the seat like the screens.
+ * hangs low on the centre console, between the crew screen and the map. The Bulwark's glide stick hangs on the other
+ * side, the stick hand's, outboard of the right yoke grip and ahead of the glide monitor, so the hand that leaves the
+ * yoke for it is not the one holding the lock. They ride with the seat like the screens.
  */
-const toolClips: Partial<Record<`${Archetype}/${SeatRole}`, Partial<Record<HandheldTool, readonly [number, number, number]>>>> = {
-  'bulwark/observer': { laser: [-0.35, -0.30, -0.30], seeker: [-0.35, -0.50, -0.26] },
+const toolClips: Partial<Record<`${Archetype}/${SeatRole}`, Partial<Record<GunnerTool, readonly [number, number, number]>>>> = {
+  'bulwark/observer': { laser: [-0.35, -0.30, -0.30], seeker: [-0.35, -0.50, -0.26], glide: [0.34, -0.42, -0.36] },
   'helicopter/observer': { seeker: [-0.30, -0.56, -0.20] },
 };
 
 /** Where a station's `tool` hangs, seat-local, or undefined for a station without that tool. */
-export function toolClip(tool: HandheldTool, archetype: Archetype, role: SeatRole, mirror: boolean, out: Vector3) {
+export function toolClip(tool: GunnerTool, archetype: Archetype, role: SeatRole, mirror: boolean, out: Vector3) {
   const clip = toolClips[`${archetype}/${role}`]?.[tool];
   if (!clip) return undefined;
   return out.set(mirror ? -clip[0] : clip[0], clip[1], clip[2]);

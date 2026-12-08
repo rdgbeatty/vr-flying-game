@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 27;
+export const PROTOCOL_VERSION = 28;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -91,11 +91,12 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
    * A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. `view` is the server tick,
    * possibly fractional, of the aircraft pose the client was showing, so guns fire along the line the player saw.
    * `laser` is the beam of the designator a gunner holds, and `seeker` the pointing ray of their Seeker
-   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). A gunner holds one tool at a time.
+   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). `stick` says a VR gunner holds the glide stick, which selects the
+   * glide bomb until they put it back. A gunner holds one tool at a time.
    */
   { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose; view?: number } |
   { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose;
-    view?: number; laser?: LaserRay; seeker?: LaserRay } |
+    view?: number; laser?: LaserRay; seeker?: LaserRay; stick?: true } |
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
@@ -334,10 +335,12 @@ export function readClientMessage(json: string): ClientMessage | null {
         const laser = data.laser === undefined ? undefined : readLaserRay(data.laser);
         if (laser === null) return null;
         const seeker = data.seeker === undefined ? undefined : readLaserRay(data.seeker);
-        if (seeker === null || (laser && seeker)) return null;
+        if (seeker === null || (data.stick !== undefined && data.stick !== true)) return null;
+        if (Number(Boolean(laser)) + Number(Boolean(seeker)) + Number(data.stick === true) > 1) return null;
         return { ...header, type: data.type, command: motion, ...(data.fire === true ? { fire: true } : {}),
           ...(data.glide !== undefined ? { glide: data.glide } : {}), ...(data.detonate === true ? { detonate: true } : {}),
-          ...(laser ? { laser: [...laser] as LaserRay } : {}), ...(seeker ? { seeker: [...seeker] as LaserRay } : {}) };
+          ...(laser ? { laser: [...laser] as LaserRay } : {}), ...(seeker ? { seeker: [...seeker] as LaserRay } : {}),
+          ...(data.stick === true ? { stick: true } : {}) };
       }
       if (!finite(command.roll) || !finite(command.throttle)) return null;
       const weapons = record(data.weapons);

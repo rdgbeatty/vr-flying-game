@@ -10,9 +10,9 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 | Throttle / collective | Squeeze the amber lever with the other hand. Move it toward the nose to increase power. The same hand's thumbstick up/down works too. | Shift/Ctrl, mouse wheel, or Alt + left-drag. | Right/left trigger or bumper |
 | Yaw | Other hand's thumbstick left/right. | Q/E | Right stick left/right |
 | Aim as observer | Squeeze the amber grip and move sideways/up/down, or hold the trigger and point with either controller. | Move the mouse over the flight view. | Left stick |
-| Cycle gunner weapons | A or X | G | Button 1 (B or Circle) |
+| Choose a gunner weapon | Take a tool from its clip: the tool in hand is the weapon. A or X cycles only the Portside and Lantern guns. | G cycles; L and J take the designator and Seeker | Button 1 (B or Circle) |
 | Fire as gunner | Squeeze trigger while aiming with the grip or yoke. Hold for the turret. | Space | Button 0 (A or Cross) |
-| Steer a launched Glide | Stick hand's thumbstick. Left/right turns, forward dives, back raises the nose. | Move the mouse away from the centre of the flight view, or use WASD or arrow keys. | Left stick |
+| Steer a launched Glide | Tilt the glide stick from where it was at launch: tip it down to dive, up to climb, and lean or point it to a side to turn. Let go to fly straight. | Move the mouse away from the centre of the flight view, or use WASD or arrow keys. | Left stick |
 | Release and detonate Glide | B/Y away from the crew screen | X | Button 3 (Y or Triangle) |
 | Look | Move your head. | Right-drag to look. C toggles chase view. | X or Square toggles chase view |
 | Recenter | B/Y, or **Center view** on the crew screen's Comfort page. | V or **Center view** | Y or Triangle |
@@ -21,11 +21,11 @@ Desktop, gamepad and Quest controls, the cockpit instruments, and how the fixed-
 
 The stick/cyclic springs back when released. The throttle/collective holds its setting. Helicopter collective at **50%** holds altitude in level hover. Use **Controls and comfort** before entering VR to mirror the stick and throttle, change sensitivity, set seat height, or turn on **Larger instrument readouts**. Two VR gunner settings are on by default: the seat turns with a powered turret, and the view keeps the horizon level while the aircraft banks. Turn either off there or in the VR **Settings**. A white grip indicates an active grab. **Diagnostics** shows room membership, tick, RTT, axes, power, grabs, position, and aim. Desktop frame timing is for debugging.
 
-With **Glide bomb** selected, aim near a target's marker. The lock box and tone confirm the lock. Squeeze the trigger to launch. If the readout says **No lock**, firing spends no ammunition.
+The Bulwark nose gunner's **glide stick** hangs in a clip on the stick hand's side, outboard of the yoke. In VR, squeeze at the clip to take it: that selects the **Glide bomb**, and the guns are quiet while you hold it. Keep the other hand on the yoke and aim near a target's marker; the lock box and tone confirm the lock. Then pull the stick's trigger to launch. On desktop, press **G** to select the Glide bomb and Space to launch. If the readout says **No lock**, firing spends no ammunition.
 
 The Bulwark and Kestrel gunners also carry the **Seeker**, a handheld launcher tube. In VR, squeeze at its clip on the free hand's side to take it, and let go to return it. On desktop, press **J**. Point it at a drone or vehicle: it growls with a rising tone, then holds a steady tone once locked, about a second later, and the box on the target turns from amber to green. Then pull the trigger, or press Space, and the missile flies to the target on its own. It is weak against armor and bunkers. The Bulwark gunner's **laser designator** works the same way from its own clip, or with **L** on desktop: a laser missile flies to wherever its dot points.
 
-Once Glide is airborne, centre the stick or mouse to hold its heading and pitch. The lock box follows the sight as a target cue. **Glide bomb view** defaults to **Ride the bomb**. In VR, choose **Cockpit monitor** in the crew screen's Comfort tab, the VR lobby's Settings, or the desktop **Controls and comfort** panel before entering VR. The monitor is low on the stick-hand side in the Bulwark and Kestrel. B/Y in VR and Y/Triangle on gamepad return to recentering after the flight ends.
+Once Glide is airborne, centre the stick or mouse to hold its heading and pitch. The lock box follows the sight as a target cue. **Glide bomb view** defaults to **Ride the bomb**. In VR, choose **Cockpit monitor** in the crew screen's Comfort tab, the VR lobby's Settings, or the desktop **Controls and comfort** panel before entering VR. The monitor is low on the stick-hand side in the Bulwark. B/Y in VR and Y/Triangle on gamepad return to recentering after the flight ends.
 
 ## Cockpit instruments
 

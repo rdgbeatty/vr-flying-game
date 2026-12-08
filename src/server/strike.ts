@@ -20,7 +20,7 @@ import { targetHitDistance, targetHitVolume } from '../shared/target-hit-volume.
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
   bombLanding, bombRadius, glideFlight, gunRange, laserFlight, seekerFlight, shotFlight, type CrewMounts, type CrewReadout,
-  type PilotMounts,
+  type CrewWeapon, type PilotMounts,
   type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
@@ -311,8 +311,14 @@ export class StrikeRange {
 
   cycle(crew: CrewReadout, mounts: CrewMounts) {
     const { order } = mounts;
-    crew.weapon = order[(order.indexOf(crew.weapon) + 1) % order.length];
-    if (mounts[crew.weapon]?.kind !== 'guided') crew.designation = null;
+    this.select(crew, mounts, order[(order.indexOf(crew.weapon) + 1) % order.length]);
+  }
+
+  /** Selects one of the station's cycled weapons, as the glide stick does when taken and put back (ADR 63). */
+  select(crew: CrewReadout, mounts: CrewMounts, weapon: CrewWeapon) {
+    if (!mounts.order.includes(weapon)) return;
+    crew.weapon = weapon;
+    if (mounts[weapon]?.kind !== 'guided') crew.designation = null;
   }
 
   /** Cancels the gunner's guided missiles in flight, as an aircraft reset or a gunner leaving does. */

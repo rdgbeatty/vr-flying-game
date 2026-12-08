@@ -65,7 +65,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, glideAvailable: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: true,
+    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 

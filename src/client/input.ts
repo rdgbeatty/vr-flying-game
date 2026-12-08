@@ -3,10 +3,11 @@ import { clamp, deadZone, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import { handheldTools, type HandheldTool } from '../shared/weapons.ts';
+import { gunnerTools, type GunnerTool } from '../shared/weapons.ts';
 import type { CockpitAction, SeatControls, SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
+import { stickSteering } from './stick-tilt.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
 const SIDES = ['left', 'right'] as const;
@@ -14,13 +15,13 @@ const thumbstickDeadZone = 0.14;
 /** Powered turret slew rates at full yoke, in radians per second. */
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
-type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker';
-/** The control a hand takes from each handheld tool's clip. */
-const toolControls = { laser: 'Designator', seeker: 'Seeker' } as const satisfies Record<HandheldTool, Control>;
-const heldTool = (control: Control | CockpitAction | null) =>
-  control === 'Designator' ? 'laser' : control === 'Seeker' ? 'seeker' : null;
+type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker' | 'Glide Stick';
+/** The control a hand takes from each tool's clip. */
+const toolControls = { laser: 'Designator', seeker: 'Seeker', glide: 'Glide Stick' } as const satisfies Record<GunnerTool, Control>;
+const heldTool = (control: Control | CockpitAction | null): GunnerTool | null =>
+  control === 'Designator' ? 'laser' : control === 'Seeker' ? 'seeker' : control === 'Glide Stick' ? 'glide' : null;
 /** The desktop key that takes each tool and puts it back. */
-const toolKeys = { KeyL: 'laser', KeyJ: 'seeker' } as const satisfies Record<string, HandheldTool>;
+const toolKeys = { KeyL: 'laser', KeyJ: 'seeker' } as const satisfies Record<string, GunnerTool>;
 /** How near a hand must be to a tool's clip to take it, in metres. */
 const clipRadius = 0.10;
 
@@ -91,18 +92,22 @@ export class CockpitInput {
   /**
    * The handheld tools' clips in the seat's frame, set by the game for a seat that carries them
    * ([ADR 63](../../docs/adr/63-gunner-tools.md)). In VR a hand squeezes at a clip to take its tool and lets go to put
-   * it back; on desktop L takes the laser designator and J the Seeker, and the same key puts it back. The gunner
-   * holds one tool at a time, so the aim message carries at most one.
+   * it back; on desktop L takes the laser designator and J the Seeker, and the same key puts it back. The glide stick
+   * is VR only: desktop keeps G to select the glide bomb. The gunner holds one tool at a time, so the aim message
+   * carries at most one.
    */
-  readonly toolClips: Record<HandheldTool, Vector3 | null> = { laser: null, seeker: null };
+  readonly toolClips: Record<GunnerTool, Vector3 | null> = { laser: null, seeker: null, glide: null };
   /** The tool in hand, and in VR the hand holding it; on desktop the hand is null. */
-  tool: HandheldTool | null = null;
+  tool: GunnerTool | null = null;
   toolHand: 'left' | 'right' | null = null;
   /** The held tool's grip position and pointing rotation in the seat's frame, as hand poses are. */
   readonly toolPose = { position: new Vector3(), rotation: new Quaternion() };
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
+  /** The glide stick's pointing rotation when the bomb launched, which steering tilts away from. */
+  private readonly stickNeutral = new Quaternion();
+  private stickNeutralSet = false;
   // IWER labels all synthetic space positions as emulated. A native controller
   // reporting an estimated position cannot safely drive a held lever.
   private readonly iwer = import.meta.env.DEV && 'IWER_DEVICE' in window && !Reflect.get(window, 'IWER_NATIVE_OVERRIDE');
@@ -147,7 +152,7 @@ export class CockpitInput {
       }
       const action = actions.get(event.code);
       if (action) this.action(action);
-      if (seat.gunner && event.code === 'Space') this.action(this.tool ?? 'launch');
+      if (seat.gunner && event.code === 'Space') this.action(this.launchAction());
       if (movementCodes.has(event.code) && (event.code !== 'Space' || seat.armedAircraft || seat.gunner)) {
         this.keys.add(event.code);
         event.preventDefault();
@@ -199,6 +204,11 @@ export class CockpitInput {
     }, { passive: false });
   }
 
+  /** What the fire control launches: the pointed tool's missile, or the selected guided weapon. */
+  private launchAction(): CockpitAction {
+    return this.tool === 'laser' || this.tool === 'seeker' ? this.tool : 'launch';
+  }
+
   private hasControl() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
 
   cycleScopeZoom() {
@@ -212,7 +222,13 @@ export class CockpitInput {
     }
   }
 
-  resetTransient() {
+  /**
+   * Drops every held control and key. With `keepStick`, as a glide bomb launches or ends, the hand on the glide stick
+   * keeps it, and steering starts again from where the stick is.
+   */
+  resetTransient(keepStick = false) {
+    const stickHand = keepStick && this.tool === 'glide' ? this.toolHand : null;
+    this.stickNeutralSet = false;
     this.keys.clear();
     if (this.dragPointer !== null && this.canvas.hasPointerCapture(this.dragPointer)) {
       this.canvas.releasePointerCapture(this.dragPointer);
@@ -227,8 +243,9 @@ export class CockpitInput {
     this.yoke.yaw = this.yoke.pitch = 0;
     this.windowGrip.set(0, 0, 0);
     this.slew = 0;
-    this.tool = this.toolHand = null;
-    for (const side of SIDES) this.loseHand(this.hands[side]);
+    this.tool = stickHand ? 'glide' : null;
+    this.toolHand = stickHand;
+    for (const side of SIDES) if (side !== stickHand) this.loseHand(this.hands[side]);
     this.neutral();
     this.glide.yaw = this.glide.pitch = 0;
   }
@@ -300,7 +317,7 @@ export class CockpitInput {
       // With a tool in hand, the fire control launches its missile instead of firing the turret.
       this.gun = !this.tool && (k.has('Space') || use(0));
       if (use(1) && !this.padBomb) this.action(seat.gunner ? 'cycle' : 'drop');
-      if (seat.gunner && use(0) && !this.padFire) this.action(this.tool ?? 'launch');
+      if (seat.gunner && use(0) && !this.padFire) this.action(this.launchAction());
     }
     this.padBomb = use(1);
     this.padFire = use(0);
@@ -357,16 +374,20 @@ export class CockpitInput {
       hand.thumbX = hand.stickReady ? deadZone(x, thumbstickDeadZone) : 0;
       hand.thumbY = hand.stickReady ? deadZone(y, thumbstickDeadZone) : 0;
       if (this.flyingGlide) {
-        hand.hover = hand.held = null;
         const b = pad.getButtonPressed(InputComponent.B_Button) || pad.getButtonPressed(InputComponent.Y_Button);
         hand.armed = readyAfterMenu(hand.armed, atScreen, !b);
         if (hand.armed && (pad.getButtonDown(InputComponent.B_Button) || pad.getButtonDown(InputComponent.Y_Button))) {
           this.action('detonate');
         }
-        if (side === stickSide) {
-          this.glide.yaw = clamp(hand.thumbX * sensitivity);
-          this.glide.pitch = clamp(-hand.thumbY * sensitivity);
-        }
+        if (this.tool === 'glide' && this.toolHand === side) {
+          if (squeeze) this.steerWithStick(frame, source.targetRaySpace, reference, rigYaw, hand, sensitivity);
+          else {
+            // Letting go leaves the bomb flying straight and the stick back in its clip.
+            hand.held = null;
+            this.tool = this.toolHand = null;
+          }
+        } else hand.hover = hand.held = null;
+        hand.squeeze = squeeze;
         continue;
       }
       const control: Control = !pilot ? 'Aim Grip' : side === stickSide ? 'Stick' : 'Throttle';
@@ -381,7 +402,7 @@ export class CockpitInput {
       hand.hover = reach < grabRadius ** 2 ? control : null;
       // A tool's clip, when no tool is in hand and the clip is nearer than the grip.
       let nearer = hand.hover === null ? Infinity : reach;
-      for (const tool of handheldTools) {
+      for (const tool of gunnerTools) {
         const clip = this.toolClips[tool];
         if (!clip || this.tool !== null) continue;
         const toClip = hand.pose.distanceToSquared(clip);
@@ -445,7 +466,8 @@ export class CockpitInput {
           const q = ray.transform.orientation;
           this.toolPose.rotation.set(q.x, q.y, q.z, q.w).premultiply(rigYaw);
         }
-        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action(holding);
+        // The glide stick launches the selected glide bomb at the turret's lock; the others launch their own missile.
+        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action(holding === 'glide' ? 'launch' : holding);
       } else if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
@@ -463,7 +485,8 @@ export class CockpitInput {
         if (seat.windowGun) this.windowGrip.subVectors(hand.pose, this.windowGrab);
         if (seat.gunner && hand.armed && trigger) {
           this.gun = true;
-          if (pad.getButtonDown(InputComponent.Trigger)) this.action('launch');
+          // The grip fires only guns: a trigger pull fires the Burst cannon where the station has one.
+          if (seat.gunChoice && pad.getButtonDown(InputComponent.Trigger)) this.action('launch');
         }
       } else if (!pilot && !seat.poweredTurret && mount && hand.armed && trigger && !switchNear &&
         (!seat.windowGun || other.held !== 'Aim Grip')) {
@@ -476,10 +499,11 @@ export class CockpitInput {
           this.aim.pitch = pitchCommand(mount, Math.asin(this.direction.y) * sensitivity);
         }
       }
-      if (seat.gunner && hand.armed &&
+      // Grab only (ADR 63): the tool in hand is the weapon, so A or X cycles only between two built-in guns.
+      if (seat.gunChoice && hand.armed &&
         (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('cycle');
     }
-    if (seat.poweredTurret && !this.flyingGlide) this.updatePoweredYoke(dt, seat.gunner, mirror, sensitivity, mount);
+    if (seat.poweredTurret && !this.flyingGlide) this.updatePoweredYoke(dt, seat.gunner, seat.gunChoice, mirror, sensitivity, mount);
     if (pilot) {
       const stick = this.hands[stickSide];
       const other = this.hands[stickSide === 'left' ? 'right' : 'left'];
@@ -492,7 +516,7 @@ export class CockpitInput {
     }
   }
 
-  private updatePoweredYoke(dt: number, gunner: boolean, mirror: boolean, sensitivity: number, mount: AimMount | undefined) {
+  private updatePoweredYoke(dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number, mount: AimMount | undefined) {
     const { left, right } = this.hands;
     const leftHeld = left.held === 'Aim Grip';
     const rightHeld = right.held === 'Aim Grip';
@@ -549,6 +573,22 @@ export class CockpitInput {
       (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
     if (!gunner || !this.yokeSafe) return;
     this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);
-    if ((leftFire && left.triggerDown) || (rightFire && right.triggerDown)) this.action('launch');
+    // The yoke fires only guns: a trigger pull fires the Lantern's Burst cannon, and launches nothing guided.
+    if (gunChoice && ((leftFire && left.triggerDown) || (rightFire && right.triggerDown))) this.action('launch');
+  }
+
+  /** Steers the glide bomb by how far the held stick has turned since launch (`stickSteering`). */
+  private steerWithStick(frame: XRFrame, space: XRSpace, reference: XRReferenceSpace, rigYaw: Quaternion, hand: Hand,
+    sensitivity: number) {
+    const ray = frame.getPose(space, reference);
+    if (!ray) return;
+    const q = ray.transform.orientation;
+    this.toolPose.position.copy(hand.pose);
+    this.toolPose.rotation.set(q.x, q.y, q.z, q.w).premultiply(rigYaw);
+    if (!this.stickNeutralSet) {
+      this.stickNeutral.copy(this.toolPose.rotation);
+      this.stickNeutralSet = true;
+    }
+    stickSteering(this.stickNeutral, this.toolPose.rotation, sensitivity, this.glide);
   }
 }

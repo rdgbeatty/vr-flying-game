@@ -52,7 +52,8 @@ test('the Seeker replaces the Pulse as a handheld tool in the Bulwark nose and t
   assert.equal('pulse' in weapons, false);
   for (const archetype of ['bulwark', 'helicopter'] as const) {
     const mounts = aircraftDefinitions[archetype].crewMounts!;
-    assert.deepEqual(mounts.order, ['turret', 'glide'], `${archetype}: A/X cycles only the turret and glide bomb`);
+    // Desktop G cycles these; in VR the glide stick selects the glide bomb, which only the Bulwark carries (ADR 63).
+    assert.deepEqual(mounts.order, archetype === 'bulwark' ? ['turret', 'glide'] : ['turret'], archetype);
     assert.equal(mounts.seeker?.id, 'seeker');
     assert.equal(loadCrew(mounts).ammo.seeker, weapons.seeker.ammo);
   }

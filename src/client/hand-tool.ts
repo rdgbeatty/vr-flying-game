@@ -37,12 +37,12 @@ export class HandTool {
 
   /**
    * `model` is the tool's prototype with its origin at the grip, pointing along -Z, and its ray starting at
-   * `headOffset`. Nodes marked `userData.lamp` keep their own materials so they can light; `lampNames` are the
-   * missile lamps in order.
+   * `headOffset`. Nodes marked `userData.lamp` keep their own materials so they can light, and those marked
+   * `userData.moving` stay unmerged so they can move; `lampNames` are the missile lamps in order.
    */
   constructor(model: Object3D, mateName: string, lampNames: readonly string[], private readonly headOffset: readonly [number, number, number]) {
     // One draw per material; the lamps stay separate so they can light.
-    mergeByMaterial(model, (node) => Boolean(node.userData.lamp));
+    mergeByMaterial(model, (node) => Boolean(node.userData.lamp || node.userData.moving));
     model.traverse((node) => {
       if (node.userData.lamp && node instanceof Mesh) node.material = (node.material as MeshBasicMaterial).clone();
     });

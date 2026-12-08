@@ -134,8 +134,8 @@ function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
   return { room, craft, strike, step, action, aim, seek, send, pilot, clock, flyGlide };
 }
 
-test('pilot movement and fixed guns coexist with automatic locks and both guided weapons on one helicopter', () => {
-  const { room, craft, strike, step, action, aim, seek, pilot, send, flyGlide } = helicopterRoom();
+test('pilot movement and fixed guns coexist with the Seeker on one helicopter, which carries no glide bomb', () => {
+  const { craft, strike, step, action, seek, pilot, send } = helicopterRoom();
   assert.deepEqual(craft().position, rotorApproach);
   action('gunner', 'hold');
   assert.equal(craft().rotaryHold, undefined);
@@ -161,24 +161,18 @@ test('pilot movement and fixed guns coexist with automatic locks and both guided
   assert.ok(craft().weapons!.gun! < 80);
   assert.equal(craft().crew?.ammo.seeker, 2);
 
+  // The glide bomb is the Bulwark's (ADR 63): the Kestrel's cycle stays on the turret and a launch does nothing.
   action('gunner', 'cycle');
-  for (const index of [0, 2, 3]) {
-    aim(index);
-    step();
-    assert.equal(craft().crew?.designation, rotorTargets[index].id);
-    action('gunner', 'launch');
-    assert.ok(strike().glides?.length);
-    flyGlide(index);
-    step(Math.max(0, craft().crew!.readyAt.glide - room.tick));
-    assert.equal(strike().targets[index].health, 0);
-  }
-  assert.equal(strike().complete, true);
-  assert.equal(strike().score, 500);
+  assert.equal(craft().crew?.weapon, 'turret');
+  action('gunner', 'launch');
+  assert.equal(strike().glides, undefined);
+  assert.equal(craft().crew?.ammo.glide, 0);
+  const score = strike().score;
   send('pilot', { v, type: 'reset' });
   assert.deepEqual(craft().position, rotorApproach);
   assert.equal(craft().rotaryHold, undefined);
-  assert.equal(craft().crew?.ammo.glide, 3);
-  assert.equal(strike().score, 500);
+  assert.equal(craft().crew?.ammo.seeker, 3);
+  assert.equal(strike().score, score);
 });
 
 test('rotary flight practice brakes on stale input, parks on disconnect and resets safely on rejoin', () => {

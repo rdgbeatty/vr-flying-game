@@ -16,10 +16,11 @@ import { gunnerStations } from './scene-assets/gunner-stations.scene-asset.ts';
 import { crewFigure } from './scene-assets/crew-figure.scene-asset.ts';
 import { designator } from './scene-assets/designator.scene-asset.ts';
 import { seeker } from './scene-assets/seeker.scene-asset.ts';
+import { glideStick } from './scene-assets/glide-stick.scene-asset.ts';
 
 export default defineAssets({
   island, outerIsland, hollowCoast, bluePlane, orangePlane, swiftPlane, helicopter, cockpitShell, rangeTarget, crewTurret,
   fortress, convoyTruck, portGun, bomber, defenseDrone, gunnerStations, controlPanel,
   bulwarkPlane, poweredNose, poweredNoseInterior, poweredYoke, ballTurretInterior, bellyTurret, armoredTarget, bunkerTarget,
-  crewFigure, designator, seeker,
+  crewFigure, designator, seeker, glideStick,
 });

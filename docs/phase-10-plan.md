@@ -13,7 +13,7 @@
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
-| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live; 10.8.1 done; 10.8.2 Seeker live (protocol 27); briefs 10.8.3–10.8.5 open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live; 10.8.1 done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick done (protocol 28); briefs 10.8.4–10.8.5 open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
@@ -405,6 +405,10 @@ The designator is live in the Bulwark nose. The briefs below cover the rest. Eac
   - An IWER screenshot shows the stick in hand.
   - The browser regression passes.
   - A headset check covers steering by stick feel.
+
+**Owner decision, 8 December.** The Kestrel drops the glide bomb, following the ADR 63 station table.
+
+**Done, 8 December,** on `p10/gunner-tools-glide-stick`, by Claude. Protocol 28. ADR 63 records the decisions and the `glide-stick-` screenshots. In VR, A/X now cycles only the Portside and Lantern guns.
 
 ### 10.8.4 The designator in the Kestrel and the Portside
 

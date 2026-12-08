@@ -383,7 +383,7 @@ async function remainingScenarios() {
     await pointGunner(position, maps[mission(activity).map].terrain.heightAt(position[0], position[2]) + 2);
     await until(`Both stations should see the Seeker lock on ${id}`, () =>
       craft(aTrace, 'blue')?.seeker?.locked && craft(bTrace, 'blue')?.seeker?.target === id && craft(bTrace, 'blue')?.seeker?.locked);
-    await b.locator('#weapon-status').filter({ hasText: /Seeker 3 locked/ }).waitFor();
+    await b.locator('#weapon-status').filter({ hasText: /Seeker \d locked/ }).waitFor();
   };
   const lockGunnerTarget = async ({ id, position }: { id: string; position: Vec3 }, height: number) => {
     await pointGunner(position, height);
@@ -670,20 +670,32 @@ async function remainingScenarios() {
   await a.keyboard.up('Space');
   await b.keyboard.press('j');
   await until('The Seeker should resolve against the locked target', () => bTrace.latest()?.strike?.targets[1].health === 0);
+  // The glide bomb is the Bulwark's (ADR 63): G keeps the Kestrel on its turret, and Seekers and the turret finish.
   await b.keyboard.press('g');
-  await until('Glide bomb selection should reach the pilot', () => craft(aTrace, 'blue')?.crew?.weapon === 'glide');
-  const glideTargets = [0, 2, 3].filter((index) => (bTrace.latest()?.strike?.targets[index].health ?? 0) > 0);
-  assert.ok(glideTargets.length > 0);
-  for (const index of glideTargets) {
-    await until('Glide bomb cooling period should end', () => {
+  await delay(300);
+  assert.equal(craft(aTrace, 'blue')?.crew?.weapon, 'turret');
+  for (const index of [0, 2]) {
+    await until('The Seeker should be ready again', () => {
       const snap = bTrace.latest()!;
-      return snap.aircraft[0].crew!.readyAt.glide <= snap.tick;
+      return snap.aircraft[0].crew!.readyAt.seeker <= snap.tick;
     });
-    await clearGunnerLock();
-    await lockGunnerTarget(rotorTargets[index], rotorMarkerHeight);
+    await seekTarget(rotorTargets[index], 'rotor-strike');
     await b.keyboard.press('Space');
-    await flyGlide(rotorTargets[index]);
+    await until('The Seeker should launch', () => bTrace.latest()?.strike?.missiles?.some((missile) => missile.kind === 'seeker'));
+    await b.keyboard.press('j');
+    await until(`The Seeker should destroy ${rotorTargets[index].id}`, () => bTrace.latest()?.strike?.targets[index].health === 0);
   }
+  // Ridge-4 outlasts one Seeker, so the turret takes it.
+  const [toughX, , toughZ] = rotorTargets[3].position;
+  const toughBody = maps[mission('rotor-strike').map].terrain.heightAt(toughX, toughZ) + 1.5;
+  await b.keyboard.down('Space');
+  const turretBy = Date.now() + 30_000;
+  while ((bTrace.latest()?.strike?.targets[3].health ?? 0) > 0 && Date.now() < turretBy) {
+    await pointGunner(rotorTargets[3].position, toughBody);
+    await delay(150);
+  }
+  await b.keyboard.up('Space');
+  assert.equal(bTrace.latest()?.strike?.targets[3].health, 0, 'The turret should destroy ridge-4');
   await a.getByText('Strike complete · 500 pts', { exact: true }).waitFor();
   const rotorVictory = await until('The gunner should receive the helicopter victory', () => {
     const snap = bTrace.latest();
@@ -695,9 +707,9 @@ async function remainingScenarios() {
   await until('Helicopter retry should reset targets, weapons, and the hold', () => {
     const snap = bTrace.latest()!;
     return snap.strike?.run === 1 && snap.strike.score === 0 && !snap.aircraft[0].rotaryHold &&
-      snap.aircraft[0].weapons?.gun === 80 && snap.aircraft[0].crew?.ammo.glide === 3;
+      snap.aircraft[0].weapons?.gun === 80 && snap.aircraft[0].crew?.ammo.seeker === 3;
   });
-  console.log('Helicopter strike: hover and altitude hold, concurrent pilot fire and auto-lock, both guided hits, shared victory and retry');
+  console.log('Helicopter strike: hover and altitude hold, concurrent pilot fire and the Seeker, Seekers and the turret clear the range, shared victory and retry');
   {
     await Promise.all([leave(a), leave(b)]);
     await Promise.all([a.goto(origin), b.goto(origin)]);

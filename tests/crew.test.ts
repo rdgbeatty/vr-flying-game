@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { flyingRoom, seekerRay } from './rooms.ts';
+import { flyingRoom, seekerRay, training } from './rooms.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import { plan } from './rooms.ts';
@@ -13,41 +13,6 @@ import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { loadCrew, StrikeRange } from '../src/server/strike.ts';
-
-function training(solo = false) {
-  const room = flyingRoom('ABCDE12345', 'shared', 'crew');
-  const state = () => room.snapshot().aircraft[0];
-  const strike = () => room.snapshot().strike!;
-  const time = () => room.tick * STEP * 1000;
-  const send = (id: string, message: Parameters<ReturnType<typeof flyingRoom>['handle']>[1]) => room.handle(id, message, time());
-  for (const [id, role] of [['pilot', 'pilot'], ['gunner', 'observer']]) {
-    if (solo && role === 'pilot') continue;
-    room.join(id);
-    send(id, { v, type: 'claim', seat: 'blue/' + role });
-  }
-  let seq = 0;
-  const gunner = (action: CrewAction, generation = state().generation) =>
-    send('gunner', { v, type: 'crew', seq: ++seq, generation, action });
-  const pilot = (fire = false, roll = 0) => send('pilot', { v, type: 'flight', seq: ++seq, generation: state().generation,
-    command: { ...neutralFlight(0.456), roll }, weapons: { gun: fire, assist: true } });
-  const step = (count = 1) => {
-    for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
-  };
-  const aim = (index: number, fire = false, pitchOffset = 0) => {
-    const { orientation, position, generation } = state();
-    const mount = aircraftDefinitions.bulwark.aimMount;
-    const offset = rotateVector(orientation, ...mount.position);
-    const point = strikeTargets[index].position;
-    const delta: Vec3 = [point[0] - position[0] - offset[0], targetMarkerHeight - position[1] - offset[1],
-      point[2] - position[2] - offset[2]];
-    const [x, y, z, w] = orientation;
-    const [u, h, d] = rotateVector([-x, -y, -z, w], ...delta);
-    send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
-      yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d)) + pitchOffset),
-    } });
-  };
-  return { room, state, strike, send, gunner, pilot, aim, step, next: () => ++seq };
-}
 
 test('the bulwark turret fires traveling rounds from alternating moving muzzles', () => {
   const range = new StrikeRange('crew');

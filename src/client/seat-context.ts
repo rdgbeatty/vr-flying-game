@@ -27,6 +27,11 @@ export interface SeatCapabilities {
   /** The observer seat of an aircraft with crew weapons. */
   readonly gunner: boolean;
   readonly glideAvailable: boolean;
+  /**
+   * A gunner choosing between two built-in guns, the Portside and Lantern's turret and Burst cannon. In VR only they
+   * cycle with A or X; everywhere else the tool in hand is the weapon ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   */
+  readonly gunChoice: boolean;
   /** A gunner whose station carries the laser designator ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
   readonly designator: boolean;
   /** A gunner whose station carries the Seeker ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
@@ -63,7 +68,7 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, glideAvailable: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: false,
+  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: false,
 });
 
 export const unseated: SeatContext = Object.freeze({ capabilities: noCapabilities });
@@ -105,6 +110,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       rotaryPilot: definition.model === 'rotary-wing' && role === 'pilot',
       gunner,
       glideAvailable: gunner && Boolean(definition.crewMounts?.glide),
+      gunChoice: gunner && Boolean(definition.crewMounts?.burst),
       designator: gunner && Boolean(definition.crewMounts?.laser),
       seeker: gunner && Boolean(definition.crewMounts?.seeker),
       poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),

@@ -57,6 +57,8 @@ interface Player {
   laser?: { ray: LaserRay; expires: number };
   /** A gunner's held Seeker, pointing along its ray, from their latest aim. */
   seeker?: { ray: LaserRay; expires: number };
+  /** Whether the gunner's latest aim held the glide stick, which selects the glide bomb while it is held. */
+  glideStick?: boolean;
 }
 
 export interface Aircraft extends BoundaryRecovery {
@@ -415,6 +417,7 @@ export class Room {
       player.turretUntil = 0;
       player.turretArmed = false;
       player.laser = player.seeker = undefined;
+      player.glideStick = false;
     }
     this.arrange();
   }
@@ -511,6 +514,7 @@ export class Room {
     player.flight = null;
     player.pose = undefined;
     player.laser = player.seeker = undefined;
+    player.glideStick = false;
     player.turretUntil = 0;
     player.turretArmed = false;
     if (!switching) {
@@ -525,6 +529,7 @@ export class Room {
       gunner.turretUntil = 0;
       gunner.turretArmed = false;
       gunner.laser = gunner.seeker = undefined;
+      gunner.glideStick = false;
     }
   }
 
@@ -677,6 +682,7 @@ export class Room {
       player.flight = null;
       player.pose = undefined;
       player.laser = player.seeker = undefined;
+      player.glideStick = false;
       player.turretUntil = 0;
       player.turretArmed = false;
       if (player.seat?.role === 'observer') this.strike?.idleGlide(player.seat.aircraftId);
@@ -735,6 +741,15 @@ export class Room {
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         player.laser = message.laser && aircraft.config.crewMounts?.laser ? { ray: message.laser, expires: now + INPUT_TIMEOUT_MS } : undefined;
         player.seeker = message.seeker && aircraft.config.crewMounts?.seeker ? { ray: message.seeker, expires: now + INPUT_TIMEOUT_MS } : undefined;
+        // Taking the glide stick selects the glide bomb, and putting it back returns to the turret. A desktop gunner
+        // never sends it, so their G cycling is untouched.
+        const crewMounts = aircraft.config.crewMounts;
+        const stick = Boolean(message.stick && crewMounts?.glide);
+        if (aircraft.crew && crewMounts && this.strike && (stick || player.glideStick)) {
+          if (stick) this.strike.select(aircraft.crew, crewMounts, 'glide');
+          else if (aircraft.crew.weapon === 'glide') this.strike.select(aircraft.crew, crewMounts, 'turret');
+        }
+        player.glideStick = stick;
         if (aircraft.crew && this.hasPilot(aircraft)) {
           if (!message.fire) player.turretArmed = true;
           player.turretUntil = message.fire && player.turretArmed ? now + INPUT_TIMEOUT_MS : 0;
