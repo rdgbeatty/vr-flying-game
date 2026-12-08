@@ -5,6 +5,7 @@ import { armsPilots, mission } from '../shared/missions/catalog.ts';
 import { showsCrewmate } from '../shared/crew-pose.ts';
 import { lineUpOffer } from '../shared/line-up.ts';
 import { maps } from '../shared/maps.ts';
+import { airfieldWarning, type AirfieldWarning } from './flight-text.ts';
 
 /**
  * What the local player's seat may do. Derived from server state by `deriveSeat`;
@@ -41,6 +42,7 @@ export interface SeatContext {
   /** The other seat in the same aircraft, offered only in Assisted Crew rooms. */
   readonly alternateSeat?: SeatSnapshot;
   readonly flight?: AircraftSnapshot;
+  readonly airfieldWarning?: AirfieldWarning;
   readonly definition?: AircraftDefinition;
   readonly station?: Station;
   /**
@@ -65,7 +67,8 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   if (!snapshot) return unseated;
   const chosen = snapshot.seats.find((entry) => entry.occupant === playerId);
   const host = snapshot.host === playerId;
-  const bombs = mission(snapshot.plan.mission).loadout.bomb !== 'none';
+  const planned = mission(snapshot.plan.mission);
+  const bombs = planned.loadout.bomb !== 'none';
   const payloadLocked = !bombs ||
     Boolean(snapshot.mode === 'arcade' && snapshot.plan.mission !== 'defense' && !profile?.owned.includes('payload'));
   const flight = chosen && snapshot.aircraft.find((craft) => craft.id === chosen.aircraftId);
@@ -82,9 +85,10 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const gunner = Boolean(flight.crew && role === 'observer');
   const flies = station?.input === 'flight';
   const lineUp = flies && snapshot.phase === 'flying' && !flight.liningUp ?
-    lineUpOffer(maps[mission(snapshot.plan.mission).map], flight) : undefined;
+    lineUpOffer(maps[planned.map], flight) : undefined;
   return {
     seat, alternateSeat, flight, definition, station, ...(crewmate ? { crewmate } : {}), ...(lineUp ? { lineUp } : {}),
+    airfieldWarning: airfieldWarning(flight, maps[planned.map]),
     capabilities: {
       role,
       flies,

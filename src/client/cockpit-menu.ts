@@ -1,7 +1,7 @@
 import { runSummaryLines } from './run-summary-text.ts';
 import type { CockpitAction, SeatControls } from './cockpit-actions.ts';
 import { switchVisible } from './cockpit-actions.ts';
-import { crewHelp, stationTitle, flightMode, serviceStatus } from './flight-text.ts';
+import { crewHelp, enemyFieldGround, stationTitle, flightMode, serviceStatus } from './flight-text.ts';
 import type { FrameTiming } from './frame-timing.ts';
 import type { MenuSection, MenuTile, MenuView } from './lobby/lobby-menu.ts';
 import { canEndMission } from './lobby/lobby-text.ts';
@@ -86,9 +86,10 @@ export class CrewMenu {
 
   view(): MenuView {
     const { session, controls } = this;
-    const { definition, station, flight } = session.seat;
+    const { definition, station, flight, airfieldWarning } = session.seat;
     const title = definition && station ? stationTitle(definition, station, controls.capabilities) : 'Crew screen';
-    const detail = session.notice || (flight ? `${pageNames[this.page]} · ${flightMode(flight)}` : pageNames[this.page]);
+    const warning = airfieldWarning === enemyFieldGround ? airfieldWarning : '';
+    const detail = warning || session.notice || (flight ? `${pageNames[this.page]} · ${flightMode(flight)}` : pageNames[this.page]);
     const tabs: MenuTile[] = crewPages.map((page) => ({
       id: `tab-${page}`, label: pageNames[page], size: 'small', selected: page === this.page, run: () => this.open(page),
     }));

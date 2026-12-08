@@ -16,6 +16,8 @@ type Outline = readonly (readonly [x: number, z: number])[];
 
 interface MapTown { label: string; x: number; z: number; outline: Outline }
 
+interface ChartServicePoint { point: ServicePoint; label: string }
+
 /** Optional geographic layers for the chart. */
 export interface MapExtras {
   roads?: readonly Outline[];
@@ -37,7 +39,7 @@ export interface ChartLayers {
   roads: readonly Outline[];
   towns: readonly MapTown[];
   water: readonly Outline[];
-  service: readonly ServicePoint[];
+  service: readonly ChartServicePoint[];
 }
 
 export function chartLayers(id: MapId): ChartLayers {
@@ -46,7 +48,8 @@ export function chartLayers(id: MapId): ChartLayers {
   const { roads = [], towns = [], water = [] }: MapExtras = id === 'hollow-coast' ? hollowCoastChart : {};
   return {
     id, label: map.label, extent: terrain.extent, seaLevel: terrain.seaLevel, heightAt: (x, z) => terrain.heightAt(x, z),
-    bounds: map.bounds, obstacles: map.obstacles, roads, towns, water, service: map.servicePoints,
+    bounds: map.bounds, obstacles: map.obstacles, roads, towns, water,
+    service: map.servicePoints.map((point) => ({ point, label: `${point.label} · ${point.friendly ? 'REARM' : 'ENEMY'}` })),
   };
 }
 

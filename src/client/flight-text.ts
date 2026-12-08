@@ -5,6 +5,7 @@ import { armorUp, outerTargets } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { StageTally, TheaterData, TheaterSnapshot } from '../shared/missions/theater/types.ts';
 import { KNOTS_PER_MPS } from '../shared/flight-math.ts';
+import type { MapDefinition } from '../shared/maps.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import type { SeatCapabilities } from './seat-context.ts';
@@ -239,13 +240,49 @@ export function flightMode(flight: AircraftSnapshot) {
   return flight.assist ? 'Assist' : 'Direct';
 }
 
+export const enemyFieldApproach = 'ENEMY FIELD · NO REARM';
+export const enemyFieldGround = 'NO REARM HERE · ENEMY FIELD';
+export type AirfieldWarning = typeof enemyFieldApproach | typeof enemyFieldGround | '';
+export type HudAlertKind = 'stall' | 'autopilot' | typeof enemyFieldGround | '';
+
+/** Use height above the field and distance from its footprint, so the cue covers either runway threshold. */
+export function airfieldWarning(flight: AircraftSnapshot, map: MapDefinition): AirfieldWarning {
+  if (flight.health === 0) return '';
+  const grounded = flight.landed || flight.aero?.onRunway;
+  const [x, y, z] = flight.position;
+  const [vx, vy, vz] = flight.velocity;
+  const aircraft = aircraftDefinitions[flight.archetype];
+  const cruise = aircraft.model === 'fixed-wing' ? aircraft.aerodynamics.cruiseSpeed : aircraft.speed.max;
+  const belowCruise = vx * vx + vy * vy + vz * vz < cruise * cruise;
+
+  for (const point of map.servicePoints) {
+    if (point.friendly) continue;
+    const field = point.kind === 'runway' ? point.runway : point;
+    const dx = Math.abs(x - field.x) - (point.kind === 'runway' ? point.runway.width : point.size) / 2;
+    const dz = Math.abs(z - field.z) - (point.kind === 'runway' ? point.runway.length : point.size) / 2;
+    if (grounded) {
+      if (dx <= 0 && dz <= 0) return enemyFieldGround;
+    } else if (belowCruise && Math.max(0, dx) ** 2 + Math.max(0, dz) ** 2 <= 2000 ** 2) {
+      const elevation = point.kind === 'runway' ? point.runway.surface : map.terrain.heightAt(point.x, point.z);
+      if (y - elevation <= 300) return enemyFieldApproach;
+    }
+  }
+  return '';
+}
+
+export function hudAlert(flight: AircraftSnapshot, field: AirfieldWarning): HudAlertKind {
+  if (flight.aero?.stall === 'stalled') return 'stall';
+  if (flight.boundary === 'returning') return 'autopilot';
+  return field === enemyFieldGround ? field : '';
+}
+
 /** Altitude, airspeed, the pilot's power setting, mode and any stall or runway cue. */
-export function telemetry(flight: AircraftSnapshot, pilot: boolean, throttle: number) {
+export function telemetry(flight: AircraftSnapshot, pilot: boolean, throttle: number, field: AirfieldWarning = '') {
   const speed = Math.hypot(...flight.velocity);
   const { aero } = flight;
   const airspeed = aero ? `${Math.round(speed * KNOTS_PER_MPS)} kt` : `${Math.round(speed)} m/s`;
   const stats = `${Math.round(flight.position[1])} m  ·  ${airspeed}${pilot ? `  ·  ${Math.round(throttle * 100)}%` : ''}`;
-  const cue = serviceStatus(flight.service) || (flight.landed ? 'Landed' : aero?.onRunway ? 'On runway' : aero?.stall === 'stalled' ? 'STALL' :
+  const cue = field || serviceStatus(flight.service) || (flight.landed ? 'Landed' : aero?.onRunway ? 'On runway' : aero?.stall === 'stalled' ? 'STALL' :
     aero?.stall === 'approaching' ? 'Approaching stall' : '');
   return `${stats}  ·  ${flightMode(flight)}${cue ? `  ·  ${cue}` : ''}`;
 }

@@ -37,15 +37,25 @@ export function difficultyChoices(plan: FlightPlan): LobbyChoice<DefenseIntensit
   return defenseIntensities.map((id) => ({ id, label: `${intensityLabels[id]} · ${help[id]}`, enabled: true }));
 }
 
+const hollowCoastService = [
+  'Rearm at Gull Field or Ridge Strip.',
+  'Helicopters can also rearm at Pad Seven or Watch Hill.',
+] as const;
+
 export function missionBrief(plan: FlightPlan): readonly string[] {
-  switch (plan.mission) {
+  const notes = missionNotes(plan.mission);
+  return mission(plan.mission).map === 'hollow-coast' ? [...notes, ...hollowCoastService] : notes;
+}
+
+function missionNotes(id: Activity): readonly string[] {
+  switch (id) {
     case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Arc rounds bypass shields. Bombs bypass vault armor.'];
     case 'arc-practice': return ['Fire the Arc repeater at the shield robots.', 'The robots respawn in three seconds.'];
-    case 'theater-strike': return ['Primary: the Gorge depot, the Table bunkers and North Field.', 'One load will not clear them. Land at Watch Hill, Pad Seven or Ridge Strip to rearm.'];
+    case 'theater-strike': return ['Primary: the Gorge depot, the Table bunkers and North Field.', 'Plan to land and rearm between passes.'];
     case 'valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay sees you and drives off.', 'Land at Ridge Strip to finish.'];
     case 'close-support': return ['Enemy groups appear at the last bend of each road and fire on the fort from 150 m.', 'The fort falls when its health runs out.'];
     case 'search': return ['Real vehicles are marked once you are within 600 m with a clear view.', 'Only marked kills score. Decoys look the same and are never marked.'];
-    case 'interdiction': return ['Stop the lead three or any eight vehicles in each column.', 'Rearm at Ridge Strip. Stop both columns before they reach North Field.'];
+    case 'interdiction': return ['Stop the lead three or any eight vehicles in each column.', 'Stop both columns before they reach North Field.'];
     case 'supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.', 'Hold each landing for five seconds. Clear the batteries on the way.'];
     default: return [];
   }

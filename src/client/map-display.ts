@@ -40,6 +40,8 @@ const yesFont = `800 64px ${font}`;
 const LINE_UP_FLASH_MS = 4000;
 /** Pixels per metre of the face, for the YES button's size and place. */
 const facePixels = SIZE / mapScreenSize.width;
+const friendlyInk = '#55e39a';
+const enemyInk = '#ff403b';
 
 interface Chart {
   layers: ChartLayers;
@@ -273,11 +275,6 @@ export class MapDisplay {
     this.text(ringLabels[this.range], this.originX + SIZE / 4 * 0.72 + 4, this.originY - SIZE / 4 * 0.72 - 6, smallFont,
       'rgba(230, 245, 255, 0.85)', 'left');
 
-    for (const point of chart.layers.service) this.servicePoint(point);
-    for (const town of chart.layers.towns) {
-      this.label(town.label, this.sx(town.x, town.z) + 8, this.sy(town.x, town.z), smallFont, '#f1dec2');
-    }
-
     for (const ring of contents.rings) {
       ink.beginPath();
       ink.arc(this.sx(ring.x, ring.z), this.sy(ring.x, ring.z), ring.radius * s, 0, Math.PI * 2);
@@ -291,6 +288,10 @@ export class MapDisplay {
     }
 
     for (const unit of contents.units) this.unit(unit.x, unit.z, unit.kind, unit.alive, unit.locked);
+    for (const point of chart.layers.service) this.servicePoint(point);
+    for (const town of chart.layers.towns) {
+      this.label(town.label, this.sx(town.x, town.z) + 8, this.sy(town.x, town.z), smallFont, '#f1dec2');
+    }
     for (const convoy of contents.convoys) {
       const cx = this.sx(convoy.x, convoy.z), cy = this.sy(convoy.x, convoy.z);
       ink.lineWidth = 3;
@@ -418,34 +419,50 @@ export class MapDisplay {
     ink.fillText(value, x, y, width);
   }
 
-  private servicePoint(point: ChartLayers['service'][number]) {
+  private servicePoint({ point, label }: ChartLayers['service'][number]) {
     const ink = this.ink;
     const { x, z } = point.kind === 'runway' ? point.runway : point;
     const cx = this.sx(x, z), cy = this.sy(x, z);
+    const color = point.friendly ? friendlyInk : enemyInk;
     ink.save();
     ink.translate(cx, cy);
+    ink.fillStyle = color;
+    ink.strokeStyle = '#2b3236';
+    ink.lineWidth = 1.5;
     if (point.kind === 'runway') {
       ink.rotate(-this.rotation);
-      const w = Math.max(5, point.runway.width * this.scale), l = Math.max(14, point.runway.length * this.scale);
-      ink.fillStyle = point.friendly ? '#e7ebe4' : '#e8a49c';
+      const w = Math.max(7, point.runway.width * this.scale), l = Math.max(16, point.runway.length * this.scale);
       ink.fillRect(-w / 2, -l / 2, w, l);
-      ink.strokeStyle = '#2b3236';
-      ink.lineWidth = 1.5;
       ink.strokeRect(-w / 2, -l / 2, w, l);
+      if (!point.friendly) {
+        // Keep the closed-runway X readable even at the farthest zoom.
+        ink.beginPath();
+        ink.moveTo(-5, -6);
+        ink.lineTo(5, 6);
+        ink.moveTo(5, -6);
+        ink.lineTo(-5, 6);
+        ink.lineWidth = 6;
+        ink.stroke();
+        ink.strokeStyle = '#fff';
+        ink.lineWidth = 3;
+        ink.stroke();
+      }
     } else {
       const r = Math.max(8, point.size / 2 * this.scale);
       ink.beginPath();
       ink.arc(0, 0, r, 0, Math.PI * 2);
-      ink.fillStyle = point.friendly ? '#e7ebe4' : '#e8a49c';
       ink.fill();
-      ink.fillStyle = '#2b3236';
+      ink.stroke();
+      ink.fillStyle = '#152523';
       ink.font = padFont;
       ink.textAlign = 'center';
       ink.textBaseline = 'middle';
       ink.fillText('H', 0, 1);
     }
     ink.restore();
-    this.label(point.label, cx + 14, cy + 22, smallFont, '#eef2ea');
+    if (cx < 0 || cx > SIZE || cy < HEADER || cy > SIZE - FOOTER) return;
+    this.label(label, cx > SIZE - 214 ? cx - 210 : cx + 14, cy > SIZE - FOOTER - 34 ? cy - 22 : cy + 22,
+      smallFont, point.friendly ? '#a4ffc8' : '#ff9b91');
   }
 
   private unit(x: number, z: number, kind: string, alive: boolean, locked: boolean) {

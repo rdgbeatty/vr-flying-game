@@ -3,15 +3,17 @@ import { test } from 'node:test';
 import { flyingRoom, type Preset } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { activities, mission } from '../src/shared/missions/catalog.ts';
 import { fromMission, withMission } from '../src/shared/missions/plan.ts';
 import type { Profile, Unlock } from '../src/shared/progression.ts';
-import { PROTOCOL_VERSION as v, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION as v, type AircraftSnapshot, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import { panelSwitches, switchVisible, type CockpitAction } from '../src/client/cockpit-actions.ts';
 import { CrewMenu, comfortRowsFor, CONFIRM_MS } from '../src/client/cockpit-menu.ts';
 import { readyAfterMenu } from '../src/client/menu-input.ts';
 import {
-  controlGuide, healthAlarm, holdLabel, pilotHealth, strikeProgress, telemetry, waypointText, weaponStatus,
+  airfieldWarning, controlGuide, healthAlarm, holdLabel, hudAlert, pilotHealth, strikeProgress, telemetry, waypointText,
+  weaponStatus,
 } from '../src/client/flight-text.ts';
 import { interdictionTheater } from '../src/shared/missions/theater/interdiction.ts';
 import {
@@ -22,14 +24,15 @@ import { practiceScript } from '../src/server/mission-runtime/script.ts';
 import type { ObjectiveHost, Target } from '../src/server/objectives/objective.ts';
 import { ScriptedObjective, type HealthCursor } from '../src/server/objectives/scripted.ts';
 import type { FlightPose } from '../src/shared/flight-state.ts';
-import { maps } from '../src/shared/maps.ts';
+import { maps, type MapDefinition } from '../src/shared/maps.ts';
+import { hollowCoastRunways } from '../src/shared/terrain/hollow-coast.ts';
 import { STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler } from '../src/shared/flight-math.ts';
 import { practiceTheater } from '../src/shared/missions/theater/practice.ts';
 import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
-  crewReady, earningsSummary, gameLabel, missionRequest, planSummary, roomTitle, selectedMission, sharedSummary,
+  crewReady, earningsSummary, gameLabel, missionBrief, missionRequest, planSummary, roomTitle, selectedMission, sharedSummary,
   suggestionText, unlockChoices,
 } from '../src/client/lobby/lobby-text.ts';
 import { deriveSeat, noSeatSwitch, seatSwitchOffer, unseated } from '../src/client/seat-context.ts';
@@ -403,6 +406,76 @@ function crew(snapshot: Snapshot, player: string, timing?: { fps: number; longes
   return { menu, settings, taken, page, client, tick: (ms: number) => { clock += ms; } };
 }
 
+test('enemy airfield approach cues require low, slow flight within 2 km of the runway', () => {
+  const map = maps['hollow-coast'];
+  const north = hollowCoastRunways['North Field'];
+  const approachZ = north.z + north.length / 2 + 2000;
+  const { aircraft: [flight] } = seated('shared', 'theater-strike', { a: 'blue/pilot' });
+  const approach: AircraftSnapshot = { ...flight, position: [north.x, north.height + 290, approachZ], velocity: [0, -2, -30] };
+  assert.equal(airfieldWarning(approach, map), 'ENEMY FIELD · NO REARM');
+  assert.match(telemetry(approach, true, 0.2, airfieldWarning(approach, map)), /ENEMY FIELD · NO REARM/);
+  assert.equal(hudAlert(approach, airfieldWarning(approach, map)), '', 'approach goes to the annunciator');
+  assert.equal(airfieldWarning({ ...approach, position: [north.x, north.height + 310, approachZ] }, map), '');
+  assert.equal(airfieldWarning({ ...approach, position: [north.x, north.height + 290, approachZ + 1] }, map), '');
+  assert.equal(airfieldWarning({ ...approach, velocity: [0, 0, -60] }, map), '');
+  assert.equal(airfieldWarning({ ...approach, health: 0 }, map), '');
+  assert.equal(airfieldWarning(approach, maps.island), '');
+  const ridge = hollowCoastRunways['Ridge Strip'];
+  assert.equal(airfieldWarning({ ...approach, position: [ridge.x, ridge.height + 100, ridge.z + 1000] }, map), '');
+});
+
+test('enemy runway touchdown warns on the HUD and on both crew screens', () => {
+  const snapshot = seated('shared', 'theater-strike', { a: 'blue/pilot', b: 'blue/observer' });
+  const flight = snapshot.aircraft[0];
+  const north = hollowCoastRunways['North Field'];
+  flight.position = [north.x, north.height + 2, north.z];
+  flight.velocity = [0, 0, -28];
+  flight.aero = { ...flight.aero!, onRunway: true };
+  const expected = 'NO REARM HERE · ENEMY FIELD';
+  assert.equal(hudAlert(flight, airfieldWarning(flight, maps['hollow-coast'])), expected, 'warning appears during rollout');
+  for (const player of ['a', 'b']) {
+    const screen = crew(snapshot, player);
+    assert.equal(screen.menu.view().detail, expected);
+    assert.equal(screen.page('comfort').detail, expected);
+  }
+  const ridge = hollowCoastRunways['Ridge Strip'];
+  flight.position = [ridge.x, ridge.height + 2, ridge.z];
+  flight.service = { point: 'Ridge Strip', percent: 50 };
+  const friendly = crew(snapshot, 'b').menu.view();
+  assert.notEqual(friendly.detail, expected);
+  assert.equal(tile(friendly, 'service')?.label, 'Servicing 50%');
+
+  const { client } = session();
+  client.receive({ type: 'welcome', v, code, playerId: 'b' });
+  client.receive(snapshot);
+  client.receive({ ...snapshot, tick: snapshot.tick + 1,
+    aircraft: [{ ...flight, position: [north.x, north.height + 2, north.z], service: undefined }] });
+  assert.equal(client.seat.airfieldWarning, expected);
+  assert.match(telemetry(client.seat.flight!, false, 0, client.seat.airfieldWarning), /NO REARM HERE · ENEMY FIELD/);
+});
+
+test('helicopters approaching and landing on an enemy pad receive the same warnings', () => {
+  const map: MapDefinition = { ...maps.island, servicePoints: [
+    { kind: 'helipad', friendly: false, label: 'Enemy pad', size: 20, x: 0, z: 0 },
+  ] };
+  const { aircraft: [flight] } = seated('rotary', 'rotor-strike', { a: 'blue/pilot' });
+  const air: AircraftSnapshot = { ...flight, position: [0, 100, 250], velocity: [0, -2, -20], landed: undefined };
+  assert.equal(airfieldWarning(air, map), 'ENEMY FIELD · NO REARM');
+  const landed: AircraftSnapshot = { ...air, position: [0, 2, 10], velocity: [0, 0, 0], landed: true };
+  assert.equal(airfieldWarning(landed, map), 'NO REARM HERE · ENEMY FIELD');
+  assert.equal(airfieldWarning({ ...landed, position: [0, 2, 11] }, map), '');
+});
+
+test('every Hollow Coast briefing names the friendly runways and forward helicopter pads', () => {
+  for (const id of activities) {
+    const notes = missionBrief(fromMission(id));
+    if (mission(id).map === 'hollow-coast') {
+      assert.ok(notes.includes('Rearm at Gull Field or Ridge Strip.'), id);
+      assert.ok(notes.includes('Helicopters can also rearm at Pad Seven or Watch Hill.'), id);
+    } else assert.ok(!notes.some((line) => line.includes('Gull Field')), id);
+  }
+});
+
 test('cockpit controls re-arm only after returning to neutral away from the crew screen', () => {
   let ready = readyAfterMenu(true, true, false);
   assert.equal(ready, false, 'menu focus disarms a held control');
@@ -745,9 +818,9 @@ test('the map shows a training mission: the island, its runway, its targets and 
   assert.equal(contents.waypoint, undefined, 'training missions have no stage waypoints');
   assert.deepEqual([contents.sites, contents.rings, contents.convoys], [[], [], []]);
   const island = chartLayers('island');
-  assert.deepEqual(island.service.map(({ kind, label }) => [kind, label]),
+  assert.deepEqual(island.service.map(({ point }) => [point.kind, point.label]),
     [['runway', 'Starter Island runway'], ['helipad', 'Starter Island helipad']]);
-  assert.equal(chartLayers('outer-island').service, maps['outer-island'].servicePoints);
+  assert.deepEqual(chartLayers('outer-island').service.map(({ point }) => point), maps['outer-island'].servicePoints);
   assert.equal(island.obstacles.length, maps.island.obstacles.length);
 
   const escort = new MapModel().update(seated('fortress', 'escort', { a: 'blue/pilot' }), 'blue');
@@ -807,7 +880,10 @@ test('map seams, bearings, distance labels and the shaded relief', () => {
   assert.equal(aaRange(practiceTheater.units.find(unit => unit.behavior.kind === 'aa')!), 700);
   assert.equal(aaRange(practiceTheater.units[0]), undefined);
   const layers = chartLayers('hollow-coast');
-  assert.equal(layers.service, maps['hollow-coast'].servicePoints);
+  assert.deepEqual(layers.service.map(({ point }) => point), maps['hollow-coast'].servicePoints);
+  assert.ok(layers.service.some(({ label }) => label === 'North Field · ENEMY'));
+  assert.ok(layers.service.some(({ label }) => label === 'Ridge Strip · REARM'));
+  assert.ok(layers.service.some(({ label }) => label === 'Pad Seven · REARM'));
   assert.deepEqual(layers.bounds.area, { west: -9100, east: 9100, north: -7100, south: 7100 });
   assert.ok(layers.roads.length > 5);
   assert.equal(layers.towns[0].label, 'Millbridge');

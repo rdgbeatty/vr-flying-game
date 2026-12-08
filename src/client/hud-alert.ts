@@ -1,22 +1,11 @@
 import type { Group } from '@iwsdk/core';
-import type { AircraftSnapshot } from '../shared/protocol.ts';
+import { enemyFieldGround, type HudAlertKind } from './flight-text.ts';
 import { fitText, surface } from './panel-surface.ts';
-
-/**
- * The pilot's head-up alert, in the middle of the forward view just above the gun sight (ADR 55). It shows only the
- * warnings that need the pilot now: a stall, and the autopilot taking the aircraft back into the flight area.
- * Nothing is drawn otherwise. An approaching stall is a warning, on the annunciator.
- */
-export type HudAlertKind = 'stall' | 'autopilot' | '';
 
 const WIDTH = 512;
 const HEIGHT = 136;
 
-export function hudAlert(flight: AircraftSnapshot): HudAlertKind {
-  if (flight.aero?.stall === 'stalled') return 'stall';
-  return flight.boundary === 'returning' ? 'autopilot' : '';
-}
-
+/** The pilot's head-up alert, above the gun sight. */
 export class HudAlert {
   private readonly display = surface(WIDTH, HEIGHT, 0.34, 0.34 * HEIGHT / WIDTH);
   private shown: HudAlertKind = '';
@@ -41,6 +30,9 @@ export class HudAlert {
     if (kind === 'autopilot') {
       fitText(context, 'AUTOPILOT', WIDTH / 2, 44, WIDTH - 40, 52, 40, '#fff5e5');
       fitText(context, 'RETURNING TO FLIGHT AREA', WIDTH / 2, 98, WIDTH - 32, 42, 32, '#ffdb91');
+    } else if (kind === enemyFieldGround) {
+      fitText(context, 'NO REARM HERE', WIDTH / 2, 44, WIDTH - 40, 52, 40, '#fff5e5');
+      fitText(context, 'ENEMY FIELD', WIDTH / 2, 98, WIDTH - 32, 42, 32, '#ffdb91');
     } else {
       fitText(context, 'STALL', WIDTH / 2, HEIGHT / 2 + 2, WIDTH - 40, 72, 36, '#fff5e5');
     }

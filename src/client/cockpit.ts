@@ -18,7 +18,8 @@ import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import { StrikePanel } from './strike-panel.ts';
 import { poseTurretGimbal } from './turret-pose.ts';
 import { RimBand } from './rim-band.ts';
-import { HudAlert, hudAlert } from './hud-alert.ts';
+import { enemyFieldApproach, hudAlert, type AirfieldWarning } from './flight-text.ts';
+import { HudAlert } from './hud-alert.ts';
 
 const paint = (color: number) => new MeshLambertMaterial({ color });
 const knob = paint(0x4eaaa9);
@@ -178,7 +179,7 @@ export class CockpitView {
   }
 
   render(input: CockpitInput, controls: SeatControls, settings: Readonly<CockpitSettings>, flight: AircraftSnapshot,
-    attitude: Quaternion, altitude: number, immersive: boolean, now: number) {
+    attitude: Quaternion, altitude: number, immersive: boolean, now: number, field: AirfieldWarning) {
     if (!this.root.visible) return;
     const { capabilities: seat } = controls;
     const pilot = seat.flies;
@@ -240,8 +241,9 @@ export class CockpitView {
     this.left.material = left.held ? active : knob;
     this.right.material = right.held ? active : lever;
     this.lineUpHovered = this.lineUpOffered && (left.hover === 'line-up' || right.hover === 'line-up');
-    if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now);
-    this.alert.update(pilot ? hudAlert(flight) : '');
+    if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now,
+      field === enemyFieldApproach ? field : '');
+    this.alert.update(pilot ? hudAlert(flight, field) : '');
   }
 
   /** Rebuilds the consoles when the seat, its switches or the Stick on left side change, then poses the switches. */

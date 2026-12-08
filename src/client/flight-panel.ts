@@ -224,7 +224,8 @@ export class FlightPanel {
     const { strike, tick } = snapshot;
     const seat = this.controls.capabilities;
     const status = aircraftStatus(flight, direction);
-    element('telemetry').textContent = telemetry(flight, seat.flies, input.flight.throttle) + (status ? `  ·  ${status}` : '');
+    const readout = telemetry(flight, seat.flies, input.flight.throttle, this.session.seat.airfieldWarning);
+    element('telemetry').textContent = readout + (status ? `  ·  ${status}` : '');
     if (strike && (flight.weapons || flight.crew)) {
       const { bomb, bombReadyAt } = flight.weapons ?? { bomb: 0, bombReadyAt: 0 };
       element('strike-status').textContent = `${strikeProgress(strike, snapshot.phase === 'debrief')} · ${strike.score} pts`;

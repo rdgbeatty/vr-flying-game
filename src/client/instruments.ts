@@ -237,6 +237,7 @@ export class InstrumentPanel {
   private mode = '';
   private power = '';
   private cue = '';
+  private airfield = '';
   private cueWarning = false;
   private approaching = false;
   private large = false;
@@ -255,7 +256,7 @@ export class InstrumentPanel {
   }
 
   update(flight: AircraftSnapshot, attitude: Quaternion, altitudeMeters: number, throttle: number,
-    pilot: boolean, large: boolean, now: number) {
+    pilot: boolean, large: boolean, now: number, airfield: string) {
     if (this.aircraft === flight.id && this.generation === flight.generation && now - this.updatedAt < 62) return;
     const previous = this.updatedAt;
     this.updatedAt = now;
@@ -277,6 +278,7 @@ export class InstrumentPanel {
     this.attitude.update(pitch, bank, (Math.round(heading / rad) + 360) % 360, large);
 
     // A stall is the head-up alert's (ADR 55); an approaching stall is a warning here, ahead of any mission cue.
+    this.airfield = airfield;
     this.approaching = flight.aero?.stall === 'approaching';
     const service = serviceStatus(flight.service);
     this.mode = service ? service.toUpperCase() : flight.landed ? 'LANDED' : flight.aero?.onRunway ? 'ON RUNWAY' :
@@ -296,8 +298,9 @@ export class InstrumentPanel {
 
   private drawAnnunciator() {
     const { mode, power, large } = this;
-    const cue = this.approaching ? 'APPROACHING STALL' : this.cue;
-    const warning = this.approaching || this.cueWarning;
+    const missionWarning = this.cue && this.cueWarning;
+    const cue = this.approaching ? 'APPROACHING STALL' : missionWarning ? this.cue : this.airfield || this.cue;
+    const warning = this.approaching || missionWarning || this.airfield;
     const content = cue ? (warning ? '!' : '+') + cue : `${mode}/${power}`;
     if (content === this.annunciation && large === this.drawnLarge) return;
     this.annunciation = content;

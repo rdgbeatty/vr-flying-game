@@ -554,7 +554,7 @@ class FlightGame {
     }
     for (const view of this.views.values()) if (view.root.visible) view.render(now);
 
-    const { flight, station, definition, capabilities } = this.session.seat;
+    const { flight, station, definition, capabilities, airfieldWarning } = this.session.seat;
     this.scenery.update(Boolean(flight), now);
     const immersive = this.xr.active;
     const monitor = immersive && this.settings.value.glideView === 'monitor';
@@ -634,7 +634,7 @@ class FlightGame {
     const lineUp = active ? this.session.seat.lineUp : undefined;
     this.cockpit.offerLineUp(Boolean(lineUp));
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
-      immersive, now);
+      immersive, now, airfieldWarning ?? '');
     this.map.offerLineUp(lineUp, this.cockpit.lineUpHovered, immersive ? LINE_UP_HINT_VR : LINE_UP_HINT_DESKTOP, now);
     this.crewScreen.update(this.world, now, immersive && this.xr.visible && !this.outcome.active && this.lessonStep === undefined && seated);
     if (capabilities.scopeAvailable && mount) {
