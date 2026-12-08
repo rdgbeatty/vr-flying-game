@@ -811,6 +811,11 @@ test('flight text describes the seat', () => {
   const crew = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
   const gunner = deriveSeat(crew, 'b', undefined);
   assert.match(controlGuide(gunner.capabilities, gunner.flight, crew.strike), /yoke handles/);
+  // The Seeker is on J, since K is the map range (ADR 63), and the VR help card names it, not the retired Pulse.
+  assert.match(controlGuide(gunner.capabilities, gunner.flight, crew.strike), / J takes the Seeker:/);
+  const help = crewHelp(gunner.capabilities, gunner.flight);
+  assert.ok(help.some((line) => /Seeker's clip/.test(line)) && help.some((line) => /designator's clip/.test(line)));
+  assert.ok(!help.some((line) => /Pulse/.test(line)));
   const pilot = deriveSeat(crew, 'a', undefined);
   assert.match(controlGuide(pilot.capabilities, pilot.flight, crew.strike), /H toggles Heading Hold.* T restarts .*M opens the large map/);
   assert.equal(waypointText('Relay', '1.2 KM', -24.6), 'Waypoint: Relay · 1.2 km · 25° left');

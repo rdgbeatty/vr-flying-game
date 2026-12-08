@@ -189,7 +189,10 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
     'Press the thumbstick or the ZOOM button for 1×, 2× and 4×.', 'B or Y recenters the view.',
   ];
   const lines = [seat.poweredTurret ? 'Hold either yoke handle and push it the way to turn.' : 'Grab the amber grip to aim.',
-    'Squeeze the trigger to fire. A or X cycles weapons.', 'Pulse and Glide bomb lock on: wait for the box and tone.'];
+    'Squeeze the trigger to fire. A or X cycles weapons.'];
+  if (seat.glideAvailable) lines.push('The Glide bomb locks on: wait for the box and tone.');
+  if (seat.designator) lines.push('Squeeze at the designator\'s clip and point: missiles fly to its dot.');
+  if (seat.seeker) lines.push('Squeeze at the Seeker\'s clip and point at a target. When the growl turns steady, pull the trigger.');
   lines.push('B or Y recenters the view.');
   return lines;
 }
@@ -238,7 +241,7 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
   const lockHint = mounts?.order.some((slot) => mounts[slot]?.kind === 'guided')
     ? ' Guide the sight onto a target and wait for the lock box and tone before launching the Glide bomb.' : '';
   const laserHint = mounts?.laser ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
-  const seekerHint = mounts?.seeker ? ' K takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
+  const seekerHint = mounts?.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
   return 'Mouse aims · G cycles weapons · Space fires. ' + grip + ' Press A or X in VR to cycle weapons.' + lockHint + laserHint + seekerHint +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
 }

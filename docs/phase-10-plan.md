@@ -13,7 +13,7 @@
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
-| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live; 10.8.1 done; briefs 10.8.2–10.8.5 open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live; 10.8.1 done; 10.8.2 Seeker done (protocol 27); briefs 10.8.3–10.8.5 open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
@@ -389,6 +389,8 @@ The designator is live in the Bulwark nose. The briefs below cover the rest. Eac
   - An IWER screenshot shows the lock.
   - The browser regression's Pulse step uses the Seeker.
   - The protocol version goes up.
+
+**Done, 8 December,** on `p10/gunner-tools-seeker`, by Claude. Protocol 27. ADR 63 records the decisions, the draw calls and the `seeker-` screenshots of the Bulwark and the Kestrel. The desktop key is J, since K is the map range. A/X now cycles only the turret and the glide bomb, until 10.8.3.
 
 ### 10.8.3 The glide stick, and grab only
 

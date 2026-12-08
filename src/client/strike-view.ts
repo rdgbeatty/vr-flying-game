@@ -286,8 +286,8 @@ export class StrikeView {
     this.dropCue.name = 'Bomb landing cue';
     this.dropCue.visible = false;
     const lockMaterial = new SpriteMaterial({ map: lockBoxTexture(), color: lockCyan, toneMapped: false });
-    // The Seeker's box frames the target's body: amber while it growls, green once locked. It draws over terrain so a
-    // target behind a crest still shows what the tube is on.
+    // The Seeker's box frames the target's body: amber while it growls, green once locked. The server only locks a
+    // target in clear sight, so skipping the depth test just keeps the target's own hull and the canopy frame off it.
     const seekerMaterial = (color: number) => new SpriteMaterial({ map: lockBoxTexture(), color, toneMapped: false,
       depthTest: false, depthWrite: false, transparent: true });
     this.seekerTone = seekerMaterial(lampWaiting);
