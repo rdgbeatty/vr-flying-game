@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | [10.1 Run stats](#101-run-stats) | Technical · Codex | — | 56 | Live |
 | [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Live |
-| [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Open |
+| [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Live |
 | [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Open |
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Open |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
@@ -193,6 +193,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 **Files.** `src/client/map-display.ts`, `map-model.ts`, `hud-alert.ts`, `glareshield.ts`, `flight-text.ts`, `crew-screen.ts` and `lobby/lobby-text.ts`. Use `src/shared/maps.ts` if a helper is needed. Tests are in `tests/client.test.ts`.
 
 **Done when.** Client tests cover the approach and on-ground messages. IWER screenshots show the map near North Field and Ridge Strip, and the warning on approach. The browser regression passes.
+
+**Released.** The client is live; there was no server or protocol change, so the Worker was not redeployed. The branch was rebased onto 10.6. The release review ranked stall cues above the airfield warning in the desktop telemetry and took the IWER screenshots the branch lacked ([ADR 58](adr/58-airfield-identification.md)). One of three runs of the browser regression failed with an error that was not kept; the other two passed. [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/47981636066)
 
 ## 10.4 Gun sights show "on target"
 
