@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../flight-math.ts';
 import { clear, road, UnitList } from './places.ts';
-import type { AssetAttack, TheaterData, Waypoint } from './types.ts';
+import type { AssetAttack, SiteObjective, TheaterData, Waypoint } from './types.ts';
 
 // Close air support (task 9.8): Fort Lowen, at the valley mouth south of Millbridge, has health. Enemy groups advance on
 // it in waves down the Valley Road through the town, down Hook Gully and over Kite Pass. Each route is hidden behind
@@ -49,13 +49,21 @@ for (const [x, z] of [[620, 1000], [-1500, 1500]] as const) list.add('guns', 'ar
 sites.guns = 'guns';
 
 const routeSite = (label: string, point: Vec3): Waypoint => ({ label, position: [point[0], 0, point[2]] });
+const roads = { valley: 'Valley Road', gully: 'Hook Gully', pass: 'Pass Road' };
+const roadWaypoints = Object.fromEntries(Object.entries(roads).map(([route, label]) =>
+  [route, routeSite(label, routes[route][Math.floor(routes[route].length / 2)])]));
+const siteObjectives: Record<string, SiteObjective> = Object.fromEntries(Object.keys(roads).map(route =>
+  [route, { groups: Object.keys(sites).filter(group => sites[group] === route), noun: 'attack vehicles' }]));
+siteObjectives.guns = { groups: ['guns'], noun: 'guns', achieved: 'guns', secondary: true };
+
 export const closeSupport: TheaterData = {
   units: list.units,
   groups: list.groups(sites),
   sites: {
-    valley: routeSite('Valley Road', routes.valley[0]), gully: routeSite('Hook Gully', routes.gully[0]),
-    pass: routeSite('Pass Road', routes.pass[0]), guns: { label: 'Ridge guns', position: [620, 0, 1000] },
+    ...Object.fromEntries(Object.entries(roads).map(([route, label]) => [route, routeSite(label, routes[route][0])])),
+    guns: { label: 'Ridge guns', position: [620, 0, 1000] },
   },
+  siteObjectives,
   routes,
   zones: { fort: { center: fortWaypoint.position, radius: 600 } },
   airfields: {},
@@ -63,8 +71,8 @@ export const closeSupport: TheaterData = {
     ingress: { text: 'Fly to Fort Lowen', waypoints: [fortWaypoint] },
     ...Object.fromEntries(supportWaves.map((groups, wave) => [`wave-${wave + 1}`, {
       text: `Wave ${wave + 1}/${supportWaves.length}`,
-      waypoints: groups.map(([route]) => routeSite(route === 'valley' ? 'Valley Road' : route === 'gully' ? 'Hook Gully' : 'Pass Road',
-        routes[route][Math.floor(routes[route].length / 2)])),
+      waypoints: groups.map(([route]) => roadWaypoints[route]),
+      trackSites: roadWaypoints,
     }])),
   },
   objectives: { waves: 'primary', fort: 'secondary', guns: 'secondary' },

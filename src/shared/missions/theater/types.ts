@@ -56,13 +56,28 @@ export interface Stage {
   hud?: string;
   tally?: StageTally;
   waypoints: Waypoint[];
+  /** While these sites have live objective units, guide each aircraft to the closest one. */
+  trackSites?: Record<string, Waypoint>;
 }
 /** Counts destroyed members of `group`: the first `lead` of them, and any `any` of them. */
 export interface StageTally { group: string; lead: number; any: number }
+/** A site's groups that count toward its objective, independent of other units at the same site. */
+export interface SiteObjective {
+  groups: readonly string[];
+  noun?: string;
+  secondary?: true;
+  /** If set, the script awards completion. Otherwise all groups at this site must spawn and be destroyed. */
+  achieved?: string;
+  /** A bonus that closes when the script awards this other objective. */
+  closesAt?: string;
+}
+
 export interface TheaterData {
   units: readonly Unit[];
   groups: Record<string, { site: string }>;
   sites: Record<string, Waypoint>;
+  /** Presence enables objective and optional unit symbols on the map. */
+  siteObjectives?: Record<string, SiteObjective>;
   routes: Record<string, readonly Vec3[]>;
   zones: Record<string, Zone>;
   airfields: Record<string, Waypoint>;

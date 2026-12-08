@@ -41,12 +41,13 @@ const units: Unit[] = coastAmbushes.flatMap(({ id }, group) =>
 
 export const coastEscortTheater: TheaterData = {
   units, routes, sites,
+  siteObjectives: Object.fromEntries(coastAmbushes.map(({ id }) => [id, { groups: [id], noun: 'attack vehicles' }])),
   groups: Object.fromEntries(coastAmbushes.map(({ id }) => [id, { site: id }])),
   airfields: { gull }, zones: {},
   assets: { convoy: { label: 'Convoy', position: convoy[0], health: 100, route: { route: 'convoy', speed: 10 } } },
   stages: {
-    escort: { text: 'Escort the convoy to Camp Ferris', hud: 'Escort the convoy', waypoints: [ferris] },
-    secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris] },
+    escort: { text: 'Escort the convoy to Camp Ferris', hud: 'Escort the convoy', waypoints: [ferris], trackSites: sites },
+    secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris], trackSites: sites },
   },
   objectives: { rescued: 'primary' },
 };

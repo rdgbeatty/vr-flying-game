@@ -52,18 +52,25 @@ for (const [x, z] of [[-4300, -2700], [-4520, -3100], [700, 1500], [-2150, -4000
   list.add(x > 0 ? 'town-aa' : x > -3000 ? 'run-aa' : 'needles-aa', 'armored', clear(x, z), { behavior: { kind: 'aa' } });
 }
 
+const northField: Waypoint = { label: 'North Field', position: runRoute[runRoute.length - 1] };
+
 export const searchTheater: TheaterData = {
   units: list.units,
   groups: list.groups({ 'town-real': 'town', 'town-decoys': 'town', 'town-aa': 'town', 'needles-real': 'needles',
     'needles-decoys': 'needles', 'needles-aa': 'needles', 'run-real': 'run', 'run-decoys': 'run', 'run-aa': 'run' }),
   sites: { town, needles, run: { label: 'Pass Road', position: runRoute[Math.floor(runRoute.length / 2)] } },
+  siteObjectives: {
+    town: { groups: ['town-real'], noun: 'real vehicles', achieved: 'town' },
+    needles: { groups: ['needles-real'], noun: 'real vehicles', achieved: 'needles' },
+    run: { groups: ['run-real'], noun: 'real vehicles', achieved: 'run' },
+  },
   routes: { east, west, run: runRoute },
   zones: {},
   airfields: {},
   stages: {
-    town: { text: 'Search Millbridge', waypoints: [town] },
-    needles: { text: 'Search the Needles', waypoints: [needles] },
-    run: { text: 'Stop the run to North Field', waypoints: [{ label: 'North Field', position: runRoute[runRoute.length - 1] }] },
+    town: { text: 'Search Millbridge', waypoints: [town], trackSites: { town } },
+    needles: { text: 'Search the Needles', waypoints: [needles], trackSites: { needles } },
+    run: { text: 'Stop the run to North Field', waypoints: [northField], trackSites: { run: northField } },
   },
   objectives: { town: 'primary', needles: 'primary', run: 'primary' },
 };

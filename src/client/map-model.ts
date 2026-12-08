@@ -2,7 +2,7 @@ import type { Orientation, Vec3 } from '../shared/flight-math.ts';
 import { maps, type MapDefinition, type MapId, type ServicePoint } from '../shared/maps.ts';
 import { mission, type MissionDefinition } from '../shared/missions/catalog.ts';
 import { aaRangeMetres } from '../shared/missions/theater/damage.ts';
-import type { TheaterData, Unit, UnitKind } from '../shared/missions/theater/types.ts';
+import type { SiteObjective, TheaterData, Unit, UnitKind } from '../shared/missions/theater/types.ts';
 import type { Snapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import { hollowCoastChart } from '../shared/terrain/hollow-coast-sites.ts';
@@ -58,9 +58,13 @@ export function aaRange(unit: Unit): number | undefined {
 }
 
 export interface MapPoint { x: number; z: number }
-export interface MapWaypoint extends MapPoint { label: string; y: number }
+export interface MapWaypoint extends MapPoint {
+  label: string;
+  y: number;
+  objective?: string;
+}
 export interface MapSite extends MapPoint { id: string; label: string; destroyed: boolean }
-export interface MapUnit extends MapPoint { kind: UnitKind; alive: boolean; locked: boolean }
+export interface MapUnit extends MapPoint { kind: UnitKind; alive: boolean; locked: boolean; optional: boolean }
 /** A column or a friendly asset; `label` replaces CONVOY for an asset such as a fort. */
 export interface MapConvoy extends MapPoint { friendly: boolean; label?: string }
 export interface MapAircraft extends MapPoint { id: string; heading: number; own: boolean }
@@ -73,6 +77,9 @@ export interface MapContents {
   objective: string;
   /** The active waypoint, then any further waypoints of the stage. */
   waypoint?: MapWaypoint;
+  /** A ready-to-draw line for the objective strip on the glare shield. */
+  pilotObjective?: string;
+  distinguishUnits?: boolean;
   route: MapWaypoint[];
   sites: MapSite[];
   units: MapUnit[];
@@ -121,6 +128,42 @@ export function distanceLabel(distance: number) {
   return kilometres[index] ??= `${index} KM`;
 }
 
+function distanceSquared(a: MapPoint, b: MapPoint) {
+  return (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+}
+
+interface SiteProgress {
+  objective: SiteObjective;
+  remaining: number;
+  cleared: boolean;
+  open: boolean;
+}
+
+function siteProgress(data: TheaterData, strike: StrikeSnapshot) {
+  const state = strike.theater!;
+  const sites = new Map<string, SiteProgress>();
+  for (const [id, objective] of Object.entries(data.siteObjectives!)) {
+    const { achieved, closesAt } = objective;
+    const cleared = achieved !== undefined && state.achieved.includes(achieved);
+    const open = !cleared && !strike.complete && !state.failed && !(closesAt && state.achieved.includes(closesAt));
+    sites.set(id, { objective, remaining: 0, cleared, open });
+  }
+  // Count live spawned members even when Search has not identified them yet. The map still hides their positions.
+  for (let i = 0; i < data.units.length; i++) {
+    const { group } = data.units[i];
+    const site = sites.get(data.groups[group].site);
+    const target = strike.targets[i];
+    if (target && target.active !== false && target.health > 0 && site?.objective.groups.includes(group)) site.remaining++;
+  }
+  for (const site of sites.values()) {
+    if (!site.objective.achieved && site.remaining === 0 && site.objective.groups.every(group => state.groups.includes(group))) {
+      site.cleared = true;
+      site.open = false;
+    }
+  }
+  return sites;
+}
+
 const groundKind = (definition: MissionDefinition): UnitKind => definition.markerHeight === undefined ? 'air' : 'unarmored';
 
 /**
@@ -148,19 +191,26 @@ export class MapModel {
     const active = mission(strike.activity);
     contents.objective = strikeProgress(strike);
     const theater = active.theater;
+    const state = strike.theater;
+    const stage = state && theater?.stages[state.stage];
+    const sites = state && theater?.siteObjectives && siteProgress(theater, strike);
+    contents.distinguishUnits = Boolean(sites);
     strike.targets.forEach((target, index) => {
       if (target.active === false || target.unmarked) return;
-      const spec = theater ? theater.units[index] : active.targets.find(({ id }) => id === target.id);
+      const unit = theater?.units[index];
+      const spec = unit ?? active.targets.find(({ id }) => id === target.id);
       const position = target.position ?? spec?.position;
       if (!position) return;
+      const group = unit?.group;
+      const site = group === undefined ? undefined : sites?.get(theater!.groups[group].site);
+      const counts = group && site?.open && site.objective.groups.includes(group) && (!stage?.tally || stage.tally.group === group);
       contents.units.push({ x: position[0], z: position[2], kind: spec?.kind ?? groundKind(active), alive: target.health > 0,
-        locked: designation === target.id });
-      const range = theater && target.health > 0 ? aaRange(theater.units[index]) : undefined;
+        locked: designation === target.id, optional: Boolean(sites && !counts) });
+      const range = unit && target.health > 0 ? aaRange(unit) : undefined;
       if (range) contents.rings.push({ x: position[0], z: position[2], radius: range });
     });
-    const state = strike.theater;
     if (!theater || !state) return contents;
-    this.theater(contents, theater, state.groups, strike.targets);
+    this.theater(contents, theater, strike, sites);
     // Friendly assets use the friendly convoy marker; a lost one leaves the map.
     if (state.assets && theater.assets) {
       const labels = Object.values(theater.assets);
@@ -168,25 +218,48 @@ export class MapModel {
         if (health > 0) contents.convoys.push({ x, z, friendly: true, label: labels[i]?.label.toUpperCase() });
       });
     }
-    // The stage's waypoints, the first of them active. The runtime moves them on with the stage.
-    if (state.failed || strike.complete) return contents;
-    for (const { label, position } of state.waypoints) contents.route.push({ label, x: position[0], y: position[1], z: position[2] });
+    if (state.failed || strike.complete || snapshot.phase === 'debrief') return contents;
+    if (stage?.trackSites && sites) {
+      for (const [id, { label, position: [x, y, z] }] of Object.entries(stage.trackSites)) {
+        const site = sites.get(id);
+        if (!site?.open || !site.remaining) continue;
+        contents.route.push({ label, x, y, z, objective: `${site.objective.noun ?? 'targets'} · ${site.remaining} left` });
+      }
+      const own = contents.aircraft.find(craft => craft.own);
+      if (own) contents.route.sort((a, b) => distanceSquared(own, a) - distanceSquared(own, b));
+      const closest = contents.route[0];
+      if (closest) contents.pilotObjective = `${closest.label} · ${closest.objective}`.toUpperCase();
+    }
+    // Keep the stage's navigation gates, such as the convoy's destination, after the active objective sites.
+    const tracked = stage?.trackSites && Object.values(stage.trackSites);
+    for (const { label, position: [x, y, z] } of state.waypoints) {
+      if (contents.pilotObjective && tracked?.some(point => point.label === label &&
+        point.position[0] === x && point.position[1] === y && point.position[2] === z)) continue;
+      contents.route.push({ label, x, y, z });
+    }
     contents.waypoint = contents.route[0];
     return contents;
   }
 
-  private theater(snapshot: MapContents, data: TheaterData, groups: readonly string[], targets: StrikeSnapshot['targets']) {
+  private theater(snapshot: MapContents, data: TheaterData, strike: StrikeSnapshot, sites?: ReadonlyMap<string, SiteProgress>) {
+    const { groups } = strike.theater!;
+    const { targets } = strike;
     for (const id of groups) this.known.add(data.groups[id].site);
     for (const [id, site] of Object.entries(data.sites)) {
-      if (!this.known.has(id)) continue;
-      // Destroyed once every ground unit of the site's spawned groups is down.
-      let ground = 0, standing = 0;
-      data.units.forEach((unit, index) => {
-        if (unit.kind === 'air' || data.groups[unit.group].site !== id || !groups.includes(unit.group)) return;
-        ground++;
-        if (targets[index].health > 0) standing++;
-      });
-      snapshot.sites.push({ id, label: site.label, x: site.position[0], z: site.position[2], destroyed: ground > 0 && standing === 0 });
+      const objective = sites?.get(id);
+      if (!this.known.has(id) && !objective?.cleared) continue;
+      let destroyed = objective?.cleared ?? false;
+      if (!sites) {
+        // The training range still checks every ground target at the site.
+        let ground = 0, standing = 0;
+        data.units.forEach((unit, index) => {
+          if (unit.kind === 'air' || data.groups[unit.group].site !== id || !groups.includes(unit.group)) return;
+          ground++;
+          if (targets[index].health > 0) standing++;
+        });
+        destroyed = ground > 0 && standing === 0;
+      }
+      snapshot.sites.push({ id, label: site.label, x: site.position[0], z: site.position[2], destroyed });
     }
     // A column on a route is a convoy, drawn at its leading live vehicle.
     for (const id of groups) {

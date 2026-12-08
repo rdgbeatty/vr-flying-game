@@ -462,7 +462,7 @@ class FlightGame {
     if (seat) {
       this.mapContents = this.mapModel.update(snapshot, flight?.id, flight?.crew?.designation);
       this.map.receive(this.mapContents);
-    }
+    } else this.mapContents = undefined;
     this.handoff.refresh();
     this.handoff.cover(Boolean(flight?.liningUp), now);
     this.crewScreen.invalidate();
@@ -474,7 +474,8 @@ class FlightGame {
     }
     this.localGlide = glide;
     this.glideView.receive(snapshot.strike, snapshot.tick, now);
-    this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation, Boolean(glide));
+    this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation, Boolean(glide),
+      this.mapContents?.waypoint);
     // Hide aircraft from an earlier plan or run.
     for (const [key, view] of this.views) {
       if (view.root.visible && !snapshot.aircraft.some((craft) => viewKey(craft) === key)) view.clear();
@@ -717,7 +718,7 @@ class FlightGame {
       direction = flakDirections[(octant + 8) % 8];
     }
     this.cockpit.strike.update(snapshot.strike, flight, snapshot.tick, hit, this.range.dropReady, !capabilities.flies, present,
-      capabilities.poweredTurret, direction, snapshot.phase === 'debrief');
+      capabilities.poweredTurret, direction, snapshot.phase === 'debrief', this.mapContents?.pilotObjective);
     const craft = this.views.get(viewKey(flight))!.root;
     const { x, y, z, w } = craft.quaternion;
     const heading = Math.atan2(-2 * (x * z + w * y), 1 - 2 * (x * x + y * y));

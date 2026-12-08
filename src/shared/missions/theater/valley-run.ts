@@ -68,10 +68,11 @@ const zones: Record<string, Zone> = { mouth: { center: mouth.position, radius: 2
 checkpoints.forEach(({ position }, i) => { zones[`bend-${i}`] = { center: position, radius: 230 }; });
 zones.bowl = { center: bowl.position, radius: 320 };
 
+const escapingRelay: Waypoint = { label: 'Relay', position: escape[escape.length - 1] };
 const stages: TheaterData['stages'] = {
   ingress: { text: 'Fly to the Slot mouth', waypoints: [mouth] },
-  strike: { text: 'Destroy the relay', waypoints: [bowl] },
-  escape: { text: 'Seen! Stop the relay', waypoints: [{ label: 'Relay', position: escape[escape.length - 1] }] },
+  strike: { text: 'Destroy the relay', waypoints: [bowl], trackSites: { relay: bowl } },
+  escape: { text: 'Seen! Stop the relay', waypoints: [escapingRelay], trackSites: { relay: escapingRelay } },
   exfil: { text: 'Land at Ridge Strip', waypoints: [home] },
 };
 checkpoints.forEach((_, i) => {
@@ -84,6 +85,10 @@ export const valleyRun: TheaterData = {
   units: list.units,
   groups: list.groups({ relay: 'relay', 'relay-escape': 'relay', guards: 'relay', 'bowl-aa': 'relay', posts: 'slot', pickets: 'slot' }),
   sites: { relay: bowl, slot: { label: 'The Slot', position: [3300, 0, -600] } },
+  siteObjectives: {
+    relay: { groups: ['relay', 'relay-escape'], noun: 'command trucks', achieved: 'relay' },
+    slot: { groups: ['posts'], noun: 'listening posts', achieved: 'posts', secondary: true, closesAt: 'relay' },
+  },
   routes: { escape },
   zones,
   airfields: {},

@@ -46,6 +46,7 @@ class WaypointLabel {
   private readonly texture: CanvasTexture;
   readonly sprite: Sprite;
   private label = '';
+  private objective?: string;
   private distance = '';
 
   constructor() {
@@ -66,9 +67,12 @@ class WaypointLabel {
     this.sprite.visible = Boolean(waypoint);
     if (!waypoint) return;
     const distance = distanceLabel(Math.hypot(waypoint.x - x, waypoint.z - z));
-    if (waypoint.label === this.label && distance === this.distance) return;
+    if (waypoint.label === this.label && waypoint.objective === this.objective && distance === this.distance) return;
     this.label = waypoint.label;
+    this.objective = waypoint.objective;
     this.distance = distance;
+    this.sprite.scale.x = this.objective ? 0.32 : 0.26;
+    this.sprite.scale.y = this.objective ? 0.08 : 0.065;
     const ctx = this.context;
     ctx.clearRect(0, 0, 512, 128);
     ctx.textAlign = 'center';
@@ -77,13 +81,15 @@ class WaypointLabel {
     ctx.lineWidth = 8;
     ctx.strokeStyle = 'rgba(20, 16, 28, 0.85)';
     ctx.font = '700 44px system-ui, sans-serif';
-    ctx.strokeText(waypoint.label.toUpperCase(), 256, 36, 496);
+    const label = waypoint.label.toUpperCase();
+    ctx.strokeText(label, 256, 36, 496);
     ctx.fillStyle = '#ff9bee';
-    ctx.fillText(waypoint.label.toUpperCase(), 256, 36, 496);
+    ctx.fillText(label, 256, 36, 496);
     ctx.font = '700 38px system-ui, sans-serif';
-    ctx.strokeText(distance, 256, 92);
+    const detail = waypoint.objective ? `${waypoint.objective.toUpperCase()} · ${distance}` : distance;
+    ctx.strokeText(detail, 256, 92, 496);
     ctx.fillStyle = '#f0efd9';
-    ctx.fillText(distance, 256, 92);
+    ctx.fillText(detail, 256, 92, 496);
     this.texture.needsUpdate = true;
   }
 }
@@ -281,7 +287,7 @@ export class StrikeView {
   }
 
   receive(snapshot: StrikeSnapshot | undefined, tick: number, now: number, flight?: AircraftSnapshot, observer = false,
-    designation?: string | null, glide = false) {
+    designation?: string | null, glide = false, waypoint?: MapWaypoint) {
     this.root.visible = Boolean(snapshot);
     this.dropCue.visible = false;
     this.dropReady = false;
@@ -324,7 +330,7 @@ export class StrikeView {
       if (this.theater) this.root.add(this.theater.root);
     }
     this.theater?.receive(snapshot, fresh, designation);
-    this.placeWaypoint(snapshot, terrain);
+    this.placeWaypoint(waypoint, terrain);
     this.defenseCue.receive(snapshot, fresh, flight, observer);
     this.convoy.receive(snapshot, fresh, this.convoyIndex);
     this.assetCue.receive(snapshot, fresh, this.convoyIndex);
@@ -475,14 +481,12 @@ export class StrikeView {
   }
 
   /** Marks the stage's active waypoint. The beam stands on the ground; the ring and marker are at the waypoint's height. */
-  private placeWaypoint(snapshot: StrikeSnapshot, terrain: Terrain) {
-    const state = snapshot.theater;
-    const point = state && !state.failed && !snapshot.complete ? state.waypoints[0]?.position : undefined;
+  private placeWaypoint(point: MapWaypoint | undefined, terrain: Terrain) {
     this.waypoint.visible = Boolean(point);
     if (!point) return;
-    const ground = terrain.heightAt(point[0], point[2]);
-    const height = Math.max(point[1], ground) - ground;
-    this.waypoint.position.set(point[0], ground, point[2]);
+    const ground = terrain.heightAt(point.x, point.z);
+    const height = Math.max(point.y, ground) - ground;
+    this.waypoint.position.set(point.x, ground, point.z);
     this.waypointBeam.scale.y = beamHeight;
     this.waypointGate.position.y = height + 0.4;
     this.waypointMarker.position.y = this.waypointLabel.sprite.position.y = Math.max(height, 30);

@@ -36,5 +36,6 @@ export const supplyRunTheater: TheaterData = {
   stages: Object.fromEntries(supplyStops.map(id => [id, {
     text: `Deliver to ${sites[id].label} · hold landing for 5 s`, waypoints: [sites[id]],
   }])),
+  siteObjectives: {},
   objectives: Object.fromEntries(supplyStops.map(id => [id, 'primary'])),
 };

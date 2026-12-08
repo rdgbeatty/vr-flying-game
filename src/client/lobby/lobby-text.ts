@@ -44,19 +44,27 @@ const hollowCoastService = [
 
 export function missionBrief(plan: FlightPlan): readonly string[] {
   const notes = missionNotes(plan.mission);
-  return mission(plan.mission).map === 'hollow-coast' ? [...notes, ...hollowCoastService] : notes;
+  const { map, theater } = mission(plan.mission);
+  if (map !== 'hollow-coast') return notes;
+  const targets = Object.entries(theater?.siteObjectives ?? {})
+    .filter(([, objective]) => objective.noun && !objective.secondary)
+    .map(([id, { noun }]) => `${theater!.sites[id].label} · ${noun}`);
+  return [...notes, ...targets, ...hollowCoastService];
 }
 
 function missionNotes(id: Activity): readonly string[] {
   switch (id) {
     case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Arc rounds bypass shields. Bombs bypass vault armor.'];
     case 'arc-practice': return ['Fire the Arc repeater at the shield robots.', 'The robots respawn in three seconds.'];
-    case 'theater-strike': return ['Primary: the Gorge depot, the Table bunkers and North Field.', 'Plan to land and rearm between passes.'];
+    case 'theater-strike': return ['Clear the depot, the bunkers and the North Field apron. The guns guarding them are optional.'];
     case 'valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay sees you and drives off.', 'Land at Ridge Strip to finish.'];
     case 'close-support': return ['Enemy groups appear at the last bend of each road and fire on the fort from 150 m.', 'The fort falls when its health runs out.'];
     case 'search': return ['Real vehicles are marked once you are within 600 m with a clear view.', 'Only marked kills score. Decoys look the same and are never marked.'];
     case 'interdiction': return ['Stop the lead three or any eight vehicles in each column.', 'Stop both columns before they reach North Field.'];
-    case 'supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.', 'Hold each landing for five seconds. Clear the batteries on the way.'];
+    case 'coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.'];
+    case 'intercept': return ['Intercept four waves of bombers. The escort drones are optional. Keep Gull Field standing.'];
+    case 'supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.',
+      'Hold each landing for five seconds. The batteries are optional.'];
     default: return [];
   }
 }

@@ -878,6 +878,52 @@ test('the map lists what each practice stage shows, and the waypoint advances wi
   assert.equal(model.update({ ...base, strike: { ...previous!, run: 1 } }, 'blue').sites.length, 1);
 });
 
+test('the nearest open objective is selected per aircraft and the briefing names what each primary needs', () => {
+  const base = seated('separate', 'theater-strike', { a: 'blue/pilot', b: 'orange/pilot' });
+  const data = mission('theater-strike').theater!;
+  const strike: StrikeSnapshot = { ...base.strike!, theater: {
+    groups: Object.keys(data.groups), health: [], positions: [], stage: 'strike-depot-table-airfield',
+    waypoints: data.stages['strike-depot-table-airfield'].waypoints, achieved: [], failed: false,
+  } };
+  strike.targets = theaterTargets(strike, data, () => 0);
+  const [blue, orange] = base.aircraft;
+  const snapshot: Snapshot = { ...base, strike, aircraft: [
+    { ...blue, position: data.sites.airfield.position },
+    { ...orange, position: data.sites.table.position },
+  ] };
+  const model = new MapModel();
+  assert.equal(model.update(snapshot, 'blue').waypoint?.label, 'North Field');
+  assert.equal(model.update(snapshot, 'orange').waypoint?.label, 'Table bunkers');
+  assert.equal(model.update({ ...snapshot, phase: 'debrief' }, 'blue').waypoint, undefined);
+  const notes = missionBrief(snapshot.plan);
+  assert.ok(notes.includes('Gorge depot · depot stores'));
+  assert.ok(notes.includes('Table bunkers · bunkers'));
+  assert.ok(notes.includes('North Field · aircraft and fuel'));
+});
+
+test('search counts hidden objectives without marking them and marks real vehicles only after reveal', () => {
+  const base = seated('separate', 'search', { a: 'blue/pilot' });
+  const data = mission('search').theater!;
+  const stage = data.stages.town;
+  const strike: StrikeSnapshot = { ...base.strike!, theater: {
+    groups: ['town-real', 'town-decoys', 'town-aa'], health: [], positions: [], stage: 'town',
+    waypoints: stage.waypoints, achieved: [], failed: false,
+  } };
+  const model = new MapModel();
+  const update = () => {
+    strike.targets = theaterTargets(strike, data, () => 0);
+    return model.update({ ...base, strike }, 'blue');
+  };
+  const hidden = update();
+  assert.equal(hidden.waypoint?.objective,
+    `real vehicles · ${data.units.filter(unit => unit.group === 'town-real').length} left`);
+  assert.ok(hidden.units.length > 0 && hidden.units.every(unit => unit.optional), 'only AA is marked');
+  strike.theater!.revealed = [data.units.findIndex(unit => unit.group === 'town-real')];
+  const revealed = update();
+  assert.equal(revealed.waypoint?.objective, hidden.waypoint?.objective);
+  assert.equal(revealed.units.filter(unit => !unit.optional).length, 1);
+});
+
 test('map seams, bearings, distance labels and the shaded relief', () => {
   assert.equal(aaRange(practiceTheater.units.find(unit => unit.behavior.kind === 'aa')!), 700);
   assert.equal(aaRange(practiceTheater.units[0]), undefined);

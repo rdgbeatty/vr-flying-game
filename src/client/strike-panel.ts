@@ -51,11 +51,12 @@ export class StrikePanel {
   }
 
   update(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
-    drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean) {
+    drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean,
+    siteObjective?: string) {
     const shown = Boolean(flight.autopilot || strike && (flight.weapons || flight.crew || flight.health !== undefined));
     if (!gunner) {
       this.root.visible = false;
-      this.updatePilot(shown ? strike : undefined, flight, tick, hit, drop, direction, debrief, shown);
+      this.updatePilot(shown ? strike : undefined, flight, tick, hit, drop, direction, debrief, shown, siteObjective);
       return;
     }
     this.instruments.glareshield.update(undefined);
@@ -66,7 +67,7 @@ export class StrikePanel {
   }
 
   private updatePilot(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
-    drop: boolean, direction: string, debrief: boolean, shown: boolean) {
+    drop: boolean, direction: string, debrief: boolean, shown: boolean, siteObjective?: string) {
     if (!shown) {
       this.instruments.glareshield.update(undefined);
       this.instruments.setCue(undefined);
@@ -76,9 +77,9 @@ export class StrikePanel {
     const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
     const ended = strike?.complete || lost || debrief && strike?.theater;
     const status = this.pilotText;
-    status.objective = !strike ? '' : (ended ? `${strikeProgress(strike, debrief, true)} · Host can retry` :
+    status.objective = siteObjective ?? (!strike ? '' : (ended ? `${strikeProgress(strike, debrief, true)} · Host can retry` :
       strike.defense ? `${defenseCue(strike, drop)} · ${strikeProgress(strike, debrief, true)} · ${strike.score} pts` :
-      `${strikeProgress(strike, debrief, true)} · ${strike.score} pts`).toUpperCase();
+      `${strikeProgress(strike, debrief, true)} · ${strike.score} pts`).toUpperCase());
     const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
     status.weapons = flight.crew ? crewArsenal(flight, false, tick, true).toUpperCase() :
       strike && (weapons || !strike.defense) ?

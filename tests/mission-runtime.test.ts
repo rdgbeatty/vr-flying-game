@@ -4,6 +4,9 @@ import { ScriptedObjective, type HealthCursor } from '../src/server/objectives/s
 import type { ObjectiveHost, Target } from '../src/server/objectives/objective.ts';
 import { practiceScript } from '../src/server/mission-runtime/script.ts';
 import { practiceTheater as data } from '../src/shared/missions/theater/practice.ts';
+import { theaterStrikeScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
+import { theaterStrike, strikeSites } from '../src/shared/missions/theater/theater-strike.ts';
+import { MapModel } from '../src/client/map-model.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 import { killPayout, objectivePayout, type RewardBucket } from '../src/shared/rewards.ts';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
@@ -13,7 +16,7 @@ import { maps } from '../src/shared/maps.ts';
 import { loadWeapons, StrikeRange } from '../src/server/strike.ts';
 import { fromMission, planProblem } from '../src/shared/missions/plan.ts';
 import { RoomServer } from '../src/server/room-server.ts';
-import { PROTOCOL_VERSION as v, type ClientMessage, type ServerMessage } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION as v, type ClientMessage, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import { Terrain } from '../src/shared/terrain/index.ts';
 
 const activity = 'runtime-practice';
@@ -134,6 +137,49 @@ test('static health travels once per connection, survives late join, and resets 
   strike.step(200, true, pose);
   const reset = strike.snapshot(null, cursor);
   assert.equal(theaterTargets(reset, data, heightAt, { ...hit, targets: hitTargets })[0].health, data.units[0].health);
+});
+
+test('North Field counts apron targets through health deltas and completion leaves its surviving guns optional', () => {
+  const data = theaterStrike;
+  const targets: Target[] = data.units.map(definition => ({ definition, health: definition.health,
+    position: [...definition.position], renewAt: 0, nextShot: 0 }));
+  const host: ObjectiveHost = { targets, complete() {}, achieve() {}, addScore() {}, clearDrops() {}, holdDrops() {}, fireAtLead() {} };
+  const objective = new ScriptedObjective(data, theaterStrikeScript, host, { heightAt: () => 0, segmentBlocked: () => false });
+  const map = new MapModel();
+  const cursor: HealthCursor = { health: [] };
+  const [x, , z] = strikeSites.airfield.position;
+  const snapshot = { phase: 'flying', plan: fromMission('theater-strike'),
+    aircraft: [{ id: 'blue', position: [x, 300, z], orientation: pose.orientation }] } as Snapshot;
+  let previous: Snapshot['strike'];
+  let tick = 0;
+  const advance = () => {
+    objective.step(host, { tick: ++tick, lead: pose, finished: false, pilotPresent: true });
+    const strike: NonNullable<Snapshot['strike']> = { activity: 'theater-strike', owner: null, run: 0, score: 0, complete: false,
+      targets: [], drops: [], events: [], ...objective.snapshot(cursor) };
+    strike.targets = theaterTargets(strike, data, () => 0, previous);
+    previous = strike;
+    return map.update({ ...snapshot, strike }, 'blue');
+  };
+  const apron = targets.filter((_, index) => data.units[index].group === 'airfield');
+  const guns = targets.filter((_, index) => data.units[index].group === 'airfield-aa');
+  const at = (contents: ReturnType<MapModel['update']>, { position }: Target) =>
+    contents.units.find(unit => unit.x === position[0] && unit.z === position[2]);
+
+  const arrival = advance();
+  assert.equal(arrival.pilotObjective, 'NORTH FIELD · AIRCRAFT AND FUEL · 9 LEFT');
+  assert.equal(at(arrival, apron[0])?.optional, false);
+  assert.equal(at(arrival, guns[0])?.optional, true);
+  guns[0].health = guns[1].health = 0;
+  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 9 left');
+  for (const target of apron.slice(0, 3)) target.health = 0;
+  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 6 left');
+  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 6 left', 'a missing delta keeps the count');
+  for (const target of apron) target.health = 0;
+  const cleared = advance();
+  assert.equal(cleared.sites.find(site => site.id === 'airfield')?.destroyed, true);
+  assert.equal(at(cleared, guns[2])?.alive, true);
+  assert.ok(cleared.waypoint?.label && cleared.waypoint.label !== 'North Field');
+  assert.deepEqual(new MapModel().update({ ...snapshot, strike: previous }, 'blue').sites, cleared.sites);
 });
 
 test('a blocked transport skips snapshots until it can send again', t => {

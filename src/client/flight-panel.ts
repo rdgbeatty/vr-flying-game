@@ -202,7 +202,8 @@ export class FlightPanel {
     line.hidden = !waypoint;
     if (!waypoint) return;
     const { distance, turn } = waypointBearing({ x, z }, heading, waypoint, this.bearing);
-    const text = waypointText(waypoint.label, distanceLabel(distance), turn * 180 / Math.PI);
+    const label = waypoint.objective ? `${waypoint.label} · ${waypoint.objective}` : waypoint.label;
+    const text = waypointText(label, distanceLabel(distance), turn * 180 / Math.PI);
     if (text !== this.waypoint) line.textContent = this.waypoint = text;
   }
 

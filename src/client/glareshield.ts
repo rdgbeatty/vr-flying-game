@@ -3,7 +3,7 @@ import { fitText, ink, surface } from './panel-surface.ts';
 
 /** The pilot's mission status along the glare shield, out of the forward view (ADR 55). */
 export interface GlareshieldText {
-  /** The short objective with counts and points; empty hides the strip. */
+  /** The short objective and its progress; empty hides the strip. */
   objective: string;
   /** Gun, bomb and hold state; empty hides the plate. */
   weapons: string;
@@ -26,9 +26,14 @@ class Plate {
   private tone = '';
 
   constructor(parent: Group, name: string, private readonly width: number, private readonly height: number,
-    physicalWidth: number, x: number, y: number, private readonly size: number) {
+    physicalWidth: number, x: number, y: number, private readonly size: number, drawOverWaypoint = false) {
     this.display = surface(width, height, physicalWidth, physicalWidth * height / width);
     this.display.mesh.name = name;
+    if (drawOverWaypoint) {
+      // Keep the objective readable when the world waypoint draws through terrain and crosses the strip.
+      this.display.mesh.material.transparent = true;
+      this.display.mesh.renderOrder = 11;
+    }
     this.display.mesh.position.set(x, y, 0.018);
     this.display.mesh.visible = false;
     parent.add(this.display.mesh);
@@ -63,7 +68,7 @@ export class GlareshieldStatus {
   private gunOnTarget = false;
 
   constructor(mount: Group) {
-    this.objective = new Plate(mount, 'Objective strip', 1024, 72, 0.60, 0, 0.214, 50);
+    this.objective = new Plate(mount, 'Objective strip', 1024, 72, 0.60, 0, 0.214, 50, true);
     this.weapons = new Plate(mount, 'Weapons plate', 400, 84, 0.25, -0.33, 0.160, 39);
     this.health = new Plate(mount, 'Health plate', 400, 84, 0.25, 0.33, 0.160, 39);
   }

@@ -272,8 +272,11 @@ export class MapDisplay {
     ink.arc(this.originX, this.originY, SIZE / 4, 0, Math.PI * 2);
     ink.stroke();
     ink.setLineDash(solid);
-    this.text(ringLabels[this.range], this.originX + SIZE / 4 * 0.72 + 4, this.originY - SIZE / 4 * 0.72 - 6, smallFont,
-      'rgba(230, 245, 255, 0.85)', 'left');
+    const ringLabelX = this.originX + SIZE / 4 * 0.72 + 4;
+    const ringLabelY = this.originY - SIZE / 4 * 0.72 - 6;
+    if (!contents.distinguishUnits) {
+      this.text(ringLabels[this.range], ringLabelX, ringLabelY, smallFont, 'rgba(230, 245, 255, 0.85)', 'left');
+    }
 
     for (const ring of contents.rings) {
       ink.beginPath();
@@ -287,7 +290,7 @@ export class MapDisplay {
       ink.setLineDash(solid);
     }
 
-    for (const unit of contents.units) this.unit(unit.x, unit.z, unit.kind, unit.alive, unit.locked);
+    for (const { x, z, kind, alive, locked, optional } of contents.units) this.unit(x, z, kind, alive, locked, optional);
     for (const point of chart.layers.service) this.servicePoint(point);
     for (const town of chart.layers.towns) {
       this.label(town.label, this.sx(town.x, town.z) + 8, this.sy(town.x, town.z), smallFont, '#f1dec2');
@@ -301,19 +304,27 @@ export class MapDisplay {
     }
     for (const site of contents.sites) {
       const cx = this.sx(site.x, site.z), cy = this.sy(site.x, site.z);
+      // Place the check beside the site so it does not cover a runway's own symbol.
+      const markerX = site.destroyed ? cx - 23 : cx;
+      if (site.destroyed) {
+        ink.fillStyle = halo;
+        ink.fillRect(markerX - 11, cy - 11, 22, 22);
+      }
       ink.lineWidth = 3.5;
-      ink.strokeStyle = site.destroyed ? '#9aa09c' : '#ffb347';
-      ink.strokeRect(cx - 11, cy - 11, 22, 22);
+      ink.strokeStyle = site.destroyed ? '#838e88' : '#ffb347';
+      ink.strokeRect(markerX - 11, cy - 11, 22, 22);
       if (site.destroyed) {
         ink.beginPath();
-        ink.moveTo(cx - 11, cy - 11);
-        ink.lineTo(cx + 11, cy + 11);
-        ink.moveTo(cx + 11, cy - 11);
-        ink.lineTo(cx - 11, cy + 11);
+        ink.moveTo(markerX - 7, cy);
+        ink.lineTo(markerX - 2, cy + 5);
+        ink.lineTo(markerX + 7, cy - 5);
+        ink.strokeStyle = '#c4c9c5';
         ink.stroke();
       }
       this.label(site.label, cx + 16, cy - 16, labelFont, site.destroyed ? '#c4c9c5' : '#ffd08a');
     }
+
+    if (contents.distinguishUnits) this.label(ringLabels[this.range], ringLabelX, ringLabelY, smallFont, '#e6f5ff');
 
     // The course to the active waypoint and the stage's later waypoints.
     const waypoint = contents.waypoint;
@@ -348,10 +359,13 @@ export class MapDisplay {
     const footer = SIZE - FOOTER / 2 + 1;
     if (waypoint) {
       waypointBearing(this.own, heading, waypoint, this.bearing);
-      this.text(this.upper(waypoint.label), 14, footer, footerFont, waypointInk, 'left', 320);
+      const titleY = waypoint.objective ? footer - 12 : footer;
+      this.text(this.upper(waypoint.label), 14, titleY, waypoint.objective ? labelFont : footerFont, waypointInk, 'left', 320);
+      if (waypoint.objective) this.text(this.upper(waypoint.objective), 14, footer + 15, smallFont, '#f2f5ea', 'left', 345);
       this.text(distanceLabel(this.bearing.distance), SIZE - 14, footer, footerFont, '#ffffff', 'right', 150);
     } else this.text(this.upper(chart.layers.label), 14, footer, footerFont, '#cfe0e4', 'left', SIZE - 28);
     this.text(badges[this.northUp ? 1 : 0][this.range], 12, HEADER + 22, labelFont, '#9fe9ff', 'left');
+    if (contents.distinguishUnits) this.text('● OBJECTIVE   ○ OPTIONAL', 12, HEADER + 50, smallFont, '#ffb0a6', 'left');
     if (!this.northUp) this.northArrow(SIZE - 34, HEADER + 34, rotation);
     if (this.lineUp) this.lineUpPrompt();
   }
@@ -465,7 +479,7 @@ export class MapDisplay {
       smallFont, point.friendly ? '#a4ffc8' : '#ff9b91');
   }
 
-  private unit(x: number, z: number, kind: string, alive: boolean, locked: boolean) {
+  private unit(x: number, z: number, kind: string, alive: boolean, locked: boolean, optional: boolean) {
     const ink = this.ink;
     const cx = this.sx(x, z), cy = this.sy(x, z);
     if (cx < -10 || cy < -10 || cx > SIZE + 10 || cy > SIZE + 10) return;
@@ -497,8 +511,16 @@ export class MapDisplay {
       ink.lineTo(cx - 7, cy);
       ink.closePath();
     } else ink.arc(cx, cy, 5.5, 0, Math.PI * 2);
-    ink.stroke();
-    ink.fill();
+    if (optional) {
+      ink.lineWidth = 4.5;
+      ink.stroke();
+      ink.strokeStyle = kind === 'air' ? '#ffc07d' : '#ff9a82';
+      ink.lineWidth = 2.5;
+      ink.stroke();
+    } else {
+      ink.stroke();
+      ink.fill();
+    }
     if (locked) {
       ink.strokeStyle = '#71ffff';
       ink.lineWidth = 2.5;

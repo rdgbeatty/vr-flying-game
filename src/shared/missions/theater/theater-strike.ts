@@ -60,6 +60,7 @@ for (let mask = 1; mask < 8; mask++) {
   stages[strikeStage(left)] = {
     text: `Destroy the primary sites · ${left.length} left`,
     waypoints: left.map(id => strikeSites[id]),
+    trackSites: Object.fromEntries(left.map(id => [id, strikeSites[id]])),
   };
 }
 
@@ -70,6 +71,13 @@ export const theaterStrike: TheaterData = {
   groups: list.groups({ depot: 'depot', 'depot-aa': 'depot', table: 'table', 'table-aa': 'table', airfield: 'airfield',
     'airfield-aa': 'airfield', needles: 'needles', yards: 'yards' }),
   sites: strikeSites,
+  siteObjectives: {
+    depot: { groups: strikeObjectiveGroups.depot, noun: 'depot stores', achieved: 'depot' },
+    table: { groups: strikeObjectiveGroups.table, noun: 'bunkers', achieved: 'table' },
+    airfield: { groups: strikeObjectiveGroups.airfield, noun: 'aircraft and fuel', achieved: 'airfield' },
+    needles: { groups: strikeObjectiveGroups.needles, noun: 'guns and patrols', achieved: 'needles', secondary: true },
+    yards: { groups: strikeObjectiveGroups.yards, noun: 'trucks', achieved: 'yards', secondary: true },
+  },
   routes: { 'yard-loop': loop },
   zones: {},
   airfields: {},

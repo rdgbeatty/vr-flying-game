@@ -1,5 +1,5 @@
 import { SIM_HZ } from '../../../shared/flight.ts';
-import { bomberDamage, interceptWaves } from '../../../shared/missions/theater/intercept.ts';
+import { bomberDamage, bomberGroups, interceptWaves } from '../../../shared/missions/theater/intercept.ts';
 import { until, type MissionScript } from '../script.ts';
 
 const waveSpacing = 200 * SIM_HZ;
@@ -9,7 +9,7 @@ export const interceptScript: MissionScript = function* (api) {
     yield* until(() => api.tick >= index * waveSpacing);
     api.stage(wave);
     api.spawn(wave);
-    const bombers = [wave + '-bomber-1', wave + '-bomber-2', wave + '-bomber-3'];
+    const bombers = bomberGroups(wave);
     for (const bomber of bombers) api.spawn(bomber);
     yield* until(() => {
       let remaining = false;

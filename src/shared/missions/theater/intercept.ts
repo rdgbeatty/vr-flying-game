@@ -33,12 +33,18 @@ for (const [wave, group] of interceptWaves.entries()) {
   }
 }
 
+export const bomberGroups = (wave: typeof interceptWaves[number]) =>
+  [wave + '-bomber-1', wave + '-bomber-2', wave + '-bomber-3'];
+
 export const interceptTheater: TheaterData = {
   units, routes, sites, zones: {}, airfields: { gull },
   groups: Object.fromEntries(units.map(({ group }) => [group, { site: group.slice(0, 6) }])),
+  siteObjectives: Object.fromEntries(interceptWaves.map(wave => [wave, {
+    groups: bomberGroups(wave), noun: 'bombers', achieved: wave,
+  }])),
   assets: { gull: { ...gull, health: 100 } },
   stages: Object.fromEntries(interceptWaves.flatMap((wave, index) => [
-    [wave, { text: `Intercept bomber wave ${index + 1}/${interceptWaves.length}`, waypoints: [sites[wave], gull] }],
+    [wave, { text: `Intercept bomber wave ${index + 1}/${interceptWaves.length}`, waypoints: [sites[wave], gull], trackSites: { [wave]: sites[wave] } }],
     [wave + '-clear', { text: index === interceptWaves.length - 1 ? 'Gull Field secured' : 'Watch for the next wave', waypoints: [gull] }],
   ])),
   objectives: Object.fromEntries(interceptWaves.map(id => [id, 'primary'])),
