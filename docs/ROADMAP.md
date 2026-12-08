@@ -7,7 +7,7 @@ Phase 10 polishes what the owner's first two-player Theater strike playtest show
 | Task | Kind | State |
 | --- | --- | --- |
 | [10.1 Run stats](phase-10-plan.md#101-run-stats) | Codex | **Live.** [Run export guide](guides/headset-playtest.md#mission-run-stats) |
-| [10.2 Takeoff and ground roll](phase-10-plan.md#102-takeoff-and-ground-roll) | Codex | **Next.** |
+| [10.2 Takeoff and ground roll](phase-10-plan.md#102-takeoff-and-ground-roll) | Codex | **Live.** [ADR 57](adr/57-takeoff-and-ground-roll.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
 | [10.3 Enemy and friendly airfields in the cockpit](phase-10-plan.md#103-enemy-and-friendly-airfields-in-the-cockpit) | Codex | Open |
 | [10.4 Gun sights show "on target"](phase-10-plan.md#104-gun-sights-show-on-target) | Codex | Open |
 | [10.5 What counts at each site](phase-10-plan.md#105-what-counts-at-each-site) | Codex | Open |

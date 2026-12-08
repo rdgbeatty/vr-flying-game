@@ -7,7 +7,7 @@
 | Task | Kind and agent | Depends on | ADR | Status |
 | --- | --- | --- | --- | --- |
 | [10.1 Run stats](#101-run-stats) | Technical · Codex | — | 56 | Live |
-| [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Open |
+| [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Live |
 | [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Open |
 | [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Open |
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Open |
@@ -168,6 +168,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 - Add a headset check for the takeoff feel.
 
 **Deploy.** The flight model runs on both sides, so release the client and the Worker together. If the snapshot's flight state changes, increase the protocol version.
+
+**Released.** The client and Worker are live on protocol 22; the flight state added here stays inside the server's model. The release review found that a hands-off ASSIST climb-out in the Trainer or Bulwark pitched to 27°, slowed and sank 32 m. It also found that a low departure kept the takeoff pitch limits at any speed. The review replaced the climb trim and added tests for both ([ADR 57](adr/57-takeoff-and-ground-roll.md)). The production two-client check passed. [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/47975825257)
 
 ## 10.3 Enemy and friendly airfields in the cockpit
 
