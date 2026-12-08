@@ -13,7 +13,7 @@
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
-| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator prototype built; briefs 10.8.1–10.8.5 open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live; briefs 10.8.1–10.8.5 open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
@@ -359,7 +359,12 @@ From the interview and the playtest notes, 4–6 December 2026.
 - **Upgrades.** A stabiliser and a lead pipper. Standoff comes through both a laser range upgrade and a long-range glide bomb, and range feedback comes first.
 - **No help cards.** Tools carry labels on the object.
 
-The designator prototype is on `p10/gunner-tools`. The briefs below cover the rest. Each one adds its AI decisions to ADR 63, uses the 10.8 branch name with a suffix, such as `p10/gunner-tools-seeker`, and uses the 10.8 ports.
+**Released, 8 December.**
+- The protocol 26 Worker and client are live. Production accepted protocol 26 before the client was published.
+- The production two-client check passed. The pilot saw the gunner's beam relayed, a laser missile destroyed a range target, and the Pulse auto-lock still resolved.
+- [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48117094696)
+
+The designator is live in the Bulwark nose. The briefs below cover the rest. Each one adds its AI decisions to ADR 63, uses the 10.8 branch name with a suffix, such as `p10/gunner-tools-seeker`, and uses the 10.8 ports.
 
 ### 10.8.1 Range readouts
 
