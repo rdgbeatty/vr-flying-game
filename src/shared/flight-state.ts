@@ -28,7 +28,8 @@ export interface FixedWingState extends FlightPose {
   /** Pitch, yaw and roll about the body X, Y and Z axes. */
   angularVelocity: Vec3;
   power: number;
-  takeoffSurface?: number;
+  runwayRollTime?: number;
+  takeoff?: { surface: number; elapsed: number; rotationPitch: number };
   aero: FixedWingTelemetry;
 }
 

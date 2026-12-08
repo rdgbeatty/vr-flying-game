@@ -50,7 +50,8 @@ export function checkRunwayContact(state: FixedWingState, config: FixedWingDefin
   state.velocity[2] = -Math.cos(heading) * alongAirframe;
   state.angularVelocity[0] = state.angularVelocity[1] = state.angularVelocity[2] = 0;
   state.aero.onRunway = true;
-  state.takeoffSurface = undefined;
+  state.runwayRollTime = 0;
+  state.takeoff = undefined;
   clearAirData(state);
   return false;
 }
@@ -64,6 +65,19 @@ function clearAirData(state: FixedWingState) {
 
 const runwayForward: Vec3 = [0, 0, 0];
 export const takeoffPitch = radians(14);
+const taxiSpeed = 8;
+const maxRotationRate = radians(5);
+const automaticRotationRate = radians(4);
+const brakeRampSeconds = 1.5;
+
+function limitGroundTravel(x: number, z: number, east: number, south: number, runway: Runway): number {
+  const eastLimit = runway.x + Math.sign(east) * runway.width / 2;
+  const southLimit = runway.z + Math.sign(south) * runway.length / 2;
+  return Math.max(0, Math.min(
+    Math.abs(east) < 1e-9 ? Infinity : (eastLimit - x) / east,
+    Math.abs(south) < 1e-9 ? Infinity : (southLimit - z) / south,
+  ));
+}
 
 export function rollAlongRunway(state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition,
   dt: number, airstrip: Runway): boolean {
@@ -72,33 +86,53 @@ export function rollAlongRunway(state: FixedWingState, command: FlightCommand, d
   const config = definition.aerodynamics;
   const braking = command.throttle <= 0.35;
   const thrust = braking ? 0 : state.power * config.maxThrust / config.mass;
-  const drag = (braking ? 0.21 : 0.022) * GRAVITY + 0.0013 * speed ** 2;
+  const rollTime = state.runwayRollTime ?? 0;
+  const brakeFraction = clamp((rollTime + dt / 2) / brakeRampSeconds, 0, 1);
+  const drag = (0.022 + (braking ? (0.5 - 0.022) * brakeFraction : 0)) * GRAVITY + 0.0013 * speed ** 2;
   const next = Math.max(0, speed + (thrust - drag) * dt);
+  state.runwayRollTime = Math.min(rollTime + dt, brakeRampSeconds);
   const forward = rotateVector(state.orientation, 0, 0, -1, runwayForward);
   // At taxi speed the rudder steers the wheels, including a turnaround from rest.
-  const steering = clamp(1 - speed / 8, 0, 1) * command.yaw * dt;
+  const steering = clamp(1 - speed / taxiSpeed, 0, 1) * command.yaw * dt;
   const heading = Math.atan2(-forward[0], -forward[2]) - steering;
   const distance = (speed + next) * dt / 2;
   const east = -Math.sin(heading), south = -Math.cos(heading);
-  state.position[0] += east * distance;
-  state.position[2] += south * distance;
-  state.velocity[0] = east * next;
-  state.velocity[2] = south * next;
-  if (!insideRunway(state.position[0], state.position[2], airstrip, edgeMargin)) return true;
-
-  const rotationLift = 0.5 * 1.225 * next ** 2 * config.wingArea *
-    (config.zeroAngleLift + config.liftSlope * takeoffPitch) / config.mass;
-  if (command.throttle >= 0.75 && rotationLift + thrust * Math.sin(takeoffPitch) >= GRAVITY * 1.07) {
-    state.aero.onRunway = false;
-    state.takeoffSurface = airstrip.surface;
-    state.velocity[1] = 1.25;
-    state.position[1] += state.velocity[1] * dt;
-    orientationFromEuler(takeoffPitch, heading, 0, state.orientation);
-    return false;
+  const edgeDistance = limitGroundTravel(state.position[0], state.position[2], east, south, airstrip);
+  const overrun = distance > edgeDistance;
+  const travel = Math.min(distance, edgeDistance);
+  const halfWidth = airstrip.width / 2, halfLength = airstrip.length / 2;
+  state.position[0] = airstrip.x + clamp(state.position[0] - airstrip.x + east * travel, -halfWidth, halfWidth);
+  state.position[2] = airstrip.z + clamp(state.position[2] - airstrip.z + south * travel, -halfLength, halfLength);
+  if (overrun) {
+    const edgeSpeed = Math.sqrt(speed ** 2 + (next ** 2 - speed ** 2) * edgeDistance / distance);
+    if (edgeSpeed >= taxiSpeed) return true;
   }
+  state.velocity[0] = overrun ? 0 : east * next;
+  state.velocity[2] = overrun ? 0 : south * next;
+
+  const liftPerSpeedSquared = 0.5 * 1.225 * config.wingArea / config.mass;
+  // Begin rotation below the speed at which the wing can support the aircraft at 14°.
+  const rotationSpeed = 0.85 * Math.sqrt(GRAVITY /
+    (liftPerSpeedSquared * (config.zeroAngleLift + config.liftSlope * takeoffPitch)));
+  const previousPitch = Math.asin(clamp(forward[1]));
   const damping = Math.exp(-5 * dt);
-  orientationFromEuler(
-    Math.asin(clamp(forward[1])) * damping, heading, bankAngle(state.orientation) * damping, state.orientation,
-  );
+  let pitch = previousPitch * damping;
+  if (!overrun && command.throttle >= 0.75 && next >= rotationSpeed) {
+    const rotationRate = state.assist && command.pitch >= 0
+      ? automaticRotationRate + (maxRotationRate - automaticRotationRate) * command.pitch
+      : maxRotationRate * command.pitch;
+    pitch = clamp(previousPitch + rotationRate * dt, Math.min(previousPitch, 0), takeoffPitch);
+  }
+  const bank = bankAngle(state.orientation) * damping;
+  orientationFromEuler(pitch, heading, bank, state.orientation);
+  state.angularVelocity[0] = (pitch - previousPitch) / dt;
+
+  // At release, the airborne integrator starts from this gear-height pose and rolling velocity.
+  const lift = liftPerSpeedSquared * next ** 2 * (config.zeroAngleLift + config.liftSlope * pitch) * Math.cos(bank);
+  if (!overrun && command.throttle >= 0.75 && lift > GRAVITY) {
+    state.aero.onRunway = false;
+    state.runwayRollTime = undefined;
+    state.takeoff = { surface: airstrip.surface, elapsed: 0, rotationPitch: pitch };
+  }
   return false;
 }

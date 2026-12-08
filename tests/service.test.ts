@@ -112,6 +112,35 @@ test('a fixed wing lands on Ridge Strip and services there', () => {
   assert.equal(aircraft.health, config.health);
 });
 
+test('Ridge Strip stops a taxi overrun at the pavement and a fast overrun counts as a loss', () => {
+  const ridge = maps['hollow-coast'].servicePoints.find(point => point.label === 'Ridge Strip');
+  assert.ok(ridge?.kind === 'runway');
+  const { x, z, width, length, surface } = ridge.runway;
+  for (const edge of ['end', 'side']) {
+    for (const speed of [5, 20]) {
+      const { aircraft, step, snapshot } = crewAtControls('shared', 'theater-strike');
+      const { config, state } = aircraft;
+      assert.ok(config.model === 'fixed-wing' && state.model === 'fixed-wing');
+      const height = surface + config.aerodynamics.gearHeight;
+      const atEnd = edge === 'end';
+      state.position = atEnd ? [x, height, z - length / 2 + 0.05] : [x + width / 2 - 0.05, height, z];
+      state.velocity = atEnd ? [0, 0, -speed] : [speed, 0, 0];
+      state.orientation = orientationFromEuler(0, atEnd ? 0 : -Math.PI / 2, 0);
+      state.aero.onRunway = true;
+      step(0);
+      if (speed === 5) {
+        assert.equal(snapshot().health, config.health, edge);
+        assert.equal(snapshot().aero?.onRunway, true, edge);
+        assert.equal(Math.hypot(...state.velocity), 0, edge);
+        assert.deepEqual(state.position, atEnd ? [x, height, z - length / 2] : [x + width / 2, height, z], edge);
+      } else {
+        assert.equal(snapshot().health, 0, edge);
+        assert.equal(snapshot().lossCause, 'crash', edge);
+      }
+    }
+  }
+});
+
 test('an enemy pad supplies neither ammunition nor progress', () => {
   const { aircraft } = crewAtControls('rotary');
   const { state, weapons } = aircraft;

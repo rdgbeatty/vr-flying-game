@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aircraftDefinitions, archetypes, type Vec3 } from '../src/shared/aircraft.ts';
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
-import { fixedWing, spawnFixedWing } from '../src/shared/fixed-wing.ts';
+import { fixedWing, spawnFixedWing, trimFor } from '../src/shared/fixed-wing.ts';
 import { neutralFlight, rotaryWing, spawnFlight, stepFlight, STEP } from '../src/shared/flight.ts';
 import {
   bankAngle, clamp, GRAVITY, KNOTS_PER_MPS, orientationFromEuler, radians, rotateVector,
@@ -205,6 +205,101 @@ test('all fixed-wing airframes climb away from a standing start on both island r
       assert.equal(state.aero.onRunway, false, context);
       assert.ok(state.position[1] > height + 35, context);
     }
+  }
+});
+
+test('each fixed-wing airframe rotates smoothly and clears Ridge Strip before the end', () => {
+  const { servicePoints, terrain } = maps['hollow-coast'];
+  const ridge = servicePoints.find(point => point.label === 'Ridge Strip');
+  assert.ok(ridge?.kind === 'runway');
+  const { runway } = ridge;
+  assert.equal(runway.length, 620);
+  const threshold = runway.z + runway.length / 2 - 2;
+  const departureEnd = runway.z - runway.length / 2;
+  const cases = [
+    { name: 'automatic rotation', assist: true, pull: 0 },
+    { name: 'assisted stick rotation', assist: true, pull: 1 },
+    { name: 'direct stick rotation', assist: false, pull: 1 },
+  ];
+
+  for (const archetype of archetypes) {
+    const definition = aircraftDefinitions[archetype];
+    if (definition.model !== 'fixed-wing') continue;
+    const gearHeight = runway.surface + definition.aerodynamics.gearHeight;
+    for (const { name, assist, pull } of cases) {
+      const context: string = `${definition.name}, ${name}`;
+      // The catalog mass is the mission flight mass. Ammunition counts do not change it.
+      const state = spawnFixedWing({ id: archetype, archetype, heading: 0, position: [runway.x, gearHeight, threshold] }, definition);
+      state.orientation = orientationFromEuler(0, 0, 0);
+      state.velocity = [0, 0, 0];
+      state.power = 0;
+      state.assist = assist;
+      state.aero.onRunway = true;
+      const command = { ...neutralFlight(1), pitch: pull };
+      const recentClimbRates = [0];
+      let lifted = false;
+      let cleared = false;
+      let previousPitch = 0;
+      for (let tick = 0; tick < 40 / STEP; tick++) {
+        assert.equal(stepFlight(state, command, definition, STEP, runway, terrain), false, context);
+        const currentPitch = pitch(state);
+        assert.ok(Math.abs(currentPitch - previousPitch) / STEP < radians(6), `${context}: pitch rate`);
+        previousPitch = currentPitch;
+        for (const climbRate of recentClimbRates) {
+          assert.ok(Math.abs(state.velocity[1] - climbRate) < 3, `${context}: climb rate changed abruptly`);
+        }
+        recentClimbRates.push(state.velocity[1]);
+        if (recentClimbRates.length > Math.ceil(0.25 / STEP)) recentClimbRates.shift();
+        if (!lifted && !state.aero.onRunway) {
+          assert.equal(state.position[1], gearHeight, `${context}: lift-off raises the gear pose abruptly`);
+          assert.equal(state.velocity[1], 0, `${context}: lift-off injects vertical velocity`);
+          lifted = true;
+        }
+        if (lifted) assert.equal(state.aero.onRunway, false, `${context}: touched back down`);
+        const height = state.position[1] - runway.surface;
+        if (!cleared && height >= 15) {
+          assert.ok(state.position[2] > departureEnd, `${context}: ran out of runway before reaching 15 m`);
+          cleared = true;
+        }
+        if (height >= 30) break;
+      }
+      assert.ok(lifted && cleared && state.position[1] - runway.surface >= 30, context);
+    }
+  }
+});
+
+test('each fixed-wing airframe stops from an approach-speed touchdown within 300 m', () => {
+  const { servicePoints, terrain } = maps['hollow-coast'];
+  const ridge = servicePoints.find(point => point.label === 'Ridge Strip');
+  assert.ok(ridge?.kind === 'runway');
+  const { runway } = ridge;
+  for (const archetype of archetypes) {
+    const definition = aircraftDefinitions[archetype];
+    if (definition.model !== 'fixed-wing') continue;
+    const height = runway.surface + definition.aerodynamics.gearHeight;
+    const state = spawnFixedWing({ id: archetype, archetype, heading: 0,
+      position: [runway.x, height + 0.03, runway.z + runway.length / 2 - 2] }, definition);
+    state.orientation = orientationFromEuler(radians(7), 0, 0);
+    state.velocity = [0, -1.25, -trimFor(definition.aerodynamics).glideSpeed];
+    state.power = 0;
+    const idle = neutralFlight(0);
+    assert.equal(stepFlight(state, idle, definition, STEP, runway, terrain), false, archetype);
+    assert.equal(state.aero.onRunway, true, archetype);
+    const touchdownZ = state.position[2];
+    const touchdownSpeed = speed(state);
+    assert.equal(stepFlight(state, idle, definition, STEP, runway, terrain), false, archetype);
+    const initialDeceleration = (touchdownSpeed - speed(state)) / STEP;
+    for (let tick = 1; tick < 1.5 / STEP; tick++) {
+      assert.equal(stepFlight(state, idle, definition, STEP, runway, terrain), false, archetype);
+    }
+    const speedAfterRamp = speed(state);
+    assert.equal(stepFlight(state, idle, definition, STEP, runway, terrain), false, archetype);
+    assert.ok((speedAfterRamp - speed(state)) / STEP > initialDeceleration + 0.25 * GRAVITY, archetype);
+    for (let tick = 0; tick < 20 / STEP && speed(state) > 0; tick++) {
+      assert.equal(stepFlight(state, idle, definition, STEP, runway, terrain), false, archetype);
+    }
+    assert.equal(speed(state), 0, archetype);
+    assert.ok(touchdownZ - state.position[2] <= 300, archetype);
   }
 });
 
