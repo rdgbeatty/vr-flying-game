@@ -12,7 +12,7 @@ Phase 10 polishes what the owner's first two-player Theater strike playtest show
 | [10.4 Gun sights show "on target"](phase-10-plan.md#104-gun-sights-show-on-target) | Codex | **Live.** [ADR 59](adr/59-gun-sight-on-target.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
 | [10.5 What counts at each site](phase-10-plan.md#105-what-counts-at-each-site) | Codex | Open |
 | [10.6 Line up after service](phase-10-plan.md#106-line-up-after-service) | Claude, owner choice | **Live.** Protocol 23. [ADR 61](adr/61-line-up-after-service.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
-| [10.7 Pilot bombing](phase-10-plan.md#107-pilot-bombing) | Claude, interview | **Built** on `p10/bombing` (protocol 24). Awaiting release. [ADR 62](adr/62-pilot-bombing.md) |
+| [10.7 Pilot bombing](phase-10-plan.md#107-pilot-bombing) | Claude, interview | **Live.** Protocol 24. [ADR 62](adr/62-pilot-bombing.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
 | [10.8 Gunner weapons as tools](phase-10-plan.md#108-gunner-weapons-as-tools) | Claude, interview and creative | Open |
 | [10.9 Progression and economy](phase-10-plan.md#109-progression-and-economy) | Claude, interview and creative | After a playtest with run stats, and 10.8 |
 | [10.10 Theater mission length and pacing](phase-10-plan.md#1010-theater-mission-length-and-pacing) | Claude, interview and creative | After a playtest with run stats, and 10.5 |
