@@ -124,6 +124,17 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
   };
 }
 
+/**
+ * Where a station's laser designator hangs in its clip, seat-local, or undefined for a station without one
+ * ([ADR 63](../../docs/adr/63-gunner-tools.md)). It sits on the free hand's side, which is the left before mirroring,
+ * so that hand leaves the yoke for it while the other keeps slewing. In the Bulwark nose it is outboard of the
+ * left yoke grip and ahead of the crew screen, and rides with the seat like both of them.
+ */
+export function designatorClip(archetype: Archetype, role: SeatRole, mirror: boolean, out: Vector3) {
+  if (archetype !== 'bulwark' || role !== 'observer') return undefined;
+  return out.set(mirror ? 0.35 : -0.35, -0.30, -0.30);
+}
+
 /** The powered-nose yoke handle for one hand, moved fore or aft by the Reach setting. */
 export function noseGrip(side: 'left' | 'right', reach: number, out: Vector3) {
   return out.set(side === 'left' ? -0.16 : 0.16, -0.36, -0.42 + reach);

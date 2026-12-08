@@ -15,9 +15,13 @@ import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
-import { bombHeight, bombLanding, bombRadius, tracerSpeed, tracerStart } from '../shared/weapons.ts';
+import { bombHeight, bombLanding, bombRadius, laserFlight, tracerSpeed, tracerStart } from '../shared/weapons.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
+
+const forward = new Vector3(0, 0, -1);
+const missileBody = new CylinderGeometry(0.28, 0.28, 3.6, 8).rotateX(Math.PI / 2);
+const missileFlame = new CylinderGeometry(0.34, 0.05, 2.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 3);
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 import { TheaterView } from './theater-view.ts';
 import { distanceLabel, type MapWaypoint } from './map-model.ts';
@@ -182,6 +186,16 @@ export class StrikeView {
   private readonly flakTransform = new Object3D();
   private readonly bombs = Array.from({ length: 8 }, () =>
     new Mesh(burst, new MeshBasicMaterial({ color: 0xffbc68, toneMapped: false })));
+  /** Laser missiles in flight (ADR 63): a pale body with a hot exhaust, drawn larger than life to read at range. */
+  private readonly missiles = Array.from({ length: 2 }, () => {
+    const root = new Group();
+    root.name = 'Laser missile';
+    root.add(new Mesh(missileBody, new MeshBasicMaterial({ color: 0xe9ece4, toneMapped: false })),
+      new Mesh(missileFlame, new MeshBasicMaterial({ color: 0xffa040, toneMapped: false })));
+    root.visible = false;
+    return root;
+  });
+  private readonly missileDirection = new Vector3();
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: cueGold, side: DoubleSide, toneMapped: false }));
   private readonly targets;
@@ -266,6 +280,7 @@ export class StrikeView {
       bomb.scale.set(0.85, 0.85, 0.85);
       this.root.add(bomb);
     }
+    for (const missile of this.missiles) this.root.add(missile);
     for (const effect of this.effects) this.root.add(effect.mesh);
     this.flak.name = 'Incoming flak';
     this.flak.count = 0;
@@ -515,6 +530,7 @@ export class StrikeView {
   private clearEffects() {
     for (const effect of this.effects) effect.mesh.visible = false;
     for (const bomb of this.bombs) bomb.visible = false;
+    for (const missile of this.missiles) missile.visible = false;
     this.flak.count = 0;
     this.flakFrom = undefined;
     this.flakUntil = this.warningAt = 0;
@@ -542,6 +558,17 @@ export class StrikeView {
     }
     const tick = this.tick + Math.min(3, (now - this.arrivedAt) * 0.03);
     this.renderFlak(tick);
+    for (let i = 0; i < this.missiles.length; i++) {
+      const missile = this.missiles[i];
+      const flight = this.snapshot.missiles?.[i];
+      missile.visible = Boolean(flight);
+      if (!flight) continue;
+      // Fly on from the snapshot along the missile's heading until the next one arrives.
+      const ahead = laserFlight.speed * (tick - this.tick) / SIM_HZ;
+      const direction = this.missileDirection.set(...flight.heading);
+      missile.position.set(...flight.position).addScaledVector(direction, ahead);
+      missile.quaternion.setFromUnitVectors(forward, direction);
+    }
     for (let i = 0; i < this.bombs.length; i++) {
       const mesh = this.bombs[i];
       const drop = this.snapshot.drops[i];

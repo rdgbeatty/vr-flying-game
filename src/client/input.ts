@@ -13,7 +13,9 @@ const thumbstickDeadZone = 0.14;
 /** Powered turret slew rates at full yoke, in radians per second. */
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
-type Control = 'Stick' | 'Throttle' | 'Aim Grip';
+type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator';
+/** How near a hand must be to the designator's clip to take it, in metres. */
+const clipRadius = 0.10;
 
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
@@ -79,6 +81,16 @@ export class CockpitInput {
   switchPoints: readonly { action: SwitchAction; point: Vector3 }[] = [];
   /** Hands at the crew screen, which takes their buttons and thumbstick while they are there. */
   atScreen: { readonly left: boolean; readonly right: boolean } = { left: false, right: false };
+  /**
+   * The laser designator's clip in the seat's frame, set by the game for a seat that carries one ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   * In VR a hand squeezes at the clip to take it and lets go to put it back; on desktop L takes it and puts it back.
+   */
+  designatorClip: Vector3 | null = null;
+  designatorHand: 'left' | 'right' | null = null;
+  designatorDesktop = false;
+  /** The held designator's grip position and pointing rotation in the seat's frame, as hand poses are. */
+  readonly designatorPose = { position: new Vector3(), rotation: new Quaternion() };
+  get designatorHeld() { return this.designatorHand !== null || this.designatorDesktop; }
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
@@ -118,9 +130,13 @@ export class CockpitInput {
       const seat = this.controls.capabilities;
       if (!seat.role || !this.enabled() || event.repeat || event.altKey || event.metaKey ||
         (event.ctrlKey && !movementCodes.has(event.code))) return;
+      if (seat.designator && event.code === 'KeyL') {
+        this.designatorDesktop = !this.designatorDesktop;
+        return;
+      }
       const action = actions.get(event.code);
       if (action) this.action(action);
-      if (seat.gunner && event.code === 'Space') this.action('launch');
+      if (seat.gunner && event.code === 'Space') this.action(this.designatorDesktop ? 'laser' : 'launch');
       if (movementCodes.has(event.code) && (event.code !== 'Space' || seat.armedAircraft || seat.gunner)) {
         this.keys.add(event.code);
         event.preventDefault();
@@ -200,6 +216,8 @@ export class CockpitInput {
     this.yoke.yaw = this.yoke.pitch = 0;
     this.windowGrip.set(0, 0, 0);
     this.slew = 0;
+    this.designatorHand = null;
+    this.designatorDesktop = false;
     for (const side of SIDES) this.loseHand(this.hands[side]);
     this.neutral();
     this.glide.yaw = this.glide.pitch = 0;
@@ -269,9 +287,10 @@ export class CockpitInput {
       this.flight.throttle = clamp(this.flight.throttle + (Number(more) - Number(less)) * dt * 0.36, 0, 1);
     }
     if (!this.flyingGlide && (seat.armedAircraft || seat.gunner)) {
-      this.gun = k.has('Space') || use(0);
+      // With the designator in hand, the fire control launches a laser missile instead of firing the turret.
+      this.gun = !this.designatorDesktop && (k.has('Space') || use(0));
       if (use(1) && !this.padBomb) this.action(seat.gunner ? 'cycle' : 'drop');
-      if (seat.gunner && use(0) && !this.padFire) this.action('launch');
+      if (seat.gunner && use(0) && !this.padFire) this.action(this.designatorDesktop ? 'laser' : 'launch');
     }
     this.padBomb = use(1);
     this.padFire = use(0);
@@ -308,6 +327,7 @@ export class CockpitInput {
       const space = source?.gripSpace;
       const tracking = space && frame.getPose(space, reference);
       if (!pad || !tracking || (tracking.emulatedPosition && !this.iwer)) {
+        if (this.designatorHand === side) this.designatorHand = null;
         this.loseHand(hand);
         continue;
       }
@@ -347,7 +367,14 @@ export class CockpitInput {
       else if (mirror) this.goal.x *= -1;
       if (control === 'Throttle') this.goal.z -= (this.flight.throttle - 0.5) * 0.22;
       const grabRadius = seat.poweredTurret ? 0.135 : 0.17;
-      hand.hover = hand.pose.distanceToSquared(this.goal) < grabRadius ** 2 ? control : null;
+      const reach = hand.pose.distanceToSquared(this.goal);
+      hand.hover = reach < grabRadius ** 2 ? control : null;
+      // The designator's clip, when the other hand does not already hold it and it is nearer than the grip.
+      const clip = seat.designator ? this.designatorClip : null;
+      if (clip && this.designatorHand === null) {
+        const toClip = hand.pose.distanceToSquared(clip);
+        if (toClip < clipRadius ** 2 && (hand.hover === null || toClip < reach)) hand.hover = 'Designator';
+      }
       let switchNear: SwitchAction | undefined;
       let nearest = Infinity;
       for (const { action, point } of this.switchPoints) {
@@ -365,6 +392,14 @@ export class CockpitInput {
         !pad.getButtonPressed(InputComponent.Y_Button) &&
         !pad.getButtonPressed(InputComponent.A_Button) && !pad.getButtonPressed(InputComponent.X_Button));
       if (!squeeze) hand.held = null;
+      if (this.designatorHand === side && hand.held !== 'Designator') this.designatorHand = null;
+      if (hand.armed && squeeze && !hand.squeeze && hand.hover === 'Designator' && !hand.held) {
+        hand.held = 'Designator';
+        this.designatorHand = side;
+        const actuator = (pad.gamepad as Gamepad & { hapticActuators?: { pulse(intensity: number, ms: number): Promise<boolean> }[] })
+          .hapticActuators?.[0];
+        if (actuator) void actuator.pulse(0.3, 45).catch(() => {});
+      }
       if (hand.armed && squeeze && !hand.squeeze && hand.hover === control &&
         (!seat.windowGun || other.held !== 'Aim Grip')) {
         hand.held = control;
@@ -385,7 +420,16 @@ export class CockpitInput {
       // The throttle hand's A or X works the hold, so neither frequent pilot action needs a reach.
       if ((seat.crewPilot || seat.rotaryPilot) && side !== stickSide && face) this.action('hold');
       if (seat.scopeAvailable && hand.armed && pad.getButtonDown(InputComponent.Thumbstick)) this.action('zoom');
-      if (hand.held === 'Stick') {
+      if (hand.held === 'Designator') {
+        // The beam leaves along the controller's pointing ray; the model sits at the grip.
+        this.designatorPose.position.copy(hand.pose);
+        const ray = frame.getPose(source.targetRaySpace, reference);
+        if (ray) {
+          const q = ray.transform.orientation;
+          this.designatorPose.rotation.set(q.x, q.y, q.z, q.w).premultiply(rigYaw);
+        }
+        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action('laser');
+      } else if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
         this.flight.pitch = deadZone((hand.pose.z - hand.origin.z) * sensitivity / 0.13);
@@ -481,8 +525,11 @@ export class CockpitInput {
     }
     // A grip transition or tracking loss must not turn an already-held trigger into a shot.
     if (!left.trigger && !right.trigger) this.yokeSafe = true;
-    const leftFire = left.armed && (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
-    const rightFire = right.armed && (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
+    // The hand holding the designator launches with its trigger, never the guns.
+    const leftFire = left.armed && left.held !== 'Designator' &&
+      (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
+    const rightFire = right.armed && right.held !== 'Designator' &&
+      (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
     if (!gunner || !this.yokeSafe) return;
     this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);
     if ((leftFire && left.triggerDown) || (rightFire && right.triggerDown)) this.action('launch');

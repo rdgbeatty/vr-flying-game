@@ -90,7 +90,9 @@ export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: num
   }
   const state = glide ? 'In flight' : !pilotPresent ? 'Pilot away' : guided && !crew.designation ? lock :
     crew.readyAt[crew.weapon] > tick ? 'Cooling' : guided ? lock : 'Ready';
-  return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}`;
+  // The designator is held rather than cycled (ADR 63), so its missiles follow whatever weapon is selected.
+  const laser = aircraftDefinitions[flight.archetype].crewMounts?.laser ? ` · Laser ${crew.ammo.laser}` : '';
+  return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}${laser}`;
 }
 
 export function defenseCue(strike: StrikeSnapshot, ready: boolean) {
@@ -232,7 +234,8 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
   const mounts = flight && aircraftDefinitions[flight.archetype].crewMounts;
   const lockHint = mounts?.order.some((slot) => mounts[slot]?.kind === 'guided')
     ? ' Guide the sight onto a target and wait for the lock box and tone before launching Pulse or Glide bomb.' : '';
-  return 'Mouse aims · G cycles weapons · Space fires. ' + grip + ' Press A or X in VR to cycle weapons.' + lockHint +
+  const laserHint = mounts?.laser ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
+  return 'Mouse aims · G cycles weapons · Space fires. ' + grip + ' Press A or X in VR to cycle weapons.' + lockHint + laserHint +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
 }
 

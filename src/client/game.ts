@@ -7,7 +7,7 @@ import { maps } from '../shared/maps.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import type { GlidePose } from '../shared/strike.ts';
 import {
-  aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition,
+  aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition, type Station,
 } from '../shared/aircraft.ts';
 import { dropAvailable, switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
@@ -20,6 +20,8 @@ import { flightOutcomeText } from './flight-outcome-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
 import { GunSight } from './gun-sight.ts';
+import { LaserView } from './laser-view.ts';
+import { designatorClip } from './cockpit-layout.ts';
 import { MapScenery } from './map-scenery.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
@@ -47,17 +49,19 @@ const flakDirections = ['ahead', 'front right', 'right', 'rear right', 'behind',
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
-  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate, hollowCoast] = await Promise.all([
+  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate, hollowCoast, designator] = await Promise.all([
     createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
     world.assets.instantiate<Group>('poweredYoke'),
     world.assets.instantiate<Group>('outerIsland'), world.assets.instantiate<Group>('controlPanel'),
     world.assets.instantiate<Group>('crewFigure'), world.assets.instantiate<Group>('hollowCoast'),
+    world.assets.instantiate<Group>('designator'),
   ]);
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const scenery = new MapScenery(world, world.scene.getObjectByName('Island airfield'), outerIsland, hollowCoast);
-  const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), scenery);
+  const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), scenery,
+    new LaserView(world, designator));
   world.registerSystem(class FlightSystem extends createSystem({}) {
     update(dt: number) { game.update(Math.min(dt, 0.1)); }
   });
@@ -122,10 +126,17 @@ class FlightGame {
   private readonly range: StrikeView;
   private readonly crewmate: CrewFigure;
   private readonly scenery: MapScenery;
+  /** The laser designator ([ADR 63](../../docs/adr/63-gunner-tools.md)). `lasing` is set while this frame's beam goes out. */
+  private readonly laser: LaserView;
+  private lasing = false;
+  private readonly clipPoint = new Vector3();
+  private readonly desktopLens = new Vector3(0.09, -0.14, -0.28);
+  private readonly pointing = new Vector3();
 
   constructor(world: World, surface: HTMLElement, views: AircraftViews, cockpit: CockpitView, range: StrikeView,
-    crewmate: CrewFigure, scenery: MapScenery) {
+    crewmate: CrewFigure, scenery: MapScenery, laser: LaserView) {
     this.world = world;
+    this.laser = laser;
     this.views = views;
     this.cockpit = cockpit;
     this.range = range;
@@ -374,16 +385,18 @@ class FlightGame {
         return;
       case 'cycle':
       case 'launch':
+      case 'laser':
       case 'hold': {
-        const allowed = action === 'hold' ? capabilities.crewPilot || capabilities.rotaryPilot : capabilities.gunner;
+        const allowed = action === 'hold' ? capabilities.crewPilot || capabilities.rotaryPilot :
+          action === 'laser' ? capabilities.designator && this.lasing : capabilities.gunner;
         if (!this.enabled() || !flight || !allowed) return;
         if (this.localGlide) return;
         const generation = flight.generation;
-        if (action === 'launch') {
+        if (action === 'launch' || action === 'laser') {
           if (!this.xr.active) this.rig.aimAtPointer(this.input, definition?.aimMount);
           // Fire starts now rather than at the next input tick, so this message carries the view tick too.
           this.session.send({ type: 'aim', seq: this.session.nextSequence(), generation, command: this.input.aim, fire: this.input.gun,
-            view: this.shownTick(flight) });
+            view: this.shownTick(flight), ...(this.lasing ? { laser: this.laser.ray } : {}) });
         }
         this.session.send({ type: 'crew', seq: this.session.nextSequence(), generation, action });
         return;
@@ -626,6 +639,9 @@ class FlightGame {
     const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
     if (!pilot && mount) craft.aim(yaw, pitch);
     this.range.render(now, craft.playback.view);
+    this.updateDesignator(craft.root, definition, station, capabilities, flight, seated && !glideRide && !this.localGlide, yaw, pitch);
+    if (mate && seated && mate.station.role === 'observer') this.laser.drawMate(craft.root, mate.station, flight.laser, this.world.camera);
+    else this.laser.hideMate();
     if (this.inputActive && now >= this.sendAt) {
       // A VR player's head and hands go to a crewmate who can see them, but not while riding a bomb.
       const pose = immersive && !glideRide && mate?.tracked ? this.rig.sampleCrewPose(craft.root, station, this.input.hands) : undefined;
@@ -706,8 +722,47 @@ class FlightGame {
     } else if (this.localGlide) {
       this.session.send({ type: 'aim', seq, generation, command: this.input.glide, glide: this.localGlide.id, ...tracked });
     } else {
-      this.session.send({ type: 'aim', seq, generation, command: this.input.aim, ...(gunner ? { fire: this.input.gun } : {}), ...tracked });
+      this.session.send({ type: 'aim', seq, generation, command: this.input.aim, ...(gunner ? { fire: this.input.gun } : {}),
+        ...(this.lasing ? { laser: this.laser.ray } : {}), ...tracked });
     }
+  }
+
+  /**
+   * The gunner's laser designator: in its clip, or held with its beam cast and `laser.ray` ready to send. In VR a
+   * hand holds it; on desktop L takes it and the beam leaves just below the eye along the turret's aim.
+   */
+  private updateDesignator(aircraft: Group, definition: AircraftDefinition, station: Station, seat: SeatCapabilities,
+    flight: AircraftSnapshot, seated: boolean, yaw: number, pitch: number) {
+    this.lasing = false;
+    const clip = seat.designator && seated && seat.role ?
+      designatorClip(flight.archetype, seat.role, this.settings.value.mirror, this.clipPoint) : undefined;
+    this.input.designatorClip = clip ?? null;
+    if (!clip || !this.session.snapshot?.strike) {
+      this.laser.hideOwn();
+      return;
+    }
+    const immersive = this.xr.active;
+    const strikeTick = this.session.snapshot.tick;
+    const crew = flight.crew;
+    if (crew) this.laser.showRounds(crew.ammo.laser, crew.readyAt.laser > strikeTick ||
+      Boolean(this.session.snapshot.strike.missiles?.some((missile) => missile.aircraftId === flight.id)));
+    if (!this.input.designatorHeld || (immersive && this.input.designatorHand === null)) {
+      this.laser.stow(this.cockpit.root, clip);
+      return;
+    }
+    const strike = this.session.snapshot.strike;
+    const terrain = maps[mission(strike.activity).map].terrain;
+    const targets = this.session.snapshot.phase === 'flying' && flight.health !== 0 ? this.range.gunTargets : [];
+    const mount = definition.aimMount;
+    if (!immersive && mount) {
+      const bearing = (mount.heading ?? 0) - yaw;
+      const level = Math.cos(pitch);
+      this.pointing.set(-Math.sin(bearing) * level, Math.sin(pitch), -Math.cos(bearing) * level).applyQuaternion(aircraft.quaternion);
+    }
+    const pose = this.input.designatorPose;
+    this.laser.drawOwn(this.cockpit.root, aircraft, station, immersive ? pose.position : this.desktopLens,
+      immersive ? pose.rotation : null, this.pointing, terrain, targets, this.world.camera);
+    this.lasing = this.inputActive;
   }
 
   private display(now: number) {

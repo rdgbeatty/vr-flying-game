@@ -27,6 +27,8 @@ export interface SeatCapabilities {
   /** The observer seat of an aircraft with crew weapons. */
   readonly gunner: boolean;
   readonly glideAvailable: boolean;
+  /** A gunner whose station carries the laser designator ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
+  readonly designator: boolean;
   /** The observer seat of a powered turret slewed with the two-handed yoke: the Bulwark nose or the Lantern ball. */
   readonly poweredTurret: boolean;
   /** A gunner with the Portside Gunship's fore-and-aft aiming lever. */
@@ -59,7 +61,7 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, glideAvailable: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: false,
+  rotaryPilot: false, gunner: false, glideAvailable: false, designator: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: false,
 });
 
 export const unseated: SeatContext = Object.freeze({ capabilities: noCapabilities });
@@ -101,6 +103,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       rotaryPilot: definition.model === 'rotary-wing' && role === 'pilot',
       gunner,
       glideAvailable: gunner && Boolean(definition.crewMounts?.glide),
+      designator: gunner && Boolean(definition.crewMounts?.laser),
       poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),
       windowGun: gunner && definition.gunner?.station === 'port-window',
       scopeAvailable: gunner && Boolean(definition.gunner?.scope),
