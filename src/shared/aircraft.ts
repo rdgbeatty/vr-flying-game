@@ -149,6 +149,8 @@ const bellyBall: Vec3 = [0, -1.62, 2.4];
 const pilotGuns = (gun: Vec3, weapon: 'fixed-gun' | 'arc-repeater' = 'fixed-gun') =>
   pilotMounts([weapon, gun], ['arcade-bomb', [0, -0.24, -0.8]]);
 const noseGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'glide-bomb' });
+/** The Bulwark nose also carries the laser designator, the first handheld tool (ADR 63). */
+const bulwarkGunner = crewMounts({ turret: 'nose-turret', pulse: 'pulse', glide: 'glide-bomb', laser: 'laser-missile' });
 const sideGunner = crewMounts({ turret: 'side-turret', burst: 'burst-cannon' });
 
 const trainer: FixedWingDefinition = {
@@ -168,7 +170,7 @@ export const aircraftDefinitions = {
     ...trainer, name: 'Bulwark', health: 120, liveries: ['bulwarkPlane'], stations: [
       { ...pilot, eye: [0, 1.12, -0.73] },
       { ...observer, eye: [0, 0.80, -2.84] },
-    ], crewMounts: noseGunner,
+    ], crewMounts: bulwarkGunner,
     // The nose ball fills the nose, so the pilot's gun sits in a chin fairing below it.
     weaponMounts: pilotGuns([0, -0.62, -3.75]),
     gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },

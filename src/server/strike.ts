@@ -1,6 +1,6 @@
 import type { RunShot, RunStats } from './run-stats.ts';
 import type { WeaponId } from '../shared/weapons.ts';
-import { fireBlocked, muzzlePoint, wrapAngle, type AimMount } from '../shared/aircraft.ts';
+import { fireBlocked, muzzlePoint, wrapAngle, type AimMount, type Station } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
 import type { ShotPose } from './pose-history.ts';
 import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
@@ -12,11 +12,15 @@ import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import { aaTuning } from '../shared/missions/theater/damage.ts';
 import type { Unit } from '../shared/missions/theater/types.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import { airMarkerHeight, type GlidePose, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout } from '../shared/strike.ts';
+import { laserTerrainDistance, laserWorld, type LaserRay } from '../shared/laser.ts';
+import {
+  airMarkerHeight, type GlidePose, type MissileFlight, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout,
+} from '../shared/strike.ts';
 import { targetHitDistance, targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
-  bombLanding, bombRadius, glideFlight, gunRange, shotFlight, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
+  bombLanding, bombRadius, glideFlight, gunRange, laserFlight, shotFlight, type CrewMounts, type CrewReadout, type PilotMounts,
+  type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
 import { closeSupportScript } from './mission-runtime/scripts/close-support.ts';
@@ -46,6 +50,9 @@ type Glide = {
   pose: GlidePose; ray: { from: Vec3; heading: Vec3 }; damage: number; expires: number; steersUntil: number; steering: AimCommand; stats?: RunShot;
 };
 const glideSteeringTicks = 8;
+/** A held designator's beam in the world, and where it strikes within the designator's range. */
+type Designator = { from: Vec3; direction: Vec3; spot: Vec3; distance: number; struck: boolean };
+type Missile = MissileFlight & { damage: number; expires: number; stats?: RunShot };
 
 const alongShot = (from: Vec3, direction: Vec3, distance: number): Vec3 =>
   [from[0] + direction[0] * distance, from[1] + direction[1] * distance, from[2] + direction[2] * distance];
@@ -62,8 +69,9 @@ export function loadWeapons(mounts: PilotMounts, activity: StrikeActivity): Weap
 export function loadCrew(mounts: CrewMounts): CrewReadout {
   return {
     designation: null, weapon: 'turret',
-    ammo: { turret: mounts.turret.ammo, pulse: mounts.pulse?.ammo ?? 0, glide: mounts.glide?.ammo ?? 0, burst: mounts.burst?.ammo ?? 0 },
-    readyAt: { turret: 0, pulse: 0, glide: 0, burst: 0 },
+    ammo: { turret: mounts.turret.ammo, pulse: mounts.pulse?.ammo ?? 0, glide: mounts.glide?.ammo ?? 0, burst: mounts.burst?.ammo ?? 0,
+      laser: mounts.laser?.ammo ?? 0 },
+    readyAt: { turret: 0, pulse: 0, glide: 0, burst: 0, laser: 0 },
   };
 }
 
@@ -118,6 +126,8 @@ export class StrikeRange {
   private readonly targets: Target[];
   private readonly drops: Drop[] = [];
   private readonly glides = new Map<string, Glide>();
+  private readonly designators = new Map<string, Designator>();
+  private readonly missiles = new Map<string, Missile>();
   private readonly projectiles: Projectile[] = [];
   private readonly events: StrikeEvent[] = [];
   private readonly host: ObjectiveHost;
@@ -189,6 +199,8 @@ export class StrikeRange {
     this.objective.restart();
     this.drops.length = this.events.length = 0;
     this.glides.clear();
+    this.designators.clear();
+    this.missiles.clear();
     this.projectiles.length = 0;
     for (const target of this.targets) {
       target.health = target.definition.health;
@@ -224,6 +236,8 @@ export class StrikeRange {
     this.aborted = true;
     this.drops.length = 0;
     this.glides.clear();
+    this.designators.clear();
+    this.missiles.clear();
     this.projectiles.length = 0;
     if (this.antiAir) this.antiAir.shells.length = 0;
   }
@@ -297,6 +311,61 @@ export class StrikeRange {
   }
 
   cancelGlide(aircraftId: string) { this.glides.delete(aircraftId); }
+
+  /**
+   * The gunner's held designator, cast from the aircraft pose they saw, or `undefined` when nobody holds it. The
+   * beam stops at the first terrain, solid or live target within the designator's range ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   */
+  designate(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined) {
+    if (!ray || this.finished) {
+      this.designators.delete(aircraftId);
+      return;
+    }
+    let laser = this.designators.get(aircraftId);
+    if (!laser) {
+      laser = { from: [0, 0, 0], direction: [0, 0, 0], spot: [0, 0, 0], distance: 0, struck: false };
+      this.designators.set(aircraftId, laser);
+    }
+    const { from, direction, spot } = laser;
+    laserWorld(pose.position, pose.orientation, station, ray, from, direction);
+    const range = laserFlight.designatorRange;
+    let distance = laserTerrainDistance(this.terrain, from, direction, range, spot);
+    for (const target of this.targets) {
+      if (!target.health || target.active === false) continue;
+      distance = Math.min(distance, this.targetCollision(target, from, direction, 0, distance));
+    }
+    laser.distance = distance;
+    laser.struck = distance < range;
+    for (let axis = 0; axis < 3; axis++) spot[axis] = from[axis] + direction[axis] * distance;
+  }
+
+  /** The held designator's dot, where its beam strikes within range. */
+  designatorSpot(aircraftId: string): Vec3 | undefined {
+    const laser = this.designators.get(aircraftId);
+    return laser?.struck ? laser.spot : undefined;
+  }
+
+  /**
+   * Launches a laser missile at the held designator's dot, if the dot is within the missile's reach and no other
+   * of this aircraft's missiles is in flight. It leaves along the aircraft's nose and turns for the dot.
+   */
+  fireLaser(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number) {
+    const config = mounts.laser;
+    const laser = this.designators.get(aircraftId);
+    if (!config || this.finished || !laser?.struck || laser.distance > laserFlight.reach || this.missiles.has(aircraftId) ||
+      crew.ammo.laser === 0 || crew.readyAt.laser > tick) return false;
+    const position = mountPosition(pose, laserFlight.launch);
+    const id = this.event(tick, 'drop', aircraftId, [...position], undefined, 'observer');
+    this.missiles.set(aircraftId, {
+      id, aircraftId, position, heading: rotateVector(pose.orientation, 0, 0, -1), damage: config.damage,
+      expires: tick + laserFlight.seconds * SIM_HZ, stats: this.stats?.fire(aircraftId, 'observer', config.id, id, [...position], false),
+    });
+    crew.ammo.laser--;
+    crew.readyAt.laser = tick + config.cooldown;
+    return true;
+  }
+
+  hasMissile(aircraftId: string) { return this.missiles.has(aircraftId); }
 
   hasGlide(aircraftId: string) { return this.glides.has(aircraftId); }
 
@@ -468,6 +537,52 @@ export class StrikeRange {
     }
   }
 
+  /** Laser missiles turn toward their designator's dot, if it is still held, and fly on straight if not. */
+  private stepMissiles(tick: number) {
+    const turn = laserFlight.turnRate * STEP;
+    const distance = laserFlight.speed * STEP;
+    for (const [aircraftId, missile] of this.missiles) {
+      if (tick > missile.expires) {
+        this.missiles.delete(aircraftId);
+        continue;
+      }
+      const { position, heading } = missile;
+      const spot = this.designatorSpot(aircraftId);
+      if (spot) steerToward(heading, spot[0] - position[0], spot[1] - position[1], spot[2] - position[2], turn);
+      for (let axis = 0; axis < 3; axis++) this.end[axis] = position[axis] + heading[axis] * distance;
+      let hit = this.terrain.segmentBlocked(position, this.end, this.end)
+        ? Math.min(distance, Math.hypot(this.end[0] - position[0], this.end[1] - position[1], this.end[2] - position[2]))
+        : Infinity;
+      let struck: Target | undefined;
+      for (const target of this.targets) {
+        if (!target.health || target.active === false) continue;
+        const near = this.targetCollision(target, position, heading, 0, Math.min(distance, hit));
+        if (near < hit) {
+          hit = near;
+          struck = target;
+        }
+      }
+      if (hit <= distance) this.impactMissile(missile, alongShot(position, heading, hit), struck, tick);
+      else for (let axis = 0; axis < 3; axis++) position[axis] += heading[axis] * distance;
+    }
+  }
+
+  /** The missile bursts: the target it struck and any other live target within the blast take its damage. */
+  private impactMissile(missile: Missile, point: Vec3, struck: Target | undefined, tick: number) {
+    const { aircraftId, id } = missile;
+    this.missiles.delete(aircraftId);
+    this.event(tick, 'impact', aircraftId, point, undefined, 'observer', id);
+    for (const target of this.targets) {
+      if (!target.health || target.active === false) continue;
+      const [x, y, z] = target.position;
+      const air = this.airTargets || target.definition.kind === 'air';
+      if (target === struck || Math.hypot(x - point[0], y + (air ? 0 : 2) - point[1], z - point[2]) <= laserFlight.radius) {
+        this.damage(target, missile.damage, aircraftId, tick, 'observer', undefined, id, missile.stats);
+      }
+    }
+    if (missile.stats) this.stats?.impact(missile.stats, point);
+  }
+
   private lockTarget({ from, heading }: typeof this.ray, held: string | null, acquire: boolean, flying = false) {
     let best: Target | undefined;
     let bestAlignment = acquireLock;
@@ -543,6 +658,7 @@ export class StrikeRange {
     if (!complete && this.complete) this.rewards?.complete();
     if (!this.finished) this.stepProjectiles(tick);
     if (!this.finished) this.stepGlides(tick);
+    if (!this.finished) this.stepMissiles(tick);
     for (let i = 0; i < this.drops.length;) {
       const drop = this.drops[i];
       const victim = drop.style === 'enemy' ? this.antiAir?.aircraft.find(craft => craft.spawn.id === drop.aircraftId) : undefined;
@@ -590,7 +706,11 @@ export class StrikeRange {
       }
       if (drop.stats) this.stats?.impact(drop.stats, drop.to);
     }
-    if (this.finished) this.glides.clear();
+    if (this.finished) {
+      this.glides.clear();
+      this.missiles.clear();
+      this.designators.clear();
+    }
     while (this.events.length > 0 && this.events[0].tick < tick - 30) this.events.shift();
   }
 
@@ -610,6 +730,33 @@ export class StrikeRange {
       drops: this.drops.map(({ aircraftId, damage, target, stats, ...drop }) => drop), events: this.events.slice(),
       ...(this.glides.size ? { glides: [...this.glides.values()].map(({ pose }) =>
         ({ ...pose, position: [...pose.position] as Vec3 })) } : {}),
+      ...(this.missiles.size ? { missiles: [...this.missiles.values()].map(({ id, aircraftId, position, heading }) =>
+        ({ id, aircraftId, position: [...position] as Vec3, heading: [...heading] as Vec3 })) } : {}),
     };
   }
+}
+
+/**
+ * Turns the unit vector `heading` toward the direction `(x, y, z)` by at most `limit` radians, along the great
+ * circle between them.
+ */
+export function steerToward(heading: Vec3, x: number, y: number, z: number, limit: number) {
+  const length = Math.hypot(x, y, z);
+  if (length < 1e-6) return;
+  x /= length; y /= length; z /= length;
+  const cos = clamp(heading[0] * x + heading[1] * y + heading[2] * z, -1, 1);
+  const angle = Math.acos(cos);
+  if (angle <= limit) {
+    heading[0] = x; heading[1] = y; heading[2] = z;
+    return;
+  }
+  const sin = Math.sin(angle);
+  // Directly away: no unique plane to turn in, so hold course this tick.
+  if (sin < 1e-6) return;
+  const a = Math.sin(angle - limit) / sin, b = Math.sin(limit) / sin;
+  heading[0] = heading[0] * a + x * b;
+  heading[1] = heading[1] * a + y * b;
+  heading[2] = heading[2] * a + z * b;
+  const norm = Math.hypot(heading[0], heading[1], heading[2]);
+  heading[0] /= norm; heading[1] /= norm; heading[2] /= norm;
 }

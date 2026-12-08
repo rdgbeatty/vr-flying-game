@@ -3,7 +3,7 @@ import { radians, type Vec3 } from './flight-math.ts';
 
 // Weapon systems. Aircraft mount them at stations; missions decide how much ammunition each mount starts with.
 
-export type WeaponKind = 'gun' | 'bomb' | 'turret' | 'burst' | 'guided';
+export type WeaponKind = 'gun' | 'bomb' | 'turret' | 'burst' | 'guided' | 'laser';
 
 export interface WeaponDefinition {
   label: string;
@@ -26,6 +26,8 @@ export const weapons = {
   'burst-cannon': { label: 'Burst cannon', kind: 'burst', cooldown: 28, ammo: 7, damage: 84 },
   pulse: { label: 'Pulse', kind: 'guided', cooldown: 40, ammo: 3, damage: 96, travelTicks: 30 },
   'glide-bomb': { label: 'Glide bomb', kind: 'guided', cooldown: 55, ammo: 3, damage: 120 },
+  // One hit kills an AA gun or armored vehicle (48 health); a bunker (72) takes two (ADR 63).
+  'laser-missile': { label: 'Laser missile', kind: 'laser', cooldown: 45, ammo: 2, damage: 60 },
 } satisfies Record<string, WeaponDefinition>;
 
 export type WeaponId = keyof typeof weapons;
@@ -64,6 +66,17 @@ export const bombRadius = 29;
 export const glideFlight = {
   speed: 60, turnRate: radians(25), minPitch: radians(-65), seconds: 20, radius: bombRadius,
 };
+/**
+ * The laser missile flies to the designator's dot ([ADR 63](../../docs/adr/63-gunner-tools.md)). `reach` is the
+ * farthest dot it can be launched at, about 4 s of flight. The designator measures range out to `designatorRange`,
+ * so the gunner reads distance beyond the missile's reach. The blast catches targets within `radius` of the
+ * impact as well as the one it strikes.
+ */
+export const laserFlight = {
+  reach: 600, designatorRange: 2000, speed: 150, turnRate: radians(80), radius: 8, seconds: 6,
+  /** Where the missile leaves the aircraft, in its frame: below the fuselage, clear of the nose ball. */
+  launch: [0, -1.05, -1.2] as Vec3,
+};
 
 // Pilot stations fire a fixed gun and drop bombs.
 
@@ -80,12 +93,14 @@ export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): Pilo
   return { gun: mount(gun), bomb: mount(bomb) };
 }
 
-// Gunner stations carry up to four weapon slots and cycle through them in mount order.
+// Gunner stations carry up to four weapon slots and cycle through them in mount order. Handheld tools are picked
+// up rather than cycled (ADR 63): the laser designator is live while the gunner holds it.
 
-export const crewWeapons = ['turret', 'pulse', 'glide', 'burst'] as const;
+export const crewWeapons = ['turret', 'pulse', 'glide', 'burst', 'laser'] as const;
 export type CrewWeapon = typeof crewWeapons[number];
+export const handheldTools = ['laser'] as const satisfies readonly CrewWeapon[];
 export const crewWeaponLabels: Record<CrewWeapon, string> = {
-  turret: 'Turret', pulse: 'Pulse', glide: 'Glide bomb', burst: 'Burst cannon',
+  turret: 'Turret', pulse: 'Pulse', glide: 'Glide bomb', burst: 'Burst cannon', laser: 'Laser missile',
 };
 
 interface CrewSlot { id: WeaponId; kind: WeaponKind; cooldown: number; ammo: number; damage: number }
@@ -95,20 +110,23 @@ export interface CrewMounts {
   burst?: CrewSlot;
   pulse?: CrewSlot & { travelTicks: number };
   glide?: CrewSlot;
+  laser?: CrewSlot;
 }
 
 /** Fills a gunner station's slots from the weapon catalog. The turret slot is required. */
 export function crewMounts(slots: { turret: WeaponId } & Partial<Record<Exclude<CrewWeapon, 'turret'>, WeaponId>>): CrewMounts {
-  const order = (Object.keys(slots) as CrewWeapon[]).filter((slot) => crewWeapons.includes(slot));
+  const order = (Object.keys(slots) as CrewWeapon[])
+    .filter((slot) => crewWeapons.includes(slot) && !(handheldTools as readonly CrewWeapon[]).includes(slot));
   const mounts: Record<string, unknown> = { order };
-  for (const slot of order) {
+  for (const slot of Object.keys(slots) as CrewWeapon[]) {
     const { kind, cooldown, ammo, damage, travelTicks } = weapons[slots[slot]!] as WeaponDefinition;
     mounts[slot] = { id: slots[slot], kind, cooldown, ammo, damage, ...(travelTicks ? { travelTicks } : {}) };
   }
   return mounts as unknown as CrewMounts;
 }
 
-export const crewActions = ['cycle', 'launch', 'hold'] as const;
+/** `laser` launches a laser missile at the held designator's dot. */
+export const crewActions = ['cycle', 'launch', 'hold', 'laser'] as const;
 export type CrewAction = typeof crewActions[number];
 
 export interface CrewReadout {

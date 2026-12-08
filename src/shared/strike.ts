@@ -47,6 +47,15 @@ export interface GlidePose {
   turnRate: number;
 }
 
+/** A laser missile in flight, steering for its designator's dot. */
+export interface MissileFlight {
+  id: number;
+  aircraftId: string;
+  position: Vec3;
+  /** Unit direction of flight. */
+  heading: Vec3;
+}
+
 export interface FlakFlight {
   from: Vec3;
   to: Vec3;
@@ -68,5 +77,6 @@ export interface StrikeSnapshot {
   flak?: FlakFlight[];
   drops: { id: number; from: Vec3; to: Vec3; start: number; impact: number; style?: 'pulse' | 'enemy' | 'payload' }[];
   glides?: GlidePose[];
+  missiles?: MissileFlight[];
   events: StrikeEvent[];
 }

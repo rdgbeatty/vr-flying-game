@@ -3,6 +3,8 @@ import { archetypes, type Archetype, type SeatRole } from './aircraft.ts';
 import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-state.ts';
 import { clamp } from './flight-math.ts';
 import { readCrewPose, type CrewPose } from './crew-pose.ts';
+import { readLaserRay, type LaserRay } from './laser.ts';
+import type { Vec3 } from './flight-math.ts';
 
 import { crewActions, type CrewAction, type CrewReadout } from './weapons.ts';
 import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/plan.ts';
@@ -10,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 25;
+export const PROTOCOL_VERSION = 26;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -88,10 +90,11 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   /**
    * A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. `view` is the server tick,
    * possibly fractional, of the aircraft pose the client was showing, so guns fire along the line the player saw.
+   * `laser` is the beam of the designator a gunner holds ([ADR 63](../../docs/adr/63-gunner-tools.md)).
    */
   { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose; view?: number } |
   { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose;
-    view?: number } |
+    view?: number; laser?: LaserRay } |
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
@@ -124,6 +127,11 @@ export interface AircraftSnapshot extends FlightPose {
   route?: { leg: number; total: number };
   /** The tracked poses of a two-seat crew sharing a cabin, sent while both seats are occupied. */
   poses?: Partial<Record<SeatRole, CrewPose>>;
+  /**
+   * The gunner's designator while held: its beam, seat-local to the gunner's station, and the dot where the server
+   * found it striking terrain or a target within the designator's range.
+   */
+  laser?: { ray: LaserRay; spot?: Vec3 };
 }
 
 export interface SeatSnapshot {
@@ -317,8 +325,11 @@ export function readClientMessage(json: string): ClientMessage | null {
         if (data.fire !== undefined && typeof data.fire !== 'boolean') return null;
         if (data.glide !== undefined && !validSequence(data.glide)) return null;
         if (data.detonate !== undefined && (data.detonate !== true || data.glide === undefined)) return null;
+        const laser = data.laser === undefined ? undefined : readLaserRay(data.laser);
+        if (laser === null) return null;
         return { ...header, type: data.type, command: motion, ...(data.fire === true ? { fire: true } : {}),
-          ...(data.glide !== undefined ? { glide: data.glide } : {}), ...(data.detonate === true ? { detonate: true } : {}) };
+          ...(data.glide !== undefined ? { glide: data.glide } : {}), ...(data.detonate === true ? { detonate: true } : {}),
+          ...(laser ? { laser: [...laser] as LaserRay } : {}) };
       }
       if (!finite(command.roll) || !finite(command.throttle)) return null;
       const weapons = record(data.weapons);
