@@ -13,7 +13,7 @@
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
-| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live in the Bulwark; 10.8.1 done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 implemented; 10.8.5 open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
@@ -420,7 +420,7 @@ The designator is live in the Bulwark nose. The briefs below cover the rest. Eac
 - Add a launch point for each aircraft to `laserFlight`, or move the launch point onto the aircraft definition.
 - **Done when.** Room tests cover a launch from each station, IWER screenshots show each clip, and the airframe tests keep the clips inside the cabin.
 
-**Implemented, 8 December.** The Kestrel and Portside carry the designator. The Portside launches toward its port window. The existing protocol 28 messages carry the beam and launch. [ADR 63, room tests and IWER captures](adr/63-gunner-tools.md)
+**Released, 8 December.** The protocol 28 Worker and client are live. Two independent clients verified the beam relay and launch in both new stations. Typecheck, all 249 Node tests and the two-browser regression passed. [ADR 63 and IWER captures](adr/63-gunner-tools.md) · [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48162584404)
 
 ### 10.8.5 The Swift's repeater
 
