@@ -414,6 +414,8 @@ test('enemy airfield approach cues require low, slow flight within 2 km of the r
   const approach: AircraftSnapshot = { ...flight, position: [north.x, north.height + 290, approachZ], velocity: [0, -2, -30] };
   assert.equal(airfieldWarning(approach, map), 'ENEMY FIELD · NO REARM');
   assert.match(telemetry(approach, true, 0.2, airfieldWarning(approach, map)), /ENEMY FIELD · NO REARM/);
+  const stalling: AircraftSnapshot = { ...approach, aero: { ...approach.aero!, stall: 'approaching' } };
+  assert.match(telemetry(stalling, true, 0.2, airfieldWarning(stalling, map)), /Approaching stall$/, 'a stall outranks the field');
   assert.equal(hudAlert(approach, airfieldWarning(approach, map)), '', 'approach goes to the annunciator');
   assert.equal(airfieldWarning({ ...approach, position: [north.x, north.height + 310, approachZ] }, map), '');
   assert.equal(airfieldWarning({ ...approach, position: [north.x, north.height + 290, approachZ + 1] }, map), '');

@@ -282,8 +282,9 @@ export function telemetry(flight: AircraftSnapshot, pilot: boolean, throttle: nu
   const { aero } = flight;
   const airspeed = aero ? `${Math.round(speed * KNOTS_PER_MPS)} kt` : `${Math.round(speed)} m/s`;
   const stats = `${Math.round(flight.position[1])} m  ·  ${airspeed}${pilot ? `  ·  ${Math.round(throttle * 100)}%` : ''}`;
-  const cue = field || serviceStatus(flight.service) || (flight.landed ? 'Landed' : aero?.onRunway ? 'On runway' : aero?.stall === 'stalled' ? 'STALL' :
-    aero?.stall === 'approaching' ? 'Approaching stall' : '');
+  // A stall outranks the airfield warning, as on the annunciator and the head-up alert.
+  const stall = aero?.stall === 'stalled' ? 'STALL' : aero?.stall === 'approaching' ? 'Approaching stall' : '';
+  const cue = stall || field || serviceStatus(flight.service) || (flight.landed ? 'Landed' : aero?.onRunway ? 'On runway' : '');
   return `${stats}  ·  ${flightMode(flight)}${cue ? `  ·  ${cue}` : ''}`;
 }
 
