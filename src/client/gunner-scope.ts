@@ -7,10 +7,13 @@ import { mission } from '../shared/missions/catalog.ts';
 import type { AimCommand, AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type StrikeSnapshot } from '../shared/strike.ts';
 import { crewWeaponLabels } from '../shared/weapons.ts';
+import { cueGold, cueReady } from './objective-views.ts';
 
 const width = 384;
 const height = 216;
 const up = new Vector3(0, 1, 0);
+const onTargetColor = '#' + cueReady.toString(16);
+const gunColor = '#' + cueGold.toString(16);
 const scaleMarks = [-96, -48, 48, 96];
 
 export class GunnerScope {
@@ -26,6 +29,7 @@ export class GunnerScope {
   private readonly angles = new Euler(0, 0, 0, 'YXZ');
   private nextUpdate = 0;
   private lastZoom = 0;
+  private lastOnTarget = false;
   private lastDesignation?: string | null;
   private lastWeapon?: NonNullable<AircraftSnapshot['crew']>['weapon'];
 
@@ -44,11 +48,13 @@ export class GunnerScope {
   }
 
   update(now: number, mount: NonNullable<AircraftDefinition['aimMount']>, aim: AimCommand, zoom: number,
-    position: Vector3, attitude: Quaternion, strike: StrikeSnapshot | undefined, crew: AircraftSnapshot['crew']) {
+    position: Vector3, attitude: Quaternion, strike: StrikeSnapshot | undefined, crew: AircraftSnapshot['crew'],
+    impact: Vector3 | undefined, onTarget: boolean) {
     const designation = crew?.designation;
     const weapon = crew?.weapon;
     if (!this.screen.visible || (now < this.nextUpdate && zoom === this.lastZoom &&
-      designation === this.lastDesignation && weapon === this.lastWeapon)) return;
+      designation === this.lastDesignation && weapon === this.lastWeapon && onTarget === this.lastOnTarget)) return;
+    this.lastOnTarget = onTarget;
     this.lastDesignation = designation;
     this.lastWeapon = weapon;
     this.nextUpdate = now + 100;
@@ -100,13 +106,23 @@ export class GunnerScope {
       ink.closePath();
       ink.stroke();
     }
-    ink.strokeStyle = '#b3e3d2';
+    const gun = weapon === 'turret' || weapon === 'burst';
+    let x = width / 2, y = height / 2;
+    if (impact && gun) {
+      this.point.copy(impact).sub(this.origin).applyQuaternion(this.inverse);
+      const depth = -this.point.z;
+      if (depth > 1) {
+        x += this.point.x / depth * focal;
+        y -= this.point.y / depth * focal;
+      }
+    }
+    ink.strokeStyle = onTarget ? onTargetColor : gun ? gunColor : '#b3e3d2';
     ink.beginPath();
-    ink.arc(width / 2, height / 2, 14, 0, Math.PI * 2);
-    ink.moveTo(width / 2 - 9, height / 2);
-    ink.lineTo(width / 2 + 9, height / 2);
-    ink.moveTo(width / 2, height / 2 - 9);
-    ink.lineTo(width / 2, height / 2 + 9);
+    ink.arc(x, y, 14, 0, Math.PI * 2);
+    ink.moveTo(x - 9, y);
+    ink.lineTo(x + 9, y);
+    ink.moveTo(x, y - 9);
+    ink.lineTo(x, y + 9);
     ink.stroke();
     ink.fillStyle = '#d9eee1';
     ink.font = 'bold 20px system-ui';

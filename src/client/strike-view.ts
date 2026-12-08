@@ -7,14 +7,16 @@ import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import { maps } from '../shared/maps.ts';
+import { targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
-import { mission, missions, type MissionTarget } from '../shared/missions/catalog.ts';
+import { mission, missions, type MissionDefinition, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { bombLanding, bombRadius, tracerSpeed, tracerStart } from '../shared/weapons.ts';
+import type { GunTarget } from './gun-aim.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 import { TheaterView } from './theater-view.ts';
@@ -177,6 +179,7 @@ export class StrikeView {
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: cueGold, side: DoubleSide, toneMapped: false }));
   private readonly targets;
+  readonly gunTargets: GunTarget[] = [];
   /** The active waypoint: a tall beam, a ring at the waypoint and a marker that keeps its size on screen. */
   private readonly waypoint = new Group();
   private readonly waypointBeam = new Mesh(beamGeometry, new MeshBasicMaterial({ color: waypointMagenta, transparent: true,
@@ -289,6 +292,7 @@ export class StrikeView {
       this.theater?.dispose();
       this.theater = undefined;
       this.snapshot = undefined;
+      this.gunTargets.length = 0;
       this.lastEvent = 0;
       this.clearEffects();
       return;
@@ -298,6 +302,8 @@ export class StrikeView {
       this.clearEffects();
       if (!this.snapshot) this.lastEvent = snapshot.events.at(-1)?.id ?? 0;
     }
+    const previous = fresh ? undefined : this.snapshot;
+    const ticks = tick - this.tick;
     this.snapshot = snapshot;
     this.tick = tick;
     this.movePeriod = clamp(now - this.arrivedAt, 33, 140);
@@ -364,6 +370,7 @@ export class StrikeView {
       target.diamond.material.rotation = spec.kind ? 0 : Math.PI / 4;
       target.diamond.scale.x = spec.kind === 'bunker' ? 7.14 : 4.2;
     }
+    this.receiveGunTargets(snapshot, definition, previous, ticks);
     const bombMount = flight && aircraftDefinitions[flight.archetype].weaponMounts?.bomb;
     if (!air && !snapshot.defense && bombMount && !observer && !snapshot.complete && flight?.weapons &&
       flight.weapons.bomb !== 0 && flight.weapons.bombReadyAt <= tick) {
@@ -382,6 +389,30 @@ export class StrikeView {
       this.dropCue.material.color.setHex(this.dropReady ? cueReady : cueGold);
     }
     this.receiveEvents(snapshot.events, tick, now, flight, observer);
+  }
+
+  private receiveGunTargets(snapshot: StrikeSnapshot, definition: MissionDefinition, previous: StrikeSnapshot | undefined,
+    ticks: number) {
+    if (!previous) this.gunTargets.length = 0;
+    for (let i = 0; i < snapshot.targets.length; i++) {
+      const info = snapshot.targets[i];
+      let target = this.gunTargets[i];
+      if (!target) {
+        const position = this.theater?.targetPosition(i) ?? this.targets[i].root.position;
+        target = this.gunTargets[i] = {
+          position, volume: targetHitVolume(definition.targets[i], definition.markerHeight === undefined),
+          velocity: [0, 0, 0], live: false,
+        };
+      }
+      target.live = info.health > 0 && info.active !== false && !info.unmarked;
+      const last = previous?.targets[i];
+      const from = last?.position, to = info.position;
+      const rate = target.live && last?.health && last.active !== false && ticks > 0 ? SIM_HZ / ticks : 0;
+      for (let axis = 0; axis < 3; axis++) {
+        target.velocity[axis] = rate && from && to ? (to[axis] - from[axis]) * rate : 0;
+      }
+    }
+    this.gunTargets.length = snapshot.targets.length;
   }
 
   private receiveEvents(events: readonly StrikeEvent[], tick: number, now: number, flight: AircraftSnapshot | undefined,

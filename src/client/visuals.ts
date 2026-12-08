@@ -3,6 +3,7 @@ import {
   Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, poweredStation, wrapAngle, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
+import type { Vec3 } from '../shared/flight-math.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
@@ -22,6 +23,7 @@ export class AircraftView {
   readonly q0 = new Quaternion();
   readonly q1 = new Quaternion();
   readonly mount = new Group();
+  readonly velocity: Vec3 = [0, 0, 0];
   readonly playback = new SnapshotPlayback<AircraftSnapshot>();
   private readonly smoke = new InstancedMesh(smokeGeometry, smokeMaterial, puffs);
   private readonly smokeTransform = new Object3D();
@@ -79,17 +81,19 @@ export class AircraftView {
     if (!this.playback.latest) return;
     if (this.rotor && this.exterior.visible) this.rotor.rotation.y = (now * 0.008) % (Math.PI * 2);
     this.playback.advance(now);
-    const { from: a, to: b, alpha } = this.playback;
-    this.from.set(...a!.position);
-    this.to.set(...b!.position);
-    this.q0.set(...a!.orientation);
-    this.q1.set(...b!.orientation);
+    const a = this.playback.from!, b = this.playback.to!;
+    const { alpha } = this.playback;
+    this.from.set(...a.position);
+    this.to.set(...b.position);
+    this.q0.set(...a.orientation);
+    this.q1.set(...b.orientation);
     this.root.position.lerpVectors(this.from, this.to, alpha);
     this.root.quaternion.slerpQuaternions(this.q0, this.q1, alpha);
-    this.renderSmoke(now, b!);
+    for (let axis = 0; axis < 3; axis++) this.velocity[axis] = a.velocity[axis] + (b.velocity[axis] - a.velocity[axis]) * alpha;
+    this.renderSmoke(now, b);
     if (this.marker) {
-      const from = a!.aim;
-      const to = b!.aim;
+      const from = a.aim;
+      const to = b.aim;
       // A full-circle turret can cross from +180° to -180°; turn the short way.
       this.aim(from.yaw + wrapAngle(to.yaw - from.yaw) * alpha, from.pitch + (to.pitch - from.pitch) * alpha);
     }

@@ -1,23 +1,23 @@
 import {
   CircleGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion, RingGeometry, Vector3, type World,
 } from '@iwsdk/core';
-import type { AimMount } from '../shared/aircraft.ts';
+import { muzzlePoint, type AimMount } from '../shared/aircraft.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
-import type { Vec3 } from '../shared/flight-math.ts';
-import { shotFlight } from '../shared/weapons.ts';
+import type { Orientation, Vec3 } from '../shared/flight-math.ts';
+import { gunRange } from '../shared/weapons.ts';
+import { GunAim, type GunTarget } from './gun-aim.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
+import { cueReady } from './objective-views.ts';
 
 /** The ring's size, in metres at this distance from the eye: about 0.6° across its radius. */
 const referenceDistance = 2.8;
 const ready = 0xffdf99;
-const confirmed = 0x9ff4c4;
 const interrupted = 0xffba69;
+const noTargets: readonly GunTarget[] = [];
 
 /**
- * The gun sight, drawn in the world where the rounds will strike: on the terrain where the gun line meets it within
- * range, otherwise faded at the end of the range. It sits on the bullet path, so it has no parallax from the eye's
- * offset to the gun and both eyes see it at the impact's depth. It keeps a constant angular size and draws over
- * the cockpit.
+ * The gun sight marks the first enemy or terrain impact and fades at the end of the range. Both eyes see the
+ * ring at the impact’s depth. It keeps a constant angular size and draws over the cockpit.
  */
 export class GunSight {
   readonly root = new Group();
@@ -27,13 +27,15 @@ export class GunSight {
   private readonly dot: Mesh;
   private readonly lockBox: Mesh;
   private readonly from: Vec3 = [0, 0, 0];
-  private readonly end: Vec3 = [0, 0, 0];
-  private readonly hit: Vec3 = [0, 0, 0];
-  private readonly flight: Vec3 = [0, 0, 0];
+  private readonly aim: Vec3 = [0, 0, 0];
+  private readonly point: Vec3 = [0, 0, 0];
+  private readonly muzzleRotation: Orientation = [0, 0, 0, 1];
+  private readonly prediction = new GunAim();
   private readonly origin = new Vector3();
   private readonly direction = new Vector3();
   private readonly eye = new Vector3();
   private readonly facing = new Quaternion();
+  onTarget = false;
 
   constructor(world: World) {
     this.root.name = 'Gun impact sight';
@@ -55,48 +57,50 @@ export class GunSight {
     world.createTransformEntity(this.root);
   }
 
-  hide() { this.root.visible = false; }
+  hide() {
+    this.root.visible = false;
+    this.onTarget = false;
+  }
 
   // `aircraft` is the drawn aircraft root, a child of the scene, posed this frame.
 
   /** The pilot's fixed gun: a barrel at `muzzle`, in the aircraft's frame, firing along the nose. */
-  pilot(aircraft: Object3D, velocity: Vec3, muzzle: Vec3, range: number, terrain: Terrain, camera: Object3D, hit: boolean) {
-    this.origin.set(...muzzle).applyQuaternion(aircraft.quaternion).add(aircraft.position);
+  pilot(aircraft: Object3D, velocity: Vec3, muzzle: Vec3, terrain: Terrain, camera: Object3D,
+    targets: readonly GunTarget[] | undefined) {
+    this.origin.set(muzzle[0], muzzle[1], muzzle[2]).applyQuaternion(aircraft.quaternion).add(aircraft.position);
     this.direction.set(0, 0, -1).applyQuaternion(aircraft.quaternion);
-    this.place(velocity, range, terrain, camera, hit ? confirmed : ready, false);
+    this.place(velocity, gunRange.pilot, terrain, camera, targets, false, false);
   }
 
-  /** A gunner's turret at `yaw` and `pitch`, along the aim line from its pivot, as the server fires it. */
-  turret(aircraft: Object3D, velocity: Vec3, mount: AimMount, yaw: number, pitch: number, range: number, terrain: Terrain,
-    camera: Object3D, hit: boolean, blocked: boolean, locked: boolean) {
-    this.origin.set(...mount.position).applyQuaternion(aircraft.quaternion).add(aircraft.position);
+  /** A gunner's turret, casting from the barrel that will fire next. Guided weapons keep their pivot sight. */
+  turret(aircraft: Object3D, velocity: Vec3, mount: AimMount, yaw: number, pitch: number, ammo: number | undefined,
+    terrain: Terrain, camera: Object3D, targets: readonly GunTarget[] | undefined, blocked: boolean, locked: boolean) {
+    const muzzle = ammo === undefined ? mount.position :
+      muzzlePoint(mount, yaw, pitch, ammo % 2 ? -1 : 1, this.from, this.muzzleRotation);
+    this.origin.set(muzzle[0], muzzle[1], muzzle[2]).applyQuaternion(aircraft.quaternion).add(aircraft.position);
     const bearing = (mount.heading ?? 0) - yaw;
     const level = Math.cos(pitch);
     this.direction.set(-Math.sin(bearing) * level, Math.sin(pitch), -Math.cos(bearing) * level)
       .applyQuaternion(aircraft.quaternion);
-    this.place(velocity, range, terrain, camera, blocked ? interrupted : hit ? confirmed : ready, locked);
+    this.place(velocity, gunRange.observer, terrain, camera, !ammo || blocked ? undefined : targets, blocked, locked);
   }
 
-  /** Casts the round's flight, which carries the aircraft's `velocity`, from `origin` along the aim in `direction`. */
-  private place(velocity: Vec3, range: number, terrain: Terrain, camera: Object3D, color: number, locked: boolean) {
-    const { origin, direction, from, end, hit, flight } = this;
-    shotFlight(direction.x, direction.y, direction.z, velocity, flight);
-    direction.set(flight[0], flight[1], flight[2]);
+  private place(velocity: Vec3, range: number, terrain: Terrain, camera: Object3D, targets: readonly GunTarget[] | undefined,
+    blocked: boolean, locked: boolean) {
+    const { origin, direction, from, aim, point } = this;
     from[0] = origin.x; from[1] = origin.y; from[2] = origin.z;
-    end[0] = origin.x + direction.x * range;
-    end[1] = origin.y + direction.y * range;
-    end[2] = origin.z + direction.z * range;
-    const strikes = terrain.segmentBlocked(from, end, hit);
-    const point = strikes ? hit : end;
+    aim[0] = direction.x; aim[1] = direction.y; aim[2] = direction.z;
+    const impact = this.prediction.cast(from, aim, velocity, range, terrain, targets ?? noTargets, point);
+    this.onTarget = impact === 'target';
     this.root.position.set(point[0], point[1], point[2]);
     camera.getWorldPosition(this.eye);
     camera.getWorldQuaternion(this.facing);
     this.root.quaternion.copy(this.facing);
     this.root.scale.setScalar(Math.max(0.01, this.eye.distanceTo(this.root.position) / referenceDistance));
-    this.ringMaterial.color.setHex(color);
+    this.ringMaterial.color.setHex(blocked ? interrupted : this.onTarget ? cueReady : ready);
     // Out of range the ring fades and loses its centre dot.
-    this.ringMaterial.opacity = strikes ? 1 : 0.45;
-    this.dot.visible = strikes;
+    this.ringMaterial.opacity = impact === 'range' ? 0.45 : 1;
+    this.dot.visible = impact !== 'range';
     this.lockBox.visible = locked;
     this.root.visible = true;
   }

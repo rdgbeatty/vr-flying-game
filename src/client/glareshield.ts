@@ -7,7 +7,7 @@ export interface GlareshieldText {
   objective: string;
   /** Gun, bomb and hold state; empty hides the plate. */
   weapons: string;
-  /** Lit green while a bomb would hit or a lock holds. */
+  /** Lit green while the bomb cue is ready. */
   weaponsLit: boolean;
   /** Health and its cue; empty hides the plate. */
   health: string;
@@ -59,6 +59,8 @@ export class GlareshieldStatus {
   private readonly objective: Plate;
   private readonly weapons: Plate;
   private readonly health: Plate;
+  private status?: Readonly<GlareshieldText>;
+  private gunOnTarget = false;
 
   constructor(mount: Group) {
     this.objective = new Plate(mount, 'Objective strip', 1024, 72, 0.60, 0, 0.214, 50);
@@ -67,8 +69,19 @@ export class GlareshieldStatus {
   }
 
   update(status: Readonly<GlareshieldText> | undefined) {
+    this.status = status;
     this.objective.update(status?.objective ?? '', 'plain');
-    this.weapons.update(status?.weapons ?? '', status?.weaponsLit ? 'lit' : 'gold');
+    this.updateWeapons();
     this.health.update(status?.health ?? '', status?.healthAlarm ? 'alarm' : 'plain');
+  }
+
+  setGunOnTarget(onTarget: boolean) {
+    if (onTarget === this.gunOnTarget) return;
+    this.gunOnTarget = onTarget;
+    this.updateWeapons();
+  }
+
+  private updateWeapons() {
+    this.weapons.update(this.status?.weapons ?? '', this.gunOnTarget || this.status?.weaponsLit ? 'lit' : 'gold');
   }
 }

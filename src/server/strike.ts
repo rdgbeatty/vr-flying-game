@@ -13,6 +13,7 @@ import { aaTuning } from '../shared/missions/theater/damage.ts';
 import type { Unit } from '../shared/missions/theater/types.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import { airMarkerHeight, type GlidePose, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout } from '../shared/strike.ts';
+import { targetHitDistance, targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
   bombLanding, bombRadius, glideFlight, gunRange, shotFlight, type CrewMounts, type CrewReadout, type PilotMounts, type Weapon,
@@ -45,39 +46,6 @@ type Glide = {
   pose: GlidePose; ray: { from: Vec3; heading: Vec3 }; damage: number; expires: number; steersUntil: number; steering: AimCommand; stats?: RunShot;
 };
 const glideSteeringTicks = 8;
-
-// Hit boxes around a target's position: ground robots have a hull and turret; drones have one box.
-const hullLow: Vec3 = [-3.84, 0, -2.95];
-const hullHigh: Vec3 = [3.84, 3.65, 2.95];
-const turretLow: Vec3 = [-1.85, 3.3, -1.65];
-const turretHigh: Vec3 = [1.85, 5, 1.65];
-const droneLow: Vec3 = [-6.65, -0.97, -3.5];
-const droneHigh: Vec3 = [6.65, 1.16, 3.5];
-const bomberBodyLow: Vec3 = [-1.8, -2.4, -7.8];
-const bomberBodyHigh: Vec3 = [1.8, 2.6, 7.8];
-const bomberWingLow: Vec3 = [-12, -1, -2];
-const bomberWingHigh: Vec3 = [12, 0.6, 2];
-const armorLow: Vec3 = [-5.6, 0, -4];
-const armorHigh: Vec3 = [5.6, 6.2, 4];
-const bunkerLow: Vec3 = [-12, 0, -9];
-const bunkerHigh: Vec3 = [12, 8, 9];
-
-function collisionDistance(from: Vec3, direction: Vec3, center: Vec3, low: Vec3, high: Vec3, start: number, end: number) {
-  for (let axis = 0; axis < 3; axis++) {
-    const origin = from[axis] - center[axis];
-    const component = direction[axis];
-    if (Math.abs(component) < 1e-8) {
-      if (origin < low[axis] || origin > high[axis]) return Infinity;
-      continue;
-    }
-    const a = (low[axis] - origin) / component;
-    const b = (high[axis] - origin) / component;
-    start = Math.max(start, Math.min(a, b));
-    end = Math.min(end, Math.max(a, b));
-    if (start > end) return Infinity;
-  }
-  return start;
-}
 
 const alongShot = (from: Vec3, direction: Vec3, distance: number): Vec3 =>
   [from[0] + direction[0] * distance, from[1] + direction[1] * distance, from[2] + direction[2] * distance];
@@ -406,16 +374,7 @@ export class StrikeRange {
   }
 
   private targetCollision(target: Target, from: Vec3, direction: Vec3, traveled: number, end: number) {
-    const position = target.position;
-    if (target.definition.model === 'bomber') {
-      return Math.min(collisionDistance(from, direction, position, bomberBodyLow, bomberBodyHigh, traveled, end),
-        collisionDistance(from, direction, position, bomberWingLow, bomberWingHigh, traveled, end));
-    }
-    if (this.airTargets || target.definition.kind === 'air') return collisionDistance(from, direction, position, droneLow, droneHigh, traveled, end);
-    if (target.definition.kind === 'armored') return collisionDistance(from, direction, position, armorLow, armorHigh, traveled, end);
-    if (target.definition.kind === 'bunker') return collisionDistance(from, direction, position, bunkerLow, bunkerHigh, traveled, end);
-    return Math.min(collisionDistance(from, direction, position, hullLow, hullHigh, traveled, end),
-      collisionDistance(from, direction, position, turretLow, turretHigh, traveled, end));
+    return targetHitDistance(targetHitVolume(target.definition, this.airTargets), target.position, from, direction, traveled, end);
   }
 
   private projectileDamage(target: Target, shot: Projectile) {

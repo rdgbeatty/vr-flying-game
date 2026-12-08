@@ -56,6 +56,8 @@ export class TheaterView {
       position: new Vector3(), to: new Vector3(), yaw: 0, moving: behavior.kind !== 'hold' && behavior.kind !== 'aa' }));
   }
 
+  targetPosition(index: number): Vector3 { return this.slots[index].position; }
+
   dispose() {
     for (const batch of this.batches) { batch.dispose(); batch.geometry.dispose(); }
     (this.batches[0]?.material as MeshBasicMaterial | undefined)?.dispose();

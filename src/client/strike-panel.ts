@@ -46,6 +46,10 @@ export class StrikePanel {
     parent.add(this.root);
   }
 
+  setGunOnTarget(onTarget: boolean) {
+    this.instruments.glareshield.setGunOnTarget(onTarget);
+  }
+
   update(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
     drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean) {
     const shown = Boolean(flight.autopilot || strike && (flight.weapons || flight.crew || flight.health !== undefined));

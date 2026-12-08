@@ -4,7 +4,7 @@ import { ROOM_CODE, type AircraftSnapshot, type Snapshot } from '../shared/proto
 import type { CrewPose } from '../shared/crew-pose.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { maps } from '../shared/maps.ts';
-import { gunRange } from '../shared/weapons.ts';
+import type { Vec3 } from '../shared/flight-math.ts';
 import type { GlidePose } from '../shared/strike.ts';
 import {
   aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition,
@@ -567,6 +567,7 @@ class FlightGame {
       this.range.render(now);
       this.glideView.clear();
       this.sight.hide();
+      this.cockpit.strike.setGunOnTarget(false);
       this.inputActive = false;
       if (immersive) {
         this.rig.seatInLobby();
@@ -630,7 +631,8 @@ class FlightGame {
       this.cockpit.pointTurret(craft.root, mount, yaw, pitch, riding, fireBlocked(mount, yaw, pitch), atStop);
       this.range.slewSound(active ? this.input.slew : 0);
     }
-    this.placeSight(craft.root, definition, capabilities, flight, mount, yaw, pitch, seated && !glideRide, now);
+    this.placeSight(craft.root, craft.velocity, definition, capabilities, flight, yaw, pitch, seated && !glideRide);
+    this.cockpit.strike.setGunOnTarget(pilot && this.sight.onTarget);
     const lineUp = active ? this.session.seat.lineUp : undefined;
     this.cockpit.offerLineUp(Boolean(lineUp));
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
@@ -639,7 +641,8 @@ class FlightGame {
     this.crewScreen.update(this.world, now, immersive && this.xr.visible && !this.outcome.active && this.lessonStep === undefined && seated);
     if (capabilities.scopeAvailable && mount) {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,
-        craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew);
+        craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew,
+        this.sight.root.visible ? this.sight.root.position : undefined, this.sight.onTarget);
     }
     this.glideView.updateMonitor(monitor && this.xr.visible && !glideRide ? this.localGlide : undefined, now, this.cockpit.root);
     // In VR the map draws for a seat with a map screen; on desktop it is always in the panel or the overlay.
@@ -653,21 +656,26 @@ class FlightGame {
   }
 
   /** Places the gun sight where the seat's gun would strike now, from the aircraft as drawn. */
-  private placeSight(aircraft: Group, definition: AircraftDefinition, seat: SeatCapabilities, flight: AircraftSnapshot,
-    mount: AimMount | undefined, yaw: number, pitch: number, seated: boolean, now: number) {
-    const strike = this.session.snapshot?.strike;
+  private placeSight(aircraft: Group, velocity: Vec3, definition: AircraftDefinition, seat: SeatCapabilities,
+    flight: AircraftSnapshot, yaw: number, pitch: number, seated: boolean) {
+    const snapshot = this.session.snapshot;
+    const strike = snapshot?.strike;
     const gun = seat.flies && seat.armedAircraft && !strike?.defense ? definition.weaponMounts?.gun : undefined;
-    const turret = seat.gunner && !this.localGlide ? mount : undefined;
+    const turret = seat.gunner && !this.localGlide ? definition.aimMount : undefined;
     if (!seated || !strike || !(gun || turret)) {
       this.sight.hide();
       return;
     }
     const terrain = maps[mission(strike.activity).map].terrain;
-    const hit = now < this.range.hitUntil;
-    if (gun) this.sight.pilot(aircraft, flight.velocity, gun.position, gunRange.pilot, terrain, this.world.camera, hit);
-    else if (turret) {
-      this.sight.turret(aircraft, flight.velocity, turret, yaw, pitch, gunRange.observer, terrain, this.world.camera, hit,
-        fireBlocked(turret, yaw, pitch), Boolean(flight.crew?.designation));
+    const targets = snapshot.phase === 'flying' && flight.health !== 0 ? this.range.gunTargets : undefined;
+    if (gun) {
+      this.sight.pilot(aircraft, velocity, gun.position, terrain, this.world.camera,
+        flight.weapons?.gun === 0 ? undefined : targets);
+    } else if (turret) {
+      const crew = flight.crew;
+      const ammo = crew?.weapon === 'turret' || crew?.weapon === 'burst' ? crew.ammo[crew.weapon] : undefined;
+      this.sight.turret(aircraft, velocity, turret, yaw, pitch, ammo, terrain, this.world.camera, targets,
+        fireBlocked(turret, yaw, pitch), Boolean(crew?.designation));
     }
   }
 

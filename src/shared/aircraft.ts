@@ -1,5 +1,5 @@
 import { crewMounts, pilotMounts, type CrewMounts, type PilotMounts } from './weapons.ts';
-import { clamp, KNOTS_PER_MPS, orientationFromEuler, radians, rotateVector, type Vec3 } from './flight-math.ts';
+import { clamp, KNOTS_PER_MPS, orientationFromEuler, radians, rotateVector, type Orientation, type Vec3 } from './flight-math.ts';
 
 // Aircraft: airframe, flight model, seats and weapon mounts. Missions and maps live elsewhere,
 // so any aircraft can fly any mission whose requirements it meets.
@@ -55,10 +55,12 @@ export const wrapAngle = (angle: number) => angle - Math.PI * 2 * Math.round(ang
  * Where a shot leaves the barrels, in aircraft-local metres: `muzzle` along the aim from the pivot, and
  * `muzzleOffset` to the left (`side` -1) or right (1) of it. The turret models put their barrel tips here.
  */
-export function muzzlePoint(mount: AimMount, yaw: number, pitch: number, side: number): Vec3 {
-  const tip = rotateVector(orientationFromEuler(pitch, (mount.heading ?? 0) - yaw, 0),
-    (mount.muzzleOffset ?? 0.085) * side, 0, -(mount.muzzle ?? 0.67));
-  return [mount.position[0] + tip[0], mount.position[1] + tip[1], mount.position[2] + tip[2]];
+export function muzzlePoint(mount: AimMount, yaw: number, pitch: number, side: number,
+  out?: Vec3, rotation?: Orientation): Vec3 {
+  const tip = rotateVector(orientationFromEuler(pitch, (mount.heading ?? 0) - yaw, 0, rotation),
+    (mount.muzzleOffset ?? 0.085) * side, 0, -(mount.muzzle ?? 0.67), out);
+  for (let axis = 0; axis < 3; axis++) tip[axis] += mount.position[axis];
+  return tip;
 }
 
 /** Whether the airframe is in the line of fire at this aim, in radians. */
