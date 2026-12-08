@@ -39,6 +39,9 @@ import { createAircraftViews, viewKey } from './visuals.ts';
 
 const SEND_MS = 1000 / 30;
 const DISPLAY_MS = 125;
+/** How to press the map's YES for a line-up (ADR 61). */
+const LINE_UP_HINT_VR = 'HAND ON YES, PULL TRIGGER';
+const LINE_UP_HINT_DESKTOP = 'PRESS L';
 const flakDirections = ['ahead', 'front right', 'right', 'rear right', 'behind', 'rear left', 'left', 'front left'];
 
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
@@ -385,6 +388,12 @@ class FlightGame {
         this.session.send({ type: 'crew', seq: this.session.nextSequence(), generation, action });
         return;
       }
+      case 'line-up':
+        // The server fades both crew out, then moves the aircraft to the runway's start (ADR 61).
+        if (this.enabled() && flight && this.session.seat.lineUp) {
+          this.session.send({ type: 'line-up', generation: flight.generation });
+        }
+        return;
       case 'drop':
         if (this.enabled() && switchVisible(this.controls, 'drop') && flight?.weapons) {
           this.session.send({ type: 'drop', seq: this.session.nextSequence(), generation: flight.generation });
@@ -455,6 +464,7 @@ class FlightGame {
       this.map.receive(this.mapContents);
     }
     this.handoff.refresh();
+    this.handoff.cover(Boolean(flight?.liningUp), now);
     this.crewScreen.invalidate();
     const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
     if (glide?.id !== this.localGlide?.id) {
@@ -621,8 +631,11 @@ class FlightGame {
       this.range.slewSound(active ? this.input.slew : 0);
     }
     this.placeSight(craft.root, definition, capabilities, flight, mount, yaw, pitch, seated && !glideRide, now);
+    const lineUp = active ? this.session.seat.lineUp : undefined;
+    this.cockpit.offerLineUp(Boolean(lineUp));
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
       immersive, now);
+    this.map.offerLineUp(lineUp, this.cockpit.lineUpHovered, immersive ? LINE_UP_HINT_VR : LINE_UP_HINT_DESKTOP, now);
     this.crewScreen.update(this.world, now, immersive && this.xr.visible && !this.outcome.active && this.lessonStep === undefined && seated);
     if (capabilities.scopeAvailable && mount) {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,

@@ -35,6 +35,8 @@ const mapMargin = 0.022;
 const mapStrip = 0.078;
 /** Where the map's two buttons sit on the unit, relative to the centre of the face. */
 export const mapButtons = { spacing: 0.092, drop: mapScreenSize.width / 2 + mapMargin / 2 + mapStrip / 2 } as const;
+/** The map face's YES button while it offers a line-up (ADR 61): its centre below the face's centre and its size, in metres. */
+export const mapLineUpButton = { drop: 0.022, width: 0.1, height: 0.05 } as const;
 
 function roundedShape(width: number, height: number, corner: number) {
   const shape = new Shape();
@@ -245,6 +247,8 @@ export interface AssembledPanel {
   readonly guard?: Object3D;
   /** Where a hand presses each switch, in the seat's frame. */
   readonly points: readonly { action: ConsoleSwitch; point: Vector3 }[];
+  /** Where a hand presses the map face's YES button, in the seat's frame. */
+  readonly mapLineUp?: Vector3;
   /** Geometries made for this panel alone, to dispose when it is replaced. */
   readonly geometries: readonly BufferGeometry[];
 }
@@ -429,6 +433,7 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
   root.updateMatrixWorld(true);
   const points = (Object.keys(levers) as ConsoleSwitch[]).map((action) =>
     ({ action, point: levers[action]!.getWorldPosition(new Vector3()) }));
+  const mapLineUp = mapMount?.localToWorld(new Vector3(0, -mapLineUpButton.drop, 0.004));
   const placardMesh = placards ? placardGeometry(legends) : undefined;
   mergeByMaterial(root, (node) => moving.has(node) || node.name === 'Screen mount' || node.name === 'Map mount');
   const geometries: BufferGeometry[] = [];
@@ -439,7 +444,8 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     root.add(mesh);
     geometries.push(placardMesh);
   }
-  return { root, screenMount: root.getObjectByName('Screen mount')!, glideMount, mapMount, levers, lamps, guard, points, geometries };
+  return { root, screenMount: root.getObjectByName('Screen mount')!, glideMount, mapMount, levers, lamps, guard, points, mapLineUp,
+    geometries };
 }
 
 /** A block under a raised screen from its centre line out to the wall, so it stays behind the tilted face. */

@@ -136,7 +136,14 @@ export class CrewMenu {
     const flight = session.seat.flight;
     const sections: MenuSection[] = [];
     if (flight?.service) {
-      sections.push({ tiles: [{ id: 'service', label: serviceStatus(flight.service), detail: flight.service.point, size: 'wide' }] });
+      // After service on a friendly runway, the seat that flies may move to the runway's start (ADR 61).
+      const lineUp = seat.flies && session.seat.lineUp;
+      sections.push({ tiles: [
+        { id: 'service', label: serviceStatus(flight.service), detail: flight.service.point, size: lineUp ? 'tile' : 'wide' },
+        ...(lineUp ? [{ id: 'line-up', label: 'Line up', size: 'tile' as const, primary: true,
+          detail: this.options.platform === 'desktop' ? 'To the runway start · L' : 'To the runway start',
+          run: () => actions.action('line-up') }] : []),
+      ] });
     }
     const switchSeat: MenuTile | undefined = seatSwitch.label ? {
       id: 'switch-seat', label: seatSwitch.label, detail: 'Assisted Crew', size: 'tile',

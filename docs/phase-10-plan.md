@@ -11,7 +11,7 @@
 | [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Open |
 | [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Open |
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Open |
-| [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Open, owner choice pending |
+| [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Built on `p10/line-up`, awaiting release |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Open |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
@@ -257,6 +257,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 - **E. Service only at a pad by the runway's start.** Realistic, but it adds taxiing.
 
 **Recommendation.** A, with C's crew-screen tile as the fallback, on top of 10.2.
+
+**Owner choice, 7 December.** A, with the crew-screen tile, lining up at the threshold behind the aircraft and facing the way it landed. Built on `p10/line-up` before 10.2, which it does not need: today's model lifts every airframe off within 202 m of the lined-up start. [ADR 61](adr/61-line-up-after-service.md)
 
 **Done when.**
 - The owner has chosen.

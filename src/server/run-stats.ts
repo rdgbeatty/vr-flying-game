@@ -22,7 +22,7 @@ export interface RunSample {
 
 type EventKind = 'stage' | 'objective' | 'site-enter' | 'site-exit' | 'landed' | 'takeoff' | 'track-start' | 'track-gap' |
   'release' | 'impact' | 'gunfire' | 'kill' | 'threat' | 'damage' | 'loss' | 'service-start' | 'service-end' |
-  'empty' | 'ammo-restored' | 'seat' | 'crew-count' | 'asset-damage';
+  'empty' | 'ammo-restored' | 'seat' | 'crew-count' | 'asset-damage' | 'line-up';
 type EventDetails = {
   aircraft?: string; id?: string; site?: string; group?: string; target?: string; unit?: UnitKind | 'target'; source?: DamageSource;
   role?: RunSeat; weapon?: WeaponId; shot?: number; position?: Vec3; targetPosition?: Vec3;

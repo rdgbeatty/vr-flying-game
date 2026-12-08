@@ -2,7 +2,7 @@ import {
   CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, type Quaternion, SRGBColorSpace,
 } from '@iwsdk/core';
 import type { MapId } from '../shared/maps.ts';
-import { mapScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
+import { mapLineUpButton, mapScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
 import {
   bakeRelief, chartLayers, openSea, distanceLabel, waypointBearing, type ChartLayers, type MapContents,
 } from './map-model.ts';
@@ -35,6 +35,11 @@ const waypointInk = '#ff7ae8';
 const halo = 'rgba(6, 14, 18, 0.85)';
 const seaInk = `rgb(${openSea[0]}, ${openSea[1]}, ${openSea[2]})`;
 const padFont = `800 15px ${font}`;
+const yesFont = `800 64px ${font}`;
+/** The line-up prompt flashes for this long after it appears (ADR 61), then stays lit. */
+const LINE_UP_FLASH_MS = 4000;
+/** Pixels per metre of the face, for the YES button's size and place. */
+const facePixels = SIZE / mapScreenSize.width;
 
 interface Chart {
   layers: ChartLayers;
@@ -124,6 +129,13 @@ export class MapDisplay {
   private shownLabel = '';
   private readonly labels = new Float32Array(maxLabels * 2);
   private labelCount = 0;
+  private drawnAt = 0;
+  /** The runway offered for a line-up, in capitals, or empty. */
+  private lineUp = '';
+  private lineUpSource: string | undefined;
+  private lineUpSince = 0;
+  private lineUpHover = false;
+  private lineUpHint = '';
 
   constructor() {
     this.canvas.width = this.canvas.height = SIZE;
@@ -151,6 +163,22 @@ export class MapDisplay {
 
   receive(contents: MapContents) { this.contents = contents; }
 
+  /**
+   * Offers a line-up on the face (ADR 61): the runway's label, or undefined to withdraw it. `hovered` lights YES while a
+   * hand is at it. A change redraws at once.
+   */
+  offerLineUp(label: string | undefined, hovered: boolean, hint: string, now: number) {
+    if (label === this.lineUpSource && hovered === this.lineUpHover && hint === this.lineUpHint) return;
+    if (label !== this.lineUpSource) {
+      if (label && !this.lineUpSource) this.lineUpSince = now;
+      this.lineUpSource = label;
+      this.lineUp = label ? label.toUpperCase() : '';
+    }
+    this.lineUpHover = hovered;
+    this.lineUpHint = hint;
+    this.drawAt = 0;
+  }
+
   cycleMode() {
     this.northUp = !this.northUp;
     this.drawAt = 0;
@@ -168,6 +196,7 @@ export class MapDisplay {
   update(now: number, x: number, z: number, orientation: Quaternion, upload: boolean) {
     if (!this.chart || !this.contents || now < this.drawAt) return false;
     this.drawAt = now + MAP_REDRAW_MS;
+    this.drawnAt = now;
     const start = performance.now();
     const { x: qx, y: qy, z: qz, w: qw } = orientation;
     const heading = Math.atan2(-2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy));
@@ -323,6 +352,35 @@ export class MapDisplay {
     } else this.text(this.upper(chart.layers.label), 14, footer, footerFont, '#cfe0e4', 'left', SIZE - 28);
     this.text(badges[this.northUp ? 1 : 0][this.range], 12, HEADER + 22, labelFont, '#9fe9ff', 'left');
     if (!this.northUp) this.northArrow(SIZE - 34, HEADER + 34, rotation);
+    if (this.lineUp) this.lineUpPrompt();
+  }
+
+  /** "Line up for takeoff?" over the chart, with YES where a hand presses it. It flashes when it first appears. */
+  private lineUpPrompt() {
+    const ink = this.ink;
+    const since = this.drawnAt - this.lineUpSince;
+    const flash = since < LINE_UP_FLASH_MS && Math.floor(since / MAP_REDRAW_MS) % 2 === 0;
+    const width = mapLineUpButton.width * facePixels, height = mapLineUpButton.height * facePixels;
+    const cx = SIZE / 2, cy = SIZE / 2 + mapLineUpButton.drop * facePixels;
+    const top = cy - height / 2 - 112, bottom = cy + height / 2 + 46;
+    ink.fillStyle = 'rgba(8, 18, 24, 0.92)';
+    ink.fillRect(16, top, SIZE - 32, bottom - top);
+    ink.lineWidth = 5;
+    ink.strokeStyle = flash ? '#ffffff' : '#5fd474';
+    ink.strokeRect(16, top, SIZE - 32, bottom - top);
+    this.text('LINE UP FOR TAKEOFF?', cx, top + 36, headerFont, '#f2f5ea', 'center', SIZE - 64);
+    this.text(this.lineUp, cx, top + 76, labelFont, '#cfe0e4', 'center', SIZE - 64);
+    ink.fillStyle = this.lineUpHover ? '#ffffff' : flash ? '#c4ffcb' : '#43c45e';
+    ink.fillRect(cx - width / 2, cy - height / 2, width, height);
+    ink.lineWidth = 3;
+    ink.strokeStyle = '#0b1a0f';
+    ink.strokeRect(cx - width / 2, cy - height / 2, width, height);
+    ink.font = yesFont;
+    ink.textAlign = 'center';
+    ink.textBaseline = 'middle';
+    ink.fillStyle = '#0b1a0f';
+    ink.fillText('YES', cx, cy + 3);
+    this.text(this.lineUpHint, cx, cy + height / 2 + 24, smallFont, '#9fe9ff', 'center', SIZE - 64);
   }
 
   /** A label in capitals, converted only when it changes. */

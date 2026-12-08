@@ -23,6 +23,8 @@ import type { ObjectiveHost, Target } from '../src/server/objectives/objective.t
 import { ScriptedObjective, type HealthCursor } from '../src/server/objectives/scripted.ts';
 import type { FlightPose } from '../src/shared/flight-state.ts';
 import { maps } from '../src/shared/maps.ts';
+import { STEP } from '../src/shared/flight.ts';
+import { orientationFromEuler } from '../src/shared/flight-math.ts';
 import { practiceTheater } from '../src/shared/missions/theater/practice.ts';
 import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
@@ -452,6 +454,41 @@ test('the crew screen gives a host pilot the aircraft and mission choices, and c
 
   const guest = crew(strike, 'b');
   assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['assist', 'reset', 'lobby'], 'a guest pilot cannot retry');
+});
+
+test('the crew screen offers the pilot a line-up once service is complete on a friendly runway', () => {
+  const room = flyingRoom(code, 'shared', 'coast-flight');
+  for (const [player, seat] of [['a', 'blue/pilot'], ['b', 'blue/observer']]) {
+    room.join(player);
+    assert.equal(room.handle(player, { v, type: 'claim', seat }, 0), undefined);
+  }
+  const { state, config } = room['aircraft'].get('blue')!;
+  const gull = maps['hollow-coast'].servicePoints.find((point) => point.label === 'Gull Field');
+  assert.ok(gull?.kind === 'runway' && state.model === 'fixed-wing' && config.model === 'fixed-wing');
+  state.position = [gull.runway.x, gull.runway.surface + config.aerodynamics.gearHeight, gull.runway.z - 200];
+  state.velocity = [0, 0, 0];
+  state.orientation = orientationFromEuler(0, 0, 0);
+  state.power = state.throttle = 0;
+  state.aero.onRunway = true;
+  const steps = (count: number) => { for (let i = 0; i < count; i++) room.step(room.tick * STEP * 1000); };
+  steps(150);
+  assert.equal(deriveSeat(room.snapshot(), 'a', undefined).lineUp, undefined, 'not while servicing');
+  steps(152);
+  const snapshot = room.snapshot();
+  assert.equal(deriveSeat(snapshot, 'a', undefined).lineUp, 'Gull Field');
+  assert.equal(deriveSeat(snapshot, 'b', undefined).lineUp, undefined, 'the gunner does not fly');
+
+  const pilot = crew(snapshot, 'a');
+  assert.deepEqual(tiles(pilot.menu.view()).map(({ id }) => id).slice(0, 2), ['service', 'line-up']);
+  const lineUp = tile(pilot.menu.view(), 'line-up')!;
+  assert.equal(lineUp.primary, true);
+  lineUp.run!();
+  assert.deepEqual(pilot.taken, ['line-up'], 'one press, without a confirmation');
+  assert.ok(!tiles(crew(snapshot, 'b').menu.view()).some(({ id }) => id === 'line-up'));
+
+  const pending = { ...snapshot, aircraft: [{ ...snapshot.aircraft[0], liningUp: true as const }] };
+  assert.equal(deriveSeat(pending, 'a', undefined).lineUp, undefined, 'no second offer while the views fade');
+  assert.equal(tile(crew(pending, 'a').menu.view(), 'line-up'), undefined);
 });
 
 test('the crew screen gives gunners their turret comfort, the lesson and the seat offer', () => {

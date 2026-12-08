@@ -3,6 +3,8 @@ import type { AircraftSnapshot, SeatSnapshot, Snapshot } from '../shared/protoco
 import type { Profile } from '../shared/progression.ts';
 import { armsPilots, mission } from '../shared/missions/catalog.ts';
 import { showsCrewmate } from '../shared/crew-pose.ts';
+import { lineUpOffer } from '../shared/line-up.ts';
+import { maps } from '../shared/maps.ts';
 
 /**
  * What the local player's seat may do. Derived from server state by `deriveSeat`;
@@ -47,6 +49,8 @@ export interface SeatContext {
    * head and hands the snapshot may carry.
    */
   readonly crewmate?: { readonly station: Station; readonly tracked: boolean };
+  /** The runway a flying seat may line up on after service ([ADR 61](../../docs/adr/61-line-up-after-service.md)). */
+  readonly lineUp?: string;
   readonly capabilities: SeatCapabilities;
 }
 
@@ -76,11 +80,14 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const crewmate = crewmateOf(flight, definition, alternateSeat);
   const armedAircraft = Boolean(flight.weapons && role === 'pilot' && (!snapshot.strike || armsPilots(snapshot.strike.activity)));
   const gunner = Boolean(flight.crew && role === 'observer');
+  const flies = station?.input === 'flight';
+  const lineUp = flies && snapshot.phase === 'flying' && !flight.liningUp ?
+    lineUpOffer(maps[mission(snapshot.plan.mission).map], flight) : undefined;
   return {
-    seat, alternateSeat, flight, definition, station, ...(crewmate ? { crewmate } : {}),
+    seat, alternateSeat, flight, definition, station, ...(crewmate ? { crewmate } : {}), ...(lineUp ? { lineUp } : {}),
     capabilities: {
       role,
-      flies: station?.input === 'flight',
+      flies,
       armedAircraft,
       payloadLocked,
       crewPilot: Boolean(flight.crew && role === 'pilot'),

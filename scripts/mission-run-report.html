@@ -177,7 +177,7 @@
     const rows = find('rows');
     rows.replaceChildren();
     const shown = allEvents.filter(e => filter === 'activity' && e.kind === 'activity' || filter === 'all' || filter === 'combat' && combat.includes(e.kind) ||
-      filter === 'service' && e.kind.startsWith('service') || filter === 'milestones' && e.kind !== 'activity' && !detail.includes(e.kind));
+      filter === 'service' && (e.kind.startsWith('service') || e.kind === 'line-up') || filter === 'milestones' && e.kind !== 'activity' && !detail.includes(e.kind));
     for (const event of shown) {
       const row = rows.insertRow();
       const button = document.createElement('button');

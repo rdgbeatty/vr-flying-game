@@ -10,7 +10,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 22;
+export const PROTOCOL_VERSION = 23;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -94,7 +94,9 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
   { type: 'reset' } |
-  { type: 'assist' }
+  { type: 'assist' } |
+  /** Move a serviced aircraft to the start of its runway ([ADR 61](../../docs/adr/61-line-up-after-service.md)). */
+  { type: 'line-up'; generation: number }
 );
 
 export interface AircraftSnapshot extends FlightPose {
@@ -115,6 +117,8 @@ export interface AircraftSnapshot extends FlightPose {
   rotaryHold?: 'hover' | 'altitude';
   landed?: true;
   service?: { point: string; percent: number };
+  /** A line-up is pending: the crew's views fade out before the aircraft moves to the runway's start. */
+  liningUp?: true;
   route?: { leg: number; total: number };
   /** The tracked poses of a two-seat crew sharing a cabin, sent while both seats are occupied. */
   poses?: Partial<Record<SeatRole, CrewPose>>;
@@ -275,6 +279,8 @@ export function readClientMessage(json: string): ClientMessage | null {
     case 'drop':
       return validSequence(data.seq) && validSequence(data.generation) ?
         { v, type: data.type, seq: data.seq, generation: data.generation } : null;
+    case 'line-up':
+      return validSequence(data.generation) ? { v, type: data.type, generation: data.generation } : null;
     case 'restart':
       return validSequence(data.seq) && validSequence(data.run) ?
         { v, type: data.type, seq: data.seq, run: data.run } : null;

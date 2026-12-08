@@ -7,7 +7,7 @@ import { clamp } from '../shared/flight-math.ts';
 import { aircraftDefinitions, archetypes, type AimMount, type GunnerStation } from '../shared/aircraft.ts';
 import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
-import { panelSwitches, switchVisible, type CockpitAction, type PanelSwitch, type SeatControls } from './cockpit-actions.ts';
+import { panelSwitches, switchVisible, type CockpitAction, type SeatControls, type SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, panelSpec, scopePlacement } from './cockpit-layout.ts';
 import {
   assemblePanel, lampOff, lampOn, panelMaterials, placardLegends, type AssembledPanel,
@@ -117,7 +117,12 @@ export class CockpitView {
   private panel?: AssembledPanel;
   private panelKey = -1;
   /** Where each visible console switch is pressed, in the seat's frame; input reads it. */
-  readonly switchPoints: { action: PanelSwitch; point: Vector3 }[] = [];
+  readonly switchPoints: { action: SwitchAction; point: Vector3 }[] = [];
+  /** The map face's YES button, a switch point while the seat is offered a line-up (ADR 61). */
+  private readonly lineUpSwitch = { action: 'line-up' as const, point: new Vector3() };
+  private lineUpOffered = false;
+  /** A hand is at the map's YES button. */
+  lineUpHovered = false;
   /** The crew screen, mounted in the screen console of each seat's panel. */
   screen?: Object3D;
   glideMonitor?: Object3D;
@@ -150,6 +155,13 @@ export class CockpitView {
 
   /** True while the cockpit shows the moving map's screen. */
   get mapShown() { return this.root.visible && Boolean(this.mapScreen?.parent); }
+
+  /** Shows or hides the map face's YES button as a switch a hand can press. */
+  offerLineUp(offered: boolean) {
+    if (offered === this.lineUpOffered) return;
+    this.lineUpOffered = offered;
+    this.placeSwitches();
+  }
 
   flash(action: CockpitAction) {
     this.pressed = { action, until: performance.now() + 280 };
@@ -227,6 +239,7 @@ export class CockpitView {
     }
     this.left.material = left.held ? active : knob;
     this.right.material = right.held ? active : lever;
+    this.lineUpHovered = this.lineUpOffered && (left.hover === 'line-up' || right.hover === 'line-up');
     if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now);
     this.alert.update(pilot ? hudAlert(flight) : '');
   }
@@ -283,12 +296,22 @@ export class CockpitView {
       panel.glideMount?.add(this.glideMonitor);
     }
     this.root.add(panel.root);
-    this.switchPoints.length = 0;
-    for (const { action, point } of panel.points) this.switchPoints.push({ action, point });
+    this.placeSwitches();
     // The port scope and its shelf move to the free hand's side with the rest of the layout.
     const side = mirror ? -1 : 1;
     this.scope.screen.position.set(scopePlacement.position[0] * side, scopePlacement.position[1], scopePlacement.position[2]);
     this.scope.screen.rotation.set(scopePlacement.pitch, scopePlacement.yaw * side, 0, 'YXZ');
     this.gunnerStations.scale.x = side;
+  }
+
+  private placeSwitches() {
+    const panel = this.panel;
+    this.switchPoints.length = 0;
+    if (!panel) return;
+    for (const { action, point } of panel.points) this.switchPoints.push({ action, point });
+    if (this.lineUpOffered && panel.mapLineUp) {
+      this.lineUpSwitch.point.copy(panel.mapLineUp);
+      this.switchPoints.push(this.lineUpSwitch);
+    }
   }
 }

@@ -3,7 +3,7 @@ import { clamp, deadZone, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import type { CockpitAction, PanelSwitch, SeatControls } from './cockpit-actions.ts';
+import type { CockpitAction, SeatControls, SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
 import type { CockpitSettings, Store } from './settings.ts';
@@ -19,7 +19,8 @@ const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'Arrow
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
 const actions = new Map<string, CockpitAction>([['KeyR', 'reset'], ['KeyF', 'assist'],
   ['KeyV', 'recenter'], ['KeyC', 'view'], ['KeyB', 'drop'], ['KeyT', 'restart'], ['KeyG', 'cycle'],
-  ['KeyH', 'hold'], ['KeyZ', 'zoom'], ['KeyX', 'detonate'], ['KeyM', 'map'], ['KeyN', 'map-mode'], ['KeyK', 'map-range']]);
+  ['KeyH', 'hold'], ['KeyZ', 'zoom'], ['KeyX', 'detonate'], ['KeyM', 'map'], ['KeyN', 'map-mode'], ['KeyK', 'map-range'],
+  ['KeyL', 'line-up']]);
 
 interface Hand {
   pose: Vector3;
@@ -75,7 +76,7 @@ export class CockpitInput {
   scopeZoom = 1;
   gun = false;
   /** The console switches in the seat's frame, set by the cockpit for the current seat. */
-  switchPoints: readonly { action: PanelSwitch; point: Vector3 }[] = [];
+  switchPoints: readonly { action: SwitchAction; point: Vector3 }[] = [];
   /** Hands at the crew screen, which takes their buttons and thumbstick while they are there. */
   atScreen: { readonly left: boolean; readonly right: boolean } = { left: false, right: false };
   private readonly goal = new Vector3();
@@ -347,7 +348,7 @@ export class CockpitInput {
       if (control === 'Throttle') this.goal.z -= (this.flight.throttle - 0.5) * 0.22;
       const grabRadius = seat.poweredTurret ? 0.135 : 0.17;
       hand.hover = hand.pose.distanceToSquared(this.goal) < grabRadius ** 2 ? control : null;
-      let switchNear: PanelSwitch | undefined;
+      let switchNear: SwitchAction | undefined;
       let nearest = Infinity;
       for (const { action, point } of this.switchPoints) {
         const distance = hand.pose.distanceToSquared(point);

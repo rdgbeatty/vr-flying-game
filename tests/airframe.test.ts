@@ -10,7 +10,7 @@ import { fortress, portGun } from '../src/scene-assets/fortress.scene-asset.ts';
 import { helicopter } from '../src/scene-assets/helicopter.scene-asset.ts';
 import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior } from '../src/scene-assets/powered-nose.scene-asset.ts';
 import {
-  assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, glideScreenSize, mapScreenSize, type ConsoleSwitch,
+  assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, glideScreenSize, mapLineUpButton, mapScreenSize, type ConsoleSwitch,
 } from '../src/scene-assets/control-panel.scene-asset.ts';
 import { panelSpec } from '../src/client/cockpit-layout.ts';
 import { poseTurretGimbal } from '../src/client/turret-pose.ts';
@@ -330,6 +330,32 @@ test('the crew screen and console switches stay out of every forward view, eithe
     }
   }
   assert.deepEqual(failures.slice(0, 8), []);
+});
+
+test('every pilot map has a YES button for a line-up, clear of the console switches either way round', () => {
+  const failures: string[] = [];
+  for (const { archetype, station } of everySeat) {
+    if (station.role !== 'pilot') continue;
+    for (const mirror of [false, true]) {
+      const panel = seatPanel(archetype, 'pilot', mirror);
+      const label = `${archetype}${mirror ? ' mirrored' : ''}`;
+      const yes = panel.mapLineUp;
+      if (!yes || !panel.mapMount) {
+        failures.push(`${label}: no YES button`);
+        continue;
+      }
+      // On the face, below its centre, where the map draws the button.
+      const local = panel.mapMount.worldToLocal(yes.clone());
+      if (Math.abs(local.x) > 1e-6 || Math.abs(local.y + mapLineUpButton.drop) > 1e-6 || local.z <= 0) {
+        failures.push(`${label}: YES at ${local.toArray().map((v) => v.toFixed(3))} on the face`);
+      }
+      // A hand reaches the nearest switch within 8.5 cm, so YES keeps well apart from MODE, RANGE and BOMB.
+      for (const { action, point } of panel.points) {
+        if (point.distanceTo(yes) < 0.12) failures.push(`${label}: YES is ${point.distanceTo(yes).toFixed(3)} m from ${action}`);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
 });
 
 test('each crew screen sits inside its cabin or turret with a clear line from the eye', () => {

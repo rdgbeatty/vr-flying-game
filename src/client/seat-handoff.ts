@@ -9,12 +9,14 @@ const TIMEOUT_MS = 3000;
 
 /**
  * Assisted Crew seat changes. In VR the view fades to black before the request is sent
- * and fades back in once the server moves the player.
+ * and fades back in once the server moves the player. The same fade covers a line-up after service (ADR 61).
  */
 export class SeatHandoff {
   offer: SeatSwitchOffer = noSeatSwitch;
   private request?: { from: string; to: string; at: number; sent: boolean };
   private fadeOutAt = -Infinity;
+  /** When the server began a line-up, which holds the view dark until the aircraft has moved. */
+  private coverAt?: number;
   private readonly fade = new Mesh(new SphereGeometry(0.24, 12, 8), new MeshBasicMaterial({
     color: 0x000000, side: BackSide, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
   }));
@@ -51,8 +53,19 @@ export class SeatHandoff {
   /** Fades in after any seat change in VR. */
   reveal(now: number) { this.fadeOutAt = now; }
 
+  /** Fades out while the server lines the aircraft up, and back in once it has moved. */
+  cover(active: boolean, now: number) {
+    if (active === (this.coverAt !== undefined)) return;
+    if (active) this.coverAt = now;
+    else {
+      this.coverAt = undefined;
+      this.fadeOutAt = now;
+    }
+  }
+
   reset() {
     this.request = undefined;
+    this.coverAt = undefined;
     this.fadeOutAt = -Infinity;
     this.fade.visible = false;
     this.refresh();
@@ -69,7 +82,8 @@ export class SeatHandoff {
       timedOut = true;
     }
     const request = this.request;
-    const seatOpacity = request ? clamp((now - request.at) / FADE_IN_MS, 0, 1)
+    const darkSince = request?.at ?? this.coverAt;
+    const seatOpacity = darkSince !== undefined ? clamp((now - darkSince) / FADE_IN_MS, 0, 1)
       : clamp(1 - (now - this.fadeOutAt) / FADE_OUT_MS, 0, 1);
     this.fade.visible = immersive && seatOpacity > 0;
     this.fade.material.opacity = seatOpacity;

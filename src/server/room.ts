@@ -5,7 +5,8 @@ import { PoseHistory } from './pose-history.ts';
 import type { HealthCursor } from './objectives/scripted.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, archetypes, seatId } from '../shared/aircraft.ts';
 import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
-import { boundaryClearance, maps, runwayNear, type ServicePoint } from '../shared/maps.ts';
+import { boundaryClearance, maps, runwayNear, type MapDefinition, type ServicePoint } from '../shared/maps.ts';
+import { lineUpOffer, lineUpSpot, serviceRunway } from '../shared/line-up.ts';
 import { mission, missionBlocker, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
 import {
   aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, normalize, ownsAircraft, planProblem,
@@ -72,6 +73,8 @@ export interface Aircraft extends BoundaryRecovery {
   autopilot?: StraightLevel;
   /** Recent poses, so guns fire from the pose each player saw. */
   history: PoseHistory;
+  /** The tick at which a requested line-up moves the aircraft, once the crew's views have faded out. */
+  lineUpAt?: number;
 }
 
 export interface RoomOptions {
@@ -91,8 +94,11 @@ type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'ai
  * one keeps the player's last lag: firing from the current pose instead puts the shot metres ahead of the gun.
  */
 const viewLag = (tick: number, view: number | undefined, previous: number) => view === undefined ? previous : tick + 1 - view;
+/** Time for both crew views to fade out before a line-up moves the aircraft. */
+const LINE_UP_TICKS = Math.round(0.3 * SIM_HZ);
 
-function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service }: Aircraft,
+function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service,
+  lineUpAt }: Aircraft,
   definition: MissionDefinition): AircraftSnapshot {
   const [x, , z] = state.position;
   const [vx, , vz] = state.velocity;
@@ -109,6 +115,7 @@ function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawn
     ...(weapons ? { weapons: { ...weapons } } : {}),
     ...(state.model === 'rotary-wing' && state.landed ? { landed: true as const } : {}),
     ...(service.point ? { service: serviceReadout(service) } : {}),
+    ...(lineUpAt !== undefined ? { liningUp: true as const } : {}),
     ...(state.model === 'rotary-wing' && state.hold ? { rotaryHold: state.hold.anchor ? 'hover' as const : 'altitude' as const } : {}),
     ...(crew ? { crew: { ...crew, ammo: { ...crew.ammo }, readyAt: { ...crew.readyAt } }, headingHold: hold !== null } : {}),
     ...(state.model === 'fixed-wing' ? { aero: { ...state.aero } } : {}),
@@ -712,6 +719,11 @@ export class Room {
         }
         this.reset(aircraft);
         break;
+      case 'line-up':
+        if (message.generation !== aircraft.generation || aircraft.lineUpAt !== undefined) return;
+        if (!this.lineUpRunway(aircraft)) return 'Line up once service is complete, stopped on a friendly runway.';
+        aircraft.lineUpAt = this.tick + LINE_UP_TICKS;
+        return;
       case 'assist':
         aircraft.hold = null;
         if (aircraft.state.model === 'rotary-wing') aircraft.state.hold = undefined;
@@ -786,6 +798,7 @@ export class Room {
     aircraft.service.ticks = 0;
     aircraft.aim = { yaw: 0, pitch: 0 };
     aircraft.generation = this.nextGeneration(aircraft.spawn.id);
+    aircraft.lineUpAt = undefined;
     aircraft.routeLeg = 0;
     aircraft.hold = null;
     aircraft.autopilot = undefined;
@@ -867,6 +880,7 @@ export class Room {
     const halted = Boolean(definition.followsLead && this.strike?.failed);
     const availableService = this.phase === 'flying' ? servicePoints : noService;
     for (const aircraft of this.aircraft.values()) {
+      if (aircraft.lineUpAt !== undefined && this.tick >= aircraft.lineUpAt) this.lineUp(aircraft, map);
       if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || !this.flightRuns)) {
         if (aircraft.crew) aircraft.crew.designation = null;
         this.stats?.trackGap(aircraft);
@@ -950,6 +964,40 @@ export class Room {
   }
 
   private owner() { return this.players.keys().next().value ?? null; }
+
+  /** The runway a serviced aircraft may line up on now, if any ([ADR 61](../../docs/adr/61-line-up-after-service.md)). */
+  private lineUpRunway(aircraft: Aircraft, map: MapDefinition = maps[this.definition.map]) {
+    const { state, service, health } = aircraft;
+    if (this.phase !== 'flying' || state.model !== 'fixed-wing' || !service.point) return undefined;
+    const readout = serviceReadout(service);
+    return lineUpOffer(map, { ...state, service: readout, health }) ? serviceRunway(map, readout) : undefined;
+  }
+
+  /**
+   * Moves a serviced aircraft to its runway's start, facing the way it already points, at idle with the brakes on.
+   * It keeps its health, ammunition and completed service. A new generation tells clients the pose jumped.
+   */
+  private lineUp(aircraft: Aircraft, map: MapDefinition) {
+    aircraft.lineUpAt = undefined;
+    const runway = this.lineUpRunway(aircraft, map);
+    const { state, config } = aircraft;
+    if (!runway || state.model !== 'fixed-wing' || config.model !== 'fixed-wing') return;
+    const { x, z, heading } = lineUpSpot(runway, state.orientation);
+    state.position[0] = x;
+    state.position[1] = runway.surface + config.aerodynamics.gearHeight;
+    state.position[2] = z;
+    state.velocity[0] = state.velocity[1] = state.velocity[2] = 0;
+    state.angularVelocity[0] = state.angularVelocity[1] = state.angularVelocity[2] = 0;
+    orientationFromEuler(0, heading, 0, state.orientation);
+    state.throttle = state.power = 0;
+    state.takeoffSurface = undefined;
+    state.aero = { angleOfAttack: 0, sideslip: 0, loadFactor: 1, stall: 'normal', onRunway: true };
+    aircraft.hold = null;
+    aircraft.history.clear();
+    aircraft.generation = this.nextGeneration(aircraft.spawn.id);
+    if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
+    this.stats?.event('line-up', { aircraft: aircraft.spawn.id, site: aircraft.service.point!.label, position: state.position });
+  }
 
   /**
    * The crew's tracked poses, for each other's figures. Only a two-seater whose crew share a cabin carries them,

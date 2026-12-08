@@ -3,12 +3,13 @@ import type { SeatCapabilities, SeatSwitchOffer } from './seat-context.ts';
 /**
  * The frequent in-flight actions. Each is a flush switch built into a cockpit console, a key on desktop and, in VR,
  * a controller button, except the moving map's MODE and RANGE, which are touch and keys only ([ADR 38](../../docs/adr/38-cockpit-map.md)).
- * Everything else is on the crew screen ([ADR 29](../../docs/adr/29-control-panels.md)).
+ * Everything else is on the crew screen ([ADR 29](../../docs/adr/29-control-panels.md)). LINE UP is a prompt on the map's
+ * face, the crew screen and a key ([ADR 61](../../docs/adr/61-line-up-after-service.md)).
  */
 export const panelSwitches = ['assist', 'hold', 'drop', 'zoom', 'map-mode', 'map-range'] as const;
 export type PanelSwitch = typeof panelSwitches[number];
 /** Every action a seat can take from a console switch, the crew screen, the desktop panel or a key. */
-export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gunner-help' | 'lobby' | 'switch-seat';
+export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gunner-help' | 'lobby' | 'switch-seat' | 'line-up';
 export type CockpitAction = SwitchAction | 'view' | 'cycle' | 'launch' | 'detonate' | 'map';
 
 /** The read-only seat state shared by input, the cockpit and the flight panel. */
