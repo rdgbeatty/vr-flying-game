@@ -4,11 +4,12 @@ import {
   type Vec3,
 } from './flight-math.ts';
 import type { FixedWingState, FlightCommand } from './flight-state.ts';
-import { airstrip, checkRunwayContact, rollAlongRunway, takeoffPitch, type Runway } from './runway.ts';
+import { airstrip, checkRunwayContact, liftoffSpeed, rollAlongRunway, takeoffPitch, type Runway } from './runway.ts';
 
 const SEA_LEVEL_DENSITY = 1.225;
 const dynamicPressure = (speed: number) => 0.5 * SEA_LEVEL_DENSITY * speed ** 2;
 const takeoffPitchRateLimit = radians(5.5);
+const departureClimbAngle = radians(12);
 type Aerodynamics = FixedWingDefinition['aerodynamics'];
 
 interface Trim {
@@ -65,6 +66,12 @@ function coefficients(config: Aerodynamics, alpha: number, beta: number) {
   return { lift, drag, separation };
 }
 
+/** The departure ends with height above the field, or once a low departure reaches cruise speed. */
+function departureRelease(state: FixedWingState, config: Aerodynamics, speed: number) {
+  const height = state.position[1] - (state.takeoff?.surface ?? state.position[1]);
+  return Math.max(clamp((height - 30) / 70, 0, 1), clamp((speed - config.cruiseSpeed) / 6, 0, 1));
+}
+
 function applyMoments(
   state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition,
   speed: number, alpha: number, beta: number, separation: number, bank: number, dt: number,
@@ -84,17 +91,22 @@ function applyMoments(
   let pitchRateLimit = 0;
   if (state.takeoff) {
     const height = state.position[1] - state.takeoff.surface;
-    const normalBlend = clamp((height - 30) / 70, 0, 1);
-    pitchRateLimit = clamp((50 - height) / 20, 0, 1);
+    const release = departureRelease(state, config, speed);
+    pitchRateLimit = Math.min(clamp((50 - height) / 20, 0, 1), 1 - release);
     // A sustained pull supports the climb without asking for a second rotation just above the pavement.
-    pitchSurface -= Math.max(0, pitchSurface) * (state.assist ? 0.88 : 0.45) * (1 - normalBlend);
+    pitchSurface -= Math.max(0, pitchSurface) * (state.assist ? 0.88 : 0.45) * (1 - release);
     if (state.assist) {
+      // Steer the flight path toward a climb that flattens as speed falls toward lift-off speed.
       const climbBlend = clamp(state.takeoff.elapsed / 1.5, 0, 1);
-      const climbLift = 1.12 * config.mass * GRAVITY - config.maxThrust * state.power * Math.sin(alpha);
+      const minimumSpeed = liftoffSpeed(config);
+      const path = Math.asin(clamp(state.velocity[1] / Math.max(speed, 1)));
+      const targetPath = departureClimbAngle * clamp((speed - 0.95 * minimumSpeed) / (0.25 * minimumSpeed), 0, 1);
+      const climbLoad = Math.cos(path) + clamp(0.9 * (targetPath - path), -0.1, 0.12);
+      const climbLift = climbLoad * config.mass * GRAVITY - config.maxThrust * state.power * Math.sin(alpha);
       const climbTrim = clamp((climbLift / Math.max(pressureArea, 1) - config.zeroAngleLift) / config.liftSlope,
         cruiseTrim, takeoffPitch);
       const departureTrim = state.takeoff.rotationPitch + (climbTrim - state.takeoff.rotationPitch) * climbBlend;
-      trimAngle = departureTrim + (cruiseTrim - departureTrim) * normalBlend;
+      trimAngle = departureTrim + (cruiseTrim - departureTrim) * release;
     }
   }
   const authority = 1 - 0.64 * separation;
@@ -143,7 +155,7 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   const right = rotateVector(state.orientation, 1, 0, 0);
   const up = rotateVector(state.orientation, 0, 1, 0);
   const speed = Math.hypot(...state.velocity);
-  if (state.takeoff && (command.throttle < 0.75 || state.position[1] - state.takeoff.surface >= 100)) {
+  if (state.takeoff && (command.throttle < 0.75 || departureRelease(state, config, speed) >= 1)) {
     state.takeoff = undefined;
   }
   const airDirection: Vec3 = speed > 1e-6

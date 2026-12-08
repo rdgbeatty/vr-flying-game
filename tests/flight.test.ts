@@ -8,7 +8,7 @@ import {
   bankAngle, clamp, GRAVITY, KNOTS_PER_MPS, orientationFromEuler, radians, rotateVector,
 } from '../src/shared/flight-math.ts';
 import type { FixedWingState, FlightCommand } from '../src/shared/flight-state.ts';
-import { airstrip } from '../src/shared/runway.ts';
+import { airstrip, liftoffSpeed } from '../src/shared/runway.ts';
 import { maps } from '../src/shared/maps.ts';
 
 const trainer = aircraftDefinitions.trainer;
@@ -265,6 +265,69 @@ test('each fixed-wing airframe rotates smoothly and clears Ridge Strip before th
       }
       assert.ok(lifted && cleared && state.position[1] - runway.surface >= 30, context);
     }
+  }
+});
+
+test('a hands-off ASSIST departure climbs past 100 m without sinking or slowing toward a stall', () => {
+  const { servicePoints, terrain } = maps['hollow-coast'];
+  const ridge = servicePoints.find(point => point.label === 'Ridge Strip');
+  assert.ok(ridge?.kind === 'runway');
+  const { runway } = ridge;
+  for (const archetype of archetypes) {
+    const definition = aircraftDefinitions[archetype];
+    if (definition.model !== 'fixed-wing') continue;
+    // The south threshold departs toward ground that rises 34 m above the runway within 400 m of its end.
+    const state = spawnFixedWing({ id: archetype, archetype, heading: 0,
+      position: [runway.x, runway.surface + definition.aerodynamics.gearHeight, runway.z + runway.length / 2 - 2] }, definition);
+    state.orientation = orientationFromEuler(0, 0, 0);
+    state.velocity = [0, 0, 0];
+    state.power = 0;
+    state.aero.onRunway = true;
+    const command = neutralFlight(1);
+    let lifted = false, peak = 0, maxPitch = 0, minSpeed = Infinity;
+    for (let tick = 0; tick < 60 / STEP; tick++) {
+      assert.equal(stepFlight(state, command, definition, STEP, runway, terrain), false, archetype);
+      if (!state.aero.onRunway) lifted = true;
+      if (!lifted) continue;
+      const height = state.position[1] - runway.surface;
+      peak = Math.max(peak, height);
+      assert.ok(peak - height < 2, `${archetype}: sank ${(peak - height).toFixed(1)} m in the climb-out`);
+      maxPitch = Math.max(maxPitch, pitch(state));
+      minSpeed = Math.min(minSpeed, speed(state));
+      if (height >= 100) break;
+    }
+    assert.ok(peak >= 100, `${archetype}: reached ${peak.toFixed(0)} m`);
+    assert.ok(maxPitch < radians(22), `${archetype}: pitched to ${(maxPitch * 180 / Math.PI).toFixed(1)} degrees`);
+    assert.ok(minSpeed > liftoffSpeed(definition.aerodynamics), `${archetype}: slowed to ${minSpeed.toFixed(1)} m/s`);
+  }
+});
+
+test('a low full-throttle departure ends the takeoff limits once it passes cruise speed', () => {
+  const { servicePoints, terrain } = maps['hollow-coast'];
+  const field = servicePoints.find(point => point.label === 'North Field');
+  assert.ok(field?.kind === 'runway');
+  const { runway } = field;
+  for (const archetype of archetypes) {
+    const definition = aircraftDefinitions[archetype];
+    if (definition.model !== 'fixed-wing') continue;
+    const state = spawnFixedWing({ id: archetype, archetype, heading: 0,
+      position: [runway.x, runway.surface + definition.aerodynamics.gearHeight, runway.z + runway.length / 2 - 2] }, definition);
+    state.orientation = orientationFromEuler(0, 0, 0);
+    state.velocity = [0, 0, 0];
+    state.power = 0;
+    state.aero.onRunway = true;
+    const command = neutralFlight(1);
+    let released = -1;
+    // Level off 25 m above the field, over the sea beyond North Field, and stay there at full throttle.
+    for (let tick = 0; tick < 60 / STEP && released < 0; tick++) {
+      const height = state.position[1] - runway.surface;
+      command.pitch = height < 20 && tick * STEP < 25 ? 0 : clamp(-0.08 * (height - 25) - 0.1 * state.velocity[1]);
+      assert.equal(stepFlight(state, command, definition, STEP, runway, terrain), false, archetype);
+      if (!state.aero.onRunway && state.takeoff === undefined) released = tick * STEP;
+    }
+    assert.ok(released > 0, `${archetype}: the takeoff limits never ended`);
+    assert.ok(speed(state) < definition.aerodynamics.cruiseSpeed + 8, archetype);
+    assert.ok(state.position[1] - runway.surface < 100, archetype);
   }
 });
 

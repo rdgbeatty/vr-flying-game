@@ -65,6 +65,9 @@ function clearAirData(state: FixedWingState) {
 
 const runwayForward: Vec3 = [0, 0, 0];
 export const takeoffPitch = radians(14);
+/** The speed at which the wing supports the aircraft at the full rotation pitch. */
+export const liftoffSpeed = (config: FixedWingDefinition['aerodynamics']) => Math.sqrt(GRAVITY /
+  (0.5 * 1.225 * config.wingArea / config.mass * (config.zeroAngleLift + config.liftSlope * takeoffPitch)));
 const taxiSpeed = 8;
 const maxRotationRate = radians(5);
 const automaticRotationRate = radians(4);
@@ -112,8 +115,7 @@ export function rollAlongRunway(state: FixedWingState, command: FlightCommand, d
 
   const liftPerSpeedSquared = 0.5 * 1.225 * config.wingArea / config.mass;
   // Begin rotation below the speed at which the wing can support the aircraft at 14°.
-  const rotationSpeed = 0.85 * Math.sqrt(GRAVITY /
-    (liftPerSpeedSquared * (config.zeroAngleLift + config.liftSlope * takeoffPitch)));
+  const rotationSpeed = 0.85 * liftoffSpeed(config);
   const previousPitch = Math.asin(clamp(forward[1]));
   const damping = Math.exp(-5 * dt);
   let pitch = previousPitch * damping;

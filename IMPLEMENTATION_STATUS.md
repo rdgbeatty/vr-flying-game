@@ -9,7 +9,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 ### Phase 10 headset playtest
 
 - **Mission run stats (ADR 56).** On the next two-player Theater strike, check that both seats can read the debrief without leaning. Compare the copied run ID, service stop and site timings against your notes and the owner timeline. [Playtest guide](docs/guides/headset-playtest.md#mission-run-stats)
-- **Takeoff and ground roll (ADR 57).** In the Bulwark, land at Ridge Strip and go to idle after touchdown. Note where the aircraft stops and how the brakes build. Taxi and line up near the threshold, then take off in ASSIST with the stick centered. Repeat with back pressure. From the pilot seat, check that the nose rises gradually and that the view carries smoothly from the runway into the climb. If you taxi to the pavement edge, check that the aircraft stops and can turn back. [ADR 57](docs/adr/57-takeoff-and-ground-roll.md)
+- **Takeoff and ground roll (ADR 57).** In the Bulwark, land at Ridge Strip and go to idle after touchdown. Note where the aircraft stops and how the brakes build. Taxi and line up near the threshold, then take off in ASSIST with the stick centered. Repeat with back pressure. From the pilot seat, check that the nose rises gradually, that the view carries smoothly from the runway into the climb, and that the hands-off climb holds steady to 100 m without sagging. Then depart Ridge Strip toward the rising ground to the south. If you taxi to the pavement edge, check that the aircraft stops and can turn back. [ADR 57](docs/adr/57-takeoff-and-ground-roll.md)
 
 ### Phase 9 headset playtest
 
