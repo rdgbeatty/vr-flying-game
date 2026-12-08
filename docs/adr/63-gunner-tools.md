@@ -39,6 +39,18 @@
 - **Transitional A/X.** A/X still cycles the Pulse and glide until their grab tools exist ([10.8.2 and 10.8.3](../phase-10-plan.md#1082-the-seeker-replaces-the-pulse)).
 - **The other stations.** The Kestrel and the Portside get the designator in [10.8.4](../phase-10-plan.md#1084-the-designator-in-the-kestrel-and-the-portside).
 
+**AI decision.** Range readouts ([10.8.1](../phase-10-plan.md#1081-range-readouts)):
+- **The turret sight** shows the distance from the barrel to the impact point beside the ring, in the ring's colour, with the designator's `RangeLabel`. It shows in every gunner station with a gun, including the Burst cannon. It hides when the ring fades past the gun's 480 m. The pilot's sight shows no range.
+- **The glide cue.** With the glide bomb selected and a target locked, the same label shows the distance to the locked target. It is green while a bomb launched now can reach the target and amber while it cannot. [`glideReach`](../../src/shared/weapons.ts) gives the rule: the bomb cannot climb, dives no steeper than 65° and is lost after 1200 m. Its 29 m blast counts a landing that far past the target. A test launches unsteered bombs to check the rule against the server's flight.
+- **When it turns amber.** The lock reaches only 480 m, so today amber usually means the target is too nearly below. For example, the truck is 70° below in a 30° dive. In level flight, the nose's 55° of depression cannot lock a target that steep. The 1200 m limit matters once the long-range glide bomb arrives in 10.9.
+- **Cost.** It adds one label to the gunner's sight: two draw calls across both eyes. It allocates nothing per frame, and its texture redraws only when the 10 m step or the colour changes. The protocol is unchanged.
+
+IWER screenshots of a Bulwark nose gunner are in [phase-10-evidence](../phase-10-evidence/), with names starting `range-`. They show:
+- the turret on a truck at 110 m, with a green range;
+- the turret on open ground at 230 m, with a gold range;
+- the glide bomb locked on a truck at 270 m, with a green range;
+- the same truck 70° below in a dive, with an amber range at 310 m.
+
 **Verification.** [`tests/laser.test.ts`](../../tests/laser.test.ts) covers:
 - the ray's wire format;
 - the seat-to-world frames;

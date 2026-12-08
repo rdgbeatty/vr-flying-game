@@ -66,6 +66,17 @@ export const bombRadius = 29;
 export const glideFlight = {
   speed: 60, turnRate: radians(25), minPitch: radians(-65), seconds: 20, radius: bombRadius,
 };
+const glideSlope = Math.tan(-glideFlight.minPitch);
+/**
+ * Whether a glide bomb launched `height` metres above a target and `distance` metres from it across the ground can
+ * strike it. The bomb cannot climb, dives no steeper than `minPitch` and flies `speed` × `seconds` before it is lost.
+ * Its blast reaches `radius`, so a dive that lands that far past the target, or a flight that ends that far short of it,
+ * still counts. The gunner's glide cue shows this for the locked target (ADR 63).
+ */
+export function glideReach(height: number, distance: number) {
+  const { speed, seconds, radius } = glideFlight;
+  return height >= 0 && height <= (distance + radius) * glideSlope && Math.hypot(height, distance) <= speed * seconds + radius;
+}
 /**
  * The laser missile flies to the designator's dot ([ADR 63](../../docs/adr/63-gunner-tools.md)). `reach` is the
  * farthest dot it can be launched at, about 4 s of flight. The designator measures range out to `designatorRange`,

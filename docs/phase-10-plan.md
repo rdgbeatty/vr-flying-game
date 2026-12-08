@@ -13,7 +13,7 @@
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
-| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live; briefs 10.8.1–10.8.5 open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Designator live; 10.8.1 done; briefs 10.8.2–10.8.5 open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
@@ -373,6 +373,8 @@ The designator is live in the Bulwark nose. The briefs below cover the rest. Eac
 - With the glide bomb selected, a cue shows whether a locked target is within glide reach. Reach depends on height: the bomb flies at 60 m/s for 20 s and descends at no more than 65°. The cue is green when the target is in reach and amber when it is not.
 - **Files.** `gun-sight.ts`, `laser-view.ts`, and a shared `glideReach(height, distance)` helper in `src/shared/weapons.ts`.
 - **Done when.** A test covers `glideReach`, IWER screenshots show both readouts, and the browser regression passes.
+
+**Done, 8 December,** on `p10/gunner-tools-range`, by Claude. ADR 63 records the decisions and the `range-` screenshots. The protocol is unchanged, so no Worker deploy is needed.
 
 ### 10.8.2 The Seeker replaces the Pulse
 

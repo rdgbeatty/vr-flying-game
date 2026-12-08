@@ -698,8 +698,16 @@ class FlightGame {
       const crew = flight.crew;
       const ammo = crew?.weapon === 'turret' || crew?.weapon === 'burst' ? crew.ammo[crew.weapon] : undefined;
       this.sight.turret(aircraft, velocity, turret, yaw, pitch, ammo, terrain, this.world.camera, targets,
-        fireBlocked(turret, yaw, pitch), Boolean(crew?.designation));
+        fireBlocked(turret, yaw, pitch), Boolean(crew?.designation),
+        crew?.weapon === 'glide' ? this.lockedTarget(strike.targets, crew.designation) : undefined);
     }
+  }
+
+  /** Where the target the gunner has locked is drawn, for the glide cue. */
+  private lockedTarget(targets: readonly { id: string }[], designation: string | null) {
+    if (!designation) return undefined;
+    for (let i = 0; i < targets.length; i++) if (targets[i].id === designation) return this.range.gunTargets[i]?.position;
+    return undefined;
   }
 
   /**

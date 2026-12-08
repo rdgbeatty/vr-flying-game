@@ -4,7 +4,7 @@ import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, fireBlocked, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
-import { glideFlight, type CrewAction } from '../src/shared/weapons.ts';
+import { glideFlight, glideReach, type CrewAction } from '../src/shared/weapons.ts';
 const crewMounts = aircraftDefinitions.bulwark.crewMounts;
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
@@ -149,7 +149,8 @@ test('Pulse keeps its lock-and-launch timing and acquires another live target af
   assert.equal(state().crew!.designation, 'east-2', 'the next eligible target acquires lock');
 });
 
-function glideRange(position: Vec3, pitch: number) {
+/** Locks with the aim at `lockPitch`, then launches a Glide at `pitch`, within the lock's release cone. */
+function glideRange(position: Vec3, pitch: number, lockPitch = pitch) {
   const range = new StrikeRange('crew');
   const crew = loadCrew(crewMounts);
   crew.weapon = 'glide';
@@ -157,7 +158,7 @@ function glideRange(position: Vec3, pitch: number) {
     orientation: [0, 0, 0, 1] as [number, number, number, number], throttle: 0.5, assist: true };
   const mount = { ...aircraftDefinitions.bulwark.aimMount, position: [0, 0, 0] as Vec3 };
   const aim = { yaw: 0, pitch };
-  range.updateLock('blue', pose, mount, aim, crewMounts, crew);
+  range.updateLock('blue', pose, mount, { yaw: 0, pitch: lockPitch }, crewMounts, crew);
   assert.ok(crew.designation, 'the launch ray locks a game target');
   range.fireCrew('blue', pose, mount, aim, crewMounts, crew, 0, false);
   const snapshot = () => range.snapshot(null);
@@ -181,6 +182,27 @@ test('steering a flown Glide left lands left of the same unsteered shot', () => 
   assert.ok(Math.abs(straight[1]) < 1e-9 && Math.abs(left[1]) < 1e-9);
   assert.ok(left[0] < straight[0] - 25, 'world -X is left of the initial -Z heading');
   assert.deepEqual(land(-1), left, 'the same steps and commands produce the same impact');
+});
+
+test('glideReach agrees with where an unsteered Glide aimed at its target strikes', () => {
+  // The gunner's cue for a locked target: the bomb cannot climb, dives at most 65° and flies 1200 m, and its blast
+  // covers a landing up to 29 m past the target.
+  assert.ok(glideReach(150, 200) && glideReach(0, 300), 'a shallow dive or a level run reaches');
+  assert.ok(glideReach(280, 120), 'a 67° line still lands within the blast');
+  assert.ok(!glideReach(280, 60), 'a target almost below is too steep');
+  assert.ok(!glideReach(-5, 100), 'a target above the bomb is out of reach');
+  assert.ok(glideReach(400, 1150) && !glideReach(400, 1200), 'the flight ends after 1200 m plus the blast');
+
+  const [x, y, z] = strikeTargets[0].position;
+  const strikes = (height: number, distance: number) => {
+    // Lock on the target's marker, then aim the launch at its base.
+    const { range, snapshot } = glideRange([x, y + height, z + distance], -Math.atan2(height, distance),
+      -Math.atan2(height - targetMarkerHeight, distance));
+    for (let tick = 1; tick <= glideFlight.seconds * SIM_HZ && snapshot().glides; tick++) range.step(tick);
+    return snapshot().targets.some(({ health }, index) => health < (strikeTargets[index].crewHealth ?? strikeTargets[index].health));
+  };
+  assert.ok(strikes(150, 200), 'in reach, the bomb strikes the locked target');
+  assert.ok(!strikes(280, 60), 'too steep, the bomb overshoots at its steepest dive');
 });
 
 test('a level Glide expires on its timeout tick', () => {

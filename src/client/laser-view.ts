@@ -20,7 +20,8 @@ import { cueReady } from './objective-views.ts';
 // snapshot, but only the gunner reads the range: the owner keeps the gunner's numbers off the pilot's displays.
 
 const beamRed = 0xff3a2a;
-const beyondReach = 0xffb35c;
+/** The amber of a mark beyond a weapon's reach: the designator's dot and the glide cue. */
+export const beyondReach = 0xffb35c;
 /** The beam's half-width per metre of length: a cone from the lens, about 0.1° wide seen from behind it. */
 const beamSpread = 0.0009;
 /** The dot and label keep a constant angular size, sized in metres at this distance, like the gun sight. */
@@ -104,22 +105,25 @@ class Beam {
   hide() { this.root.visible = false; }
 }
 
-/** The range beside the gunner's dot, redrawn only when its 10 m step changes. */
-class RangeLabel {
+/**
+ * A range beside a gunner's mark, redrawn only when its 10 m step or colour changes: the designator's dot, and the
+ * turret sight's ring. The plane starts just right of the mark it is placed on.
+ */
+export class RangeLabel {
   readonly mesh: Mesh;
   private readonly canvas = document.createElement('canvas');
   private readonly texture: CanvasTexture;
   private shown = -1;
   private color = -1;
 
-  constructor() {
+  constructor(name: string) {
     this.canvas.width = 256;
     this.canvas.height = 64;
     this.texture = new CanvasTexture(this.canvas);
     this.mesh = new Mesh(new PlaneGeometry(0.24, 0.06).translate(0.144, 0.03, 0), new MeshBasicMaterial({
       map: this.texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
     }));
-    this.mesh.name = 'Designator range';
+    this.mesh.name = name;
     this.mesh.renderOrder = 1001;
     this.mesh.frustumCulled = false;
   }
@@ -149,7 +153,7 @@ export class LaserView {
   private readonly mate: Object3D;
   private readonly ownBeam = new Beam('Own designator');
   private readonly mateBeam = new Beam('Crewmate designator');
-  private readonly label = new RangeLabel();
+  private readonly label = new RangeLabel('Designator range');
   private readonly lens = new Vector3();
   private readonly direction = new Vector3();
   private readonly eye = new Vector3();

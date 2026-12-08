@@ -16,6 +16,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Firing.** Launch with the trigger and keep the dot on an AA gun while the pilot dodges. The missile should follow the dot and kill the gun with one hit. Then let go of the designator in flight: the missile should fly on and miss.
   - **Labels and lamps.** Can the gunner read LASER on top and the two lamps on the back, and do the lamps go out as missiles are spent?
   - **The pilot's view.** Does the pilot see the beam leave the nose and the dot on the ground, and does that help the crew talk about the target? The nose station sits under the pilot's panel, so the pilot cannot see the gunner's figure holding the designator. Is the beam enough, or should the Bulwark show the tool some other way?
+  - **Range readouts (10.8.1).** Is the range beside the turret ring readable while the pilot manoeuvres, and does it help choose when to fire? Select the glide bomb and lock a target. Is the green range easy to tell from the amber one? Ask the pilot to fly over the target and check whether the cue turns amber when the target is nearly below. Try the Portside and the Lantern ball too: their gun sights show the range as well.
 
   [ADR 63](docs/adr/63-gunner-tools.md)
 - **Pilot bombing (ADR 62).** Fly Low-level strike in the Bulwark, then Theater strike as a crew.
