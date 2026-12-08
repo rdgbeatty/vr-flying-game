@@ -6,7 +6,7 @@
 
 | Task | Kind and agent | Depends on | ADR | Status |
 | --- | --- | --- | --- | --- |
-| [10.1 Run stats](#101-run-stats) | Technical · Codex | — | 56 | Open, **first** |
+| [10.1 Run stats](#101-run-stats) | Technical · Codex | — | 56 | Live |
 | [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Open |
 | [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Open |
 | [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Open |
@@ -134,6 +134,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 - Retry starts fresh, room closure emits once, committed batches survive a restart, and the log meets its size limit.
 - Typecheck, Node tests, strike benchmark and two-browser regression pass. Desktop and IWER screenshots show the debrief.
 - The release verifies the Worker with two clients and finds the run ID in Cloudflare Observability and the owner export.
+
+**Released.** The protocol 22 client and Worker are live. The production two-client check recorded one Theater strike attempt, received the same summary in both clients, and retrieved its trace using the owner export credential. The matching `mission-run` event appeared in the Worker logs. [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/47966772139)
 
 ## 10.2 Takeoff and ground roll
 

@@ -16,6 +16,8 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It maps the modules and
 
 Run automated tests locally. Start a local server for browser or emulation tests that need one, then stop it when testing is complete. Commit and push game changes to `main` and verify that the GitHub Pages deployment succeeds before handing off for owner playtesting. The owner tests on physical headsets at `https://flight.ryanbeatty.net`. The Pages workflow runs only for changes to the paths listed in `.github/workflows/deploy-pages.yml`.
 
+Use the [mission run export guide](docs/guides/headset-playtest.md#mission-run-stats) to retrieve production playtest traces. It shows how to inject the owner's local credential into the export command.
+
 ## IWSDK essentials
 
 - Import Three.js from `@iwsdk/core`, never from `three`. The exception is `import type` from `three/addons/...`.

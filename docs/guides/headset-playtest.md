@@ -41,7 +41,13 @@ After an attempt, the room page and the cockpit show elapsed time, outcome, obje
 
 In Cloudflare, open **Workers & Pages → flight-sandbox-api → Observability** and filter for `mission-run`. Look for the run ID from the debrief. Export the filtered results as CSV for a playtest you want to keep. Locally, the same structured event is written to the headset diagnostics JSONL file. The detailed archive is retained for 30 days and can be exported separately.
 
-The owner export uses the `FLIGHT_RUN_EXPORT_TOKEN` Worker secret. Provision it with `npx wrangler secret put FLIGHT_RUN_EXPORT_TOKEN` during release and keep the same value in your shell environment. For a standalone local preview, set the variable before starting the server and pass its loopback base URL to each command. The local archive is in `.iwsdk/diagnostics/runs-<port>.sqlite`. IWSDK development writes `runs-dev-<port>.sqlite`. To export a development run, stop IWSDK and point the standalone preview at that database with `--run-archive-db`.
+The owner export uses a read-only bearer credential named `FLIGHT_RUN_EXPORT_TOKEN`. Cloudflare Worker Secrets holds the server's copy. On the owner's WSL machine, agents running under the owner's account can load the client copy directly into the export command from the private file `~/.config/flight-sandbox/owner-export.env`. Keep the credential value out of chat, Git, and command output.
+
+```bash
+node --env-file="$HOME/.config/flight-sandbox/owner-export.env" --experimental-strip-types scripts/mission-runs.ts list --mission theater-strike
+```
+
+For a standalone local preview, set a local token before starting the server and pass its loopback base URL to each command. The local archive is in `.iwsdk/diagnostics/runs-<port>.sqlite`. IWSDK development writes `runs-dev-<port>.sqlite`. To export a development run, stop IWSDK and point the standalone preview at that database with `--run-archive-db`.
 
 ```bash
 npm run mission-runs -- list --mission theater-strike --since 2026-12-06
