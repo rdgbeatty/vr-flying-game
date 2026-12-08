@@ -120,14 +120,15 @@ test('retained lock and release both require a clear sightline to the hull', () 
 });
 
 test('bomb sight and authoritative drop agree on early building impact', () => {
-  const from = pose([64,25,64]), mount = trainer.weaponMounts!;
+  const from = { ...pose([64,25,64]), velocity: [0,0,-30] as Vec3 }, mount = trainer.weaponMounts!;
   const range = new StrikeRange('range', 'standard', 0, undefined, terrain);
   range.fire('bomb','blue',from,mount,loadWeapons(mount,'range'),0);
   const [drop] = range.snapshot(null).drops;
-  const landing = bombLanding(drop.from, [0,0,-1], terrain);
+  const landing = bombLanding(drop.from, from.velocity, terrain);
   assert.deepEqual(drop.to, landing.to);
   near(drop.to[2], 18);
-  assert.ok(drop.impact < 35);
+  // Falling the full 25 m to open ground would take about 67 ticks.
+  assert.ok(drop.impact < 60);
   for (let tick = 1; tick <= drop.impact; tick++) range.step(tick);
   assert.deepEqual(range.snapshot(null).events.at(-1)?.position, drop.to);
 });

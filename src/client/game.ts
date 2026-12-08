@@ -9,7 +9,7 @@ import type { GlidePose } from '../shared/strike.ts';
 import {
   aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition,
 } from '../shared/aircraft.ts';
-import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
+import { dropAvailable, switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
 import { CrewFigure } from './crew-figure.ts';
@@ -395,7 +395,7 @@ class FlightGame {
         }
         return;
       case 'drop':
-        if (this.enabled() && switchVisible(this.controls, 'drop') && flight?.weapons) {
+        if (this.enabled() && dropAvailable(this.controls) && flight?.weapons) {
           this.session.send({ type: 'drop', seq: this.session.nextSequence(), generation: flight.generation });
         }
         return;

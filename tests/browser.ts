@@ -309,6 +309,7 @@ async function remainingScenarios() {
   await aimTrainers([() => 0], () => bTrace.latest()?.strike?.targets[0].health === 0,
     'Blue should destroy the first west target using its gun');
   await a.keyboard.up('Space');
+  // From about 43 m at 44 m/s the bomb falls for about 4.6 s and lands about 200 m ahead, on east-2 (ADR 62).
   await until('Orange should approach its bomb window', () =>
     (craft(bTrace, 'orange')?.position[2] ?? 0) < -145);
   await b.keyboard.press('b');
@@ -317,9 +318,9 @@ async function remainingScenarios() {
     (event) => event.kind === 'impact' && event.aircraftId === 'orange'));
   const strikeDamage = await until('Both pilots should see the ground strike results', () => {
     const snapshot = bTrace.latest();
-    return snapshot?.strike?.targets[0].health === 0 && snapshot.strike.targets[1].health === 0 ? snapshot : undefined;
+    return snapshot?.strike?.targets[0].health === 0 && snapshot.strike.targets[3].health === 0 ? snapshot : undefined;
   });
-  assert.equal(strikeDamage.strike?.score, 200);
+  assert.equal(strikeDamage.strike?.score, 250);
   const match = await until('Host should receive the same damage tick', () => aTrace.atTick(strikeDamage.tick));
   assert.deepEqual(match.strike, strikeDamage.strike);
   await retry(a);

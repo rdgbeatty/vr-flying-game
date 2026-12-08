@@ -228,7 +228,9 @@ export class MapModel {
       const own = contents.aircraft.find(craft => craft.own);
       if (own) contents.route.sort((a, b) => distanceSquared(own, a) - distanceSquared(own, b));
       const closest = contents.route[0];
-      if (closest) contents.pilotObjective = `${closest.label} · ${closest.objective}`.toUpperCase();
+      if (closest) {
+        contents.pilotObjective = strikeProgress(strike, false, true, `${closest.label} · ${closest.objective}`).toUpperCase();
+      }
     }
     // Keep the stage's navigation gates, such as the convoy's destination, after the active objective sites.
     const tracked = stage?.trackSites && Object.values(stage.trackSites);

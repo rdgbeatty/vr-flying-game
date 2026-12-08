@@ -2,7 +2,7 @@ import { copyRunStats } from './copy-run-stats.ts';
 import { runSummaryLines } from './run-summary-text.ts';
 import { rotateVector } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import { switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
+import { dropAvailable, switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CrewMenu, type CrewMenuActions } from './cockpit-menu.ts';
 import { element } from './dom.ts';
 import {
@@ -164,7 +164,7 @@ export class FlightPanel {
     element('station').textContent = stationTitle(definition, station, capabilities);
     element('strike-panel').hidden = !showsStrikePanel(capabilities);
     for (const action of ['drop', 'hold', 'zoom'] as const) {
-      element(action).hidden = !switchVisible(controls, action);
+      element(action).hidden = action === 'drop' ? !dropAvailable(controls) : !switchVisible(controls, action);
     }
     element('drop').textContent = dropLabel(capabilities);
     element('hold').textContent = holdLabel(capabilities, flight);

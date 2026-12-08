@@ -10,9 +10,9 @@
 | [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Live |
 | [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Live |
 | [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Live |
-| [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Open |
+| [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Ready for release · [ADR 60](adr/60-site-objectives.md) |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
-| [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Open |
+| [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
@@ -297,6 +297,13 @@ From the interview and the playtest notes, 4–6 December 2026.
 - **Reach.** Check each candidate with **Stick on left**.
 
 **Done when.** The ADR records the owner's choices, a prototype has been tried in IWER, and the chosen design is implemented, or briefed for Codex.
+
+**Owner choice, 8 December.** Dive delivery: bombs keep the aircraft's speed and fall under gravity, so a dive brings the ring into the forward view. The throttle hand's trigger releases a bomb, and A/X stays as a backup. The count and cooldown go on the weapons plate. The IWER prototype showed that real gravity hides the ring behind the Bulwark's objective strip, so bombs fall at an arcade 4 m/s². A 30–40° dive from 60–100 m then shows the ring just above the strip, and a level drop from 100 m lobs about 500 m. Crew pilots could not drop at all before this change: the client only sent drops from seats with a BOMB switch. [ADR 62](adr/62-pilot-bombing.md)
+
+**Released, 8 December.**
+- The protocol 24 Worker and client are live. Production accepted protocol 24 before the client was published, and the production two-client check passed.
+- The browser regression's strike step now bombs east-2, the far target, instead of east-1.
+- [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48072611577)
 
 ## 10.8 Gunner weapons as tools
 

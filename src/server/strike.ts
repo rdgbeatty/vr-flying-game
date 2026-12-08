@@ -251,7 +251,7 @@ export class StrikeRange {
     } else {
       const id = this.event(tick, 'drop', aircraftId, from);
       const landing = payload ? { to: [...this.objective.payloadTarget!] as Vec3, ticks: 35 } :
-        bombLanding(from, heading, this.terrain);
+        bombLanding(from, pose.velocity, this.terrain);
       this.drops.push({
         id, from, to: landing.to, start: tick, impact: tick + landing.ticks, aircraftId, damage: mount.damage, stats: this.stats?.fire(aircraftId, 'pilot', mount.id, id, from, false), ...(payload ? { style: 'payload' as const } : {}),
       });

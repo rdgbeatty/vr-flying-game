@@ -38,24 +38,25 @@ function setup(activity: 'strike' | 'range') {
 
 test('strike applies damage and score once, completes, and resets only on a current host request', () => {
   const { room, snapshot, aircraft, flight, drop, step, restart } = setup('strike');
-  while (aircraft('orange').position[2] > -147) {
+  // A level drop from about 43 m at 44 m/s falls for about 4.6 s and lands about 200 m ahead, on east-2 (ADR 62).
+  while (aircraft('orange').position[2] > -150) {
     if (snapshot().targets[0].health > 0) flight('blue', true, 0);
     flight('orange');
     step();
     assert.ok(room.tick < 180);
   }
   assert.equal(snapshot().targets[0].health, 0);
-  assert.equal(snapshot().targets[1].health, 48);
+  assert.equal(snapshot().targets[3].health, 72);
   assert.equal(snapshot().score, 100);
   assert.ok(aircraft('blue').weapons!.gun! <= strikeMounts.gun.ammo - 4);
   drop('orange');
   drop('orange');
   assert.equal(aircraft('orange').weapons!.bomb, strikeMounts.bomb.ammo - 1);
   assert.equal(snapshot().drops.length, 1);
-  assert.equal(snapshot().targets[1].health, 48);
-  for (let i = 0; i < 35; i++) { flight('blue'); flight('orange'); step(); }
-  assert.equal(snapshot().targets[1].health, 0);
-  assert.equal(snapshot().score, 200);
+  assert.equal(snapshot().targets[3].health, 72);
+  for (let i = 0; i < 200 && snapshot().drops.length; i++) { flight('blue'); flight('orange'); step(); }
+  assert.equal(snapshot().targets[3].health, 0);
+  assert.equal(snapshot().score, 250);
   assert.ok(snapshot().events.some((event) => event.kind === 'impact' && event.aircraftId === 'orange'));
 
   restart('blue', 0);
