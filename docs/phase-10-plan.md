@@ -10,7 +10,7 @@
 | [10.2 Takeoff and ground roll](#102-takeoff-and-ground-roll) | Technical · Codex | — | 57 | Live |
 | [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Live |
 | [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Live |
-| [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Ready for release · [ADR 60](adr/60-site-objectives.md) |
+| [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Open |
@@ -242,6 +242,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 - IWER screenshots show the glare shield and the map at North Field.
 - The browser regression passes.
 - 10.3 and 10.4 also change `glareshield.ts` and `map-display.ts`, so rebase on whichever merged first.
+
+**Released.** The protocol 24 client and Worker are live. Two independent browsers joined one Theater strike room on the public site, saw the North Field apron targets in the briefing and read 12 depot targets remaining at the first waypoint. [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48097973903) · Worker version `c5d3841b-bf93-4329-bca2-41b6f587e121`
 
 ## 10.6 Line up after service
 
