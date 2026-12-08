@@ -11,7 +11,7 @@
 | [10.3 Enemy and friendly airfields in the cockpit](#103-enemy-and-friendly-airfields-in-the-cockpit) | Technical · Codex | — | 58 | Open |
 | [10.4 Gun sights show "on target"](#104-gun-sights-show-on-target) | Technical · Codex | — | 59 | Open |
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Open |
-| [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Built on `p10/line-up`, awaiting release |
+| [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Open |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | Open |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
@@ -264,6 +264,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 - The owner has chosen.
 - Tests cover lining up at both ends of each runway, refusing at an enemy field, and refusing while moving.
 - IWER screenshots show the prompt, and there is a headset check for the fade.
+
+**Released.** The protocol 23 client and Worker are live. The branch was rebased onto 10.2 for release; the review renamed the takeoff state that line-up clears and made the lined-up takeoff test climb through 15 m before the runway ends. Production accepted protocol 23 before the client was published, and the production two-client check passed. [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/47979041193)
 
 ## 10.7 Pilot bombing
 
