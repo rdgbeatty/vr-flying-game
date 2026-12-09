@@ -146,7 +146,7 @@ test('a guest suggests a mission they opened, the host accepts, and a new attemp
   room.join('guest');
   room.setProfile('host', 'new', fresh());
   room.setProfile('guest', 'veteran', fresh(['gunship'], { starter: 50, crew: 80 }));
-  assert.deepEqual(room.snapshot().crewMissions, ['starter', 'strike', 'crew', 'escort', 'defense', 'arc-practice']);
+  assert.deepEqual(room.snapshot().crewMissions, ['starter', 'strike', 'crew', 'escort', 'defense']);
   const convoy = fromMission('escort');
   assert.deepEqual(convoy.aircraft, ['fortress'], 'the mission suggests the aircraft that suits it best');
   assert.match(room.handle('host', { v, type: 'suggest', plan: convoy }, 0)!, /host chooses/);
@@ -175,7 +175,7 @@ test('a guest suggests a mission they opened, the host accepts, and a new attemp
   assert.match(room.handle('host', { v, type: 'restart', seq: 1, run: flying.strike!.run }, 300)!, /Choose another mission/);
   room.handle('host', { v, type: 'briefing' }, 300);
   assert.equal(room.snapshot().plan.mission, 'escort', 'the briefing keeps the choice and explains it');
-  assert.deepEqual(room.snapshot().crewMissions, ['starter', 'arc-practice']);
+  assert.deepEqual(room.snapshot().crewMissions, ['starter']);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 300);
   room.handle('host', { v, type: 'ready', ready: true }, 300);
   assert.match(room.handle('host', { v, type: 'launch' }, 300)!, /completed Crew training/);

@@ -23,7 +23,7 @@ export interface WeaponReadout {
 export interface StrikeEvent {
   id: number;
   tick: number;
-  kind: 'gun' | 'arc' | 'burst' | 'drop' | 'impact' | 'hit' | 'destroyed' | 'incoming' | 'hull' |
+  kind: 'gun' | 'burst' | 'drop' | 'impact' | 'hit' | 'destroyed' | 'incoming' | 'hull' |
     'aa-fire' | 'flak-burst' | 'aircraft-hit' | 'asset-fire';
   position: Vec3;
   end?: Vec3;

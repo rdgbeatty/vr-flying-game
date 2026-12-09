@@ -4,7 +4,7 @@ import { Mesh, Raycaster, Vector3 } from '@iwsdk/core';
 import { outerIsland } from '../src/scene-assets/outer-island.scene-asset.ts';
 import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
-import { arcPracticeTargets, outerTargets } from '../src/shared/missions/outer-island.ts';
+import { outerTargets } from '../src/shared/missions/outer-island.ts';
 import { PathDistance } from '../src/shared/terrain/hollow-coast.ts';
 import { hollowCoastAprons, hollowCoastRoads } from '../src/shared/terrain/hollow-coast-sites.ts';
 
@@ -39,7 +39,7 @@ test('Outer Island terrain, water, and runway cover each site with one surface',
     }
   }
 
-  for (const { position: [x, , z] } of [...outerTargets, ...arcPracticeTargets]) {
+  for (const { position: [x, , z] } of outerTargets) {
     const hit = surfaceAt(x, z);
     assert.equal(hit.object, land[0]);
     assert.equal(hit.point.y, 0);

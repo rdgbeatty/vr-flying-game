@@ -7,11 +7,6 @@ export const outerTargets = [
   { id: 'vault', position: [-80, 0, -805], health: 120, points: 200, kind: 'bunker' },
 ] satisfies readonly MissionTarget[];
 
-export const arcPracticeTargets = [
-  { ...outerTargets[1], id: 'west-shield', position: [-20, 0, 245] },
-  { ...outerTargets[1], id: 'east-shield', position: [20, 0, 245] },
-] satisfies readonly MissionTarget[];
-
 /** The indicator goes dark and incoming fire reaches the core once half the health is gone. */
 export const armorUp = (health: number, maxHealth: number) => health > maxHealth / 2;
 

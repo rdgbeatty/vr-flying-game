@@ -45,7 +45,7 @@ const releaseLock = Math.cos(radians(12));
 type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; stats?: RunShot };
 type Projectile = {
   id: number; from: Vec3; direction: Vec3; speed: number; distance: number; traveled: number; blocked: boolean;
-  aircraftId: string; damage: number; effect: 'gun' | 'arc' | 'burst'; station?: 'observer'; stats?: RunShot;
+  aircraftId: string; damage: number; effect: 'gun' | 'burst'; station?: 'observer'; stats?: RunShot;
 };
 type Glide = {
   pose: GlidePose; ray: { from: Vec3; heading: Vec3 }; damage: number; expires: number; steersUntil: number; steering: AimCommand; stats?: RunShot;
@@ -272,7 +272,7 @@ export class StrikeRange {
     const from = mountPosition(pose, mount.position);
     const heading = rotateVector(pose.orientation, 0, 0, -1);
     if (kind === 'gun') {
-      this.fireGun(aircraftId, from, heading, pose, mount.damage, tick, mount.id === 'arc-repeater' ? 'arc' : 'gun', undefined, mount.id);
+      this.fireGun(aircraftId, from, heading, pose, mount.damage, tick, 'gun', undefined, mount.id);
     } else {
       const id = this.event(tick, 'drop', aircraftId, from);
       const landing = payload ? { to: [...this.objective.payloadTarget!] as Vec3, ticks: 35 } :
@@ -518,7 +518,7 @@ export class StrikeRange {
 
   private projectileDamage(target: Target, shot: Projectile) {
     const { kind, health } = target.definition;
-    const shielded = kind === 'bunker' || (kind === 'armored' && shot.effect !== 'arc');
+    const shielded = kind === 'bunker' || kind === 'armored';
     return shielded && armorUp(target.health, health) ? Math.max(1, Math.round(shot.damage * this.armor)) : shot.damage;
   }
 

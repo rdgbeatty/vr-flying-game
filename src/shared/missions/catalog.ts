@@ -15,7 +15,7 @@ import { coastEscortTheater } from './theater/coast-escort.ts';
 import { interdictionTheater } from './theater/interdiction.ts';
 import { interceptTheater } from './theater/intercept.ts';
 import { supplyRunTheater } from './theater/supply-run.ts';
-import { arcPracticeTargets, outerTargets } from './outer-island.ts';
+import { outerTargets } from './outer-island.ts';
 import { crewApproach, rangeApproach, rangeMarkerHeight, rangeTargets } from './range.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.ts';
 
@@ -61,7 +61,7 @@ export interface MissionDefinition<Id extends string = Activity> {
   route?: readonly Vec3[];
   maxAircraft: number;
   /** What every aircraft on the mission must carry. Only what the mission cannot work without. */
-  needs: { weapon?: true; bomb?: true; rotary?: true; pilotWeapon?: WeaponId };
+  needs: { weapon?: true; bomb?: true; rotary?: true };
   /** The mission and its shots pause while the lead aircraft has no pilot. */
   needsPilot?: true;
   /** Resetting the lead aircraft restarts the mission, because the objective follows it. */
@@ -159,13 +159,6 @@ export const missions = {
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
     maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
   },
-  // The Swift's weapon lesson: open whenever the crew has a Swift, and unscored.
-  'arc-practice': {
-    label: 'Arc repeater practice', suited: ['swift'], rewards: [],
-    map: 'outer-island', objective: 'range', targets: arcPracticeTargets, markerHeight: 54,
-    loadout: { gun: 'unlimited', bomb: 'none' }, spawn: { ...outerSpawn, position: [0, 44, 650] },
-    maxAircraft: 2, needs: { pilotWeapon: 'arc-repeater' },
-  },
   // Task 9.8 theater missions: Hollow Coast, 10 to 20 minutes at Standard.
   'theater-strike': {
     label: 'Theater strike', after: 'strike', suited: ['bulwark', 'bomber', 'trainer'],
@@ -249,9 +242,6 @@ export function missionBlocker(id: Activity, archetype: Archetype): string | und
   const can = aircraftCapabilities(aircraft);
   if (needs.bomb && !can.bombs) return 'needs a bomb mount';
   if (needs.weapon && !can.pilotGuns && !can.gunner) return 'needs a weapon';
-  if (needs.pilotWeapon && needs.pilotWeapon !== aircraft.weaponMounts?.gun.id && needs.pilotWeapon !== aircraft.weaponMounts?.bomb.id) {
-    return `needs the ${weapons[needs.pilotWeapon].label}`;
-  }
   return undefined;
 }
 

@@ -17,7 +17,8 @@ export interface WeaponDefinition {
 
 export const weapons = {
   'fixed-gun': { label: 'Gun', kind: 'gun', cooldown: 4, ammo: 80, damage: 12 },
-  'arc-repeater': { label: 'Arc repeater', kind: 'gun', cooldown: 6, ammo: 72, damage: 20 },
+  // The Swift's gun: 10 rounds a second for the standard gun's 10.7 s of fire (ADR 63).
+  repeater: { label: 'Repeater', kind: 'gun', cooldown: 3, ammo: 107, damage: 12 },
   'arcade-bomb': { label: 'Bomb', kind: 'bomb', cooldown: 38, ammo: 4, damage: 100 },
   'nose-turret': { label: 'Turret', kind: 'turret', cooldown: 5, ammo: 90, damage: 18 },
   'side-turret': { label: 'Turret', kind: 'turret', cooldown: 4, ammo: 100, damage: 15 },

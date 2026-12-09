@@ -148,7 +148,7 @@ const bellyBall: Vec3 = [0, -1.62, 2.4];
  * Each pilot gun is one barrel on the centreline at the nose or chin, so it needs no convergence. `gun` is its
  * muzzle; the exterior models draw the barrel tip there and the server fires from it along the nose.
  */
-const pilotGuns = (gun: Vec3, weapon: 'fixed-gun' | 'arc-repeater' = 'fixed-gun') =>
+const pilotGuns = (gun: Vec3, weapon: 'fixed-gun' | 'repeater' = 'fixed-gun') =>
   pilotMounts([weapon, gun], ['arcade-bomb', [0, -0.24, -0.8]]);
 const trainer: FixedWingDefinition = {
   name: 'Trainer', health: 100, model: 'fixed-wing', liveries: ['bluePlane', 'orangePlane'], stations: [pilot],
@@ -237,7 +237,7 @@ export const aircraftDefinitions = {
   },
   swift: {
     ...trainer, name: 'Swift', liveries: ['swiftPlane'], bankLimit: radians(36), stations: [{ ...pilot, eye: [0, 0.95, -0.75] }],
-    weaponMounts: pilotGuns([0, 0, -4.23], 'arc-repeater'),
+    weaponMounts: pilotGuns([0, 0, -4.23], 'repeater'),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 1050, wingArea: 14, chord: 1.65, span: 8.5,
       inertia: [1320, 2050, 1500], maxThrust: 4700, cruiseSpeed: 130 / KNOTS_PER_MPS,

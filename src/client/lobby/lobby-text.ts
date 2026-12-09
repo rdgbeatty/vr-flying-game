@@ -54,8 +54,7 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
 
 function missionNotes(id: Activity): readonly string[] {
   switch (id) {
-    case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Arc rounds bypass shields. Bombs bypass vault armor.'];
-    case 'arc-practice': return ['Fire the Arc repeater at the shield robots.', 'The robots respawn in three seconds.'];
+    case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Armor absorbs gunfire until it breaks. Bombs bypass vault armor.'];
     case 'theater-strike': return ['Clear the depot, the bunkers and the North Field apron. The guns guarding them are optional.'];
     case 'valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay sees you and drives off.', 'Land at Ridge Strip to finish.'];
     case 'close-support': return ['Enemy groups appear at the last bend of each road and fire on the fort from 150 m.', 'The fort falls when its health runs out.'];
@@ -82,7 +81,6 @@ const goals: Record<Activity, string> = {
   endless: 'Hold off drone waves for score',
   'rotor-strike': 'Hover and strike the valley targets',
   'outer-strike': 'Clear the scout, shield robot and vault',
-  'arc-practice': 'Arc repeater against respawning robots',
   'theater-strike': 'Strike five Hollow Coast sites, rearming on the way',
   'valley-run': 'Run the Slot below the rim and catch the relay',
   'close-support': 'Hold Fort Lowen against five waves',

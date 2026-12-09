@@ -34,7 +34,7 @@ const burst = new IcosahedronGeometry(1, 1);
 const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
 const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
-const arcCyan = 0x80eaff;
+const cyan = 0x80eaff;
 /** Enemy fire at a friendly asset. */
 const enemyRed = 0xff6c48;
 const noFlak: readonly FlakFlight[] = [];
@@ -130,12 +130,12 @@ class StrikeAudio {
     const sound = context.createOscillator();
     const level = context.createGain();
     const start = context.currentTime;
-    const gun = kind === 'gun' || kind === 'arc';
+    const gun = kind === 'gun';
     const heavy = kind === 'aa-fire' || kind === 'flak-burst' || kind === 'aircraft-hit';
     const length = kind === 'critical' ? 0.32 : heavy || kind === 'incoming' || kind === 'hull' ? 0.18 :
       kind === 'burst' ? 0.23 : gun ? 0.075 : kind === 'impact' ? 0.25 : 0.13;
     const pitch = kind === 'critical' ? 690 : kind === 'aa-fire' ? 115 : kind === 'flak-burst' ? 83 : kind === 'aircraft-hit' ? 58 :
-      kind === 'lock' ? 760 : kind === 'unlock' ? 460 : kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'arc' ? 310 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
+      kind === 'lock' ? 760 : kind === 'unlock' ? 460 : kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
       kind === 'hit' ? 726 : kind === 'destroyed' ? 550 : 320;
     sound.type = kind === 'hull' || kind === 'burst' ? 'square' : heavy || gun || kind === 'impact' || kind === 'critical' ? 'triangle' : 'sine';
     sound.frequency.setValueAtTime(pitch, start);
@@ -218,7 +218,8 @@ export async function createStrikeView(world: World) {
 
 export class StrikeView {
   private readonly root = new Group();
-  private readonly effects = Array.from({ length: 24 }, createEffect);
+  // Two Swifts fire 20 rounds a second, and a tracer lives up to a second, beside hits and bursts.
+  private readonly effects = Array.from({ length: 40 }, createEffect);
   private readonly flakSlots = 96;
   private readonly flak = new InstancedMesh(tracer, new MeshBasicMaterial({ color: 0xffae57, toneMapped: false }), this.flakSlots);
   private readonly flakTransform = new Object3D();
@@ -448,14 +449,14 @@ export class StrikeView {
         if (this.direction.lengthSq() > 0.01) target.drone.rotation.y = Math.atan2(-this.direction.x, -this.direction.z);
       }
       target.health.scale.x = 7.4 * (hp / spec.health);
-      target.health.material.color.setHex(intact ? (spec.kind === 'armored' ? arcCyan : cueReady) : cueGold);
+      target.health.material.color.setHex(intact ? (spec.kind === 'armored' ? cyan : cueReady) : cueGold);
       target.lockBox.visible = hp > 0 && designation === info.id;
       // The Seeker locks the body: 2 m up on a ground target, as the server aims.
       target.seekerBox.visible = hp > 0 && flight?.seeker?.target === info.id;
       target.seekerBox.material = flight?.seeker?.locked ? this.seekerLocked : this.seekerTone;
       target.seekerBox.position.y = air ? 0 : 2;
       target.diamond.visible = hp > 0 && !target.lockBox.visible;
-      target.diamond.material.color.setHex(spec.kind === 'armored' && intact ? arcCyan : cueGold);
+      target.diamond.material.color.setHex(spec.kind === 'armored' && intact ? cyan : cueGold);
       target.diamond.material.rotation = spec.kind ? 0 : Math.PI / 4;
       target.diamond.scale.x = spec.kind === 'bunker' ? 7.14 : 4.2;
     }
@@ -542,7 +543,7 @@ export class StrikeView {
       effect.tick = event.tick;
       effect.kind = event.kind;
       effect.fired = event.fired;
-      const shot = event.kind === 'gun' || event.kind === 'arc' || event.kind === 'burst';
+      const shot = event.kind === 'gun' || event.kind === 'burst';
       const enemyTracer = event.kind === 'asset-fire';
       effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
@@ -551,7 +552,7 @@ export class StrikeView {
       mesh.position.set(...event.position);
       if ((shot || enemyTracer) && event.end) {
         mesh.geometry = tracer;
-        mesh.material.color.setHex(enemyTracer ? enemyRed : event.kind === 'gun' ? cueGold : arcCyan);
+        mesh.material.color.setHex(enemyTracer ? enemyRed : event.kind === 'gun' ? cueGold : cyan);
         effect.end.set(...event.end);
         effect.origin.copy(mesh.position);
         effect.direction.copy(effect.end).sub(mesh.position);
@@ -560,7 +561,7 @@ export class StrikeView {
         // Aircraft guns light their tracers downrange, so no streak starts at (or beside) the barrel.
         effect.start = shot ? Math.min(tracerStart, effect.distance * 0.5) : 0;
         effect.headOffset = shot ? undefined : 0;
-        const width = event.kind === 'burst' ? 4.4 : event.kind === 'arc' || enemyTracer ? 2.8 : 1;
+        const width = event.kind === 'burst' ? 4.4 : enemyTracer ? 2.8 : 1;
         mesh.scale.set(width, 0, width);
         mesh.quaternion.setFromUnitVectors(up, effect.direction);
       } else {
@@ -653,7 +654,7 @@ export class StrikeView {
     }
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
-      if (effect.kind === 'gun' || effect.kind === 'arc' || effect.kind === 'burst' || effect.kind === 'asset-fire') {
+      if (effect.kind === 'gun' || effect.kind === 'burst' || effect.kind === 'asset-fire') {
         const distance = (effect.fired === undefined ? tick - effect.tick : (view ?? tick - SIM_HZ * 0.1) - effect.fired) *
           tracerSpeed / SIM_HZ;
         const length = effect.kind === 'burst' ? 9 : 5;

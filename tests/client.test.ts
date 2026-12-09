@@ -700,8 +700,6 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
   assert.equal(tile(page, 'crew')!.detail, 'Starter Island · Clear the range\'s tougher targets');
   assert.equal(tile(page, 'escort')!.run, undefined);
   assert.equal(tile(page, 'escort')!.detail, 'Complete Crew training to open', 'locked missions say what opens them');
-  assert.equal(tile(page, 'arc-practice')!.run, undefined);
-  assert.equal(tile(page, 'arc-practice')!.detail, 'Needs the Swift · Hangar', 'a weapon lesson needs its aircraft');
   assert.equal(tile(page, 'flight'), undefined, 'practice missions stay out of Arcade');
   tile(page, 'crew')!.run!();
   assert.deepEqual(sent.at(-1), { type: 'plan', plan: fromMission('crew') }, 'a mission preselects its suggested aircraft');
@@ -764,7 +762,7 @@ test('a guest suggests a mission, brings their own single-seater, and shares a t
 
   guest.menu.open('mission');
   const missions = guest.view();
-  assert.deepEqual(tiles(missions).filter(({ run }) => run).map(({ id }) => id), ['starter', 'strike', 'crew', 'escort', 'defense', 'arc-practice', 'done']);
+  assert.deepEqual(tiles(missions).filter(({ run }) => run).map(({ id }) => id), ['starter', 'strike', 'crew', 'escort', 'defense', 'done']);
   guest.client.snapshot = room.snapshot();
   assert.equal(missionRequest(guest.client, 'starter'), undefined, 'picking the current mission withdraws a suggestion');
   const convoy = missionRequest(guest.client, 'escort')!;

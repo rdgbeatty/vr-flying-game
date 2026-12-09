@@ -5,7 +5,6 @@ import { chromium, type Page } from 'playwright';
 import { bankAngle, clamp, orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { aircraftDefinitions, wrapAngle, type AircraftDefinition } from '../src/shared/aircraft.ts';
 import { rotorMarkerHeight, rotorTargets } from '../src/shared/missions/rotor-strike.ts';
-import { arcPracticeTargets } from '../src/shared/missions/outer-island.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { convoyEnd, convoyStart, islandEscortTheater } from '../src/shared/missions/escort.ts';
 import { maps } from '../src/shared/maps.ts';
@@ -799,27 +798,15 @@ async function remainingScenarios() {
     }
     console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, and a replay pays nothing twice');
     await button(a, 'Back to briefing').click();
-    await chooseMission('arc-practice', 'Arc repeater practice');
-    await until('The guest should borrow the host\'s Swift for the Arc repeater', () =>
-      bTrace.latest()?.plan.aircraft.join() === 'swift,swift');
-    await launch(a, b);
-    await a.getByText('Arc repeater ∞ · Bomb 0', { exact: true }).waitFor();
-    const generation = craft(aTrace, 'blue')!.generation;
-    await a.keyboard.press('r');
-    await until('The practice reset should restore the Swift approach', () => craft(aTrace, 'blue')?.generation === generation + 1);
-    await a.keyboard.down('Space');
-    await aimTrainers([() => 0], () => bTrace.latest()?.strike?.targets[0].health === 0,
-      'The crew should see the Arc repeater break the shield target', arcPracticeTargets);
-    await a.keyboard.up('Space');
-    await a.getByText('Unscored practice', { exact: true }).filter({ visible: true }).waitFor();
-    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
-    await button(a, 'Back to briefing').click();
     await tile(a, 'mission').click();
     await tile(a, 'outer-strike').click();
     await tile(a, 'intensity-hard').click();
     await button(a, 'Done').click();
     await tile(b, 'mission').filter({ hasText: 'Outer Island strike · Hard' }).waitFor();
+    await until('The guest should borrow the host\'s Swift for Outer Island', () =>
+      bTrace.latest()?.plan.aircraft.join() === 'swift,swift');
     await launch(a, b);
+    await a.getByText(/^Repeater 107 · Bomb \d+$/).filter({ visible: true }).first().waitFor();
     await b.getByText('Targets 0/3 · Vault sealed · 0 pts', { exact: true }).waitFor();
     assert.equal(bTrace.latest()?.strike?.activity, 'outer-strike');
     await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
@@ -827,7 +814,7 @@ async function remainingScenarios() {
     await chooseMission('starter', 'Training strike');
     await until('The guest returns to their own trainer', () => bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
     for (const page of pages) assert.equal(page.url(), arcadeInvite);
-    console.log('Outer Island: opened by the Island strike, flown in a bought Swift, practiced the Arc repeater, changed armor difficulty, and returned to Starter Island on the same invite');
+    console.log('Outer Island: opened by the Island strike, flown on Hard in a bought Swift with its repeater, and returned to Starter Island on the same invite');
     await Promise.all(pages.map(leave));
     await a.reload();
     await a.getByText(/^Balance · \d+ credits$/).waitFor();

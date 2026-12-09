@@ -408,7 +408,7 @@ export class LobbyMenu {
       const definition = mission(id);
       const mine = ownsMission(session, id);
       const open = mine || crewMissions.includes(id);
-      // A weapon lesson needs its aircraft; every other mission can be flown in the starting trainer.
+      // A helicopter mission needs a helicopter; every other mission can be flown in the starting trainer.
       const flyable = !arcade || aircraftOptions({ mission: id, aircraft: [] }, 'arcade', crewOwned).length > 0;
       const progress = arcade ? missionProgress(session.profile, id) : undefined;
       const needed = aircraftDefinitions[suggestedAircraft(id)].name;
