@@ -221,6 +221,19 @@ function pillars(): Obstacle[] {
   return out;
 }
 
+/**
+ * The friendly fields' beacon masts and windsocks, on each apron clear of the hangars, tower and helipad (ADR 67). North
+ * Field, the enemy's, has neither. A windsock is scenery, not an obstacle: a pole and cloth that a wing would brush.
+ */
+export const airfieldBeacons = {
+  'Gull Field': { x: -4078, z: 3010 },
+  'Ridge Strip': { x: 1606, z: 2680 },
+} as const;
+export const airfieldWindsocks = {
+  'Gull Field': { x: -4150, z: 3235 },
+  'Ridge Strip': { x: 1664, z: 2835 },
+} as const;
+
 /** A row of flat-roofed hangars along z, their doors facing the runway. */
 function hangars(prefix: string, x: number, zs: readonly number[], depth: number, width: number, height: number) {
   return zs.map((z, i) => building(`${prefix}-hangar-${i}`, x, z, depth, width, height));
@@ -235,8 +248,10 @@ function airfields(): Obstacle[] {
   return [
     ...hangars('gull-field', -4134, [2800, 2850, 2900], 32, 40, 13),
     building('gull-field-tower', -4140, 3030, 9, 9, 19),
+    column('gull-field-beacon', airfieldBeacons['Gull Field'].x, airfieldBeacons['Gull Field'].z, 1, 24),
     ...hangars('ridge-strip', 1646, [2560, 2606], 28, 38, 11),
     building('ridge-strip-hut', 1652, 2720, 10, 14, 5),
+    column('ridge-strip-beacon', airfieldBeacons['Ridge Strip'].x, airfieldBeacons['Ridge Strip'].z, 1, 24),
     ...hangars('north-field', -1952, [-4300, -4250, -4200, -4150], 28, 40, 12),
     building('north-field-tower', -1950, -3990, 9, 9, 18),
     ...revetments,

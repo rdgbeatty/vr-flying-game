@@ -1,7 +1,7 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, Float32BufferAttribute,
-  Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  PlaneGeometry, Quaternion, RGBAFormat, SRGBColorSpace, Vector3,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture,
+  Float32BufferAttribute, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
+  MeshLambertMaterial, PlaneGeometry, Quaternion, RGBAFormat, SRGBColorSpace, Sprite, SpriteMaterial, Vector3,
 } from '@iwsdk/core';
 import type { ServicePoint } from '../shared/maps.ts';
 import type { Obstacle } from '../shared/terrain/index.ts';
@@ -9,7 +9,7 @@ import {
   fbm, hollowCoastArea, hollowCoastGround, longValley, millbridge, PathDistance, slot,
 } from '../shared/terrain/hollow-coast.ts';
 import {
-  hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads, hollowCoastServicePoints, padDeck,
+  airfieldWindsocks, hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads, hollowCoastServicePoints, padDeck,
 } from '../shared/terrain/hollow-coast-sites.ts';
 import { terrainNoise, terrainSeed } from '../shared/terrain/shapes.ts';
 
@@ -71,12 +71,19 @@ const rockColumn = unitSolid(new CylinderGeometry(1, 1, 1, 12, 8), (y, angle) =>
 const mastColumn = unitSolid(new CylinderGeometry(1, 1, 1, 8, 10),
   (y) => Math.floor(y * 10 - 1e-6) % 2 ? [0.95, 0.94, 0.9] : [0.75, 0.12, 0.08]);
 
+/** North Field's hangars and tower wear the enemy's colours, as its parked aircraft do (ADR 67). */
+const enemyHangar = 0x8a3328;
+const enemyTower = 0x4d4643;
+
 const townPalette = [0xd9cfb8, 0xc8b9a0, 0xb8a58a, 0xa86a50, 0x9a9a92, 0xd2c09a, 0xbfa98a, 0x8f7f6f];
 function solidColor(o: Obstacle, i: number) {
   const id = o.id;
   if (id.startsWith('millbridge')) return townPalette[Math.floor(terrainSeed(i, 3) * townPalette.length)];
+  if (id.startsWith('north-field-hangar')) return enemyHangar;
+  if (id === 'north-field-tower') return enemyTower;
   if (id.includes('hangar')) return 0x7f8a84;
   if (id.includes('tower') && !id.startsWith('water')) return 0xd8d2c0;
+  if (id.endsWith('-beacon')) return 0xe4ded0;
   if (id.includes('revetment')) return 0x8c7a58;
   if (id.startsWith('bridge-coast')) return 0x9a968c;
   if (id.startsWith('bridge')) return 0x8e3b2e;
@@ -136,14 +143,35 @@ function asphalt(col: number, row: number, base: number) {
 const runways = hollowCoastServicePoints.filter(point => point.kind === 'runway');
 const pads = hollowCoastServicePoints.filter(point => point.kind === 'helipad');
 
-function runwayDecal({ label, runway: { x, z, surface, width, length } }: Extract<ServicePoint, { kind: 'runway' }>) {
+/** Paint on a runway. */
+const marking = 0xd6d2c2;
+/** A friendly runway's green threshold bars, the colour of the map's REARM marks. */
+const friendlyGreen = 0x3fb563;
+
+/**
+ * Whether a runway point lies on one of a closed runway's white crosses: one 70 m from each end and one in the middle,
+ * each as wide as the runway's paving inside its edge lines, with 3.5 m arms. They match the white X on the map (ADR 58).
+ */
+function onCross(x: number, z: number, width: number, length: number) {
+  const halfWidth = width / 2 - 4, halfLength = 24, arm = 1.75;
+  for (const centre of [-length / 2 + 70, 0, length / 2 - 70]) {
+    const dz = z - centre;
+    if (Math.abs(dz) > halfLength || Math.abs(x) > halfWidth) continue;
+    if (Math.abs(Math.abs(x) * halfLength - Math.abs(dz) * halfWidth) / Math.hypot(halfWidth, halfLength) < arm) return true;
+  }
+  return false;
+}
+
+function runwayDecal({ label, friendly, runway: { x, z, surface, width, length } }: Extract<ServicePoint, { kind: 'runway' }>) {
   const map = texture(64, 1024, (u, v, col, row) => {
     const x = Math.abs(u - 0.5) * width, z = Math.abs(v - 0.5) * length, end = length / 2 - z;
+    if (!friendly && onCross((u - 0.5) * width, (v - 0.5) * length, width, length)) return 0xf2efe6;
     const centerline = x < 0.5 && end > 60 && (z + 9) % 48 < 24;
     const edge = x > width / 2 - 1.8 && x < width / 2 - 0.9 && end > 4;
     const threshold = end > 8 && end < 26 && x > 2 && x < width / 2 - 4 && (x - 2) % 3.2 < 1.8;
     const aiming = end > 120 && end < 150 && x > 5 && x < 9;
-    return centerline || edge || threshold || aiming ? 0xd6d2c2 : asphalt(col, row, 104);
+    if (friendly && end > 2 && end < 6 && x < width / 2 - 1.8) return friendlyGreen;
+    return centerline || edge || threshold || aiming ? marking : asphalt(col, row, 104);
   });
   const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const mesh = new Mesh(new PlaneGeometry(width, length).rotateX(-Math.PI / 2), material);
@@ -155,9 +183,10 @@ function runwayDecal({ label, runway: { x, z, surface, width, length } }: Extrac
 function helipads() {
   const map = texture(128, 128, (u, v, col, row) => {
     const x = (u - 0.5) * 2, z = (v - 0.5) * 2, r = Math.hypot(x, z);
-    const ring = r > 0.78 && r < 0.86;
+    // Every Hollow Coast pad is friendly: a green service ring around the white H.
+    const ring = r > 0.74 && r < 0.88;
     const h = (Math.abs(x) > 0.22 && Math.abs(x) < 0.32 && Math.abs(z) < 0.42) || (Math.abs(x) < 0.32 && Math.abs(z) < 0.05);
-    return ring || h ? 0xe8e2d0 : asphalt(col, row, 118);
+    return ring ? friendlyGreen : h ? 0xe8e2d0 : asphalt(col, row, 118);
   });
   const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const group = new Group();
@@ -169,6 +198,94 @@ function helipads() {
     group.add(disc);
   }
   return group;
+}
+
+// --- Beacons and windsocks ------------------------------------------------------------------------------------------
+
+/** A non-indexed geometry whose triangles take the colour `paint` gives for their centre. */
+function painted(geometry: BufferGeometry, paint: (centre: Vector3) => number) {
+  const flat = geometry.toNonIndexed();
+  const positions = flat.getAttribute('position');
+  const colors: number[] = [];
+  const centre = new Vector3(), corner = new Vector3();
+  for (let i = 0; i < positions.count; i += 3) {
+    centre.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) centre.add(corner.fromBufferAttribute(positions, i + k));
+    tint.setHex(paint(centre.divideScalar(3)));
+    for (let k = 0; k < 3; k++) colors.push(tint.r, tint.g, tint.b);
+  }
+  flat.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  return flat;
+}
+
+/** Joins non-indexed, vertex-coloured geometries into one. */
+function joined(parts: BufferGeometry[]) {
+  const positions: number[] = [], colors: number[] = [];
+  for (const part of parts) {
+    positions.push(...part.getAttribute('position').array);
+    colors.push(...part.getAttribute('color').array);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  return geometry;
+}
+
+/** A soft round glow: white at the centre, fading to nothing at the edge. */
+function glowTexture() {
+  const size = 32;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
+    const r = Math.hypot(col + 0.5 - size / 2, row + 0.5 - size / 2) / (size / 2);
+    const offset = (row * size + col) * 4;
+    pixels.fill(255, offset, offset + 3);
+    pixels[offset + 3] = Math.round(255 * Math.max(0, 1 - r) ** 2);
+  }
+  const map = new DataTexture(pixels, size, size, RGBAFormat);
+  map.needsUpdate = true;
+  return map;
+}
+
+/**
+ * The friendly fields' lit beacons: a green-over-white lamp on each 24 m beacon mast, unlit by the sun, with a green
+ * glow around it so it reads as a light from 1–2 km out. North Field has none (ADR 67).
+ */
+function makeBeacons() {
+  const group = new Group();
+  group.name = 'Airfield beacons';
+  const masts = hollowCoastObstacles.filter(({ id }) => id.endsWith('-beacon'));
+  const lamp = painted(new CylinderGeometry(1.6, 1.6, 3.4, 12).translate(0, 1.7, 0), ({ y }) => y > 1.7 ? 0x63ff8f : 0xfff3d2);
+  const lamps = new InstancedMesh(lamp, new MeshBasicMaterial({ vertexColors: true, toneMapped: false }), masts.length);
+  lamps.name = 'Beacon lamps';
+  const glow = new SpriteMaterial({ map: glowTexture(), color: 0x7dffa4, blending: AdditiveBlending, depthWrite: false,
+    transparent: true, toneMapped: false });
+  masts.forEach(({ x, z, top, id }, i) => {
+    lamps.setMatrixAt(i, matrix.compose(position.set(x, top, z), identity, scale.set(1, 1, 1)));
+    const halo = new Sprite(glow);
+    halo.name = `${id} glow`;
+    halo.position.set(x, top + 2.4, z);
+    halo.scale.setScalar(16);
+    group.add(halo);
+  });
+  lamps.computeBoundingSphere();
+  group.add(lamps);
+  return group;
+}
+
+/** A 10 m pole and an 8 m orange-and-white sock streaming east, at each friendly field. North Field has none. */
+function makeWindsocks() {
+  const pole = painted(new CylinderGeometry(0.16, 0.22, 10, 6).translate(0, 5, 0), () => 0x9d9d95);
+  const sockLength = 8;
+  // The cone's point lies along +x after the turn; its open mouth rides on the pole.
+  const sock = painted(new ConeGeometry(1.3, sockLength, 12, 5, true).rotateZ(-Math.PI / 2).translate(sockLength / 2, 9.4, 0),
+    ({ x }) => Math.floor(x / (sockLength / 5)) % 2 ? 0xf4f0e6 : 0xff6a14);
+  const mesh = new InstancedMesh(joined([pole, sock]), new MeshLambertMaterial({ vertexColors: true }),
+    Object.keys(airfieldWindsocks).length);
+  mesh.name = 'Windsocks';
+  Object.values(airfieldWindsocks).forEach(({ x, z }, i) =>
+    mesh.setMatrixAt(i, matrix.compose(position.set(x, hollowCoastGround(x, z) - 0.2, z), identity, scale.set(1, 1, 1))));
+  mesh.computeBoundingSphere();
+  return mesh;
 }
 
 // --- Trees ----------------------------------------------------------------------------------------------------------
@@ -237,4 +354,4 @@ export const woodsCell = 2000;
 
 export const hollowCoast = new Group();
 hollowCoast.name = 'Hollow Coast';
-hollowCoast.add(makeSolids(), ...runways.map(runwayDecal), helipads(), makeTrees());
+hollowCoast.add(makeSolids(), ...runways.map(runwayDecal), helipads(), makeBeacons(), makeWindsocks(), makeTrees());

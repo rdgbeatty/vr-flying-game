@@ -27,7 +27,9 @@ for (const [x, z] of around(1500, -3000, 270, 8, 0.3)) list.add('table', 'bunker
 for (const [x, z] of around(1500, -3000, 620, 2, 1.1)) list.add('table-aa', 'armored', clear(x, z), { behavior: { kind: 'aa' } });
 // North Field: parked aircraft and fuel on the apron beside the runway, among hangars and revetments.
 for (let i = 0; i < 9; i++) {
-  list.add('airfield', i % 3 === 2 ? 'bunker' : 'unarmored', clear(-1900 + (i % 2 ? 75 : -75), -4150 + (i - 4) * 70));
+  const fuel = i % 3 === 2;
+  list.add('airfield', fuel ? 'bunker' : 'unarmored', clear(-1900 + (i % 2 ? 75 : -75), -4150 + (i - 4) * 70),
+    fuel ? {} : { model: 'parked' });
 }
 for (const [x, z] of [[-2250, -4150], [-1550, -4150], [-1900, -4620]] as const) {
   list.add('airfield-aa', 'armored', clear(x, z), { behavior: { kind: 'aa' } });

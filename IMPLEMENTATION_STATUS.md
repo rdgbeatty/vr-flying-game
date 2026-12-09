@@ -31,6 +31,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
   [ADR 63](docs/adr/63-gunner-tools.md)
 - **Mission page by place (ADR 66).** In the headset lobby, open **Mission**. Are the Islands and Hollow Coast cards clear, and does a locked Hollow Coast say what opens it? Inside Islands, do the rows ("Start here", "Island strike branch", "Crew training branch") read as a tree? Can you read each tile's badge and two-line goal at arm's length? Pick Outer Island strike: you should land back on the places with its armor difficulty, then **Done**. Try a guest's suggestion through a place too. [ADR 66](docs/adr/66-mission-page-by-place.md)
+- **Enemy airfield look (ADR 67).** Fly Theater strike toward North Field from 2 km. Do the white runway crosses, red hangars and dark parked fighters say "enemy, don't land" before the cockpit warning does? Then fly to Ridge Strip or Gull Field: can you pick out the green beacon light and the windsock from 1–2 km, and the green threshold bars on short final? [ADR 67](docs/adr/67-enemy-airfield-look.md)
 - **Pilot bombing (ADR 62).** Fly Low-level strike in the Bulwark, then Theater strike as a crew.
   - Dive at a target at 30–40° from about 100 m. Check that the ring shows just above the objective strip, turns green on the target, and that the plate reads **DROP NOW**.
   - Release with the throttle hand's trigger while holding the throttle. Check that it never fires by accident when you grab or let go of the lever, and that A/X on the stick hand still drops.

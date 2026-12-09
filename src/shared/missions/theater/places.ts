@@ -52,7 +52,7 @@ export class UnitList {
   readonly units: Unit[] = [];
 
   add(group: string, kind: UnitKind, position: Vec3 | Point, options: { behavior?: UnitBehavior; health?: number;
-    points?: number } & Pick<Unit, 'attack' | 'hidden'> = {}) {
+    points?: number } & Pick<Unit, 'attack' | 'hidden' | 'model'> = {}) {
     const at: Vec3 = position.length === 2 ? [position[0], 0, position[1]] : position;
     const { behavior = { kind: 'hold' }, health = defaultHealth[kind], points = defaultPoints[kind], ...rest } = options;
     this.units.push({ id: `${group}-${this.units.length}`, group, kind, position: at, behavior, health, points, ...rest });

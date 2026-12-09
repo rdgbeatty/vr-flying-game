@@ -6,7 +6,12 @@ import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
 import { outerTargets } from '../src/shared/missions/outer-island.ts';
 import { PathDistance } from '../src/shared/terrain/hollow-coast.ts';
-import { hollowCoastAprons, hollowCoastRoads } from '../src/shared/terrain/hollow-coast-sites.ts';
+import {
+  airfieldBeacons, airfieldWindsocks, hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads,
+} from '../src/shared/terrain/hollow-coast-sites.ts';
+import { hollowCoastRunways } from '../src/shared/terrain/hollow-coast.ts';
+import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
+import { targetHitVolume } from '../src/shared/target-hit-volume.ts';
 
 test('Outer Island terrain, water, and runway cover each site with one surface', () => {
   const scene = outerIsland.clone();
@@ -116,4 +121,36 @@ test('every Hollow Coast solid is drawn once, exactly as its obstacle volume', a
     }
   }
   assert.ok(trees > 0);
+});
+
+test('only the friendly fields have a beacon and a windsock, each on its apron (ADR 67)', () => {
+  const friendly = Object.entries(hollowCoastRunways).filter(([, runway]) => runway.friendly).map(([name]) => name);
+  assert.deepEqual(Object.keys(airfieldBeacons), friendly);
+  assert.deepEqual(Object.keys(airfieldWindsocks), friendly);
+  for (const name of friendly) {
+    const { apron, x: runwayX, width } = hollowCoastRunways[name as keyof typeof hollowCoastRunways];
+    for (const spot of [airfieldBeacons, airfieldWindsocks].map((points) => points[name as keyof typeof points])) {
+      assert.ok(Math.abs(spot.x - apron.x) < apron.width / 2 && Math.abs(spot.z - apron.z) < apron.length / 2, `${name} apron`);
+      assert.ok(Math.abs(spot.x - runwayX) > width / 2 + 15, `${name}: clear of the runway`);
+    }
+    const mast = hollowCoastObstacles.find(({ id }) => id === `${name.toLowerCase().replace(' ', '-')}-beacon`);
+    assert.ok(mast?.kind === 'cylinder', `${name} has a beacon mast`);
+  }
+  assert.equal(hollowCoastObstacles.some(({ id }) => id.startsWith('north-field') && id.endsWith('beacon')), false);
+});
+
+test('North Field\'s parked aircraft fit the ground target\'s hit volume (ADR 67)', async () => {
+  const { Box3 } = await import('@iwsdk/core');
+  const { parkedAircraft } = await import('../src/scene-assets/parked-aircraft.scene-asset.ts');
+  const parked = theaterStrike.units.filter(({ model }) => model === 'parked');
+  assert.equal(parked.length, 6);
+  assert.ok(parked.every(({ group, kind }) => group === 'airfield' && kind === 'unarmored'));
+  // The whole model sits inside the hull box, so every shot that hits the hull hits the aircraft as drawn.
+  const [[low, high]] = targetHitVolume(parked[0], false);
+  const bounds = new Box3().setFromObject(parkedAircraft);
+  for (let axis = 0; axis < 3; axis++) {
+    assert.ok(bounds.min.getComponent(axis) >= low[axis] - 1e-6, `min ${axis}`);
+    assert.ok(bounds.max.getComponent(axis) <= high[axis] + 1e-6, `max ${axis}`);
+  }
+  assert.ok(bounds.max.x - bounds.min.x > 7, 'about as wide as the hit box');
 });

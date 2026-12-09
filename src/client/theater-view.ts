@@ -2,8 +2,12 @@ import {
   BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial,
   Object3D, Vector3,
 } from '@iwsdk/core';
+import type { MissionTarget } from '../shared/missions/catalog.ts';
 import type { TheaterData, UnitKind } from '../shared/missions/theater/types.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
+
+/** What draws a unit: its kind's model, or the model it names. */
+export type UnitModel = UnitKind | NonNullable<MissionTarget['model']>;
 
 /** Bake the existing colored model parts into one vertex-colored draw per kind. */
 export function instanceGeometry(prototype: Group) {
@@ -36,11 +40,11 @@ export class TheaterView {
   private readonly wreck = new Color(0x45403c);
   private readonly locked = new Color(0x71ffff);
 
-  constructor(data: TheaterData, prototypes: Record<UnitKind | 'bomber', Group>) {
+  constructor(data: TheaterData, prototypes: Record<UnitModel, Group>) {
     this.root.name = 'Theater units';
     const material = new MeshBasicMaterial({ vertexColors: true });
-    const kinds = Object.keys(prototypes) as (UnitKind | 'bomber')[];
-    const byKind = new Map<UnitKind | 'bomber', InstancedMesh>();
+    const kinds = Object.keys(prototypes) as UnitModel[];
+    const byKind = new Map<UnitModel, InstancedMesh>();
     for (const kind of kinds) {
       const capacity = data.units.filter(unit => (unit.model ?? unit.kind) === kind).length;
       if (!capacity) continue;

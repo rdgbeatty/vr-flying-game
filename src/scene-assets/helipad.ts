@@ -9,11 +9,12 @@ for (let row = 0; row < pixels; row++) for (let col = 0; col < pixels; col++) {
   const edge = Math.max(x, z);
   const border = edge >= 26 && edge < 29;
   const letter = (Math.abs(x - 8) < 2.5 && z < 13) || (x < 9 && z < 2.5);
-  const color = border || letter ? 227 : 69;
+  // A friendly service pad: a green border, the colour of the map's REARM marks, around a cream H (ADR 67).
+  const [r, g, b] = border ? [63, 181, 99] : letter ? [227, 219, 190] : [69, 77, 76];
   const i = (row * pixels + col) * 4;
-  texels[i] = color;
-  texels[i + 1] = border || letter ? 219 : 77;
-  texels[i + 2] = border || letter ? 190 : 76;
+  texels[i] = r;
+  texels[i + 1] = g;
+  texels[i + 2] = b;
   texels[i + 3] = 255;
 }
 const map = new DataTexture(texels, pixels, pixels);

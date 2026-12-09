@@ -32,7 +32,8 @@ export interface MissionTarget {
   health: number;
   points: number;
   kind?: UnitKind;
-  model?: 'bomber';
+  /** Drawn as this model instead of the kind's. Only the bomber changes the hit volume. */
+  model?: 'bomber' | 'parked';
 }
 
 /** Starting rounds for a pilot weapon: a full mount, none, unlimited, or an exact count. */

@@ -12,7 +12,6 @@ import type { Terrain } from '../shared/terrain/index.ts';
 import { mission, missions, type MissionDefinition, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
-import type { UnitKind } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { bombHeight, bombLanding, bombRadius, laserFlight, seekerFlight, tracerSpeed, tracerStart } from '../shared/weapons.ts';
@@ -24,7 +23,7 @@ const missileBody = new CylinderGeometry(0.28, 0.28, 3.6, 8).rotateX(Math.PI / 2
 const missileFlame = new CylinderGeometry(0.34, 0.05, 2.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 3);
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
 import { lampReady, lampWaiting } from './hand-tool.ts';
-import { TheaterView } from './theater-view.ts';
+import { TheaterView, type UnitModel } from './theater-view.ts';
 import { distanceLabel, type MapWaypoint } from './map-model.ts';
 
 /** Enough target slots for the mission with the most targets. */
@@ -205,15 +204,16 @@ class StrikeAudio {
 }
 
 export async function createStrikeView(world: World) {
-  const [targets, truck, drones, armored, bunkers, bomber] = await Promise.all([
+  const [targets, truck, drones, armored, bunkers, bomber, parked] = await Promise.all([
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('rangeTarget'))),
     world.assets.instantiate<Group>('convoyTruck'),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('defenseDrone'))),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('armoredTarget'))),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('bunkerTarget'))),
     world.assets.instantiate<Group>('bomber'),
+    world.assets.instantiate<Group>('parkedAircraft'),
   ]);
-  return new StrikeView(world, targets, truck, drones, armored, bunkers, bomber);
+  return new StrikeView(world, targets, truck, drones, armored, bunkers, bomber, parked);
 }
 
 export class StrikeView {
@@ -255,7 +255,7 @@ export class StrikeView {
   private readonly defenseCue = new DefenseCue();
   private readonly assetCue = new AssetCue();
   private readonly convoy: ConvoyView;
-  private readonly prototypes: Record<UnitKind | 'bomber', Group>;
+  private readonly prototypes: Record<UnitModel, Group>;
   private theater?: TheaterView;
   private convoyIndex = -1;
   private movePeriod = 50;
@@ -279,9 +279,9 @@ export class StrikeView {
   private readonly bombRelease: Vec3 = [0, 0, 0];
   private readonly bombImpact: Vec3 = [0, 0, 0];
 
-  constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group) {
+  constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group, parked: Group) {
     this.prototypes = { unarmored: models[0].clone(), armored: armoredModels[0].clone(), bunker: bunkerModels[0].clone(),
-      vehicle: truck.clone(), air: drones[0].clone(), bomber };
+      vehicle: truck.clone(), air: drones[0].clone(), bomber, parked };
     this.root.name = 'Strike training range';
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
