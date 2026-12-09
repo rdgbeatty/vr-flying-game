@@ -54,6 +54,8 @@ main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
 .tile-hero { grid-column: span 6; min-height: 112px; justify-content: flex-end; }
 .tile-hero .tile-label { font-size: 1.35rem; }
 .tile-card, .tile-tile { grid-column: span 4; }
+.tile-quarter { grid-column: span 3; }
+.tile-quarter .tile-badge { font-size: .66rem; }
 .tile-small { grid-column: span 3; min-height: 54px; padding: 9px 11px; }
 .tile-wide { grid-column: span 12; }
 .tile img { width: 100%; height: 92px; object-fit: contain; }
@@ -67,7 +69,7 @@ main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
 .tile:disabled { opacity: .55; }
 @media (max-width: 560px) {
   .tile-hero, .tile-card, .tile-tile { grid-column: span 12; }
-  .tile-small { grid-column: span 6; }
+  .tile-quarter, .tile-small { grid-column: span 6; }
 }
 [hidden] { display: none !important; }
 #crew-actions:not(:empty) { margin-top: 8px; }

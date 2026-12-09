@@ -8,6 +8,8 @@ import { chromium, type Page } from 'playwright';
 import { orientationFromEuler } from '../src/shared/flight-math.ts';
 import { hollowCoastGround } from '../src/shared/terrain/hollow-coast.ts';
 import { maps } from '../src/shared/maps.ts';
+import { missionPlace } from '../src/shared/missions/places.ts';
+import type { Activity } from '../src/shared/strike.ts';
 
 const origin = process.env.FLIGHT_URL ?? 'https://127.0.0.1:8193/';
 const out = process.env.SHOTS ?? 'docs/phase-9-evidence';
@@ -44,10 +46,11 @@ await page.addInitScript(() => {
 const button = (name: string) => page.getByRole('button', { name, exact: true });
 const tile = (id: string) => page.locator(`[data-tile="${id}"]`);
 
-async function startMission(id: string, aircraft = 'trainer') {
+async function startMission(id: Activity, aircraft = 'trainer') {
   await page.goto(`${origin}?practice`);
   await button('Start practice game').click();
   await tile('mission').click();
+  await tile(`place-${missionPlace(id)}`).click();
   await tile(id).click();
   await delay(1000);
   if (await button('Done').isVisible()) await button('Done').click();

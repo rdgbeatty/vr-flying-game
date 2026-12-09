@@ -41,8 +41,8 @@ const controllerSides = ['left', 'right'] as const;
 const PAD = 28;
 const GAP = 14;
 const FOOTER = 50;
-const spans: Record<TileSize, number> = { hero: 6, card: 4, tile: 4, small: 3, wide: 12 };
-const heights: Record<TileSize, number> = { hero: 140, card: 150, tile: 122, small: 76, wide: 62 };
+const spans: Record<TileSize, number> = { hero: 6, card: 4, tile: 4, quarter: 3, small: 3, wide: 12 };
+const heights: Record<TileSize, number> = { hero: 140, card: 150, tile: 122, quarter: 104, small: 76, wide: 62 };
 const IMAGE_HEIGHT = 120;
 const TAB_HEIGHT = 62;
 /** A fingertip or controller tip this close in front of the panel, or just past its edges, is at the panel. */
@@ -475,23 +475,26 @@ export class ImmersiveMenu {
       top = box.y + box.h + 6;
     }
     const compact = tile.size === 'small' || tile.size === 'wide';
-    const labelY = compact ? top - 16 + (tile.detail ? 32 : (entry.y + entry.h - top + 16) / 2 + 9) : top + (tile.size === 'hero' ? 40 : 28);
+    // A quarter tile sets its label and detail as tightly as a small one, leaving two lines for the detail.
+    const tight = compact || tile.size === 'quarter';
+    const labelY = compact ? top - 16 + (tile.detail ? 32 : (entry.y + entry.h - top + 16) / 2 + 9) :
+      top + (tile.size === 'hero' ? 40 : tight ? 24 : 28);
     ink.fillStyle = chosen ? colors.chosenText : enabled ? colors.text : colors.disabledText;
-    ink.font = `bold ${tile.size === 'hero' ? 36 : compact ? 25 : 28}px system-ui`;
+    ink.font = `bold ${tile.size === 'hero' ? 36 : tight ? 25 : 28}px system-ui`;
     ink.fillText(tile.label, entry.x + 16, labelY, entry.w - 32);
     if (tile.detail) {
       ink.fillStyle = chosen ? colors.chosenText : enabled ? colors.muted : colors.disabledText;
-      ink.font = `${compact ? 18 : 20}px system-ui`;
-      const first = labelY + (compact ? 26 : 30);
+      ink.font = `${tight ? 18 : 20}px system-ui`;
+      const first = labelY + (tight ? 25 : 30);
       wrap(ink, tile.detail, entry.x + 16, first, entry.w - 32, 24, Math.max(1, Math.floor((entry.y + entry.h - first + 16) / 24)));
     }
     if (tile.badge) {
-      ink.font = 'bold 17px system-ui';
-      const width = ink.measureText(tile.badge).width + 18;
+      ink.font = `bold ${tile.size === 'quarter' ? 15 : 17}px system-ui`;
+      const width = Math.min(ink.measureText(tile.badge).width + 18, entry.w - 24);
       const badge = { x: tile.image ? entry.x + entry.w - width - 10 : entry.x + 12, y: entry.y + 10, w: width, h: 28 };
       roundRect(ink, badge, 14, colors.badge);
       ink.fillStyle = colors.focus;
-      ink.fillText(tile.badge, badge.x + 9, badge.y + 20);
+      ink.fillText(tile.badge, badge.x + 9, badge.y + 20, badge.w - 18);
     }
   }
 

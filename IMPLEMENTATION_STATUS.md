@@ -30,6 +30,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Grab only.** A/X no longer changes weapons in the Bulwark and Kestrel, and the yoke's trigger only fires the guns. In the Portside and Lantern, A/X still switches between the gun and the Burst cannon. Does anyone miss A/X?
 
   [ADR 63](docs/adr/63-gunner-tools.md)
+- **Mission page by place (ADR 66).** In the headset lobby, open **Mission**. Are the Islands and Hollow Coast cards clear, and does a locked Hollow Coast say what opens it? Inside Islands, do the rows ("Start here", "Island strike branch", "Crew training branch") read as a tree? Can you read each tile's badge and two-line goal at arm's length? Pick Outer Island strike: you should land back on the places with its armor difficulty, then **Done**. Try a guest's suggestion through a place too. [ADR 66](docs/adr/66-mission-page-by-place.md)
 - **Pilot bombing (ADR 62).** Fly Low-level strike in the Bulwark, then Theater strike as a crew.
   - Dive at a target at 30–40° from about 100 m. Check that the ring shows just above the objective strip, turns green on the target, and that the plate reads **DROP NOW**.
   - Release with the throttle hand's trigger while holding the throttle. Check that it never fires by accident when you grab or let go of the lever, and that A/X on the stick hand still drops.

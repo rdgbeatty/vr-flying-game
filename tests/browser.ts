@@ -9,6 +9,7 @@ import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets 
 import { convoyEnd, convoyStart, islandEscortTheater } from '../src/shared/missions/escort.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
+import { missionPlace } from '../src/shared/missions/places.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 import { trainerAim } from './trainer-aim.ts';
@@ -119,6 +120,7 @@ const create = async (layout: Preset, activity: Activity = 'flight', intensity: 
   await button(a, 'Start practice game').click();
   const chosen = plan(layout, activity, intensity);
   await tile(a, 'mission').click();
+  await tile(a, `place-${missionPlace(activity)}`).click();
   await tile(a, activity).click();
   await until('Host should see the selected mission', () => aTrace.latest()?.plan.mission === activity);
   if (chosen.intensity) {
@@ -716,9 +718,13 @@ async function remainingScenarios() {
     await b.getByText('Balance · 0 credits').waitFor();
     await button(a, 'Start game').click();
     await tile(a, 'mission').click();
+    assert.ok(await tile(a, 'place-hollow-coast').isDisabled(), 'a locked place says what opens it');
+    await tile(a, 'place-hollow-coast').getByText('Complete Island strike to open').waitFor();
+    await tile(a, 'place-islands').click();
     assert.ok(await tile(a, 'starter').isEnabled());
     assert.ok(await tile(a, 'strike').isDisabled(), 'locked missions are greyed and say what opens them');
     await tile(a, 'strike').getByText('Complete Training strike to open').waitFor();
+    await a.locator('#lobby-back').click();
     await button(a, 'Done').click();
     const arcadeInvite = a.url();
     await b.goto(arcadeInvite);
@@ -752,13 +758,17 @@ async function remainingScenarios() {
     };
     await buy(a, 'swift', 80);
     await buy(b, 'bulwark', 40);
-    const chooseMission = async (mission: string, title: string) => {
+    const chooseMission = async (mission: Activity, title: string) => {
       await tile(a, 'mission').click();
+      await tile(a, `place-${missionPlace(mission)}`).click();
       await tile(a, mission).click();
       await b.locator('#title').filter({ hasText: title }).waitFor();
     };
     await tile(a, 'mission').click();
+    await tile(a, 'place-islands').getByText('Starter Island and Outer Island · 1 of 8 completed').waitFor();
+    await tile(a, 'place-islands').click();
     await tile(a, 'starter').getByText(/^Completed · best \d:\d\d$/).waitFor();
+    await a.locator('#lobby-back').click();
     await button(a, 'Done').click();
     await until('The guest should bring their own trainer, not borrow the host\'s Swift', () =>
       bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
@@ -799,6 +809,7 @@ async function remainingScenarios() {
     console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, and a replay pays nothing twice');
     await button(a, 'Back to briefing').click();
     await tile(a, 'mission').click();
+    await tile(a, 'place-islands').click();
     await tile(a, 'outer-strike').click();
     await tile(a, 'intensity-hard').click();
     await button(a, 'Done').click();
@@ -827,6 +838,7 @@ async function remainingScenarios() {
     await b.goto(a.url());
     await b.getByText('2/2 players', { exact: false }).first().waitFor();
     await tile(b, 'mission').click();
+    await tile(b, 'place-islands').click();
     await tile(b, 'crew').click();
     await b.getByText('Suggested to the host · Crew training', { exact: true }).waitFor();
     await a.getByText('Your crewmate suggests Crew training', { exact: false }).waitFor();

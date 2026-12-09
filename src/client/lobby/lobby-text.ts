@@ -3,6 +3,7 @@ import { maps } from '../../shared/maps.ts';
 import { mission, type Activity } from '../../shared/missions/catalog.ts';
 import { defenseIntensities, defenseIntensityHelp, type DefenseIntensity } from '../../shared/missions/defense.ts';
 import { outerArmorHelp } from '../../shared/missions/outer-island.ts';
+import { missionPlace, places, type Branch, type PlaceId } from '../../shared/missions/places.ts';
 import { aaIntensityHelp } from '../../shared/missions/theater/damage.ts';
 import { missionOpen, ownsAircraft, planUnlocks, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
 import { clearedMissions, unlocks, type Profile, type Unlock } from '../../shared/progression.ts';
@@ -232,6 +233,37 @@ export function missionProgress(profile: Profile | undefined, id: Activity): str
   if (best !== undefined) return definition.rewards.some((bucket) => bucket.kind === 'time') ? `Completed · best ${formatTime(best)}` : 'Completed';
   if (!definition.rewards.length) return undefined;
   return missionOpen(id, clearedMissions(profile)) ? 'New' : `Complete ${mission(definition.after!).label} to open`;
+}
+
+/** A row heading on a place's page (ADR 66). */
+export function branchHeading(branch: Branch) {
+  switch (branch.kind) {
+    case 'practice': return 'Practice';
+    case 'start': return 'Start here';
+    case 'after': return `After ${mission(branch.parent).label}`;
+    case 'branch': return `${mission(branch.head).label} branch`;
+  }
+}
+
+/**
+ * A place card: its maps, unless the place is named after its one map, and how far the player has got, e.g.
+ * "Starter Island and Outer Island · 2 of 8 completed".
+ */
+export function placeDetail(profile: Profile | undefined, place: PlaceId, ids: readonly Activity[], arcade: boolean) {
+  const labels = places[place].maps.map((id) => maps[id].label);
+  const where = labels.length > 1 || labels[0] !== places[place].label ? `${labels.join(' and ')} · ` : '';
+  if (!arcade) return `${where}${ids.length} missions`;
+  const done = ids.filter((id) => profile?.cleared[id] !== undefined).length;
+  return `${where}${done} of ${ids.length} completed`;
+}
+
+/** What opens a locked place: the first of its missions that opens from another place. */
+export function placeLocked(profile: Profile | undefined, ids: readonly Activity[]) {
+  const entry = ids.find((id) => {
+    const after = mission(id).after;
+    return after && missionPlace(after) !== missionPlace(id);
+  }) ?? ids[0];
+  return missionProgress(profile, entry) ?? 'Locked';
 }
 
 /** The host may end a mission that is still flying. */

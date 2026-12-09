@@ -4,7 +4,8 @@ import { flyingRoom, type Preset } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { activities, mission } from '../src/shared/missions/catalog.ts';
-import { fromMission, withMission } from '../src/shared/missions/plan.ts';
+import { arcadeMissions, fromMission, withMission } from '../src/shared/missions/plan.ts';
+import { missionPlace, placeBranches } from '../src/shared/missions/places.ts';
 import type { Profile, Unlock } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type AircraftSnapshot, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
@@ -694,14 +695,34 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
 
   menu.open('mission');
   let page = view();
+  assert.deepEqual(tiles(page).map(({ id }) => id), ['place-islands', 'place-hollow-coast', 'done'], 'one card per place');
+  assert.equal(tile(page, 'place-islands')!.selected, true, 'the place that holds the selected mission');
+  assert.equal(tile(page, 'place-islands')!.badge, 'Selected · Training strike');
+  assert.equal(tile(page, 'place-islands')!.detail, 'Starter Island and Outer Island · 1 of 8 completed');
+  assert.equal(tile(page, 'place-hollow-coast')!.run, undefined);
+  assert.equal(tile(page, 'place-hollow-coast')!.detail, 'Complete Island strike to open', 'a locked place says what opens it');
+  tile(page, 'place-islands')!.run!();
+  page = view();
+  assert.equal(page.title, 'Islands');
+  assert.deepEqual(page.sections.map(({ heading, tiles: row }) => [heading, row.map(({ id }) => id)]), [
+    ['Start here', ['starter']],
+    ['Island strike branch', ['strike', 'rotor-strike', 'outer-strike']],
+    ['Crew training branch', ['crew', 'escort', 'defense', 'endless']],
+  ], 'missions in tree order, one row per branch');
   assert.equal(tile(page, 'starter')!.selected, true);
   assert.equal(tile(page, 'starter')!.badge, 'Completed · best 0:50');
   assert.equal(tile(page, 'crew')!.badge, 'New');
-  assert.equal(tile(page, 'crew')!.detail, 'Starter Island · Clear the range\'s tougher targets');
+  assert.equal(tile(page, 'crew')!.size, 'quarter');
+  assert.equal(tile(page, 'crew')!.detail, 'Clear the range\'s tougher targets');
   assert.equal(tile(page, 'escort')!.run, undefined);
+  assert.equal(tile(page, 'escort')!.size, 'small', 'locked missions are compact previews');
   assert.equal(tile(page, 'escort')!.detail, 'Complete Crew training to open', 'locked missions say what opens them');
   assert.equal(tile(page, 'flight'), undefined, 'practice missions stay out of Arcade');
-  tile(page, 'crew')!.run!();
+  page.back!();
+  assert.equal(menu.place, undefined, 'Back returns to the places');
+  assert.equal(menu.page, 'mission');
+  tile(view(), 'place-islands')!.run!();
+  tile(view(), 'crew')!.run!();
   assert.deepEqual(sent.at(-1), { type: 'plan', plan: fromMission('crew') }, 'a mission preselects its suggested aircraft');
   assert.deepEqual(fromMission('crew').aircraft, ['bulwark']);
   assert.equal(menu.page, 'home');
@@ -761,8 +782,10 @@ test('a guest suggests a mission, brings their own single-seater, and shares a t
   assert.deepEqual(guest.sent.at(-1), { type: 'aircraft', archetype: 'swift' });
 
   guest.menu.open('mission');
+  assert.deepEqual(tiles(guest.view()).filter(({ run }) => run).map(({ id }) => id), ['place-islands', 'done']);
+  guest.menu.openPlace('islands');
   const missions = guest.view();
-  assert.deepEqual(tiles(missions).filter(({ run }) => run).map(({ id }) => id), ['starter', 'strike', 'crew', 'escort', 'defense', 'done']);
+  assert.deepEqual(tiles(missions).filter(({ run }) => run).map(({ id }) => id), ['starter', 'strike', 'crew', 'escort', 'defense']);
   guest.client.snapshot = room.snapshot();
   assert.equal(missionRequest(guest.client, 'starter'), undefined, 'picking the current mission withdraws a suggestion');
   const convoy = missionRequest(guest.client, 'escort')!;
@@ -794,6 +817,37 @@ test('a guest suggests a mission, brings their own single-seater, and shares a t
   const alone = room.snapshot();
   assert.match(alone.issue!, /completed Crew training/);
   assert.equal(crewReady(alone), false, 'launch waits for a mission this crew can fly');
+});
+
+test('places group every mission, and Hollow Coast opens from the Island strike branch', () => {
+  assert.deepEqual(activities.filter((id) => !placeBranches(missionPlace(id), activities).some(({ missions }) =>
+    missions.includes(id))), [], 'every mission is on its place\'s page');
+  assert.deepEqual(placeBranches('hollow-coast', arcadeMissions).map((branch) => [branch.kind, branch.missions]), [
+    ['after', ['theater-strike', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']],
+    ['after', ['supply-run']],
+  ]);
+  assert.deepEqual(placeBranches('islands', activities).at(-1), { kind: 'practice', missions: ['flight', 'range', 'runtime-practice'] });
+
+  const room = new Room(code, { mode: 'arcade' });
+  room.join('host');
+  const cleared = { starter: 40, strike: 90, 'theater-strike': 800 };
+  room.setProfile('host', 'p', { balance: 0, owned: [], cleared });
+  const { menu, view, sent } = lobby(room, 'host', [], 'desktop', cleared);
+  menu.open('mission');
+  assert.equal(tile(view(), 'place-hollow-coast')!.detail, '1 of 8 completed', 'a place named after its map says so once');
+  tile(view(), 'place-hollow-coast')!.run!();
+  const page = view();
+  assert.deepEqual(page.sections.map(({ heading }) => heading), ['After Island strike', 'After Low-level strike']);
+  assert.equal(tile(page, 'valley-run')!.badge, 'New');
+  assert.equal(tile(page, 'supply-run')!.detail, 'Complete Low-level strike to open');
+  tile(page, 'theater-strike')!.run!();
+  const plan = sent.at(-1);
+  assert.ok(plan?.type === 'plan' && plan.plan.mission === 'theater-strike');
+  room.handle('host', { v, type: 'plan', plan: plan.plan }, 0);
+  const places = view();
+  assert.equal(menu.place, undefined, 'a mission with a difficulty returns to the places to choose it');
+  assert.equal(places.sections[1].heading, 'Theater strike · AA intensity');
+  assert.equal(tile(places, 'place-hollow-coast')!.badge, 'Selected · Theater strike');
 });
 
 test('settings stores notify only on change and sliders wrap', () => {

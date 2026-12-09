@@ -6,21 +6,26 @@ import { activities, mission, missionBlocker, type Activity } from '../../shared
 import {
   aircraftOptions, arcadeAircraft, arcadeMissions, crewedAircraft, ownsAircraft, sharedCrew, suggestedAircraft,
 } from '../../shared/missions/plan.ts';
+import { missionPlace, placeBranches, placeIds, places, type PlaceId } from '../../shared/missions/places.ts';
 import { unlocks } from '../../shared/progression.ts';
 import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession } from '../session.ts';
 import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
-  canEndMission, crewReady, crewUnlocksSeen, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull, gameLabel,
-  missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, planTitle, roomTitle, selectedMission,
+  branchHeading, canEndMission, crewReady, crewUnlocksSeen, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull,
+  gameLabel, missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, placeDetail, placeLocked,
+  planTitle, roomTitle, selectedMission,
   sharedSummary, statusText, suggestionText, unlockChoices, walletText,
 } from './lobby-text.ts';
 
 // One menu model for both lobbies. The desktop page draws it as buttons and the VR lobby as a spatial panel, so
 // every page, label and rule lives here and the two can never drift apart.
 
-/** How much room a tile takes: hero for the main choices, card for pictures, tile for options, small for extras. */
-export type TileSize = 'hero' | 'card' | 'tile' | 'small' | 'wide';
+/**
+ * How much room a tile takes: hero for the main choices, card for pictures, tile for options, quarter for four to a row
+ * with a two-line detail, small for extras.
+ */
+export type TileSize = 'hero' | 'card' | 'tile' | 'quarter' | 'small' | 'wide';
 
 export interface MenuTile {
   /** Stable within a page, so focus and the VR highlight survive a redraw. */
@@ -99,6 +104,8 @@ const roleName = (snapshot: Snapshot, seat: SeatSnapshot) => {
  */
 export class LobbyMenu {
   page: LobbyPage = 'home';
+  /** The place open on the Mission page, or undefined for the list of places. */
+  place: PlaceId | undefined;
   typedCode = '';
 
   private readonly session: ClientSession;
@@ -121,7 +128,15 @@ export class LobbyMenu {
 
   open(page: LobbyPage) {
     this.page = page;
+    if (page === 'mission') this.place = undefined;
     if (page === 'code' || page === 'restore') this.typedCode = '';
+    this.session.setNotice('');
+    this.actions.changed();
+  }
+
+  /** Show one place's missions on the Mission page, or the list of places. */
+  openPlace(place: PlaceId | undefined) {
+    this.place = place;
     this.session.setNotice('');
     this.actions.changed();
   }
@@ -388,44 +403,39 @@ export class LobbyMenu {
     };
   }
 
+  /**
+   * The Mission page (ADR 66): one card per place, with the selected mission's difficulty below. A place's page lists
+   * its missions in tree order, one row per branch, with locked missions as compact previews.
+   */
   private missionView(status: string): MenuView {
     const { session } = this;
     const snapshot = session.snapshot!;
     const { plan } = snapshot;
     const hosting = session.hosting;
-    const current = selectedMission(session);
-    const pick = (choice: Activity, stay: boolean) => {
-      const request = missionRequest(session, choice);
-      if (hosting) {
-        if (request) session.setPlan(request);
-      } else session.suggest(request ?? null);
-      if (!stay) this.open('home');
-    };
     const arcade = snapshot.mode === 'arcade';
+    const list = arcade ? arcadeMissions : activities;
+    if (this.place) return this.placeView(this.place, list, status);
+    const current = selectedMission(session);
     const crewMissions = snapshot.crewMissions ?? [];
-    const crewOwned = crewUnlocksSeen(session);
-    const tiles = (arcade ? arcadeMissions : activities).map((id): MenuTile => {
-      const definition = mission(id);
-      const mine = ownsMission(session, id);
-      const open = mine || crewMissions.includes(id);
-      // A helicopter mission needs a helicopter; every other mission can be flown in the starting trainer.
-      const flyable = !arcade || aircraftOptions({ mission: id, aircraft: [] }, 'arcade', crewOwned).length > 0;
-      const progress = arcade ? missionProgress(session.profile, id) : undefined;
-      const needed = aircraftDefinitions[suggestedAircraft(id)].name;
-      return {
-        id, label: definition.label, size: 'tile', selected: current === id,
-        detail: !open ? progress! : !flyable ? `Needs the ${needed} · Hangar` :
-          `${maps[definition.map].label} · ${missionGoal(id)}${mine ? '' : ' · Shared by your crewmate'}`,
-        badge: open && flyable ? progress : undefined,
-        run: open && flyable ? () => pick(id, hosting && Boolean(definition.intensity)) : undefined,
-      };
+    const tiles = placeIds.flatMap((place): MenuTile[] => {
+      const ids = list.filter((id) => missionPlace(id) === place);
+      if (!ids.length) return [];
+      const open = ids.some((id) => ownsMission(session, id) || crewMissions.includes(id));
+      const holds = current !== undefined && ids.includes(current);
+      return [{
+        id: `place-${place}`, label: places[place].label, size: 'tile', selected: holds,
+        detail: open ? placeDetail(session.profile, place, ids, arcade) : placeLocked(session.profile, ids),
+        badge: holds ? `Selected · ${mission(current).label}` : undefined,
+        run: open ? () => this.openPlace(place) : undefined,
+      }];
     });
     const sections: MenuSection[] = [{ tiles }];
     const difficulty = difficultyChoices(plan);
     if (hosting && difficulty.length) {
       const intensity = mission(plan.mission).intensity;
       sections.push({
-        heading: intensity === 'aa' ? 'AA intensity' : intensity === 'drones' ? 'Drone intensity' : 'Armor difficulty',
+        heading: `${planTitle(plan)} · ${intensity === 'aa' ? 'AA intensity' : intensity === 'drones' ? 'Drone intensity' :
+          'Armor difficulty'}`,
         tiles: difficulty.map(({ id, label }) => {
           const [name, help] = label.split(' · ');
           return { id: `intensity-${id}`, label: name, detail: help, size: 'small', selected: plan.intensity === id,
@@ -436,9 +446,51 @@ export class LobbyMenu {
     sections.push({ tiles: [{ id: 'done', label: 'Done', size: 'small', primary: true, run: () => this.open('home') }] });
     return {
       title: hosting ? 'Choose a mission' : 'Suggest a mission',
-      detail: status || (hosting ? 'Any compatible aircraft can fly it. The suggested one starts selected.' :
+      detail: status || (hosting ? 'Choose a place, then a mission. Any compatible aircraft can fly it.' :
         'The host sees your suggestion and can accept it.'),
       notes: [], back: () => this.open('home'), sections,
+    };
+  }
+
+  private placeView(place: PlaceId, list: readonly Activity[], status: string): MenuView {
+    const { session } = this;
+    const snapshot = session.snapshot!;
+    const hosting = session.hosting;
+    const arcade = snapshot.mode === 'arcade';
+    const current = selectedMission(session);
+    const crewMissions = snapshot.crewMissions ?? [];
+    const crewOwned = crewUnlocksSeen(session);
+    const pick = (choice: Activity) => {
+      const request = missionRequest(session, choice);
+      if (hosting) {
+        if (request) session.setPlan(request);
+      } else session.suggest(request ?? null);
+      // The host chooses a difficulty with the selected mission, on the list of places.
+      if (hosting && mission(choice).intensity) this.openPlace(undefined);
+      else this.open('home');
+    };
+    const tile = (id: Activity): MenuTile => {
+      const definition = mission(id);
+      const mine = ownsMission(session, id);
+      const open = mine || crewMissions.includes(id);
+      // A helicopter mission needs a helicopter; every other mission can be flown in the starting trainer.
+      const flyable = !arcade || aircraftOptions({ mission: id, aircraft: [] }, 'arcade', crewOwned).length > 0;
+      const progress = arcade ? missionProgress(session.profile, id) : undefined;
+      const ready = open && flyable;
+      return {
+        id, label: definition.label, size: ready ? 'quarter' : 'small', selected: current === id,
+        detail: !open ? progress! : !flyable ? `Needs the ${aircraftDefinitions[suggestedAircraft(id)].name} · Hangar` :
+          `${missionGoal(id)}${mine ? '' : ' · Shared by your crewmate'}`,
+        badge: ready ? progress : undefined,
+        run: ready ? () => pick(id) : undefined,
+      };
+    };
+    return {
+      title: places[place].label,
+      detail: status || (hosting ? 'Each row opens from the mission before it. Any compatible aircraft can fly it.' :
+        'The host sees your suggestion and can accept it.'),
+      notes: [], back: () => this.openPlace(undefined),
+      sections: placeBranches(place, list).map((branch) => ({ heading: branchHeading(branch), tiles: branch.missions.map(tile) })),
     };
   }
 
