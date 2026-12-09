@@ -803,8 +803,8 @@ async function remainingScenarios() {
     await tile(a, 'intensity-hard').click();
     await button(a, 'Done').click();
     await tile(b, 'mission').filter({ hasText: 'Outer Island strike · Hard' }).waitFor();
-    await until('The guest should borrow the host\'s Swift for Outer Island', () =>
-      bTrace.latest()?.plan.aircraft.join() === 'swift,swift');
+    await until('The host flies the Swift and the guest brings their own trainer', () =>
+      bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
     await launch(a, b);
     await a.getByText(/^Repeater 107 · Bomb \d+$/).filter({ visible: true }).first().waitFor();
     await b.getByText('Targets 0/3 · Vault sealed · 0 pts', { exact: true }).waitFor();
