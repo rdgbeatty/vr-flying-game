@@ -13,11 +13,11 @@
 | [10.5 What counts at each site](#105-what-counts-at-each-site) | Technical · Codex | — | 60 | Live |
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
-| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 open |
+| [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 Swift's repeater live (protocol 29) |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
-| [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Open |
-| [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Open |
+| [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
+| [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
 | [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Codex | — | 68 | Open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
@@ -430,6 +430,8 @@ The designator is live in the Bulwark nose. The briefs below cover the rest. Eac
 - Remove the Arc repeater practice mission.
 - **Done when.** The catalog, strike and client tests pass with the practice mission gone, and the browser regression passes.
 
+**Released, 9 December.** The protocol 29 Worker and client are live. The Swift fires the 12-damage Repeater at the fixed gun's rate, and Arc practice is gone. Typecheck, all 252 Node tests and the two-browser regression passed. Two independent production clients planned a Bulwark crew through the Islands place page, then the designator and Seeker each destroyed a target. [ADR 63](adr/63-gunner-tools.md) · [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48243794610)
+
 ### Carried into 10.9
 
 These are unlocks, so the progression interview prices and gates them:
@@ -510,6 +512,8 @@ Then apply the answers to the other seven Hollow Coast missions, using their mea
 
 **Done when.** Client tests cover grouping, gating and the selected mission. Desktop and IWER screenshots show each page. The browser regression passes.
 
+**Released, 9 December.** Live with protocol 29. [ADR 66 and screenshots](adr/66-mission-page-by-place.md) · [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48243794610)
+
 ## 10.12 Enemy airfield look
 
 **Agent.** Claude, creative. **Owner decision.** 9.
@@ -525,6 +529,8 @@ Then apply the answers to the other seven Hollow Coast missions, using their mea
 **Files.** `src/scene-assets/hollow-coast.scene-asset.ts`, `hollow-coast-ground.ts` and `helipad.ts`.
 
 **Done when.** IWER approach screenshots of North Field and Ridge Strip show the difference. Draw calls are reported before and after. The Hollow Coast frame budget holds.
+
+**Released, 9 December.** Live with protocol 29. The Worker was redeployed because the beacon masts are new shared obstacles. Draw calls rose by 2 at North Field and 8 at Ridge Strip. [ADR 67 and screenshots](adr/67-enemy-airfield-look.md) · [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48243794610)
 
 ## 10.13 Pilot-seat frame time
 
