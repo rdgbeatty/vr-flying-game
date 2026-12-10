@@ -15,7 +15,7 @@
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 Swift's repeater live (protocol 29) |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
-| [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Open |
+| [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Interviewed 9 December; in progress on `p10/pacing` |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
 | [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Codex | — | 68 | Open |
@@ -490,6 +490,8 @@ Until then, every gunner carries every tool their station fits.
 Then apply the answers to the other seven Hollow Coast missions, using their measured run times.
 
 **Done when.** The ADR records the decisions, mission data and scripts are updated with tests, and the run times are measured in emulation.
+
+**Interviewed, 9 December.** The owner's answers are in [ADR 65](adr/65-mission-pacing.md): 10–15 minutes for a real crew, Theater strike split into two missions, an announced win, a **Fly next** tile on the debrief, an always-on target count with kill and site moments, and a timing model that assumes time on station. Work is on `p10/pacing` in `~/wt/p10-pacing`.
 
 ## 10.11 Mission page by place
 
