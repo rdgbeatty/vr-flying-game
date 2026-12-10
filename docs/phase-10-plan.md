@@ -15,7 +15,7 @@
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 Swift's repeater live (protocol 29) |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
-| [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Done 9 December (protocol 30); headset check open |
+| [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Live (protocol 30) |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
 | [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Codex | — | 68 | Open |
@@ -494,6 +494,8 @@ Then apply the answers to the other seven Hollow Coast missions, using their mea
 **Done when.** The ADR records the decisions, mission data and scripts are updated with tests, and the run times are measured in emulation.
 
 **Done, 9 December.** The owner's answers are in [ADR 65](adr/65-mission-pacing.md): 10–15 minutes for a real crew, an announced win, a **Fly next** tile on the debrief, an always-on target count with kill and site moments, and a timing model that assumes time on station. Theater strike is now the Gorge depot and the Table bunkers, with the Millbridge yards as a bonus, and **North Field raid** follows it with North Field's apron and the Needles battery. A playtest crew model replays the 6 December attempt in 29 minutes and times all nine Hollow Coast missions at 9–14.3 minutes after Close air support and Convoy escort were cut down ([`tests/mission-pacing.test.ts`](../tests/mission-pacing.test.ts)). Protocol 30 adds `fly-next`. Pictures: [`phase-10-evidence/pacing-*.jpg`](phase-10-evidence/).
+
+**Released, 9 December.** The protocol 30 Worker and client are live. Typecheck, all 270 Node tests and the two-browser regression passed; the regression now flies Fly next from Island strike to Low-level strike. In the emulated gunner's seat, draw calls stayed at 224–228 with the count and a banner showing. Two independent production clients planned a Bulwark crew, destroyed a target each with the designator and the Seeker, then cleared Training strike in two trainers and flew next to Island strike. [ADR 65](adr/65-mission-pacing.md) · [Pages deployment](https://github.com/rdgbeatty/vr-flying-game/actions/runs/48449476909)
 
 ## 10.11 Mission page by place
 
