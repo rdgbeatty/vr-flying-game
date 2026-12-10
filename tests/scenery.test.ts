@@ -10,7 +10,7 @@ import {
   airfieldBeacons, airfieldWindsocks, hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads,
 } from '../src/shared/terrain/hollow-coast-sites.ts';
 import { hollowCoastRunways } from '../src/shared/terrain/hollow-coast.ts';
-import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
+import { northFieldRaid } from '../src/shared/missions/theater/theater-strike.ts';
 import { targetHitVolume } from '../src/shared/target-hit-volume.ts';
 
 test('Outer Island terrain, water, and runway cover each site with one surface', () => {
@@ -142,7 +142,7 @@ test('only the friendly fields have a beacon and a windsock, each on its apron (
 test('North Field\'s parked aircraft fit the ground target\'s hit volume (ADR 67)', async () => {
   const { Box3 } = await import('@iwsdk/core');
   const { parkedAircraft } = await import('../src/scene-assets/parked-aircraft.scene-asset.ts');
-  const parked = theaterStrike.units.filter(({ model }) => model === 'parked');
+  const parked = northFieldRaid.units.filter(({ model }) => model === 'parked');
   assert.equal(parked.length, 6);
   assert.ok(parked.every(({ group, kind }) => group === 'airfield' && kind === 'unarmored'));
   // The whole model sits inside the hull box, so every shot that hits the hull hits the aircraft as drawn.

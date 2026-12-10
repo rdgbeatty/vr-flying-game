@@ -5,7 +5,7 @@ import { ScriptedObjective } from '../src/server/objectives/scripted.ts';
 import type { MissionScript } from '../src/server/mission-runtime/script.ts';
 import { closeSupportScript } from '../src/server/mission-runtime/scripts/close-support.ts';
 import { searchScript } from '../src/server/mission-runtime/scripts/search.ts';
-import { theaterStrikeScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
+import { northFieldRaidScript, theaterStrikeScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
 import { valleyRunScript } from '../src/server/mission-runtime/scripts/valley-run.ts';
 import { SIM_HZ } from '../src/shared/flight.ts';
 import type { Vec3 } from '../src/shared/flight-math.ts';
@@ -14,7 +14,7 @@ import { maps } from '../src/shared/maps.ts';
 import { mission, type Activity } from '../src/shared/missions/catalog.ts';
 import { closeSupport } from '../src/shared/missions/theater/close-support.ts';
 import { identifyRange, searchTheater } from '../src/shared/missions/theater/search.ts';
-import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
+import { northFieldRaid, theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
 import type { TheaterData, UnitKind } from '../src/shared/missions/theater/types.ts';
 import { slotRim, valleyRun } from '../src/shared/missions/theater/valley-run.ts';
 
@@ -49,26 +49,39 @@ function harness(data: TheaterData, script: MissionScript) {
 test('theater strike: the waypoints follow the standing primaries, and destroying them completes the mission', () => {
   const run = harness(theaterStrike, theaterStrikeScript);
   run.step();
-  assert.equal(run.stage(), 'strike-depot-table-airfield');
-  assert.ok(theaterStrike.units.length >= 40 && theaterStrike.units.length <= 60, `${theaterStrike.units.length} targets`);
+  assert.equal(run.stage(), 'strike-depot-table');
+  assert.ok(theaterStrike.units.length >= 15 && theaterStrike.units.length <= 30, `${theaterStrike.units.length} targets`);
   assert.equal(run.objective.snapshot().theater.groups.length, Object.keys(theaterStrike.groups).length, 'every site is live');
   run.kill('table');
   run.step();
-  assert.equal(run.stage(), 'strike-depot-airfield');
+  assert.equal(run.stage(), 'strike-depot');
   assert.deepEqual(run.result.achieved, ['table']);
-  run.kill('yards', 'depot');
+  run.kill('yards');
+  run.step();
+  assert.equal(run.result.complete, false, 'the yards are a bonus');
+  run.kill('depot');
+  run.step();
+  assert.equal(run.result.complete, true);
+  assert.deepEqual(run.result.achieved, ['table', 'yards', 'depot']);
+  assert.equal(run.result.score, 50 * 2 + 25);
+});
+
+test('north field raid: the apron is the one primary, and the Needles battery is a bonus', () => {
+  const run = harness(northFieldRaid, northFieldRaidScript);
   run.step();
   assert.equal(run.stage(), 'strike-airfield');
+  assert.equal(northFieldRaid.stages['strike-airfield'].text, 'Destroy the aircraft and fuel at North Field');
+  run.kill('needles', 'airfield-aa');
+  run.step();
   assert.equal(run.result.complete, false);
   run.kill('airfield');
   run.step();
   assert.equal(run.result.complete, true);
-  assert.deepEqual(run.result.achieved, ['table', 'depot', 'yards', 'airfield']);
-  assert.equal(run.result.score, 50 * 3 + 25);
+  assert.deepEqual(run.result.achieved, ['needles', 'airfield']);
 });
 
 test('theater strike: no unit sits inside a building or pillar, and every site is in view from above it', () => {
-  for (const data of [theaterStrike, closeSupport, searchTheater, valleyRun]) {
+  for (const data of [theaterStrike, northFieldRaid, closeSupport, searchTheater, valleyRun]) {
     for (const unit of data.units) {
       if (unit.behavior.kind !== 'hold' && unit.behavior.kind !== 'aa') continue;
       const [x, , z] = unit.position;
@@ -275,10 +288,14 @@ function searchSweep() {
   };
 }
 
-test('a simulated solo trainer at Standard takes 10 to 20 minutes on each mission', () => {
-  const primaries = new Set(['depot', 'table', 'airfield']);
+// ADR 65 replaced the 10–20 minute target for this crew with 10–15 minutes for a crew like the playtest's
+// (`tests/mission-pacing.test.ts`). This efficient crew skips the guns and bonus sites, so it is the lower bound: a skilled
+// crew raids North Field in under three minutes. Harder versions for skilled crews are task 10.9's.
+test('a simulated efficient solo trainer at Standard finishes each mission in 2 to 15 minutes', () => {
+  const primaries = new Set<string>([...theaterStrike.primaries, ...northFieldRaid.primaries]);
   const results = {
     'theater-strike': timedRun('theater-strike', theaterStrikeScript, (_, i) => primaries.has(theaterStrike.units[i].group)),
+    'north-field-raid': timedRun('north-field-raid', northFieldRaidScript, (_, i) => primaries.has(northFieldRaid.units[i].group)),
     'valley-run': timedRun('valley-run', valleyRunScript, (run, i) => run.stage().startsWith('run') && valleyRun.units[i].group === 'posts' ||
       run.stage() === 'strike' && valleyRun.units[i].group === 'relay' ||
       run.stage() === 'escape' && valleyRun.units[i].group === 'relay-escape'),
@@ -290,6 +307,6 @@ test('a simulated solo trainer at Standard takes 10 to 20 minutes on each missio
   }
   for (const [id, result] of Object.entries(results)) {
     assert.equal(result.complete, true, `${id} completes`);
-    assert.ok(result.minutes >= 10 && result.minutes <= 20, `${id} takes ${result.minutes.toFixed(1)} minutes`);
+    assert.ok(result.minutes >= 2 && result.minutes <= 15, `${id} takes ${result.minutes.toFixed(1)} minutes`);
   }
 });

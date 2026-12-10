@@ -2,7 +2,7 @@ import type { TheaterData, UnitKind } from './theater/types.ts';
 import { practiceTheater } from './theater/practice.ts';
 import { closeSupport } from './theater/close-support.ts';
 import { searchTheater } from './theater/search.ts';
-import { theaterStrike } from './theater/theater-strike.ts';
+import { northFieldRaid, theaterStrike } from './theater/theater-strike.ts';
 import { valleyRun } from './theater/valley-run.ts';
 import { aircraftCapabilities, aircraftDefinitions, type Archetype } from '../aircraft.ts';
 import type { Vec3 } from '../flight-math.ts';
@@ -161,11 +161,19 @@ export const missions = {
     maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
   },
   // Task 9.8 theater missions: Hollow Coast, 10 to 20 minutes at Standard.
+  // Theater strike and North Field raid split the 9.8 Theater strike so each fits 10–15 minutes (ADR 65).
   'theater-strike': {
     label: 'Theater strike', after: 'strike', suited: ['bulwark', 'bomber', 'trainer'],
-    rewards: [kills(4), time(1080, 840), objective({ depot: 60, table: 60, airfield: 60, needles: 30, yards: 30 }), clear(60)],
+    rewards: [kills(4), time(900, 720), objective({ depot: 60, table: 60, yards: 30 }), clear(60)],
     ...theater(theaterStrike),
     spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
+  },
+  'north-field-raid': {
+    label: 'North Field raid', after: 'theater-strike', suited: ['bulwark', 'bomber', 'trainer'],
+    rewards: [kills(4), time(900, 720), objective({ airfield: 80, needles: 30 }), clear(60)],
+    ...theater(northFieldRaid),
+    // South of Kite Pass, the low route into the basin west of the Greyspine Range.
+    spawn: { position: [-3500, 450, -600], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-3500, 300, -500] },
   },
   'valley-run': {
     label: 'Valley run', after: 'theater-strike', suited: ['swift', 'trainer', 'helicopter'],

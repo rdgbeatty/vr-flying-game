@@ -56,7 +56,9 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
 function missionNotes(id: Activity): readonly string[] {
   switch (id) {
     case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Armor absorbs gunfire until it breaks. Bombs bypass vault armor.'];
-    case 'theater-strike': return ['Clear the depot, the bunkers and the North Field apron. The guns guarding them are optional.'];
+    case 'theater-strike': return ['Clear the Gorge depot and the Table bunkers. The Millbridge yards and the guns are optional.'];
+    case 'north-field-raid': return ['Clear the aircraft and fuel on the North Field apron. The Needles battery and the guns are optional.',
+      'North Field is enemy ground: rearm at Gull Field or Ridge Strip.'];
     case 'valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay sees you and drives off.', 'Land at Ridge Strip to finish.'];
     case 'close-support': return ['Enemy groups appear at the last bend of each road and fire on the fort from 150 m.', 'The fort falls when its health runs out.'];
     case 'search': return ['Real vehicles are marked once you are within 600 m with a clear view.', 'Only marked kills score. Decoys look the same and are never marked.'];
@@ -82,9 +84,10 @@ const goals: Record<Activity, string> = {
   endless: 'Hold off drone waves for score',
   'rotor-strike': 'Hover and strike the valley targets',
   'outer-strike': 'Clear the scout, shield robot and vault',
-  'theater-strike': 'Strike five Hollow Coast sites, rearming on the way',
+  'theater-strike': 'Strike the Gorge depot and the Table bunkers',
+  'north-field-raid': 'Destroy the aircraft and fuel at North Field',
   'valley-run': 'Run the Slot below the rim and catch the relay',
-  'close-support': 'Hold Fort Lowen against five waves',
+  'close-support': 'Hold Fort Lowen against four waves',
   search: 'Find the real vehicles among decoys',
   'coast-escort': 'Escort the convoy from Gull Field to Camp Ferris',
   interdiction: 'Stop both columns before they reach North Field',

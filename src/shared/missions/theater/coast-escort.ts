@@ -33,7 +33,8 @@ const sites = Object.fromEntries(coastAmbushes.map(({ id }, index) => [id, {
   label: ['Coastal plain patrol', 'Pass Road patrol', 'Hook Gully patrol', 'Gorge patrol'][index], position: routes[id][0],
 }]));
 const units: Unit[] = coastAmbushes.flatMap(({ id }, group) =>
-  Array.from({ length: 4 }, (_, index): Unit => ({
+  // Three vehicles each: with four, a crew like the playtest's lost the convoy to the last ambush (ADR 65).
+  Array.from({ length: 3 }, (_, index): Unit => ({
     id: id + '-' + (index + 1), group: id, kind: 'vehicle', position: routes[id][0], health: 38, points: 50,
     behavior: { kind: 'route', route: id, speed: [18, 23, 20, 19][group], offset: -index * 12 },
     attack: { asset: 'convoy', range: 150, damage: 2, interval: 90 },

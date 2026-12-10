@@ -823,7 +823,7 @@ test('places group every mission, and Hollow Coast opens from the Island strike 
   assert.deepEqual(activities.filter((id) => !placeBranches(missionPlace(id), activities).some(({ missions }) =>
     missions.includes(id))), [], 'every mission is on its place\'s page');
   assert.deepEqual(placeBranches('hollow-coast', arcadeMissions).map((branch) => [branch.kind, branch.missions]), [
-    ['after', ['theater-strike', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']],
+    ['after', ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']],
     ['after', ['supply-run']],
   ]);
   assert.deepEqual(placeBranches('islands', activities).at(-1), { kind: 'practice', missions: ['flight', 'range', 'runtime-practice'] });
@@ -834,7 +834,7 @@ test('places group every mission, and Hollow Coast opens from the Island strike 
   room.setProfile('host', 'p', { balance: 0, owned: [], cleared });
   const { menu, view, sent } = lobby(room, 'host', [], 'desktop', cleared);
   menu.open('mission');
-  assert.equal(tile(view(), 'place-hollow-coast')!.detail, '1 of 8 completed', 'a place named after its map says so once');
+  assert.equal(tile(view(), 'place-hollow-coast')!.detail, '1 of 9 completed', 'a place named after its map says so once');
   tile(view(), 'place-hollow-coast')!.run!();
   const page = view();
   assert.deepEqual(page.sections.map(({ heading }) => heading), ['After Island strike', 'After Low-level strike']);
@@ -975,23 +975,24 @@ test('the nearest open objective is selected per aircraft and the briefing names
   const base = seated('separate', 'theater-strike', { a: 'blue/pilot', b: 'orange/pilot' });
   const data = mission('theater-strike').theater!;
   const strike: StrikeSnapshot = { ...base.strike!, theater: {
-    groups: Object.keys(data.groups), health: [], positions: [], stage: 'strike-depot-table-airfield',
-    waypoints: data.stages['strike-depot-table-airfield'].waypoints, achieved: [], failed: false,
+    groups: Object.keys(data.groups), health: [], positions: [], stage: 'strike-depot-table',
+    waypoints: data.stages['strike-depot-table'].waypoints, achieved: [], failed: false,
   } };
   strike.targets = theaterTargets(strike, data, () => 0);
   const [blue, orange] = base.aircraft;
   const snapshot: Snapshot = { ...base, strike, aircraft: [
-    { ...blue, position: data.sites.airfield.position },
+    { ...blue, position: data.sites.depot.position },
     { ...orange, position: data.sites.table.position },
   ] };
   const model = new MapModel();
-  assert.equal(model.update(snapshot, 'blue').waypoint?.label, 'North Field');
+  assert.equal(model.update(snapshot, 'blue').waypoint?.label, 'Gorge depot');
   assert.equal(model.update(snapshot, 'orange').waypoint?.label, 'Table bunkers');
   assert.equal(model.update({ ...snapshot, phase: 'debrief' }, 'blue').waypoint, undefined);
   const notes = missionBrief(snapshot.plan);
   assert.ok(notes.includes('Gorge depot · depot stores'));
   assert.ok(notes.includes('Table bunkers · bunkers'));
-  assert.ok(notes.includes('North Field · aircraft and fuel'));
+  assert.ok(!notes.includes('Millbridge yards · trucks'), 'the bonus site is not a primary');
+  assert.ok(missionBrief({ ...snapshot.plan, mission: 'north-field-raid' }).includes('North Field · aircraft and fuel'));
 });
 
 test('a tracked attack group keeps the protected asset health on the glare shield', () => {
@@ -1004,8 +1005,8 @@ test('a tracked attack group keeps the protected asset health on the glare shiel
   } };
   strike.targets = theaterTargets(strike, data, () => 0);
   const contents = new MapModel().update({ ...base, strike }, 'blue');
-  assert.equal(contents.waypoint?.objective, 'attack vehicles · 5 left');
-  assert.equal(contents.pilotObjective, 'VALLEY ROAD · ATTACK VEHICLES · 5 LEFT · FORT LOWEN 75%');
+  assert.equal(contents.waypoint?.objective, 'attack vehicles · 4 left');
+  assert.equal(contents.pilotObjective, 'VALLEY ROAD · ATTACK VEHICLES · 4 LEFT · FORT LOWEN 75%');
 });
 
 test('search counts hidden objectives without marking them and marks real vehicles only after reveal', () => {

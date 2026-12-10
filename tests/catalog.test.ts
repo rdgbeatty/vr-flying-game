@@ -70,14 +70,15 @@ test('aircraft carry no mission data', () => {
 test('missions open along the tree, and practice missions stay out of Arcade', () => {
   assert.deepEqual(arcadeMissions,
     ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless',
-      'theater-strike', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept', 'supply-run']);
+      'theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept',
+      'supply-run']);
   const open = (cleared: Activity[]) => arcadeMissions.filter((id) => missionOpen(id, cleared));
   assert.deepEqual(open([]), ['starter']);
   assert.deepEqual(open(['starter']), ['starter', 'strike', 'crew']);
   assert.deepEqual(open(['starter', 'strike']),
     ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'theater-strike']);
-  assert.deepEqual(open(['starter', 'strike', 'theater-strike']).slice(-7),
-    ['theater-strike', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']);
+  assert.deepEqual(open(['starter', 'strike', 'theater-strike']).slice(-8),
+    ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']);
   assert.equal(missionOpen('supply-run', ['rotor-strike']), true);
   assert.deepEqual(open(['starter', 'crew', 'defense']),
     ['starter', 'strike', 'crew', 'escort', 'defense', 'endless']);
@@ -96,7 +97,7 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
 
 test('the catalog keeps mission picker order and accepts the same wire IDs', () => {
   assert.deepEqual(activities, ['flight', 'range', 'coast-flight', 'starter', 'strike', 'rotor-strike', 'outer-strike',
-    'crew', 'escort', 'defense', 'endless', 'theater-strike', 'valley-run', 'close-support', 'search',
+    'crew', 'escort', 'defense', 'endless', 'theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search',
     'coast-escort', 'interdiction', 'intercept', 'supply-run', 'runtime-practice']);
   for (const id of activities) {
     const message = { v, type: 'plan', plan: fromMission(id) } satisfies ClientMessage;

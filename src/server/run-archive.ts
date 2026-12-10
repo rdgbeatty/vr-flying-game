@@ -1,5 +1,4 @@
 import { mission, type MissionDefinition } from '../shared/missions/catalog.ts';
-import { strikeObjectiveGroups } from '../shared/missions/theater/theater-strike.ts';
 import { maps } from '../shared/maps.ts';
 import type { RunHeader, RunSummary } from '../shared/run-stats.ts';
 import { RunStats, type RunBatch } from './run-stats.ts';
@@ -18,7 +17,7 @@ export const RUN_EXPORT_PATH = '/owner/mission-runs';
 
 function geographyFor(missionId: RunHeader['mission']) {
   const definition = mission(missionId);
-  const { sites = {}, airfields = {}, objectives = {}, stages = {} } = definition.theater ?? {};
+  const { sites = {}, airfields = {}, objectives = {}, stages = {}, siteObjectives = {} } = definition.theater ?? {};
   const map = maps[definition.map];
   const service = Object.fromEntries(map.servicePoints.map(point => [point.label, {
     label: point.label, position: point.kind === 'runway' ?
@@ -26,7 +25,7 @@ function geographyFor(missionId: RunHeader['mission']) {
     friendly: point.friendly,
   }]));
   return { map: map.label, sites, airfields, service, objectives, stages,
-    objectiveGroups: missionId === 'theater-strike' ? strikeObjectiveGroups : {} };
+    objectiveGroups: Object.fromEntries(Object.entries(siteObjectives).map(([id, { groups }]) => [id, groups])) };
 }
 
 interface StoredRun {

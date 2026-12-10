@@ -300,16 +300,17 @@ function timedRun(id: 'supply-run' | 'interdiction', attackLead = true) {
   return run.elapsed();
 }
 
-test('an efficient Kestrel crew completes Supply run in 10 to 20 minutes on Standard', t => {
+// ADR 65: a crew like the playtest's takes 10–15 minutes (`tests/mission-pacing.test.ts`); this efficient one is faster.
+test('an efficient Kestrel crew completes Supply run in 8 to 15 minutes on Standard', t => {
   const seconds = timedRun('supply-run');
   t.diagnostic(`Supply run ${seconds.toFixed(1)} s`);
-  assert.ok(seconds >= 600 && seconds <= 1200);
+  assert.ok(seconds >= 480 && seconds <= 900);
 });
 
-test('an efficient crew clears both Interdiction columns in 10 to 20 minutes on Standard', t => {
+test('an efficient crew clears both Interdiction columns in 8 to 15 minutes on Standard', t => {
   for (const attackLead of [true, false]) {
     const seconds = timedRun('interdiction', attackLead);
     t.diagnostic(`Interdiction (${attackLead ? 'lead three' : 'any eight'}) ${seconds.toFixed(1)} s`);
-    assert.ok(seconds >= 600 && seconds <= 1200);
+    assert.ok(seconds >= 480 && seconds <= 900);
   }
 });

@@ -23,11 +23,12 @@ const armorAttack: AssetAttack = { asset: 'fort', range: 150, damage: 4, interva
 
 /** Wave contents: [route, vehicles, armored] per group. */
 export const supportWaves: readonly (readonly [route: string, vehicles: number, armored: number])[][] = [
-  [['valley', 5, 0]],
-  [['gully', 4, 1]],
-  [['pass', 5, 0]],
-  [['valley', 4, 1], ['gully', 4, 0]],
-  [['valley', 3, 1], ['gully', 3, 0], ['pass', 4, 0]],
+  // Five waves of 46 vehicles until 10.10, the last on three roads at once. A crew like the playtest's ran dry and lost
+  // the fort, so four smaller waves now fit about one load (ADR 65).
+  [['valley', 4, 0]],
+  [['gully', 3, 1]],
+  [['pass', 4, 0]],
+  [['valley', 3, 1], ['pass', 3, 0]],
 ];
 export const waveGroup = (wave: number, route: string) => `w${wave + 1}-${route}`;
 

@@ -11,7 +11,7 @@ import { SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
-import { strikePrimaries, strikeSites } from '../src/shared/missions/theater/theater-strike.ts';
+import { strikeSites, theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import type { RunSummary } from '../src/shared/run-stats.ts';
 import { Terrain } from '../src/shared/terrain/index.ts';
@@ -51,7 +51,7 @@ test('two-aircraft Theater strike traces an overflight, cross-site kill, partial
   blue.state.position = at(strikeSites.table.position);
   step(35);
 
-  const north = strike['targets'].find(target => target.definition.id.startsWith('airfield-aa-'))!;
+  const north = strike['targets'].find(target => target.definition.id.startsWith('depot-aa-'))!;
   const origin = blue.state.position;
   const shot = stats.fire('blue', 'pilot', 'arcade-bomb', 10, origin, false);
   strike['damage'](north, 200, 'blue', room.tick, undefined, undefined, 10, shot);
@@ -82,12 +82,12 @@ test('two-aircraft Theater strike traces an overflight, cross-site kill, partial
 
   for (const target of strike['targets']) {
     const unit = target.definition as { group?: string };
-    if (unit.group && strikePrimaries.includes(unit.group as typeof strikePrimaries[number])) target.health = 0;
+    if (unit.group && (theaterStrike.primaries as readonly string[]).includes(unit.group)) target.health = 0;
   }
   step();
   assert.equal(room.phase, 'debrief');
   assert.equal(summaries[0].outcome, 'completed');
-  assert.equal(summaries[0].objectives, 3);
+  assert.equal(summaries[0].objectives, 2);
   room.handle('alpha', { v, type: 'restart', seq: 2, run: 0 }, now(room));
   assert.equal(summaries.length, 1, 'Retry preserves a terminal outcome');
   assert.equal(strike.stats!.header.run, 1);
@@ -107,11 +107,11 @@ test('two-aircraft Theater strike traces an overflight, cross-site kill, partial
   const visit = events.find(event => event.kind === 'site-enter' && event.site === 'depot')!;
   const kill = events.find(event => event.kind === 'kill')!;
   assert.ok(visit.ms < kill.ms && visit.tick < kill.tick);
-  assert.equal(kill.site, 'airfield');
+  assert.equal(kill.site, 'depot');
   assert.notDeepEqual(kill.position, kill.targetPosition);
   assert.equal(kill.target, north.definition.id);
   assert.equal(events.filter(event => event.kind === 'stage').length, 1);
-  assert.ok(events.some(event => event.kind === 'objective' && event.id === 'airfield' && event.tick > kill.tick));
+  assert.ok(events.some(event => event.kind === 'objective' && event.id === 'depot' && event.tick > kill.tick));
   const service = events.find(event => event.kind === 'service-end')!;
   assert.equal(service.site, 'Gull Field');
   assert.equal(service.complete, false);

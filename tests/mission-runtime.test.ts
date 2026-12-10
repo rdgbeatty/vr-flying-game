@@ -4,8 +4,8 @@ import { ScriptedObjective, type HealthCursor } from '../src/server/objectives/s
 import type { ObjectiveHost, Target } from '../src/server/objectives/objective.ts';
 import { practiceScript } from '../src/server/mission-runtime/script.ts';
 import { practiceTheater as data } from '../src/shared/missions/theater/practice.ts';
-import { theaterStrikeScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
-import { theaterStrike, strikeSites } from '../src/shared/missions/theater/theater-strike.ts';
+import { northFieldRaidScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
+import { northFieldRaid, strikeSites } from '../src/shared/missions/theater/theater-strike.ts';
 import { MapModel } from '../src/client/map-model.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 import { killPayout, objectivePayout, type RewardBucket } from '../src/shared/rewards.ts';
@@ -140,21 +140,23 @@ test('static health travels once per connection, survives late join, and resets 
 });
 
 test('North Field counts apron targets through health deltas and completion leaves its surviving guns optional', () => {
-  const data = theaterStrike;
+  const data = northFieldRaid;
   const targets: Target[] = data.units.map(definition => ({ definition, health: definition.health,
     position: [...definition.position], renewAt: 0, nextShot: 0 }));
-  const host: ObjectiveHost = { targets, complete() {}, achieve() {}, addScore() {}, clearDrops() {}, holdDrops() {}, fireAtLead() {} };
-  const objective = new ScriptedObjective(data, theaterStrikeScript, host, { heightAt: () => 0, segmentBlocked: () => false });
+  let complete = false;
+  const host: ObjectiveHost = { targets, complete() { complete = true; }, achieve() {}, addScore() {}, clearDrops() {}, holdDrops() {},
+    fireAtLead() {} };
+  const objective = new ScriptedObjective(data, northFieldRaidScript, host, { heightAt: () => 0, segmentBlocked: () => false });
   const map = new MapModel();
   const cursor: HealthCursor = { health: [] };
   const [x, , z] = strikeSites.airfield.position;
-  const snapshot = { phase: 'flying', plan: fromMission('theater-strike'),
+  const snapshot = { phase: 'flying', plan: fromMission('north-field-raid'),
     aircraft: [{ id: 'blue', position: [x, 300, z], orientation: pose.orientation }] } as Snapshot;
   let previous: Snapshot['strike'];
   let tick = 0;
   const advance = () => {
     objective.step(host, { tick: ++tick, lead: pose, finished: false, pilotPresent: true });
-    const strike: NonNullable<Snapshot['strike']> = { activity: 'theater-strike', owner: null, run: 0, score: 0, complete: false,
+    const strike: NonNullable<Snapshot['strike']> = { activity: 'north-field-raid', owner: null, run: 0, score: 0, complete: false,
       targets: [], drops: [], events: [], ...objective.snapshot(cursor) };
     strike.targets = theaterTargets(strike, data, () => 0, previous);
     previous = strike;
@@ -166,19 +168,19 @@ test('North Field counts apron targets through health deltas and completion leav
     contents.units.find(unit => unit.x === position[0] && unit.z === position[2]);
 
   const arrival = advance();
-  assert.equal(arrival.pilotObjective, 'NORTH FIELD · AIRCRAFT AND FUEL · 9 LEFT');
+  assert.equal(arrival.pilotObjective, 'NORTH FIELD · AIRCRAFT AND FUEL · 8 LEFT');
   assert.equal(at(arrival, apron[0])?.optional, false);
   assert.equal(at(arrival, guns[0])?.optional, true);
   guns[0].health = guns[1].health = 0;
-  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 9 left');
+  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 8 left');
   for (const target of apron.slice(0, 3)) target.health = 0;
-  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 6 left');
-  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 6 left', 'a missing delta keeps the count');
+  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 5 left');
+  assert.equal(advance().waypoint?.objective, 'aircraft and fuel · 5 left', 'a missing delta keeps the count');
   for (const target of apron) target.health = 0;
   const cleared = advance();
   assert.equal(cleared.sites.find(site => site.id === 'airfield')?.destroyed, true);
   assert.equal(at(cleared, guns[2])?.alive, true);
-  assert.ok(cleared.waypoint?.label && cleared.waypoint.label !== 'North Field');
+  assert.ok(complete, 'the apron is the raid\'s only primary');
   assert.deepEqual(new MapModel().update({ ...snapshot, strike: previous }, 'blue').sites, cleared.sites);
 });
 
