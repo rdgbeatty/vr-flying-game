@@ -794,8 +794,21 @@ async function remainingScenarios() {
     for (const page of pages) {
       await page.keyboard.up('Space');
       await page.getByText(/^Mission complete · Kills \+40 · Time \+\d+ · First clear \+60$/).filter({ visible: true }).waitFor();
-      await returnToMenu(page);
     }
+    // ADR 65: the host flies the mission the Island strike opened, with the same trainers and seats.
+    const flyNext = button(a, 'Fly next: Low-level strike');
+    await flyNext.waitFor();
+    assert.equal(await button(b, 'Fly next: Low-level strike').isVisible(), false, 'the host chooses the next mission');
+    await flyNext.click();
+    const nextRun = await until('Both clients should fly the Low-level strike next', () => {
+      const snapshot = bTrace.latest();
+      return snapshot?.phase === 'flying' && snapshot.strike?.activity === 'rotor-strike' && !snapshot.strike.complete ?
+        snapshot : undefined;
+    });
+    assert.equal(nextRun.plan.aircraft.join(), 'trainer,trainer');
+    await until('The pilot should fly the Low-level strike too', () => aTrace.latest()?.strike?.activity === 'rotor-strike');
+    for (const page of pages) await page.getByRole('dialog', { name: 'Mission Complete' }).waitFor({ state: 'hidden' });
+    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
     await button(a, 'Back to briefing').click();
     await chooseMission('starter', 'Training strike');
     await launch(a, b);
@@ -806,7 +819,7 @@ async function remainingScenarios() {
       await page.getByText('Mission complete · Kills +0 · Time +0 · First clear +0', { exact: true }).filter({ visible: true }).waitFor();
       await returnToMenu(page);
     }
-    console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, and a replay pays nothing twice');
+    console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, Fly next to the Low-level strike, and a replay pays nothing twice');
     await button(a, 'Back to briefing').click();
     await tile(a, 'mission').click();
     await tile(a, 'place-islands').click();

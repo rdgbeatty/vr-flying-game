@@ -109,7 +109,7 @@ function createEffect() {
 }
 
 /** Notes in hertz: a fourth up for a kill, a major arpeggio for a site, and an arpeggio to the octave for the mission. */
-const blastMs = 1600;
+const blastMs = 2400;
 const fanfareNotes: Record<MomentKind, readonly number[]> = {
   kill: [660, 880], bonus: [740, 988], site: [523, 659, 784], complete: [523, 659, 784, 1047],
 };

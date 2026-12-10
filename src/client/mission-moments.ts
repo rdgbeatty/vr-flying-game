@@ -88,8 +88,8 @@ const colors: Record<MomentKind, { title: string; detail: string; edge: string }
 };
 
 /**
- * The moment's banner, fixed in the view about 8° above the line of sight, above the gun sights and clear of the
- * pilot's head-up alert. It redraws only when a new moment or a new countdown second arrives.
+ * The moment's banner, 26° wide and fixed in the view about 11° above the line of sight, above the gun sights and
+ * clear of the pilot's head-up alert. It redraws only when a new moment or a new countdown second arrives.
  */
 export class MomentBanner {
   private readonly canvas = document.createElement('canvas');
@@ -110,11 +110,11 @@ export class MomentBanner {
     this.texture.colorSpace = SRGBColorSpace;
     this.material = new MeshBasicMaterial({ map: this.texture, transparent: true, depthTest: false, depthWrite: false,
       toneMapped: false, fog: false });
-    this.mesh = new Mesh(new PlaneGeometry(0.44, 0.44 * HEIGHT / WIDTH), this.material);
+    this.mesh = new Mesh(new PlaneGeometry(0.6, 0.6 * HEIGHT / WIDTH), this.material);
     this.mesh.name = 'Mission moment';
     this.mesh.renderOrder = 1002;
     this.mesh.frustumCulled = false;
-    this.mesh.position.set(0, 0.19, -1.3);
+    this.mesh.position.set(0, 0.25, -1.3);
     this.mesh.visible = false;
     head.add(this.mesh);
   }

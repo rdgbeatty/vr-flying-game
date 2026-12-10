@@ -84,7 +84,8 @@ export class FlightOutcome {
     if (changed) {
       this.title.textContent = notice.title;
       this.detail.textContent = notice.detail;
-      const lines = [...(earned ? [earned] : []), ...(summary ? runSummaryLines(summary) : [])];
+      // The desktop flight panel already shows the credits, so only the headset's panel adds them.
+      const lines = summary ? runSummaryLines(summary) : [];
       this.stats.replaceChildren(...lines.map(text => {
         const item = document.createElement('li');
         item.textContent = text;
@@ -101,14 +102,15 @@ export class FlightOutcome {
       this.menu.hidden = notice.kind === 'respawn';
       const tiles: MenuTile[] = [];
       if (!this.next.hidden) {
-        tiles.push({ id: 'next', label: 'Fly next', detail: next, size: 'wide', primary: true, run: this.actions.next });
+        tiles.push({ id: 'next', label: 'Fly next', detail: next, size: 'hero', primary: true, run: this.actions.next });
       }
       if (!this.resume.hidden) {
         tiles.push({ id: 'continue', label: 'Continue Flying', size: 'hero', primary: this.next.hidden, run: this.actions.resume });
       }
       if (!this.retry.hidden) tiles.push({ id: 'retry', label: 'Retry Mission', size: 'hero', primary: true, run: this.actions.retry });
       if (!this.menu.hidden) tiles.push({ id: 'menu', label: 'Return to Menu', size: 'hero', run: this.actions.menu });
-      this.panel.show({ title: notice.title, detail: notice.detail, notes: lines, sections: [{ tiles }] });
+      this.panel.show({ title: notice.title, detail: notice.detail, notes: earned ? [earned, ...lines] : lines,
+        sections: [{ tiles }] });
     }
     if (immersive) this.dialog.close();
     else if (!this.dialog.open || newNotice) {

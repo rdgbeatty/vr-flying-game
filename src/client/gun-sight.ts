@@ -65,7 +65,7 @@ export class GunSight {
     this.label.mesh.position.set(0.018, -0.03, 0);
     this.root.add(this.label.mesh);
     // Below the ring and its lock box, centred.
-    this.count.mesh.position.set(0, -0.115, 0);
+    this.count.mesh.position.set(0, -0.15, 0);
     this.root.add(this.count.mesh);
     world.createTransformEntity(this.root);
   }

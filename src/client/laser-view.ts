@@ -159,7 +159,7 @@ export class CountLabel {
     this.canvas.width = 256;
     this.canvas.height = 64;
     this.texture = new CanvasTexture(this.canvas);
-    this.mesh = new Mesh(new PlaneGeometry(0.2, 0.05), new MeshBasicMaterial({
+    this.mesh = new Mesh(new PlaneGeometry(0.4, 0.1), new MeshBasicMaterial({
       map: this.texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
     }));
     this.mesh.name = 'Sight targets left';
@@ -173,7 +173,7 @@ export class CountLabel {
     this.shown = left;
     const context = this.canvas.getContext('2d')!;
     context.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    context.font = 'bold 44px system-ui, sans-serif';
+    context.font = 'bold 50px system-ui, sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.lineWidth = 8;

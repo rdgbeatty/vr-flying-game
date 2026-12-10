@@ -15,7 +15,7 @@
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 Swift's repeater live (protocol 29) |
 | [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
-| [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Interviewed 9 December; in progress on `p10/pacing` |
+| [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Done 9 December (protocol 30); headset check open |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
 | [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Codex | — | 68 | Open |
@@ -452,6 +452,7 @@ Until then, every gunner carries every tool their station fits.
 - Difficulty changes AA fire and lives but not pay. A loss costs only the run.
 - Hollow Coast opens after Training strike and Island strike. The crew branch never leads there.
 - The tree and buckets are in `src/shared/missions/catalog.ts`, `rewards.ts` and `progression.ts` ([ADR 31](adr/31-mission-tree.md)). Keep rewards as data.
+- Task 10.10 split Theater strike in two and shortened Close air support and Convoy escort, so their pay needs a fresh look. **Fly next** after a completed mission is the carrot ([ADR 65](adr/65-mission-pacing.md)).
 
 **Ask the owner about:**
 - **Upgrades:**
@@ -465,6 +466,7 @@ Until then, every gunner carries every tool their station fits.
 - **Which training missions gate Hollow Coast.**
 - **Per-mission challenges.**
 - **The [Phase 7 pacing questions](archive/phase-7-plan.md#details-still-open-for-playtesting).** Time to first unlock for a solo pilot, two wingmen and a shared crew.
+- **Suggested aircraft.** From the 10.10 interview: "Eventually the suggested aircraft concept goes away — the players should be flying whatever they find most interesting, and discover what weapon combos work best. We seem to have a tiered system where the Bulwark is the best for everything though." ([ADR 65](adr/65-mission-pacing.md))
 
 **Done when.** The ADR records the design. Then either the data and Hangar changes are implemented, or Codex briefs for them are added to this plan.
 
@@ -491,7 +493,7 @@ Then apply the answers to the other seven Hollow Coast missions, using their mea
 
 **Done when.** The ADR records the decisions, mission data and scripts are updated with tests, and the run times are measured in emulation.
 
-**Interviewed, 9 December.** The owner's answers are in [ADR 65](adr/65-mission-pacing.md): 10–15 minutes for a real crew, Theater strike split into two missions, an announced win, a **Fly next** tile on the debrief, an always-on target count with kill and site moments, and a timing model that assumes time on station. Work is on `p10/pacing` in `~/wt/p10-pacing`.
+**Done, 9 December.** The owner's answers are in [ADR 65](adr/65-mission-pacing.md): 10–15 minutes for a real crew, an announced win, a **Fly next** tile on the debrief, an always-on target count with kill and site moments, and a timing model that assumes time on station. Theater strike is now the Gorge depot and the Table bunkers, with the Millbridge yards as a bonus, and **North Field raid** follows it with North Field's apron and the Needles battery. A playtest crew model replays the 6 December attempt in 29 minutes and times all nine Hollow Coast missions at 9–14.3 minutes after Close air support and Convoy escort were cut down ([`tests/mission-pacing.test.ts`](../tests/mission-pacing.test.ts)). Protocol 30 adds `fly-next`. Pictures: [`phase-10-evidence/pacing-*.jpg`](phase-10-evidence/).
 
 ## 10.11 Mission page by place
 
