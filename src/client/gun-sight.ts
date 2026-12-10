@@ -6,7 +6,7 @@ import type { Terrain } from '../shared/terrain/index.ts';
 import type { Orientation, Vec3 } from '../shared/flight-math.ts';
 import { glideReach, gunRange } from '../shared/weapons.ts';
 import { GunAim, type GunImpact, type GunTarget } from './gun-aim.ts';
-import { beyondReach, RangeLabel } from './laser-view.ts';
+import { beyondReach, CountLabel, RangeLabel } from './laser-view.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 import { cueReady } from './objective-views.ts';
 
@@ -29,6 +29,9 @@ export class GunSight {
   private readonly dot: Mesh;
   private readonly lockBox: Mesh;
   private readonly label = new RangeLabel('Sight range');
+  /** The mission's targets left, below the ring ([ADR 65](../../docs/adr/65-mission-pacing.md)). */
+  private readonly count = new CountLabel();
+  private targetsLeft?: number;
   private ringColor = ready;
   private readonly from: Vec3 = [0, 0, 0];
   private readonly aim: Vec3 = [0, 0, 0];
@@ -61,12 +64,21 @@ export class GunSight {
     // Right of the ring and centred on it, between the lock box's corners.
     this.label.mesh.position.set(0.018, -0.03, 0);
     this.root.add(this.label.mesh);
+    // Below the ring and its lock box, centred.
+    this.count.mesh.position.set(0, -0.115, 0);
+    this.root.add(this.count.mesh);
     world.createTransformEntity(this.root);
   }
 
   hide() {
     this.root.visible = false;
     this.onTarget = false;
+  }
+
+  /** The mission's count of targets left, shown under a gunner's ring; undefined hides it. */
+  setTargetsLeft(left: number | undefined) {
+    this.targetsLeft = left;
+    if (left !== undefined) this.count.show(left);
   }
 
   // `aircraft` is the drawn aircraft root, a child of the scene, posed this frame.
@@ -78,6 +90,7 @@ export class GunSight {
     this.direction.set(0, 0, -1).applyQuaternion(aircraft.quaternion);
     this.place(velocity, gunRange.pilot, terrain, camera, targets, false, false);
     this.label.mesh.visible = false;
+    this.count.mesh.visible = false;
   }
 
   /**
@@ -98,6 +111,7 @@ export class GunSight {
     const impact = this.place(velocity, gunRange.observer, terrain, camera, !ammo || blocked ? undefined : targets, blocked,
       locked);
     const { origin, point, label } = this;
+    this.count.mesh.visible = this.targetsLeft !== undefined;
     if (glide) {
       const height = origin.y - glide.y;
       const across = Math.hypot(glide.x - origin.x, glide.z - origin.z);

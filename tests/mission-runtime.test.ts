@@ -168,7 +168,8 @@ test('North Field counts apron targets through health deltas and completion leav
     contents.units.find(unit => unit.x === position[0] && unit.z === position[2]);
 
   const arrival = advance();
-  assert.equal(arrival.pilotObjective, 'NORTH FIELD · AIRCRAFT AND FUEL · 8 LEFT');
+  assert.equal(arrival.pilotObjective, 'TARGETS LEFT 8 · NORTH FIELD');
+  assert.equal(arrival.targetsLeft, 8, 'the Needles battery is a bonus, so its guns do not count');
   assert.equal(at(arrival, apron[0])?.optional, false);
   assert.equal(at(arrival, guns[0])?.optional, true);
   guns[0].health = guns[1].health = 0;

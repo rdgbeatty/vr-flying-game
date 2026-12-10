@@ -9,7 +9,12 @@ export interface FlightOutcomeNotice {
   detail: string;
 }
 
-export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, dismissed: boolean, outcome?: RunOutcome): FlightOutcomeNotice | undefined {
+/**
+ * The cockpit's result for this seat. A completed mission is announced by the moment banner first: its popup waits
+ * until `announcedAt`, the tick the countdown ends ([ADR 65](../../docs/adr/65-mission-pacing.md)).
+ */
+export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, dismissed: boolean, outcome?: RunOutcome,
+  announcedAt = -Infinity): FlightOutcomeNotice | undefined {
   const { strike, tick, phase } = snapshot;
   const loss = flight.lossCause === 'crash' ? 'You Crashed' : 'Aircraft Lost';
   if (flight.respawnAt !== undefined) {
@@ -21,7 +26,7 @@ export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, 
     return { kind: 'ended', title: 'Mission Ended', detail: mission(snapshot.plan.mission).label };
   }
   if (strike?.complete) {
-    if (dismissed) return;
+    if (dismissed || tick < announcedAt) return;
     return { kind: 'complete', title: 'Mission Complete', detail: mission(snapshot.plan.mission).label };
   }
   if (flight.health === 0 || strike?.theater?.failed || strike?.defense?.stage === 'lost') {

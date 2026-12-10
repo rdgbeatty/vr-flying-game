@@ -2,6 +2,7 @@ import { aircraftDefinitions, archetypes, type Archetype } from '../aircraft.ts'
 import type { Unlock } from '../progression.ts';
 import { defenseIntensities, type DefenseIntensity } from './defense.ts';
 import { activities, mission, missionAccepts, missionBlocker, type Activity } from './catalog.ts';
+import { missionPlace } from './places.ts';
 
 // A flight plan is what the host chooses in the briefing: the mission and the aircraft the crew flies.
 // A crew of two either shares one two-seater (pilot and gunner) or flies two single-seaters as wingmen.
@@ -42,6 +43,16 @@ export const missionOpen = (id: Activity, cleared: readonly Activity[]) => {
   const { practice, after } = mission(id);
   return !practice && (!after || cleared.includes(after));
 };
+
+/**
+ * What **Fly next** offers after completing `id` ([ADR 65](../../../docs/adr/65-mission-pacing.md)): the first mission it
+ * opens that the crew has not completed, or else the first open, uncompleted mission at the same place, in tree order.
+ */
+export function nextMission(id: Activity, cleared: readonly Activity[]): Activity | undefined {
+  const done = [...cleared, id];
+  const open = arcadeMissions.filter((other) => !done.includes(other) && missionOpen(other, done));
+  return open.find((other) => mission(other).after === id) ?? open.find((other) => missionPlace(other) === missionPlace(id));
+}
 
 /** An aircraft with a pilot seat and a gunner seat. */
 export const crewedAircraft = (archetype: Archetype) => aircraftDefinitions[archetype].stations.length > 1;

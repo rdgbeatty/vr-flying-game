@@ -145,6 +145,47 @@ export class RangeLabel {
   }
 }
 
+/**
+ * "7 LEFT" under the turret sight's ring: the mission's targets left ([ADR 65](../../docs/adr/65-mission-pacing.md)).
+ * Redrawn only when the count changes.
+ */
+export class CountLabel {
+  readonly mesh: Mesh;
+  private readonly canvas = document.createElement('canvas');
+  private readonly texture: CanvasTexture;
+  private shown = -1;
+
+  constructor() {
+    this.canvas.width = 256;
+    this.canvas.height = 64;
+    this.texture = new CanvasTexture(this.canvas);
+    this.mesh = new Mesh(new PlaneGeometry(0.2, 0.05), new MeshBasicMaterial({
+      map: this.texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
+    }));
+    this.mesh.name = 'Sight targets left';
+    this.mesh.renderOrder = 1001;
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+
+  show(left: number) {
+    if (left === this.shown) return;
+    this.shown = left;
+    const context = this.canvas.getContext('2d')!;
+    context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    context.font = 'bold 44px system-ui, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.lineWidth = 8;
+    context.strokeStyle = 'rgba(0, 0, 0, 0.75)';
+    const text = left === 1 ? '1 LEFT' : `${left} LEFT`;
+    context.strokeText(text, 128, 34);
+    context.fillStyle = '#ffdf99';
+    context.fillText(text, 128, 34);
+    this.texture.needsUpdate = true;
+  }
+}
+
 export class LaserView extends HandTool {
   private readonly ownBeam = new Beam('Own designator');
   private readonly mateBeam = new Beam('Crewmate designator');

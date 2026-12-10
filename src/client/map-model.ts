@@ -79,6 +79,12 @@ export interface MapContents {
   waypoint?: MapWaypoint;
   /** A ready-to-draw line for the objective strip on the glare shield. */
   pilotObjective?: string;
+  /**
+   * Objective targets the crew must still destroy to complete the mission, across every open primary site, for the
+   * always-on count ([ADR 65](../../docs/adr/65-mission-pacing.md)). Undefined where a count would mislead, such as a
+   * lead-or-any tally or a defense.
+   */
+  targetsLeft?: number;
   distinguishUnits?: boolean;
   route: MapWaypoint[];
   sites: MapSite[];
@@ -128,6 +134,12 @@ export function distanceLabel(distance: number) {
   return kilometres[index] ??= `${index} KM`;
 }
 
+/** The tracked site a route point was made from. */
+function closestSite(tracked: Record<string, { label: string }>, point: { label: string }) {
+  for (const id in tracked) if (tracked[id].label === point.label) return id;
+  return '';
+}
+
 function distanceSquared(a: MapPoint, b: MapPoint) {
   return (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 }
@@ -139,7 +151,7 @@ interface SiteProgress {
   open: boolean;
 }
 
-function siteProgress(data: TheaterData, strike: StrikeSnapshot) {
+export function siteProgress(data: TheaterData, strike: StrikeSnapshot) {
   const state = strike.theater!;
   const sites = new Map<string, SiteProgress>();
   for (const [id, objective] of Object.entries(data.siteObjectives!)) {
@@ -165,6 +177,22 @@ function siteProgress(data: TheaterData, strike: StrikeSnapshot) {
 }
 
 const groundKind = (definition: MissionDefinition): UnitKind => definition.markerHeight === undefined ? 'air' : 'unarmored';
+
+/** Live objective units at open primary sites, or live targets on a target range (ADR 65). */
+export function targetsLeft(strike: StrikeSnapshot, sites?: ReadonlyMap<string, SiteProgress>): number | undefined {
+  const definition = mission(strike.activity);
+  const theater = strike.theater && definition.theater;
+  if (strike.defense || definition.objective === 'range' || definition.endless) return undefined;
+  if (theater) {
+    if (!sites || theater.stages[strike.theater!.stage]?.tally) return undefined;
+    let left = 0;
+    for (const site of sites.values()) if (site.open && !site.objective.secondary) left += site.remaining;
+    return left;
+  }
+  let left = 0;
+  for (const target of strike.targets) if (target.active !== false && target.health > 0) left++;
+  return left;
+}
 
 /**
  * Builds the map's lists from snapshots. It remembers which theater sites the crew has seen during a run, so a site
@@ -195,6 +223,8 @@ export class MapModel {
     const stage = state && theater?.stages[state.stage];
     const sites = state && theater?.siteObjectives && siteProgress(theater, strike);
     contents.distinguishUnits = Boolean(sites);
+    const left = strike.complete ? undefined : targetsLeft(strike, sites || undefined);
+    if (left !== undefined) contents.targetsLeft = left;
     strike.targets.forEach((target, index) => {
       if (target.active === false || target.unmarked) return;
       const unit = theater?.units[index];
@@ -229,7 +259,12 @@ export class MapModel {
       if (own) contents.route.sort((a, b) => distanceSquared(own, a) - distanceSquared(own, b));
       const closest = contents.route[0];
       if (closest) {
-        contents.pilotObjective = strikeProgress(strike, false, true, `${closest.label} · ${closest.objective}`).toUpperCase();
+        // The whole mission's count first, then the closest site's (ADR 65); without a count, the site's own line.
+        const remaining = sites.get(closestSite(stage.trackSites, closest))?.remaining;
+        const site = left === undefined ? `${closest.label} · ${closest.objective}` :
+          remaining === undefined || remaining === left ? `Targets left ${left} · ${closest.label}` :
+          `Targets left ${left} · ${closest.label} ${remaining}`;
+        contents.pilotObjective = strikeProgress(strike, false, true, site).toUpperCase();
       }
     }
     // Keep the stage's navigation gates, such as the convoy's destination, after the active objective sites.

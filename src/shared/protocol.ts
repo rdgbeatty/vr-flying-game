@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 29;
+export const PROTOCOL_VERSION = 30;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -100,6 +100,8 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
+  /** The host launches the mission after a completed one ([ADR 65](../../docs/adr/65-mission-pacing.md)). */
+  { type: 'fly-next'; seq: number; run: number } |
   { type: 'reset' } |
   { type: 'assist' } |
   /** Move a serviced aircraft to the start of its runway ([ADR 61](../../docs/adr/61-line-up-after-service.md)). */
@@ -170,6 +172,8 @@ export interface Snapshot {
   crewAircraft?: Archetype[];
   /** In an Arcade briefing, the missions someone in the crew has opened by completing the one before. */
   crewMissions?: Activity[];
+  /** After a completed mission, what **Fly next** launches ([ADR 65](../../docs/adr/65-mission-pacing.md)). */
+  next?: Activity;
   listed?: true;
   players: number;
   seats: SeatSnapshot[];
@@ -308,6 +312,7 @@ export function readClientMessage(json: string): ClientMessage | null {
     case 'line-up':
       return validSequence(data.generation) ? { v, type: data.type, generation: data.generation } : null;
     case 'restart':
+    case 'fly-next':
       return validSequence(data.seq) && validSequence(data.run) ?
         { v, type: data.type, seq: data.seq, run: data.run } : null;
     case 'idle':

@@ -386,6 +386,11 @@ export class LobbyMenu {
     }));
     const host: MenuTile[] = [];
     if (session.hosting) {
+      // After a completed mission, the next one first (ADR 65).
+      if (snapshot.next && snapshot.strike?.complete) {
+        host.push({ id: 'fly-next', label: 'Fly next', detail: mission(snapshot.next).label, size: 'card', primary: true,
+          run: () => session.flyNext() });
+      }
       if (snapshot.strike) {
         host.push({ id: 'retry', label: 'Retry', size: 'tile', detail: snapshot.mode === 'arcade' ? snapshot.issue : undefined,
           run: snapshot.mode === 'arcade' && snapshot.issue ? undefined : () => session.restart() });

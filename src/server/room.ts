@@ -9,8 +9,8 @@ import { boundaryClearance, maps, runwayNear, type MapDefinition, type ServicePo
 import { lineUpOffer, lineUpSpot, serviceRunway } from '../shared/line-up.ts';
 import { mission, missionBlocker, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
 import {
-  aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, normalize, ownsAircraft, planProblem,
-  samePlan, sharedCrew, union, type CrewAccess, type FlightPlan, type RoomMode,
+  aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, fromMission, missionOpen, nextMission, normalize,
+  ownsAircraft, planProblem, samePlan, sharedCrew, union, type CrewAccess, type FlightPlan, type RoomMode,
 } from '../shared/missions/plan.ts';
 import { INPUT_TIMEOUT_MS, neutralFlight, SIM_HZ, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
 import { isGrounded } from '../shared/flight-state.ts';
@@ -390,6 +390,27 @@ export class Room {
     if (strike.aborted) return 'ended-by-host';
   }
 
+  /**
+   * After a completed mission, launches the next one with the same crew and seats ([ADR 65](../../docs/adr/65-mission-pacing.md)).
+   * It keeps the aircraft when they can fly it, or else takes the mission's suggestion. When the crew still cannot fly
+   * it, such as an aircraft no one has unlocked, or someone lacks a seat, it waits in the briefing with the mission chosen.
+   */
+  private flyNext(now: number) {
+    const access = this.crewAccess();
+    const cleared = union([access.cleared, [this.plan.mission]]);
+    const next = nextMission(this.plan.mission, cleared);
+    if (!next) return 'Every mission here is complete.';
+    const intensity = mission(next).intensity ? { intensity: this.plan.intensity ?? 'standard' as const } : {};
+    const arcade = this.mode === 'arcade' ? { ...access, cleared } : undefined;
+    const suggested = { ...fromMission(next), ...intensity };
+    const plan = [{ mission: next, aircraft: this.plan.aircraft, ...intensity }, suggested]
+      .find((candidate) => !planProblem(candidate, this.mode, arcade)) ?? suggested;
+    this.toBriefing();
+    this.setPlan(plan);
+    this.arrange();
+    if ([...this.players.values()].every((player) => player.seat) && !planProblem(this.plan, this.mode, arcade)) this.begin(now);
+  }
+
   /** Replays the current plan from the start. */
   private retry(now: number) {
     if (!this.strike) return;
@@ -669,6 +690,11 @@ export class Room {
       if (problem) return problem;
       this.retry(now);
       return;
+    }
+    if (message.type === 'fly-next') {
+      if (!this.strike?.succeeded || message.run !== this.strike.run) return;
+      if (!host) return 'Only the room host can choose the next mission.';
+      return this.flyNext(now);
     }
     if (message.type === 'end-mission') {
       if (message.run !== this.strike?.run) return;
@@ -1109,8 +1135,10 @@ export class Room {
     const briefing = this.phase === 'briefing';
     const issue = this.phase !== 'flying' ? this.accessProblem() : undefined;
     const { suggestion, seatSwap } = this;
+    const next = this.strike?.succeeded ? nextMission(this.plan.mission, this.crewAccess().cleared) : undefined;
     return {
       type: 'snapshot', code: this.code, tick: this.tick, mode: this.mode, phase: this.phase, host: this.owner(),
+      ...(next ? { next } : {}),
       plan: { ...this.plan, aircraft: [...this.plan.aircraft] }, players: this.players.size,
       ...(briefing && suggestion ? { suggestion: { by: suggestion.by, plan: { ...suggestion.plan, aircraft: [...suggestion.plan.aircraft] } } } : {}),
       ...(issue ? { issue } : {}),

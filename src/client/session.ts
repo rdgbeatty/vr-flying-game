@@ -293,6 +293,12 @@ export class ClientSession {
     if (strike) this.send({ type: 'end-mission', run: strike.run });
   }
 
+  /** After a completed mission, launches the next one for the whole crew ([ADR 65](../../docs/adr/65-mission-pacing.md)). */
+  flyNext() {
+    const strike = this.snapshot?.strike;
+    if (strike && this.snapshot?.next) this.send({ type: 'fly-next', seq: this.nextSequence(), run: strike.run });
+  }
+
   restart() {
     const strike = this.snapshot?.strike;
     if (strike) this.send({ type: 'restart', seq: this.nextSequence(), run: strike.run });
@@ -316,7 +322,7 @@ function roomViewChanged(previous: Snapshot, next: Snapshot) {
     a.aircraft.length !== b.aircraft.length || a.aircraft.some((archetype, index) => archetype !== b.aircraft[index])) return true;
   if ((previous.crewAircraft ?? []).join() !== (next.crewAircraft ?? []).join() ||
     (previous.crewMissions ?? []).join() !== (next.crewMissions ?? []).join()) return true;
-  if (previous.issue !== next.issue || previous.suggestion?.by !== next.suggestion?.by ||
+  if (previous.issue !== next.issue || previous.next !== next.next || previous.suggestion?.by !== next.suggestion?.by ||
     (previous.suggestion && next.suggestion && !samePlan(previous.suggestion.plan, next.suggestion.plan))) return true;
   return next.seats.some((seat, index) => {
     const before = previous.seats[index];

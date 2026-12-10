@@ -5,6 +5,7 @@ import {
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp, rotateVector, type Vec3 } from '../shared/flight-math.ts';
+import type { MomentKind } from './mission-moments.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import { maps } from '../shared/maps.ts';
 import { targetHitVolume } from '../shared/target-hit-volume.ts';
@@ -107,6 +108,12 @@ function createEffect() {
     fired: undefined as number | undefined, headOffset: undefined as number | undefined };
 }
 
+/** Notes in hertz: a fourth up for a kill, a major arpeggio for a site, and an arpeggio to the octave for the mission. */
+const blastMs = 1600;
+const fanfareNotes: Record<MomentKind, readonly number[]> = {
+  kill: [660, 880], bonus: [740, 988], site: [523, 659, 784], complete: [523, 659, 784, 1047],
+};
+
 class StrikeAudio {
   private context?: AudioContext;
   private motor?: OscillatorNode;
@@ -145,6 +152,35 @@ class StrikeAudio {
     sound.onended = () => { sound.disconnect(); level.disconnect(); };
     sound.start();
     sound.stop(start + length);
+  }
+
+  /**
+   * A rising chime for an objective kill, a three-note fanfare for a site and a longer one for the mission
+   * ([ADR 65](../../docs/adr/65-mission-pacing.md)). Built from oscillators only when a moment happens.
+   */
+  fanfare(kind: MomentKind) {
+    const context = this.context;
+    if (context?.state !== 'running') return;
+    const notes = kind === 'complete' ? fanfareNotes.complete : kind === 'site' ? fanfareNotes.site :
+      kind === 'bonus' ? fanfareNotes.bonus : fanfareNotes.kill;
+    const step = kind === 'kill' || kind === 'bonus' ? 0.07 : 0.13;
+    const start = context.currentTime;
+    for (let i = 0; i < notes.length; i++) {
+      const sound = context.createOscillator();
+      const level = context.createGain();
+      const at = start + i * step;
+      const last = i === notes.length - 1;
+      const length = last ? (kind === 'complete' ? 0.9 : kind === 'site' ? 0.55 : 0.22) : step * 1.4;
+      sound.type = kind === 'kill' || kind === 'bonus' ? 'sine' : 'triangle';
+      sound.frequency.setValueAtTime(notes[i], at);
+      level.gain.setValueAtTime(0.0001, start);
+      level.gain.setValueAtTime(kind === 'kill' || kind === 'bonus' ? 0.06 : 0.09, at);
+      level.gain.exponentialRampToValueAtTime(0.001, at + length);
+      sound.connect(level).connect(context.destination);
+      sound.onended = () => { sound.disconnect(); level.disconnect(); };
+      sound.start(at);
+      sound.stop(at + length);
+    }
   }
 
   private growlTone?: OscillatorNode;
@@ -238,6 +274,10 @@ export class StrikeView {
     return { root, body };
   });
   private readonly missileDirection = new Vector3();
+  /** A site's fireball ([ADR 65](../../docs/adr/65-mission-pacing.md)): it swells and fades where the last target fell. */
+  private readonly blast = new Mesh(burst, new MeshBasicMaterial({ color: 0xffa040, transparent: true, depthWrite: false,
+    toneMapped: false }));
+  private blastAt = -Infinity;
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: cueGold, side: DoubleSide, toneMapped: false }));
   private readonly targets;
@@ -338,6 +378,10 @@ export class StrikeView {
       this.root.add(bomb);
     }
     for (const missile of this.missiles) this.root.add(missile.root);
+    this.blast.name = 'Site fireball';
+    this.blast.visible = false;
+    this.blast.renderOrder = 8;
+    this.root.add(this.blast);
     for (const effect of this.effects) this.root.add(effect.mesh);
     this.flak.name = 'Incoming flak';
     this.flak.count = 0;
@@ -585,6 +629,23 @@ export class StrikeView {
   }
 
   /** Names the active waypoint and its distance from the aircraft at `x`, `z`; redrawn only when the text changes. */
+  /** Sounds a mission moment and, for a site or the mission, lights a fireball where the last target fell. */
+  celebrate(kind: MomentKind, position: Vec3 | undefined, now: number) {
+    this.audio.fanfare(kind);
+    if ((kind !== 'site' && kind !== 'complete') || !position) return;
+    this.blast.position.set(position[0], position[1] + 6, position[2]);
+    this.blastAt = now;
+  }
+
+  private renderBlast(now: number) {
+    const age = (now - this.blastAt) / blastMs;
+    this.blast.visible = age >= 0 && age < 1;
+    if (!this.blast.visible) return;
+    this.blast.scale.setScalar(12 + 48 * Math.sqrt(age));
+    this.blast.material.opacity = 0.9 * (1 - age);
+    this.blast.material.color.setHex(age < 0.35 ? 0xffd27a : 0xff8a3a);
+  }
+
   labelWaypoint(waypoint: MapWaypoint | undefined, x: number, z: number) {
     this.waypointLabel.update(waypoint, x, z);
   }
@@ -613,6 +674,7 @@ export class StrikeView {
    * the pose they were fired from on that clock, so each stream stays with the gun as drawn.
    */
   render(now: number, view?: number) {
+    this.renderBlast(now);
     if (!this.snapshot) return;
     const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
     this.theater?.render(blend);

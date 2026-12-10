@@ -11,6 +11,8 @@ interface OutcomeActions {
   resume(): void;
   retry(): void;
   menu(): void;
+  /** Launches the next mission ([ADR 65](../../docs/adr/65-mission-pacing.md)). */
+  next(): void;
 }
 
 /** Presents the same result and actions in a desktop dialog and in the cockpit. */
@@ -23,6 +25,9 @@ export class FlightOutcome {
   private readonly copy = element<HTMLButtonElement>('outcome-copy-stats');
   private summary?: RunSummary;
   private readonly retry = element<HTMLButtonElement>('outcome-retry');
+  private readonly next = element<HTMLButtonElement>('outcome-next');
+  private nextLabel?: string;
+  private earned?: string;
   private readonly menu = element<HTMLButtonElement>('outcome-menu');
   private readonly panel = new ImmersiveMenu('Flight outcome', {
     width: 0.72, pixels: [1024, 600], overlay: true, renderOrder: 910, detailSize: 33,
@@ -38,6 +43,7 @@ export class FlightOutcome {
     this.dialog.addEventListener('cancel', (event) => event.preventDefault());
     this.resume.addEventListener('click', actions.resume);
     this.retry.addEventListener('click', actions.retry);
+    this.next.addEventListener('click', actions.next);
     this.menu.addEventListener('click', actions.menu);
     this.copy.addEventListener('click', async () => {
       if (this.summary && await copyRunStats(this.summary)) this.copy.textContent = 'Stats copied';
@@ -51,11 +57,19 @@ export class FlightOutcome {
 
   get active() { return this.notice !== undefined; }
 
-  show(notice: FlightOutcomeNotice | undefined, immersive: boolean, canRetry = false, summary?: RunSummary) {
+  /**
+   * `next` names the mission **Fly next** launches, for the host after a completed mission, and `earned` is the run's
+   * credits line ([ADR 65](../../docs/adr/65-mission-pacing.md)).
+   */
+  show(notice: FlightOutcomeNotice | undefined, immersive: boolean, canRetry = false, summary?: RunSummary, next?: string,
+    earned?: string) {
     const before = this.notice;
     if (!before && !notice) return;
     const newNotice = before?.kind !== notice?.kind || before?.title !== notice?.title;
-    const changed = newNotice || before?.detail !== notice?.detail || canRetry !== this.canRetry || summary !== this.summary;
+    const changed = newNotice || before?.detail !== notice?.detail || canRetry !== this.canRetry || summary !== this.summary ||
+      next !== this.nextLabel || earned !== this.earned;
+    this.nextLabel = next;
+    this.earned = earned;
     this.summary = summary;
     this.notice = notice;
     this.canRetry = canRetry;
@@ -70,20 +84,28 @@ export class FlightOutcome {
     if (changed) {
       this.title.textContent = notice.title;
       this.detail.textContent = notice.detail;
-      const lines = summary ? runSummaryLines(summary) : [];
+      const lines = [...(earned ? [earned] : []), ...(summary ? runSummaryLines(summary) : [])];
       this.stats.replaceChildren(...lines.map(text => {
         const item = document.createElement('li');
         item.textContent = text;
         return item;
       }));
-      this.stats.hidden = !summary;
+      this.stats.hidden = !lines.length;
       this.copy.hidden = !summary;
       this.copy.textContent = 'Copy stats';
       this.resume.hidden = notice.kind !== 'complete';
+      this.next.hidden = notice.kind !== 'complete' || !next;
+      this.next.textContent = next ? `Fly next: ${next}` : 'Fly next';
+      this.resume.classList.toggle('primary', this.next.hidden);
       this.retry.hidden = notice.kind !== 'failed' && notice.kind !== 'ended' || !canRetry;
       this.menu.hidden = notice.kind === 'respawn';
       const tiles: MenuTile[] = [];
-      if (!this.resume.hidden) tiles.push({ id: 'continue', label: 'Continue Flying', size: 'hero', primary: true, run: this.actions.resume });
+      if (!this.next.hidden) {
+        tiles.push({ id: 'next', label: 'Fly next', detail: next, size: 'wide', primary: true, run: this.actions.next });
+      }
+      if (!this.resume.hidden) {
+        tiles.push({ id: 'continue', label: 'Continue Flying', size: 'hero', primary: this.next.hidden, run: this.actions.resume });
+      }
       if (!this.retry.hidden) tiles.push({ id: 'retry', label: 'Retry Mission', size: 'hero', primary: true, run: this.actions.retry });
       if (!this.menu.hidden) tiles.push({ id: 'menu', label: 'Return to Menu', size: 'hero', run: this.actions.menu });
       this.panel.show({ title: notice.title, detail: notice.detail, notes: lines, sections: [{ tiles }] });

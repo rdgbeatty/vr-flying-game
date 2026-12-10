@@ -270,7 +270,7 @@ export class RoomServer {
     }
     if (!connection.membership) return error('Join a room first.');
     const { room, playerId } = connection.membership;
-    if ((message.type === 'restart' || message.type === 'briefing' || message.type === 'launch') &&
+    if ((message.type === 'restart' || message.type === 'fly-next' || message.type === 'briefing' || message.type === 'launch') &&
       this.pendingAwards.some((entry) => entry.room === room)) {
       return error('Wait for your earnings to save before starting another flight.');
     }
@@ -279,7 +279,7 @@ export class RoomServer {
     if (problem) error(problem);
     else {
       if (room.listed && (room.phase !== phase || room.plan !== plan)) this.publishGames();
-      if (message.type === 'restart') this.sendEarnings(connection, room);
+      if (message.type === 'restart' || message.type === 'fly-next') this.sendEarnings(connection, room);
     }
   }
 

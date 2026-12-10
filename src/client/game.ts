@@ -4,6 +4,7 @@ import { ROOM_CODE, type AircraftSnapshot, type Snapshot } from '../shared/proto
 import type { CrewPose } from '../shared/crew-pose.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { maps } from '../shared/maps.ts';
+import { SIM_HZ } from '../shared/flight.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import type { GlidePose, StrikeSnapshot } from '../shared/strike.ts';
 import type { HandheldTool } from '../shared/weapons.ts';
@@ -18,6 +19,8 @@ import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { FlightOutcome } from './flight-outcome.ts';
 import { flightOutcomeText } from './flight-outcome-text.ts';
+import { announceTicks, missionMoment, MomentBanner } from './mission-moments.ts';
+import { earningsSummary } from './lobby/lobby-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
 import { GunSight } from './gun-sight.ts';
@@ -100,6 +103,10 @@ class FlightGame {
   private readonly controls: SeatControls;
   private readonly handoff: SeatHandoff;
   private readonly outcome: FlightOutcome;
+  /** Kill, site and completion moments in front of the viewer (ADR 65). */
+  private readonly banner: MomentBanner;
+  /** The run this client saw complete, and the tick it first saw it, for the announcement's countdown. */
+  private completed?: { run: number; tick: number };
   private readonly input: CockpitInput;
   private readonly rig: PlayerRig;
   private readonly glideView: GlideView;
@@ -185,11 +192,13 @@ class FlightGame {
         this.render();
       },
       retry: () => this.session.restart(),
+      next: () => this.session.flyNext(),
       menu: () => {
         this.dismissedOutcomeRun = this.session.snapshot?.strike?.run;
         this.returnToLobby();
       },
     });
+    this.banner = new MomentBanner(world.player.head);
     const { session, handoff } = this;
     this.controls = {
       get capabilities() { return session.seat.capabilities; },
@@ -498,6 +507,7 @@ class FlightGame {
       this.mapContents = this.mapModel.update(snapshot, flight?.id, flight?.crew?.designation);
       this.map.receive(this.mapContents);
     } else this.mapContents = undefined;
+    this.sight.setTargetsLeft(this.mapContents?.targetsLeft);
     this.handoff.refresh();
     this.handoff.cover(Boolean(flight?.liningUp), now);
     this.crewScreen.invalidate();
@@ -510,6 +520,7 @@ class FlightGame {
     }
     this.localGlide = glide;
     this.glideView.receive(snapshot.strike, snapshot.tick, now);
+    this.receiveMoment(previous, flight !== undefined && flight !== null, now);
     this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation, Boolean(glide),
       this.mapContents?.waypoint);
     // Hide aircraft from an earlier plan or run.
@@ -540,13 +551,42 @@ class FlightGame {
     if (hadOutcome !== this.outcome.active) this.renderLesson();
   }
 
+  /**
+   * Shows the kill, site or completion moment between two snapshots, and counts the announcement down to the debrief
+   * ([ADR 65](../../docs/adr/65-mission-pacing.md)).
+   */
+  private receiveMoment(previous: Snapshot | undefined, seated: boolean, now: number) {
+    const { snapshot } = this.session;
+    const strike = snapshot?.strike;
+    if (!snapshot || !strike || !seated) {
+      this.banner.hide();
+      return;
+    }
+    if (strike.complete && this.completed?.run !== strike.run) this.completed = { run: strike.run, tick: snapshot.tick };
+    const moment = missionMoment(previous?.strike, strike);
+    if (moment) {
+      this.banner.show(moment, now);
+      this.range.celebrate(moment.kind, moment.position, now);
+    }
+    if (strike.complete && this.completed?.run === strike.run) {
+      this.banner.countdown(Math.ceil((this.completed.tick + announceTicks - snapshot.tick) / SIM_HZ));
+    }
+  }
+
   private syncOutcome() {
     const { snapshot, seat, debriefStats } = this.session;
+    const strike = snapshot?.strike;
+    const announcedAt = strike?.complete && this.completed?.run === strike.run ? this.completed.tick + announceTicks : undefined;
     const notice = snapshot && seat.flight && !this.returningToLobby ?
-      flightOutcomeText(snapshot, seat.flight, snapshot.strike?.run === this.dismissedOutcomeRun, debriefStats?.outcome) : undefined;
+      flightOutcomeText(snapshot, seat.flight, strike?.run === this.dismissedOutcomeRun, debriefStats?.outcome, announcedAt) :
+      undefined;
     if (notice && !this.outcome.active) this.suspend();
+    if (notice?.kind === 'complete') this.banner.hide();
     const canRetry = (notice?.kind === 'failed' || notice?.kind === 'ended') && seat.capabilities.host && !snapshot?.issue;
-    this.outcome.show(notice, this.xr.active, canRetry, notice && notice.kind !== 'respawn' ? debriefStats : undefined);
+    const next = seat.capabilities.host && snapshot?.next ? mission(snapshot.next).label : undefined;
+    const earned = notice?.kind === 'complete' ? earningsSummary(snapshot, this.session.earnings) : undefined;
+    this.outcome.show(notice, this.xr.active, canRetry, notice && notice.kind !== 'respawn' ? debriefStats : undefined, next,
+      earned);
   }
 
   private changeSeat(now: number) {
@@ -651,6 +691,7 @@ class FlightGame {
     else this.rig.updateDesktop(this.input, dt, active, station, definition.aimMount, Boolean(glideRide));
     if (this.lessonMenu.root.visible) this.lessonMenu.update(this.world, this.xr.visible);
     if (immersive && this.outcome.active) this.outcome.update(this.xr.visible);
+    this.banner.update(now);
 
     const yaw = mount ? aimYaw(mount, this.input.aim.yaw) : 0;
     const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
@@ -852,7 +893,8 @@ class FlightGame {
       direction = flakDirections[(octant + 8) % 8];
     }
     this.cockpit.strike.update(snapshot.strike, flight, snapshot.tick, hit, this.range.dropReady, !capabilities.flies, present,
-      capabilities.poweredTurret, direction, snapshot.phase === 'debrief', this.mapContents?.pilotObjective);
+      capabilities.poweredTurret, direction, snapshot.phase === 'debrief', this.mapContents?.pilotObjective,
+      this.mapContents?.targetsLeft);
     const craft = this.views.get(viewKey(flight))!.root;
     const { x, y, z, w } = craft.quaternion;
     const heading = Math.atan2(-2 * (x * z + w * y), 1 - 2 * (x * x + y * y));

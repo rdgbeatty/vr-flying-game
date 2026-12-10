@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { flyingRoom } from './rooms.ts';
+import { Room } from '../src/server/room.ts';
+import { SIM_HZ, STEP } from '../src/shared/flight.ts';
+import { arcadeMissions, fromMission, nextMission } from '../src/shared/missions/plan.ts';
+import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
+import type { Profile } from '../src/shared/progression.ts';
+import { PROTOCOL_VERSION as v, type Snapshot } from '../src/shared/protocol.ts';
+import type { StrikeSnapshot } from '../src/shared/strike.ts';
+import { flightOutcomeText } from '../src/client/flight-outcome-text.ts';
+import { announceTicks, missionMoment } from '../src/client/mission-moments.ts';
+import { targetsLeft, siteProgress } from '../src/client/map-model.ts';
+import { theaterTargets } from '../src/client/theater-targets.ts';
+
+// Fly next, the always-on count and the mission moments ([ADR 65](../docs/adr/65-mission-pacing.md)).
+
+const fresh = (owned: Profile['owned'] = [], cleared: Profile['cleared'] = {}): Profile => ({ balance: 0, owned, cleared });
+const steps = (room: Room, count: number) => { for (let i = 0; i < count; i++) room.step(room.tick * STEP * 1000); };
+
+test('Fly next offers the mission a completion opens, then the next one at the same place', () => {
+  assert.equal(nextMission('starter', []), 'strike');
+  assert.equal(nextMission('theater-strike', ['starter', 'strike']), 'north-field-raid', 'the second half of the old Theater strike');
+  assert.equal(nextMission('north-field-raid', ['starter', 'strike', 'theater-strike']), 'valley-run',
+    'nothing waits on North Field, so the next uncompleted Hollow Coast mission');
+  assert.equal(nextMission('valley-run', ['starter', 'strike', 'theater-strike', 'north-field-raid']), 'close-support');
+  assert.equal(nextMission('intercept', arcadeMissions.filter((id) => id !== 'intercept')), undefined, 'nothing left to fly');
+});
+
+/** A Bulwark crew on Theater strike, launched from the briefing. */
+function strikeCrew() {
+  const room = new Room('ABC1234567', { mode: 'arcade' });
+  room.join('host');
+  room.join('guest');
+  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90 }));
+  room.setProfile('guest', 'guest', fresh());
+  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('theater-strike') }, 0), undefined);
+  room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  room.handle('guest', { v, type: 'claim', seat: 'blue/observer' }, 0);
+  room.handle('host', { v, type: 'ready', ready: true }, 0);
+  room.handle('guest', { v, type: 'ready', ready: true }, 0);
+  assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
+  steps(room, 2);
+  return room;
+}
+
+test('after a completed mission the host flies the next one with the same aircraft and seats', () => {
+  const room = strikeCrew();
+  const run = room.snapshot().strike!.run;
+  assert.equal(room.snapshot().next, undefined, 'nothing to offer before the mission is complete');
+  assert.equal(room.handle('host', { v, type: 'fly-next', seq: 1, run }, 0), undefined);
+  assert.equal(room.snapshot().plan.mission, 'theater-strike', 'ignored before completion');
+
+  room['strike']!['complete'] = true;
+  steps(room, 1);
+  const done = room.snapshot();
+  assert.equal(done.phase, 'debrief');
+  assert.equal(done.next, 'north-field-raid');
+  assert.match(room.handle('guest', { v, type: 'fly-next', seq: 1, run }, 0)!, /host/);
+  assert.equal(room.handle('host', { v, type: 'fly-next', seq: 1, run: run + 7 }, 0), undefined);
+  assert.equal(room.snapshot().plan.mission, 'theater-strike', 'a stale run is ignored');
+
+  assert.equal(room.handle('host', { v, type: 'fly-next', seq: 2, run }, 0), undefined);
+  steps(room, 1);
+  const next = room.snapshot();
+  assert.equal(next.phase, 'flying', 'launched without a stop in the briefing');
+  assert.equal(next.plan.mission, 'north-field-raid');
+  assert.deepEqual(next.plan.aircraft, ['bulwark']);
+  assert.equal(next.plan.intensity, 'standard');
+  assert.deepEqual(next.seats.filter(({ occupant }) => occupant).map(({ id, occupant }) => [id, occupant]),
+    [['blue/pilot', 'host'], ['blue/observer', 'guest']]);
+  assert.equal(next.strike?.activity, 'north-field-raid');
+  assert.equal(next.strike?.complete, false);
+  assert.equal(next.next, undefined);
+});
+
+test('Fly next waits in the briefing when the crew cannot fly the next mission yet', () => {
+  const room = new Room('ABC1234567', { mode: 'arcade' });
+  room.join('host');
+  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90 }));
+  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'rotor-strike', aircraft: ['bulwark'] } }, 0), undefined);
+  room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  room.handle('host', { v, type: 'ready', ready: true }, 0);
+  assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
+  steps(room, 2);
+  const run = room.snapshot().strike!.run;
+  room['strike']!['complete'] = true;
+  steps(room, 1);
+  assert.equal(room.snapshot().next, 'supply-run');
+  // The server waits for the run's awards, which complete the Low-level strike on the profile.
+  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, 'rotor-strike': 200 }));
+  assert.equal(room.handle('host', { v, type: 'fly-next', seq: 2, run }, 0), undefined);
+  const briefing = room.snapshot();
+  assert.equal(briefing.phase, 'briefing', 'the Supply run needs a helicopter, which no one here has unlocked');
+  assert.equal(briefing.plan.mission, 'supply-run', 'the next mission is chosen for the crew');
+  assert.match(briefing.issue!, /Helicopter|unlocked/);
+});
+
+/** Theater strike's opening snapshot, with every unit spawned. */
+function opening() {
+  const room = flyingRoom('ABC1234567', 'shared', 'theater-strike');
+  steps(room, SIM_HZ + 2);
+  const strike = room.snapshot().strike!;
+  strike.targets = theaterTargets(strike, theaterStrike, () => 0);
+  assert.equal(strike.targets.filter(({ active }) => active).length, theaterStrike.units.length);
+  return strike;
+}
+
+const unitsOf = (group: string) => theaterStrike.units.flatMap((unit, i) => unit.group === group ? [i] : []);
+function killing(strike: StrikeSnapshot, indices: readonly number[], achieved: readonly string[] = []): StrikeSnapshot {
+  const theater = { ...strike.theater!, achieved: [...strike.theater!.achieved, ...achieved] };
+  return { ...strike, theater, targets: strike.targets.map((target, i) => indices.includes(i) ? { ...target, health: 0 } : target) };
+}
+
+test('the count of targets left covers open primary sites only', () => {
+  const strike = opening();
+  const sites = siteProgress(theaterStrike, strike);
+  const primaries = unitsOf('depot').length + unitsOf('table').length;
+  assert.equal(targetsLeft(strike, sites), primaries, 'the Millbridge yards and the guns are optional');
+  const after = killing(strike, unitsOf('yards'));
+  assert.equal(targetsLeft(after, siteProgress(theaterStrike, after)), primaries);
+});
+
+test('objective kills, a falling site and the completion each make a moment; optional guns do not', () => {
+  const strike = opening();
+  const [first, ...rest] = unitsOf('depot');
+  const total = unitsOf('depot').length + unitsOf('table').length;
+  const kill = killing(strike, [first]);
+  assert.deepEqual(missionMoment(strike, kill), { kind: 'kill', title: 'Target destroyed', detail: `${total - 1} left`,
+    position: strike.targets[first].position });
+  assert.equal(missionMoment(strike, killing(strike, unitsOf('depot-aa'))), undefined, 'guns pass quietly');
+  assert.equal(missionMoment(strike, killing(strike, unitsOf('yards').slice(0, 1)))?.kind, 'bonus');
+  assert.equal(missionMoment(strike, strike), undefined);
+
+  const cleared = killing(kill, rest, ['depot']);
+  const site = missionMoment(kill, cleared);
+  assert.equal(site?.kind, 'site');
+  assert.equal(site?.title, `${theaterStrike.sites.depot.label} destroyed`);
+  assert.equal(site?.detail, '1 site to go');
+  assert.ok(site?.position, 'the fireball goes where the last target fell');
+
+  const complete = { ...cleared, complete: true };
+  assert.deepEqual(missionMoment(cleared, complete), { kind: 'complete', title: 'Mission complete', detail: 'Theater strike' });
+  assert.equal(missionMoment(complete, { ...complete }), undefined, 'announced once');
+  assert.equal(missionMoment(strike, { ...cleared, run: strike.run + 1 }), undefined, 'a new run starts quietly');
+});
+
+test('the debrief popup waits for the completion announcement', () => {
+  const room = strikeCrew();
+  room['strike']!['complete'] = true;
+  steps(room, 1);
+  const snapshot: Snapshot = room.snapshot();
+  const flight = snapshot.aircraft[0];
+  const seen = snapshot.tick;
+  assert.equal(flightOutcomeText(snapshot, flight, false, undefined, seen + announceTicks), undefined);
+  assert.equal(flightOutcomeText({ ...snapshot, tick: seen + announceTicks }, flight, false, undefined, seen + announceTicks)?.kind,
+    'complete');
+  assert.equal(flightOutcomeText(snapshot, flight, false)?.kind, 'complete', 'without an announcement it opens at once');
+});

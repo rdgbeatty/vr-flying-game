@@ -303,6 +303,30 @@ function lobby(room: Room, playerId: string, owned: Unlock[] = [], platform: 'de
 const tiles = (view: MenuView) => view.sections.flatMap((section) => section.tiles);
 const tile = (view: MenuView, id: string) => tiles(view).find((entry) => entry.id === id);
 
+test('after a completed mission the host\'s debrief offers Fly next first and sends it for this run', () => {
+  const room = new Room(code, { mode: 'arcade' });
+  room.join('host');
+  room.join('guest');
+  room.setProfile('host', 'host', { balance: 0, owned: ['bulwark'], cleared: { starter: 60, strike: 90 } });
+  room.setProfile('guest', 'guest', { balance: 0, owned: [], cleared: {} });
+  room.handle('host', { v, type: 'plan', plan: fromMission('theater-strike') }, 0);
+  room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  room.handle('guest', { v, type: 'claim', seat: 'blue/observer' }, 0);
+  room.handle('host', { v, type: 'ready', ready: true }, 0);
+  room.handle('guest', { v, type: 'ready', ready: true }, 0);
+  assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
+  room.step(33);
+  room['strike']!['complete'] = true;
+  room.step(66);
+  const host = lobby(room, 'host', ['bulwark']);
+  const offer = tiles(host.view())[0];
+  assert.deepEqual([offer.id, offer.label, offer.detail, offer.primary], ['fly-next', 'Fly next', 'North Field raid', true]);
+  offer.run!();
+  const run = room.snapshot().strike!.run;
+  assert.deepEqual(host.sent.at(-1), { type: 'fly-next', seq: 1, run });
+  assert.equal(tile(lobby(room, 'guest').view(), 'fly-next'), undefined, 'the host chooses the next mission');
+});
+
 test('a briefing seats the crew itself, trades seats aboard a two-seater, and launches on the host\'s word', () => {
   const room = briefing();
   assert.deepEqual(occupants(room), [['blue/pilot', 'host'], ['orange/pilot', 'guest']], 'wingmen each fly their own aircraft');
@@ -1006,7 +1030,8 @@ test('a tracked attack group keeps the protected asset health on the glare shiel
   strike.targets = theaterTargets(strike, data, () => 0);
   const contents = new MapModel().update({ ...base, strike }, 'blue');
   assert.equal(contents.waypoint?.objective, 'attack vehicles · 4 left');
-  assert.equal(contents.pilotObjective, 'VALLEY ROAD · ATTACK VEHICLES · 4 LEFT · FORT LOWEN 75%');
+  assert.equal(contents.pilotObjective, 'TARGETS LEFT 4 · VALLEY ROAD · FORT LOWEN 75%');
+  assert.equal(contents.targetsLeft, 4);
 });
 
 test('search counts hidden objectives without marking them and marks real vehicles only after reveal', () => {

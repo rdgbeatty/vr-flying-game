@@ -52,7 +52,7 @@ export class StrikePanel {
 
   update(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
     drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean,
-    siteObjective?: string) {
+    siteObjective?: string, targetsLeft?: number) {
     const shown = Boolean(flight.autopilot || strike && (flight.weapons || flight.crew || flight.health !== undefined));
     if (!gunner) {
       this.root.visible = false;
@@ -63,7 +63,7 @@ export class StrikePanel {
     this.instruments.setCue(undefined);
     this.root.visible = shown;
     if (!shown) return;
-    this.updateGunner(strike, flight, tick, hit, pilotPresent, poweredTurret, direction, debrief);
+    this.updateGunner(strike, flight, tick, hit, pilotPresent, poweredTurret, direction, debrief, targetsLeft);
   }
 
   private updatePilot(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
@@ -98,7 +98,7 @@ export class StrikePanel {
   }
 
   private updateGunner(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
-    pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean) {
+    pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean, targetsLeft?: number) {
     const takeControls = flight.autopilot === 'take-controls' && !debrief;
     if (poweredTurret) this.display.position.set(-0.34, -0.42, -0.81);
     else this.display.position.set(-0.32, -0.18, -0.78);
@@ -112,6 +112,7 @@ export class StrikePanel {
     const locked = flight.crew?.designation;
     const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
     const top = takeControls ? 'TAKE CONTROLS' : hit && !strike?.complete && !lost ? 'HIT CONFIRMED' :
+      strike && targetsLeft !== undefined && !debrief ? `TARGETS LEFT ${targetsLeft}   ·   ${strike.score} PTS` :
       strike ? `${strikeProgress(strike, debrief, true).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
     const bottom = strike?.complete || lost || debrief && strike?.theater ? 'HOST CAN RETRY' :
       flight.crew ? crewArsenal(flight, true, tick, pilotPresent,
