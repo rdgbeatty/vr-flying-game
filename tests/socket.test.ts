@@ -441,7 +441,7 @@ test('headset reports are local, rate limited, and attributed to independent sea
     cpuRender: { samples: 719, p50Ms: 2, p95Ms: 3, peakMs: 4 },
     gpuRender: { samples: 89, p50Ms: 4, p95Ms: 5, peakMs: 6 },
   };
-  pilot.send('headset-timing', { report: { ...report, fixedFoveation: false, playerId: welcome.playerId } });
+  pilot.send('headset-timing', { report: { ...report, fixedFoveation: false, model: 'Quest 2', playerId: welcome.playerId } });
   pilot.send('claim', { seat: 'blue/pilot' });
   gunner.send('claim', { seat: 'blue/observer' });
   await gunner.wait('snapshot', (entry) => entry.seats[0].occupant === welcome.playerId && entry.seats[1].occupant === guest.playerId);
@@ -471,6 +471,8 @@ test('headset reports are local, rate limited, and attributed to independent sea
   assert.equal(first.mission, 'escort');
   assert.equal(first.fixedFoveation, false);
   assert.equal(first.work, undefined);
+  assert.equal(first.model, 'Quest 2');
+  assert.equal(second.model, undefined);
   assert.equal(second.renderScale, 0.72);
   assert.equal(second.refreshHz, null);
   assert.equal(second.fixedFoveation, true);

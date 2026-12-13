@@ -155,7 +155,7 @@ export class CockpitView {
   }
 
   /** True while the cockpit shows the moving map's screen. */
-  get mapShown() { return this.root.visible && Boolean(this.mapScreen?.parent); }
+  get mapShown() { return this.root.visible && Boolean(this.mapScreen?.parent && this.mapScreen.visible); }
 
   /** Shows or hides the map face's YES button as a switch a hand can press. */
   offerLineUp(offered: boolean) {

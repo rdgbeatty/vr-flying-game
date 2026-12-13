@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 30;
+export const PROTOCOL_VERSION = 31;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -56,6 +56,10 @@ export interface HeadsetReport extends HeadsetFrameReport {
   renderScale: number;
   /** The fixed foveation mode requested by the client. */
   fixedFoveation?: boolean;
+  /** The headset model from the Quest Browser user agent, such as "Quest 2", where it names one (ADR 68). */
+  model?: string;
+  /** Set when the `?map=off` flag hides the moving map's cockpit screen, for an A/B test (ADR 68). */
+  mapHidden?: boolean;
   rttMs: number | null;
 }
 
@@ -230,6 +234,14 @@ function readHeadsetReport(value: unknown): HeadsetReport | null {
   if (data.fixedFoveation !== undefined) {
     if (typeof data.fixedFoveation !== 'boolean') return null;
     report.fixedFoveation = data.fixedFoveation;
+  }
+  if (data.model !== undefined) {
+    if (typeof data.model !== 'string' || !/^[A-Za-z0-9 ]{1,24}$/.test(data.model)) return null;
+    report.model = data.model;
+  }
+  if (data.mapHidden !== undefined) {
+    if (data.mapHidden !== true) return null;
+    report.mapHidden = true;
   }
   if (data.work !== undefined) {
     const work = record(data.work);

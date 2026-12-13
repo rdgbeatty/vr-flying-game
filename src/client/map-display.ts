@@ -1,15 +1,17 @@
 import {
-  CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, type Quaternion, SRGBColorSpace,
+  type Camera, CanvasTexture, Frustum, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, type Quaternion,
+  Sphere, SRGBColorSpace,
 } from '@iwsdk/core';
 import type { MapId } from '../shared/maps.ts';
 import { mapLineUpButton, mapScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
 import {
-  bakeRelief, chartLayers, openSea, distanceLabel, waypointBearing, type ChartLayers, type MapContents,
+  bakeRelief, chartLayers, contentsSignature, openSea, distanceLabel, waypointBearing, type ChartLayers, type MapContents,
 } from './map-model.ts';
 
 // The moving map (ADR 38): a canvas drawn a few times a second, shown on a console screen in the cockpit and as a
 // desktop overlay. The terrain is shaded once per map into its own canvas; each redraw only places that image and draws
-// symbols over it, without allocating.
+// symbols over it, without allocating. In VR the screen redraws only while its face is in view and something on it has
+// changed (ADR 68).
 
 const SIZE: number = mapScreenSize.pixels;
 const HEADER = 58;
@@ -40,6 +42,11 @@ const yesFont = `800 64px ${font}`;
 const LINE_UP_FLASH_MS = 4000;
 /** Pixels per metre of the face, for the YES button's size and place. */
 const facePixels = SIZE / mapScreenSize.width;
+/**
+ * The sphere round the face for the in-view test, in metres. The face's half-diagonal is 0.156 m; the rest covers a
+ * fast head turn during the frame the camera pose lags.
+ */
+const VIEW_RADIUS = 0.18;
 const friendlyInk = '#55e39a';
 const enemyInk = '#ff403b';
 
@@ -113,9 +120,26 @@ export class MapDisplay {
   /** Smoothed redraw time in milliseconds, and how many redraws so far. */
   drawMs = 0;
   draws = 0;
+  /** Due redraws skipped because nothing on the screen changed, and texture uploads so far. */
+  unchanged = 0;
+  uploads = 0;
   private chart?: Chart;
   private contents?: MapContents;
+  private contentsKey = 0;
   private drawAt = 0;
+  /** Something that is not in the redraw key changed, such as the mode, the range or the line-up prompt. */
+  private dirty = true;
+  // What the last redraw showed: the aircraft to half a pixel, its heading and the contents' signature.
+  private drawnX = 0;
+  private drawnZ = 0;
+  private drawnHeading = 0;
+  private drawnContents = 0;
+  private drawnFlash = 0;
+  /** A redraw has not reached the cockpit screen's texture yet. */
+  private uploadPending = false;
+  private readonly frustum = new Frustum();
+  private readonly viewProjection = new Matrix4();
+  private readonly face = new Sphere();
   private readonly bearing = { bearing: 0, turn: 0, distance: 0 };
   private readonly own = { x: 0, z: 0 };
   // The current projection: screen = origin + scale × rotate(world − centre).
@@ -147,6 +171,7 @@ export class MapDisplay {
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.generateMipmaps = false;
     this.texture.minFilter = LinearFilter;
+    this.texture.onUpdate = () => { this.uploads++; };
     this.screen = new Mesh(new PlaneGeometry(mapScreenSize.width, mapScreenSize.width),
       new MeshBasicMaterial({ map: this.texture, toneMapped: false }));
     this.screen.name = 'Moving map';
@@ -158,12 +183,29 @@ export class MapDisplay {
     if (this.chart?.layers.id === id) return;
     this.chart = chartFor(id);
     this.drawAt = 0;
+    this.dirty = true;
     // A new map starts zoomed in on a small island, otherwise at the middle range.
     const { area, radius } = this.chart.layers.bounds;
     this.range = (area ? Math.max(area.east - area.west, area.south - area.north) / 2 : radius) <= 2500 ? 0 : 1;
   }
 
-  receive(contents: MapContents) { this.contents = contents; }
+  receive(contents: MapContents) {
+    this.contents = contents;
+    this.contentsKey = contentsSignature(contents);
+  }
+
+  /**
+   * True while the cockpit face could be in view: it is mounted and visible, and its sphere meets `camera`'s frustum. In
+   * VR the camera carries the headset pose and a projection that covers both eyes, from the last frame.
+   */
+  inView(camera: Camera) {
+    if (!this.screen.parent || !this.screen.visible) return false;
+    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.viewProjection);
+    this.screen.getWorldPosition(this.face.center);
+    this.face.radius = VIEW_RADIUS;
+    return this.frustum.intersectsSphere(this.face);
+  }
 
   /**
    * Offers a line-up on the face (ADR 61): the runway's label, or undefined to withdraw it. `hovered` lights YES while a
@@ -179,31 +221,63 @@ export class MapDisplay {
     this.lineUpHover = hovered;
     this.lineUpHint = hint;
     this.drawAt = 0;
+    this.dirty = true;
   }
 
   cycleMode() {
     this.northUp = !this.northUp;
     this.drawAt = 0;
+    this.dirty = true;
   }
 
   cycleRange() {
     this.range = (this.range + 1) % mapRanges.length;
     this.drawAt = 0;
+    this.dirty = true;
   }
 
   /**
-   * Redraws when due, centred on the aircraft at `x`, `z` with the attitude `orientation`. Returns true after a redraw;
-   * `upload` also marks the texture for the cockpit screen.
+   * Redraws when due, centred on the aircraft at `x`, `z` with the attitude `orientation`, unless nothing on the screen
+   * has changed. Returns true after a redraw. `upload` marks the texture for the cockpit screen, now or after the next
+   * redraw. With `draw` false, as while the cockpit face is out of view, it skips the redraw and redraws at once when
+   * called with `draw` again.
    */
-  update(now: number, x: number, z: number, orientation: Quaternion, upload: boolean) {
-    if (!this.chart || !this.contents || now < this.drawAt) return false;
+  update(now: number, x: number, z: number, orientation: Quaternion, draw: boolean, upload: boolean) {
+    if (!draw) {
+      this.drawAt = 0;
+      return false;
+    }
+    if (!this.chart || !this.contents) return false;
+    if (upload && this.uploadPending) {
+      this.uploadPending = false;
+      this.texture.needsUpdate = true;
+    }
+    if (now < this.drawAt) return false;
     this.drawAt = now + MAP_REDRAW_MS;
-    this.drawnAt = now;
-    const start = performance.now();
     const { x: qx, y: qy, z: qz, w: qw } = orientation;
     const heading = Math.atan2(-2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy));
+    // Half a pixel of movement at this range, and half a pixel of turn at the screen's edge.
+    const step = mapRanges[this.range] / SIZE;
+    const keyX = Math.round(x / step), keyZ = Math.round(z / step), keyHeading = Math.round(heading * SIZE);
+    // The line-up prompt's flash: on, off, or steady once it ends.
+    const since = now - this.lineUpSince;
+    const flash = this.lineUp && since < LINE_UP_FLASH_MS ? Math.floor(since / MAP_REDRAW_MS) % 2 : 2;
+    if (!this.dirty && keyX === this.drawnX && keyZ === this.drawnZ && keyHeading === this.drawnHeading &&
+      this.contentsKey === this.drawnContents && flash === this.drawnFlash) {
+      this.unchanged++;
+      return false;
+    }
+    this.dirty = false;
+    this.drawnX = keyX;
+    this.drawnZ = keyZ;
+    this.drawnHeading = keyHeading;
+    this.drawnContents = this.contentsKey;
+    this.drawnFlash = flash;
+    this.drawnAt = now;
+    const start = performance.now();
     this.draw(x, z, heading);
     if (upload) this.texture.needsUpdate = true;
+    this.uploadPending = !upload;
     const spent = performance.now() - start;
     this.drawMs = this.draws++ ? this.drawMs + (spent - this.drawMs) * 0.1 : spent;
     return true;

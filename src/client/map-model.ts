@@ -382,3 +382,50 @@ export function bakeRelief(layers: Pick<ChartLayers, 'extent' | 'seaLevel' | 'he
   }
   return { pixels, size, metresPerPixel, minX, minZ };
 }
+
+/**
+ * A hash of everything a snapshot puts on the map, with positions to the metre and headings to about a third of a
+ * degree, so the screen can skip a redraw when nothing it shows has changed ([ADR 68](../../docs/adr/68-pilot-seat-frame-time.md)).
+ * Equal contents give equal signatures; a collision only delays a redraw until the next change.
+ */
+export function contentsSignature(contents: MapContents): number {
+  let hash = 0x811c9dc5;
+  const mix = (value: number) => { hash = Math.imul(hash ^ (value | 0), 0x01000193); };
+  const text = (value: string | undefined) => {
+    if (value === undefined) return mix(-1);
+    mix(value.length);
+    for (let i = 0; i < value.length; i++) mix(value.charCodeAt(i));
+  };
+  const point = (x: number, z: number) => { mix(Math.round(x)); mix(Math.round(z)); };
+  text(contents.map);
+  text(contents.objective);
+  mix(contents.distinguishUnits ? 1 : 0);
+  const { waypoint } = contents;
+  mix(waypoint ? contents.route.indexOf(waypoint) : -2);
+  if (waypoint && !contents.route.includes(waypoint)) {
+    point(waypoint.x, waypoint.z);
+    text(waypoint.label);
+    text(waypoint.objective);
+  }
+  mix(contents.route.length);
+  for (const entry of contents.route) { point(entry.x, entry.z); text(entry.label); text(entry.objective); }
+  mix(contents.sites.length);
+  for (const site of contents.sites) { point(site.x, site.z); text(site.label); mix(site.destroyed ? 1 : 0); }
+  mix(contents.units.length);
+  for (const unit of contents.units) {
+    point(unit.x, unit.z);
+    text(unit.kind);
+    mix((unit.alive ? 1 : 0) | (unit.locked ? 2 : 0) | (unit.optional ? 4 : 0));
+  }
+  mix(contents.convoys.length);
+  for (const convoy of contents.convoys) { point(convoy.x, convoy.z); mix(convoy.friendly ? 1 : 0); text(convoy.label); }
+  mix(contents.rings.length);
+  for (const ring of contents.rings) { point(ring.x, ring.z); mix(Math.round(ring.radius)); }
+  mix(contents.aircraft.length);
+  for (const craft of contents.aircraft) {
+    if (craft.own) { mix(1); continue; }
+    point(craft.x, craft.z);
+    mix(Math.round(craft.heading * 180));
+  }
+  return hash >>> 0;
+}

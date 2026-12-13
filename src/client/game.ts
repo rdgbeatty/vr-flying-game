@@ -253,6 +253,9 @@ class FlightGame {
     this.crewScreen.root.visible = true;
     cockpit.screen = this.crewScreen.root;
     cockpit.mapScreen = this.map.screen;
+    // `?map=off` hides the cockpit's map screen for a frame-time A/B test on the headsets (ADR 68).
+    this.map.screen.visible = new URL(location.href).searchParams.get('map') !== 'off';
+    this.xr.mapHidden = !this.map.screen.visible;
     this.panel.showMap(this.map.canvas, false);
     this.panel.mapTiming = this.map;
     this.input.atScreen = this.crewScreen.near;
@@ -731,9 +734,11 @@ class FlightGame {
         this.sight.root.visible ? this.sight.root.position : undefined, this.sight.onTarget);
     }
     this.glideView.updateMonitor(monitor && this.xr.visible && !glideRide ? this.localGlide : undefined, now, this.cockpit.root);
-    // In VR the map draws for a seat with a map screen; on desktop it is always in the panel or the overlay.
-    const mapShown = this.cockpit.mapShown;
-    if (mapShown || !immersive) this.map.update(now, craft.root.position.x, craft.root.position.z, craft.root.quaternion, mapShown);
+    // In VR the map draws for a seat with a map screen while its face is in view; on desktop it is always in the panel
+    // or the overlay (ADR 68).
+    const faceInView = this.cockpit.mapShown && this.map.inView(this.world.camera);
+    this.map.update(now, craft.root.position.x, craft.root.position.z, craft.root.quaternion, faceInView || !immersive,
+      faceInView);
     if (!immersive) this.panel.cursor(!pilot && active && !this.localGlide && !glideRide, this.input.pointer);
     if (now >= this.refreshAt) {
       this.refreshAt = now + DISPLAY_MS;

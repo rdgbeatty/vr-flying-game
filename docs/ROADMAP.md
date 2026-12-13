@@ -18,7 +18,7 @@ Phase 10 polishes what the owner's first two-player Theater strike playtest show
 | [10.10 Theater mission length and pacing](phase-10-plan.md#1010-theater-mission-length-and-pacing) | Claude, interview and creative | **Live.** Protocol 30. Theater strike split, with North Field raid after it; Hollow Coast missions timed at 10–15 minutes for a playtest crew; **Fly next**, a targets-left count, and kill, site and completion moments. [ADR 65](adr/65-mission-pacing.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
 | [10.11 Mission page by place](phase-10-plan.md#1011-mission-page-by-place) | Claude, creative | **Live.** [ADR 66](adr/66-mission-page-by-place.md) |
 | [10.12 Enemy airfield look](phase-10-plan.md#1012-enemy-airfield-look) | Claude, creative | **Live.** [ADR 67](adr/67-enemy-airfield-look.md) |
-| [10.13 Pilot-seat frame time](phase-10-plan.md#1013-pilot-seat-frame-time) | Codex | Open. Pilot seats dropped frames in the 6 December headset logs. |
+| [10.13 Pilot-seat frame time](phase-10-plan.md#1013-pilot-seat-frame-time) | Claude | **Live.** Protocol 31. Headset model in timing reports, map redraws only in view and when changed, `?map=off` A/B flag. [ADR 68](adr/68-pilot-seat-frame-time.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
 
 Codex runs one task at a time because of its usage budget. Claude sessions run the interview and creative tasks with the owner, and release finished tasks one at a time. [How to start a task](phase-10-plan.md#starting-a-task) · [Release](phase-10-plan.md#release)
 

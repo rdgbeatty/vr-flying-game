@@ -18,7 +18,7 @@
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Live (protocol 30) |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
-| [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Codex | — | 68 | Open |
+| [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Claude | — | 68 | Done, protocol 31; headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -578,6 +578,8 @@ Then apply the answers to the other seven Hollow Coast missions, using their mea
   - settings: the map on, the map off, and fixed foveation on
 
 **Deploy.** Protocol change. Deploy the Worker, then confirm that `headset-timing` events in Cloudflare Observability carry the model.
+
+**Done, 13 December.** Claude took the task while Codex's budget was low. Reports carry the headset `model` and, with `?map=off`, `mapHidden` (protocol 31). The map redraws only while its face is in the view frustum and something on it changed. In IWER the map's face sits about 40° right and 40° down, so its corner is in a Quest 3's view while the pilot looks ahead; redraws stop when the pilot looks left, aside or behind. Draw calls, triangles and uploads did not change, because three.js already skipped uploads for the culled face. The pilot seat adds 4–6 draws and about 23k triangles over the Bulwark gunner, 2 of them the map. The emulator cannot say which part costs Quest frames, so the headset check compares the map off and fixed foveation by model. [ADR 68](adr/68-pilot-seat-frame-time.md)
 
 ## Parallel runs and ports
 

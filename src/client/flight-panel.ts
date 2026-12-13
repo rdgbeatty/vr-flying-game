@@ -37,7 +37,7 @@ export class FlightPanel {
   private readonly comfortFields = new Map<ComfortRow, HTMLInputElement | HTMLSelectElement>();
   private mapOverlay = false;
   /** The moving map's redraw timing, for Diagnostics. */
-  mapTiming?: { readonly drawMs: number; readonly draws: number };
+  mapTiming?: { readonly drawMs: number; readonly draws: number; readonly unchanged: number; readonly uploads: number };
   private waypoint = '';
   private readonly bearing = { bearing: 0, turn: 0, distance: 0 };
 
@@ -252,7 +252,8 @@ export class FlightPanel {
       `Position ${flight.position.map(formatted).join(', ')}  Heading ${formatted(heading)}`,
       ...(aero ? [`AoA ${formatted(aero.angleOfAttack * 180 / Math.PI)}°  Load ${formatted(aero.loadFactor)} g  Vertical ${formatted(flight.velocity[1])} m/s`] : []),
       `Aim ${formatted(flight.aim.yaw)}, ${formatted(flight.aim.pitch)}  Reset ${flight.generation}`,
-      ...(this.mapTiming ? [`Map ${formatted(this.mapTiming.drawMs)} ms a redraw · ${this.mapTiming.draws} redraws`] : []),
+      ...(this.mapTiming ? [`Map ${formatted(this.mapTiming.drawMs)} ms a redraw · ${this.mapTiming.draws} redraws · ` +
+        `${this.mapTiming.unchanged} unchanged · ${this.mapTiming.uploads} uploads`] : []),
     ].join('\n');
   }
 }

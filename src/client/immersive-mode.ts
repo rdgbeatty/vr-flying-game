@@ -2,6 +2,7 @@ import type { World } from '@iwsdk/core';
 import type { HeadsetReport } from '../shared/protocol.ts';
 import { element } from './dom.ts';
 import { FrameTiming } from './frame-timing.ts';
+import { headsetModel } from './headset-model.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
 export interface ImmersiveModeEvents {
@@ -21,6 +22,9 @@ export class ImmersiveMode {
   supported = false;
   active = false;
   readonly timing = new FrameTiming();
+  /** Set when the `?map=off` flag hides the moving map's cockpit screen; reported with the timing (ADR 68). */
+  mapHidden = false;
+  private readonly model = headsetModel(navigator.userAgent);
   private checked = false;
   private launchBlocked = false;
   private runtime: HeadsetReport['runtime'] = 'webxr';
@@ -126,8 +130,12 @@ export class ImmersiveMode {
       return undefined;
     }
     const frames = this.timing.sample(now, this.active && report);
-    return frames && { ...frames, runtime: this.runtime, refreshHz, renderScale: this.renderScale,
+    if (!frames) return undefined;
+    const headset: HeadsetReport = { ...frames, runtime: this.runtime, refreshHz, renderScale: this.renderScale,
       fixedFoveation: this.settings.value.fixedFoveation, rttMs };
+    if (this.model) headset.model = this.model;
+    if (this.mapHidden) headset.mapHidden = true;
+    return headset;
   }
 
   private start() {

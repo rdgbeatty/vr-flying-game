@@ -28,10 +28,15 @@ In local Node play, reports append to `.iwsdk/diagnostics/headsets-<port>.jsonl`
 
 The optional `work` field reports sample counts, median, 95th percentile and peak in milliseconds. `cpuUpdate` measures elapsed time in the game's update. `cpuRender` measures main-scene render submission on the browser main thread. `gpuRender` measures the main scene's WebGL work about once every eight frames and is `null` when no valid samples are available. The main-scene timings cover the headset view. The optional Glide cockpit monitor runs inside the game update, so its GPU work sits outside the main-scene GPU query. These timings are collected during normal play without USB debugging or an additional headset app. Compare them with the 13.9 ms deadline at 72 Hz or 11.1 ms at 90 Hz. CPU submission and GPU work can overlap, and headset compositor timing is outside the browser measurements.
 
+### Map on and off
+
+The moving map is the only cockpit display that redraws several times a second. To test what it costs, add `?map=off` to the game's address, for example `https://flight.ryanbeatty.net/?map=off`, before you create or join the room. The map screen stays blank and dark in every pilot seat. Its reports carry `"mapHidden": true`. Use **Line up** on the crew screen, because the map's YES button is hidden too. Fly the same seat and mission with and without the flag, for at least two minutes each, then compare slow frames by `model`. Compare **Fixed foveation** in **Controls and comfort** the same way; each report carries `fixedFoveation`. [ADR 68](../adr/68-pilot-seat-frame-time.md)
+
 To analyze a session, export the events from Observability as CSV.
 - **Column names.** The report's fields arrive as `source.*` columns, such as `source.work.cpuRender.p95Ms`.
 - **Missing fields.** Null fields are dropped. On Quest Browser, `gpuRender` was null in every report of the 6 December session, so the GPU time is not measured there.
 - **Headset ids.** The `headset` id is random for each connection. It stays the same while a player stays connected, and changes after a reconnect.
+- **Headset model.** From protocol 31, `model` names the headset when Quest Browser's user agent does, such as `Quest 2` or `Quest 3`. Group reports by it in place of the random id. [ADR 68](../adr/68-pilot-seat-frame-time.md)
 - **Gaps.** Reports pause whenever the seat is not live: a loss and its 5-second respawn notice, a mission outcome, a seat change, a lesson step, or the headset menu. A pause restarts the 10-second window, so a 5-second pause leaves a gap of about 15–25 seconds. When both seats of one aircraft have a gap at the same moment, that usually marks a loss or a Retry.
 [6 December findings](../phase-10-plan.md#from-the-headset-timing-logs)
 
