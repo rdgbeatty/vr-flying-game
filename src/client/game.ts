@@ -774,17 +774,18 @@ class FlightGame {
     const { crew, weapons } = flight;
     this.preview.mesh.visible = false;
     if (!this.inputActive || !root.visible || snapshot?.phase !== 'flying' || snapshot.strike?.complete ||
-      !this.pilotAboard || flight.health === 0 || flight.liningUp) return;
+      !this.pilotAboard || flight.health === 0 || flight.liningUp) return this.preview.discardPending();
     if (pilot && weapons && definition.weaponMounts) {
-      this.preview.render(now, snapshot.tick, origin, root.position, 'gun', this.input.gun, weapons.gun,
+      return this.preview.render(now, snapshot.tick, origin, root.position, 'gun', this.input.gun, weapons.gun,
         weapons.gunReadyAt, definition.weaponMounts.gun.cooldown);
     } else if (!pilot && crew && (crew.weapon === 'turret' || crew.weapon === 'burst') &&
       definition.aimMount && !fireBlocked(definition.aimMount, yaw, pitch)) {
       const weapon = crew.weapon;
       const slot = definition.crewMounts?.[weapon];
-      if (slot) this.preview.render(now, snapshot.tick, origin, root.position, weapon,
+      if (slot) return this.preview.render(now, snapshot.tick, origin, root.position, weapon,
         weapon === 'burst' ? this.burstPressed : this.input.gun, crew.ammo[weapon], crew.readyAt[weapon], slot.cooldown);
     }
+    this.preview.discardPending();
   }
 
   /** Places the gun sight where the seat's gun would strike now, from the aircraft as drawn. */
@@ -805,7 +806,7 @@ class FlightGame {
         flight.weapons?.gun === 0 ? undefined : targets);
     } else if (turret) {
       const crew = flight.crew;
-      const ammo = crew?.weapon === 'turret' || crew?.weapon === 'burst' ? crew.ammo[crew.weapon] : undefined;
+      const ammo = crew?.weapon === 'turret' || crew?.weapon === 'burst' ? this.preview.sightAmmo(crew.weapon, crew.ammo[crew.weapon]) : undefined;
       this.sight.turret(aircraft, velocity, turret, yaw, pitch, ammo, terrain, this.world.camera, targets,
         fireBlocked(turret, yaw, pitch), Boolean(crew?.designation),
         crew?.weapon === 'glide' ? this.lockedTarget(strike.targets, crew.designation) : undefined);

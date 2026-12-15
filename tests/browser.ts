@@ -42,6 +42,9 @@ await Promise.all(pages.map((page) => page.addInitScript(() => {
     const draw = renderer.renderBufferDirect;
     renderer.renderBufferDirect = function (...args: unknown[]) {
       const mesh = args[4] as { name: string; scale: { y: number }; geometry: { type: string } };
+      if (mesh.name === 'Local first light' && Math.abs(mesh.scale.y - 2) < 1e-5) {
+        Reflect.set(window, 'nearLaunches', (Reflect.get(window, 'nearLaunches') ?? 0) + 1);
+      }
       if (mesh.name === 'Strike effect' && mesh.geometry.type === 'CylinderGeometry' && mesh.scale.y > 0 &&
           (args[3] as { color: { getHex(): number } }).color.getHex() === 0xffcf76) {
         Reflect.set(window, 'drewGoldTracer', true);
@@ -555,9 +558,12 @@ async function remainingScenarios() {
     const aim = movingAim(index);
     return pointGunner(aim, aim[1] + 2);
   };
-  await b.evaluate(() => Reflect.set(window, 'drewGoldTracer', false));
+  await b.evaluate(() => {
+    Reflect.set(window, 'drewGoldTracer', false);
+    Reflect.set(window, 'nearLaunches', 0);
+  });
   await trackWithTurret(0, pointScout);
-  await b.waitForFunction(() => Reflect.get(window, 'drewGoldTracer'), undefined, { timeout: 2000 });
+  await b.waitForFunction(() => Reflect.get(window, 'drewGoldTracer') && Reflect.get(window, 'nearLaunches') >= 2, undefined, { timeout: 2000 });
   await b.keyboard.press('g');
   await until('The other station should see the selected burst cannon', () => craft(aTrace, 'blue')?.crew?.weapon === 'burst');
   for (const index of [1, 2]) await trackWithBurst(index, pointScout);

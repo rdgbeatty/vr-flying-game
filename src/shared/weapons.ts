@@ -61,7 +61,7 @@ export function aimForFlight(x: number, y: number, z: number, velocity: readonly
 /** How far gun rounds fly before they expire, for a pilot's fixed gun and a gunner's turret. */
 export const gunRange = { pilot: 360, observer: 480 } as const;
 /** Tracers light this far downrange, or sooner on a shorter shot, so they never start on the barrel. */
-export const tracerStart = 1;
+export const tracerStart = 0.30;
 export const bombRadius = 29;
 export const glideFlight = {
   speed: 60, turnRate: radians(25), minPitch: radians(-65), seconds: 20, radius: bombRadius,

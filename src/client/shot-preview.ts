@@ -1,20 +1,26 @@
 import { CylinderGeometry, Mesh, MeshBasicMaterial, Vector3 } from '@iwsdk/core';
 import type { StrikeEvent } from '../shared/strike.ts';
-import { tracerStart } from '../shared/weapons.ts';
+import { tracerSpeed, tracerStart } from '../shared/weapons.ts';
 import { cueGold } from './objective-views.ts';
 
 const up = new Vector3(0, 1, 0);
+type Weapon = 'gun' | 'turret' | 'burst';
 
-/**
- * First light on the local gun sight's cast. This lives for only a couple of frames and
- * never advances, plays sounds or declares hits. The server event owns the moving tracer.
- */
+/** The near end of the local streak. The server alone supplies impacts and the rest of the flight. */
 export class ShotPreview {
   readonly mesh = new Mesh(new CylinderGeometry(0.065, 0.065, 1, 6), new MeshBasicMaterial({ toneMapped: false }));
   private readonly direction = new Vector3();
+  private readonly from = new Vector3();
   private readonly next = { gun: 0, turret: 0, burst: 0 };
-  private until = 0;
-  private weapon?: 'gun' | 'turret' | 'burst';
+  private predicted?: Weapon;
+  private predictedAt = 0;
+  private pending?: Weapon;
+  private count = 0;
+  private weapon?: Weapon;
+  private started = 0;
+  private distance = 0;
+  private front = 0;
+  private speed = tracerSpeed;
 
   constructor() {
     this.mesh.name = 'Local first light';
@@ -23,41 +29,69 @@ export class ShotPreview {
 
   clear() {
     this.mesh.visible = false;
-    this.until = this.next.gun = this.next.turret = this.next.burst = 0;
+    this.predicted = this.pending = this.weapon = undefined;
+    this.count = 0;
+    this.next.gun = this.next.turret = this.next.burst = 0;
   }
 
   confirm(event: StrikeEvent) {
     const weapon = event.kind === 'burst' ? 'burst' : event.station ? 'turret' : 'gun';
-    if (this.weapon === weapon) {
-      this.until = 0;
-      this.mesh.visible = false;
+    // Under sustained fire every snapshot can already contain the NEXT cooldown.
+    // A confirmation supplies the missing launch unless we already showed this round.
+    if (this.predicted !== weapon || event.tick > this.next[weapon] || event.tick < this.predictedAt) {
+      // A slow frame can receive several snapshots. Consume one launch per
+      // frame, oldest first, so each uses the correct alternating barrel.
+      this.count = this.pending === weapon ? this.count + 1 : 1;
+      this.pending = weapon;
     }
+    this.predicted = undefined;
+    this.speed = event.speed ?? tracerSpeed;
   }
 
-  render(now: number, tick: number, origin: Vector3, impact: Vector3, weapon: 'gun' | 'turret' | 'burst',
+  /** The snapshot has already spent a confirmed round. Select the barrel that just fired. */
+  sightAmmo(weapon: Weapon, ammo: number) {
+    return this.pending === weapon ? ammo + this.count : ammo;
+  }
+
+  discardPending() {
+    // Do not replay a confirmation later if the player left this view or changed weapons.
+    this.pending = undefined;
+  }
+
+  render(now: number, tick: number, origin: Vector3, impact: Vector3, weapon: Weapon,
     trigger: boolean, ammo: number | null, readyAt: number, cooldown: number) {
     const { mesh, direction } = this;
-    if (trigger && ammo !== 0 && tick >= readyAt && tick >= this.next[weapon]) {
-      this.next[weapon] = tick + cooldown;
+    const confirmed = this.pending === weapon;
+    if (!confirmed || --this.count === 0) this.pending = undefined;
+    if (confirmed || (trigger && ammo !== 0 && tick >= readyAt && tick >= this.next[weapon])) {
+      if (!confirmed) {
+        this.next[weapon] = tick + cooldown;
+        this.predicted = weapon;
+        this.predictedAt = tick;
+        this.speed = tracerSpeed;
+      }
       this.weapon = weapon;
-      this.until = now + 25;
+      this.started = now;
+      this.from.copy(origin);
+      this.distance = direction.subVectors(impact, origin).length();
+      direction.normalize();
+      this.front = Math.min(tracerStart, this.distance / 2);
       mesh.material.color.setHex(weapon === 'burst' ? 0x80eaff : cueGold);
     }
-    mesh.visible = this.weapon === weapon && now < this.until;
-    if (!mesh.visible) return;
 
-    // Follow the displayed barrel through the brief flash, even during a turn.
-    const distance = direction.subVectors(impact, origin).length();
-    if (distance <= 0) {
-      mesh.visible = false;
-      return;
-    }
-    direction.divideScalar(distance);
-    const start = Math.min(tracerStart, distance * 0.5);
-    const length = Math.min(distance - start, weapon === 'burst' ? 3 : 2);
+    // Sweep all the way from the previous frame's tip. At 72 Hz a round moves
+    // about ten metres per frame, enough to skip the entire near field.
+    const age = now - this.started;
+    mesh.visible = this.weapon === weapon && age < 45 && this.front < this.distance;
+    if (!mesh.visible) return;
+    const length = weapon === 'burst' ? 3 : 2;
+    const start = Math.min(tracerStart, this.distance / 2);
+    const head = Math.min(this.distance, start + length + age * this.speed / 1000);
+    const tail = Math.max(start, Math.min(this.front, head - length));
+    this.front = head;
     const width = weapon === 'burst' ? 1.7 : 1;
-    mesh.position.copy(origin).addScaledVector(direction, start + length / 2);
-    mesh.scale.set(width, length, width);
+    mesh.position.copy(this.from).addScaledVector(direction, (tail + head) / 2);
+    mesh.scale.set(width, head - tail, width);
     mesh.quaternion.setFromUnitVectors(up, direction);
   }
 }

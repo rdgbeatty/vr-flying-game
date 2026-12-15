@@ -39,7 +39,7 @@ test('same-batch hits light once, clipped to the hit, even at sub-metre distance
     tracer.finish(distance);
     assert.ok(tracer.sample(20, 17));
     assert.equal(tracer.front, distance);
-    assert.ok(tracer.tail >= Math.min(1, distance / 2) && tracer.tail < tracer.front);
+    assert.ok(tracer.tail >= Math.min(0.30, distance / 2) && tracer.tail < tracer.front);
     assert.equal(tracer.sample(20, 17.5), false);
   }
   tracer.launch(shot, 20);
