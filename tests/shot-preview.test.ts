@@ -55,7 +55,11 @@ test('preview obeys ammunition, server readiness and local cooldown during delay
   assert.ok(gun(61, 10, null));
   assert.ok(!gun(110, 10, null));
   assert.ok(!gun(170, 13, null));
-  assert.ok(gun(200, 14, null));
+  assert.ok(!gun(200, 14, null), 'a cooldown alone cannot confirm a prediction');
+  preview.confirm({ kind: 'gun', id: 1, tick: 33, aircraftId: 'blue', position: [0, 0, 0] });
+  preview.render(900, 33, from, to, 'gun', true, null, 37, 4);
+  assert.ok(!preview.mesh.visible, 'late confirmation must not replay the first round');
+  assert.ok(gun(1040, 37, null));
   preview.clear();
   assert.ok(!preview.mesh.visible);
   assert.ok(gun(210, 10, 1));

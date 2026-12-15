@@ -12,8 +12,9 @@ export class ShotPreview {
   private readonly direction = new Vector3();
   private readonly from = new Vector3();
   private readonly next = { gun: 0, turret: 0, burst: 0 };
-  private predicted?: Weapon;
-  private predictedAt = 0;
+  // A delayed command can reach the server many cooldowns after the displayed tick.
+  // Allow one unacknowledged prediction per weapon and match in delivery order.
+  private readonly predicted = { gun: false, turret: false, burst: false };
   private pending?: Weapon;
   private count = 0;
   private weapon?: Weapon;
@@ -29,7 +30,8 @@ export class ShotPreview {
 
   clear() {
     this.mesh.visible = false;
-    this.predicted = this.pending = this.weapon = undefined;
+    this.pending = this.weapon = undefined;
+    this.predicted.gun = this.predicted.turret = this.predicted.burst = false;
     this.count = 0;
     this.next.gun = this.next.turret = this.next.burst = 0;
   }
@@ -38,13 +40,13 @@ export class ShotPreview {
     const weapon = event.kind === 'burst' ? 'burst' : event.station ? 'turret' : 'gun';
     // Under sustained fire every snapshot can already contain the NEXT cooldown.
     // A confirmation supplies the missing launch unless we already showed this round.
-    if (this.predicted !== weapon || event.tick > this.next[weapon] || event.tick < this.predictedAt) {
+    if (!this.predicted[weapon]) {
       // A slow frame can receive several snapshots. Consume one launch per
       // frame, oldest first, so each uses the correct alternating barrel.
       this.count = this.pending === weapon ? this.count + 1 : 1;
       this.pending = weapon;
     }
-    this.predicted = undefined;
+    this.predicted[weapon] = false;
     this.speed = event.speed ?? tracerSpeed;
   }
 
@@ -63,11 +65,10 @@ export class ShotPreview {
     const { mesh, direction } = this;
     const confirmed = this.pending === weapon;
     if (!confirmed || --this.count === 0) this.pending = undefined;
-    if (confirmed || (trigger && ammo !== 0 && tick >= readyAt && tick >= this.next[weapon])) {
+    if (confirmed || (trigger && !this.predicted[weapon] && ammo !== 0 && tick >= readyAt && tick >= this.next[weapon])) {
       if (!confirmed) {
         this.next[weapon] = tick + cooldown;
-        this.predicted = weapon;
-        this.predictedAt = tick;
+        this.predicted[weapon] = true;
         this.speed = tracerSpeed;
       }
       this.weapon = weapon;
