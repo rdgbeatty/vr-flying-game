@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Mesh, Vector3 } from '@iwsdk/core';
 import type { Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
+import { gunRange } from '../src/shared/weapons.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import {
   catmull, gorgeSpan, hollowCoastArea, hollowCoastGround, hollowCoastPads, hollowCoastRunways, longValleyPoints, needles, table,
@@ -109,6 +110,23 @@ test('terrain tiles cover every point once at any eye, and skirts close every cr
   const meshes: Mesh[] = [];
   view.root.traverse((object) => { if (object instanceof Mesh && object.userData.cells) meshes.push(object); });
 
+  // Compare the actual indexed faces to the collision surface, including both diagonal orientations.
+  let maxError = 0, faces = 0;
+  for (const mesh of meshes) {
+    if (mesh.userData.level !== 1) continue;
+    const pos = mesh.geometry.getAttribute('position'), indices = mesh.geometry.getIndex()!;
+    const cells = mesh.userData.cells as number;
+    for (let i = 0; i < cells*cells*6; i += 3) {
+      const a = indices.getX(i), b = indices.getX(i+1), c = indices.getX(i+2);
+      const x = mesh.position.x + (pos.getX(a)+pos.getX(b)+pos.getX(c))/3;
+      const z = mesh.position.z + (pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3;
+      const y = (pos.getY(a)+pos.getY(b)+pos.getY(c))/3;
+      maxError = Math.max(maxError, Math.abs(y - terrain.heightAt(x, z)));
+      faces++;
+    }
+  }
+  assert.ok(faces > 1_000_000 && maxError < 1e-6, `${faces} terrain faces, worst error ${maxError} m`);
+
   // Along each grid line, every mesh edge that lies on it: its height and skirt bottom between two vertices.
   type Edge = { from: number; to: number; heights: number[]; bottoms: number[]; spacing: number };
   const lines = new Map<string, Edge[]>();
@@ -146,6 +164,13 @@ test('terrain tiles cover every point once at any eye, and skirts close every cr
     const size = mesh.geometry.getAttribute('position').getX(mesh.userData.cells as number);
     return x > mesh.position.x && x < mesh.position.x + size && z > mesh.position.z && z < mesh.position.z + size;
   });
+  // This ridge used to be 31.38 m above collision. The eye is across a tile boundary.
+  const ridge = ground(1672, -3688, 0);
+  const impact: Vec3 = [1672, 0, -3688];
+  assert.ok(terrain.segmentBlocked([1672, 300, -3688], impact, impact));
+  assert.ok(Math.abs(impact[1] - 191.69655) < 1e-4);
+  view.update(new Vector3(ridge[0] + gunRange.observer, ridge[1], ridge[2]));
+  assert.equal(covering(ridge[0], ridge[2])[0].userData.level, 1);
   for (const eye of [new Vector3(-114, 140, -290), new Vector3(4500, 1450, -600), new Vector3(-6900, 120, 4900)]) {
     view.update(eye);
     const here = covering(eye.x + 1, eye.z + 1);

@@ -15,7 +15,8 @@ import { armorUp } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
-import { bombHeight, bombLanding, bombRadius, laserFlight, seekerFlight, tracerSpeed, tracerStart } from '../shared/weapons.ts';
+import { bombHeight, bombLanding, bombRadius, laserFlight, seekerFlight } from '../shared/weapons.ts';
+import { EventCursor, TracerPlayback } from './tracer-playback.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 
@@ -103,9 +104,8 @@ function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
   mesh.name = 'Strike effect';
   mesh.visible = false;
-  return { mesh, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0, tick: 0,
-    origin: new Vector3(), end: new Vector3(), direction: new Vector3(), distance: 0, start: 0,
-    fired: undefined as number | undefined, headOffset: undefined as number | undefined };
+  return { mesh, own: false, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0,
+    origin: new Vector3(), end: new Vector3(), direction: new Vector3(), playback: new TracerPlayback() };
 }
 
 /** Notes in hertz: a fourth up for a kill, a major arpeggio for a site, and an arpeggio to the octave for the mission. */
@@ -255,7 +255,7 @@ export async function createStrikeView(world: World) {
 export class StrikeView {
   private readonly root = new Group();
   // Two Swifts fire 20 rounds a second, and a tracer lives up to a second, beside hits and bursts.
-  private readonly effects = Array.from({ length: 40 }, createEffect);
+  readonly effects = Array.from({ length: 40 }, createEffect);
   private readonly flakSlots = 96;
   private readonly flak = new InstancedMesh(tracer, new MeshBasicMaterial({ color: 0xffae57, toneMapped: false }), this.flakSlots);
   private readonly flakTransform = new Object3D();
@@ -305,7 +305,9 @@ export class StrikeView {
   private snapshot?: StrikeSnapshot;
   private tick = 0;
   private arrivedAt = 0;
-  private lastEvent = 0;
+  private readonly cursor = new EventCursor();
+  shotRevision = 0;
+  onShot?: (event: StrikeEvent) => void;
   private heardLock: string | null = null;
   private growlTarget?: string;
   private growlSince = 0;
@@ -423,15 +425,12 @@ export class StrikeView {
       this.theater = undefined;
       this.snapshot = undefined;
       this.gunTargets.length = 0;
-      this.lastEvent = 0;
       this.clearEffects();
       return;
     }
     const fresh = !this.snapshot || this.snapshot.run !== snapshot.run || this.snapshot.activity !== snapshot.activity;
-    if (fresh) {
-      this.clearEffects();
-      if (!this.snapshot) this.lastEvent = snapshot.events.at(-1)?.id ?? 0;
-    }
+    if (fresh) this.clearEffects();
+    this.cursor.begin(this.snapshot, snapshot);
     const previous = fresh ? undefined : this.snapshot;
     const ticks = tick - this.tick;
     this.snapshot = snapshot;
@@ -560,12 +559,12 @@ export class StrikeView {
   private receiveEvents(events: readonly StrikeEvent[], tick: number, now: number, flight: AircraftSnapshot | undefined,
     observer: boolean) {
     for (const event of events) {
-      if (event.id <= this.lastEvent) continue;
-      this.lastEvent = event.id;
-      if (tick - event.tick > 12) continue;
+      if (!this.cursor.accept(event, tick)) continue;
       if (event.shot) {
         const tracer = this.effects[event.shot % this.effects.length];
-        if (tracer.id === event.shot) tracer.mesh.visible = false;
+        if (tracer.id === event.shot && tracer.mesh.visible && (tracer.kind === 'gun' || tracer.kind === 'burst')) {
+          tracer.playback.finish(tracer.origin.distanceTo(this.end.set(...event.position)));
+        }
       }
       const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
       const flak = event.kind === 'aa-fire' || event.kind === 'flak-burst' || event.kind === 'aircraft-hit';
@@ -583,11 +582,12 @@ export class StrikeView {
       // A burst at our own hit point would fill the cockpit view; the direction cue, tone and health readout cover it.
       if (event.kind === 'aircraft-hit' && event.aircraftId === flight?.id) continue;
       const effect = this.effects[event.id % this.effects.length];
+      effect.own = own;
       effect.id = event.id;
-      effect.tick = event.tick;
       effect.kind = event.kind;
-      effect.fired = event.fired;
       const shot = event.kind === 'gun' || event.kind === 'burst';
+      if (own && (shot || event.shot)) this.shotRevision++;
+      if (own && shot) this.onShot?.(event);
       const enemyTracer = event.kind === 'asset-fire';
       effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
@@ -600,11 +600,8 @@ export class StrikeView {
         effect.end.set(...event.end);
         effect.origin.copy(mesh.position);
         effect.direction.copy(effect.end).sub(mesh.position);
-        effect.distance = effect.direction.length();
+        effect.playback.launch(event, effect.direction.length());
         effect.direction.normalize();
-        // Aircraft guns light their tracers downrange, so no streak starts at (or beside) the barrel.
-        effect.start = shot ? Math.min(tracerStart, effect.distance * 0.5) : 0;
-        effect.headOffset = shot ? undefined : 0;
         const width = event.kind === 'burst' ? 4.4 : enemyTracer ? 2.8 : 1;
         mesh.scale.set(width, 0, width);
         mesh.quaternion.setFromUnitVectors(up, effect.direction);
@@ -717,21 +714,11 @@ export class StrikeView {
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;
       if (effect.kind === 'gun' || effect.kind === 'burst' || effect.kind === 'asset-fire') {
-        const distance = (effect.fired === undefined ? tick - effect.tick : (view ?? tick - SIM_HZ * 0.1) - effect.fired) *
-          tracerSpeed / SIM_HZ;
-        const length = effect.kind === 'burst' ? 9 : 5;
-        if (effect.headOffset === undefined) {
-          if (distance <= effect.start) continue;
-          // A shot can arrive after its tracer would have passed the start. Keep its first streak rooted there.
-          effect.headOffset = Math.max(0, distance - effect.start - length);
-        }
-        const head = distance - effect.headOffset;
-        const tail = Math.max(effect.start, head - length);
-        const front = Math.min(effect.distance, head);
-        if (tail >= effect.distance) effect.mesh.visible = false;
+        const line = effect.playback;
+        if (!line.sample(tick, view)) effect.mesh.visible = false;
         else {
-          effect.mesh.position.copy(effect.origin).addScaledVector(effect.direction, (tail + front) / 2);
-          effect.mesh.scale.y = Math.max(0, front - tail);
+          effect.mesh.position.copy(effect.origin).addScaledVector(effect.direction, (line.tail + line.front) / 2);
+          effect.mesh.scale.y = Math.max(0, line.front - line.tail);
         }
       } else if (now >= effect.until) effect.mesh.visible = false;
       else {

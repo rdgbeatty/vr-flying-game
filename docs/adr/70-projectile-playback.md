@@ -1,0 +1,5 @@
+# ADR 70 — Projectile playback and Hollow Coast contact
+
+**Owner decision.** Following the Portside playtest, the owner requested immediate local shot feedback, authoritative flight and impact rendering, visible shots in the scope, and agreement between Hollow Coast ground and collision. Keep the start distance and moving barrels from [ADR 53](53-gun-sights-on-the-bullet-path.md).
+
+**AI decision.** A short predicted flash follows the displayed sight cast until confirmation or expiry. Only the server awards hits. Its optional speed field keeps protocol 31 compatible while the world and scope share one playback clock. Late rounds appear at their current distance, with one clipped final streak for shots that would disappear between frames. Event numbering restarts with a new mission. Hollow Coast uses the same alternating triangles for drawing, height, normals and segment contact through turret range. Far terrain can still simplify. Other maps retain bilinear interpolation. See [playback tests](../../tests/tracer-playback.test.ts), [terrain checks](../../tests/theater.test.ts) and [headset checks](../../IMPLEMENTATION_STATUS.md).

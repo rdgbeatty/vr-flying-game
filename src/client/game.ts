@@ -23,6 +23,7 @@ import { announceTicks, missionMoment, MomentBanner } from './mission-moments.ts
 import { earningsSummary } from './lobby/lobby-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
+import { ShotPreview } from './shot-preview.ts';
 import { GunSight } from './gun-sight.ts';
 import { LaserView } from './laser-view.ts';
 import { toolClip } from './cockpit-layout.ts';
@@ -123,6 +124,10 @@ class FlightGame {
   private mapContents?: MapContents;
   private mapOverlay = false;
   private readonly sight: GunSight;
+  private readonly preview = new ShotPreview();
+  private burstPressed = false;
+  private sentGun = false;
+  private pilotAboard = false;
   private readonly flakDirection = new Vector3();
   private readonly inverseSeat = new Quaternion();
   private sendAt = 0;
@@ -165,6 +170,8 @@ class FlightGame {
     this.crewmate = crewmate;
     this.scenery = scenery;
     this.sight = new GunSight(world);
+    world.createTransformEntity(this.preview.mesh);
+    range.onShot = (event) => this.preview.confirm(event);
     this.lessonMenu.root.position.set(0, -0.06, -0.84);
     this.lessonMenu.root.scale.setScalar(0.72);
     cockpit.root.add(this.lessonMenu.root);
@@ -287,6 +294,8 @@ class FlightGame {
     if (this.inputActive) this.session.send({ type: 'idle', seq: this.session.nextSequence() });
     this.inputActive = false;
     this.input.resetTransient();
+    this.burstPressed = this.sentGun = false;
+    this.preview.clear();
     this.range.slewSound(0);
   }
 
@@ -425,7 +434,9 @@ class FlightGame {
           // Fire starts now rather than at the next input tick, so this message carries the view tick too.
           this.session.send({ type: 'aim', seq: this.session.nextSequence(), generation, command: this.input.aim, fire: this.input.gun,
             view: this.shownTick(flight), ...this.toolRay() });
+          this.sentGun = this.input.gun;
         }
+        if (action === 'launch' && flight.crew?.weapon === 'burst') this.burstPressed = true;
         this.session.send({ type: 'crew', seq: this.session.nextSequence(), generation, action });
         return;
       }
@@ -500,6 +511,11 @@ class FlightGame {
     const snapshot = this.session.snapshot!;
     const { seat, flight, definition, capabilities } = this.session.seat;
     const now = performance.now();
+    this.pilotAboard = Boolean(flight && pilotPresent(snapshot, flight));
+    if (previous?.strike?.run !== snapshot.strike?.run) {
+      this.preview.clear();
+      this.burstPressed = false;
+    }
     const gap = snapshot.tick - (previous?.tick ?? snapshot.tick);
     if (snapshot.plan.mission !== previous?.plan.mission) {
       const planned = mission(snapshot.plan.mission);
@@ -647,6 +663,7 @@ class FlightGame {
       this.range.render(now);
       this.glideView.clear();
       this.sight.hide();
+      this.preview.clear();
       this.cockpit.strike.setGunOnTarget(false);
       this.inputActive = false;
       if (immersive) {
@@ -708,7 +725,8 @@ class FlightGame {
       this.laser.hideMate();
       this.seeker.hideMate();
     }
-    if (this.inputActive && now >= this.sendAt) {
+    // Send a newly held trigger on the preview frame. A crew launch may already have sent it.
+    if (this.inputActive && (now >= this.sendAt || this.input.gun && !this.sentGun)) {
       // A VR player's head and hands go to a crewmate who can see them, but not while riding a bomb.
       const pose = immersive && !glideRide && mate?.tracked ? this.rig.sampleCrewPose(craft.root, station, this.input.hands) : undefined;
       this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner, this.shownTick(flight), pose);
@@ -721,6 +739,8 @@ class FlightGame {
       this.range.slewSound(active ? this.input.slew : 0);
     }
     this.placeSight(craft.root, craft.velocity, definition, capabilities, flight, yaw, pitch, seated && !glideRide);
+    this.previewShot(now, flight, definition, pilot, yaw, pitch);
+    this.burstPressed = false;
     this.cockpit.strike.setGunOnTarget(pilot && this.sight.onTarget);
     const lineUp = active ? this.session.seat.lineUp : undefined;
     this.cockpit.offerLineUp(Boolean(lineUp));
@@ -731,7 +751,7 @@ class FlightGame {
     if (capabilities.scopeAvailable && mount) {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,
         craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew,
-        this.sight.root.visible ? this.sight.root.position : undefined, this.sight.onTarget);
+        this.sight.root.visible ? this.sight.root.position : undefined, this.sight.onTarget, this.range);
     }
     this.glideView.updateMonitor(monitor && this.xr.visible && !glideRide ? this.localGlide : undefined, now, this.cockpit.root);
     // In VR the map draws for a seat with a map screen while its face is in view; on desktop it is always in the panel
@@ -743,6 +763,27 @@ class FlightGame {
     if (now >= this.refreshAt) {
       this.refreshAt = now + DISPLAY_MS;
       this.display(now);
+    }
+  }
+
+  /** The sight has already selected the barrel, transformed it and clipped its cast this frame. */
+  private previewShot(now: number, flight: AircraftSnapshot, definition: AircraftDefinition, pilot: boolean,
+    yaw: number, pitch: number) {
+    const snapshot = this.session.snapshot;
+    const { origin, root } = this.sight;
+    const { crew, weapons } = flight;
+    this.preview.mesh.visible = false;
+    if (!this.inputActive || !root.visible || snapshot?.phase !== 'flying' || snapshot.strike?.complete ||
+      !this.pilotAboard || flight.health === 0 || flight.liningUp) return;
+    if (pilot && weapons && definition.weaponMounts) {
+      this.preview.render(now, snapshot.tick, origin, root.position, 'gun', this.input.gun, weapons.gun,
+        weapons.gunReadyAt, definition.weaponMounts.gun.cooldown);
+    } else if (!pilot && crew && (crew.weapon === 'turret' || crew.weapon === 'burst') &&
+      definition.aimMount && !fireBlocked(definition.aimMount, yaw, pitch)) {
+      const weapon = crew.weapon;
+      const slot = definition.crewMounts?.[weapon];
+      if (slot) this.preview.render(now, snapshot.tick, origin, root.position, weapon,
+        weapon === 'burst' ? this.burstPressed : this.input.gun, crew.ammo[weapon], crew.readyAt[weapon], slot.cooldown);
     }
   }
 
@@ -790,6 +831,7 @@ class FlightGame {
   private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean, view: number,
     pose?: CrewPose) {
     this.sendAt = now + SEND_MS;
+    this.sentGun = this.input.gun;
     const seq = this.session.nextSequence();
     const tracked = pose ? { pose, view } : { view };
     if (pilot) {
@@ -888,7 +930,7 @@ class FlightGame {
     const snapshot = this.session.snapshot!;
     const flight = this.session.seat.flight!;
     const { capabilities } = this.session.seat;
-    const present = pilotPresent(snapshot, flight);
+    const present = this.pilotAboard;
     const hit = now < this.range.hitUntil;
     let direction = '';
     if (this.range.flakFrom && now < this.range.flakUntil && flight.health) {

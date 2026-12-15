@@ -507,7 +507,7 @@ export class StrikeRange {
     const end = alongShot(from, direction, range);
     const blocked = this.terrain.segmentBlocked(from, end, end);
     const distance = blocked ? Math.hypot(end[0]-from[0], end[1]-from[1], end[2]-from[2]) : range;
-    const id = this.event(tick, effect, aircraftId, from, end, station, undefined, pose.tick ?? tick);
+    const id = this.event(tick, effect, aircraftId, from, end, station, undefined, pose.tick ?? tick, speed);
     this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction, speed, distance, traveled: 0, blocked,
       stats: this.stats?.fire(aircraftId, station ?? 'pilot', weapon, id, from, true) });
   }
@@ -689,10 +689,10 @@ export class StrikeRange {
   }
 
   private event(tick: number, kind: StrikeEvent['kind'], aircraftId: string, position: Vec3, end?: Vec3, station?: 'observer', shot?: number,
-    fired?: number) {
+    fired?: number, speed?: number) {
     const id = ++this.nextId;
     this.events.push({ id, tick, kind, aircraftId, position, ...(station ? { station } : {}), ...(end ? { end } : {}), ...(shot ? { shot } : {}),
-      ...(fired !== undefined ? { fired } : {}) });
+      ...(fired !== undefined ? { fired, speed } : {}) });
     return id;
   }
 

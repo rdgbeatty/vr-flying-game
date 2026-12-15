@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, Uint8BufferAttribute, type Material, type Vector3 } from '@iwsdk/core';
 import { hollowCoastArea, hollowCoastMargin, seaFloor } from '../shared/terrain/hollow-coast.ts';
-import { gridSpacing } from '../shared/terrain/index.ts';
+import { antiDiagonal, gridSpacing } from '../shared/terrain/index.ts';
 import { hollowCoastGround, hollowCoastGroundMaterial, shadeHollowCoast } from '../scene-assets/hollow-coast-ground.ts';
 
 /** What a large terrain needs to be drawn in tiles. Heights come from the same function the simulation samples. */
@@ -56,7 +56,7 @@ function gridIndex(m: number) {
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
     const a = j * row + i;
     // Alternate the diagonal so long slopes do not show a directional grain.
-    if ((i + j) % 2) indices.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+    if (antiDiagonal(i, j)) indices.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
     else indices.push(a, a + row, a + row + 1, a, a + row + 1, a + 1);
   }
   // Skirts face outward: a crack only shows from the lower neighbour's side, looking at the higher edge's skirt.
@@ -347,7 +347,8 @@ export const hollowCoastTiles: TerrainTileSource = {
  * tiles, a 4,096 m block splitting, and a 4,096 m block's 128 m mesh.
  */
 export interface TerrainDistances { tile: number; block: number; region: number; far: number }
-export const hollowCoastDistances: TerrainDistances = { tile: 300, block: 900, region: 2400, far: 5000 };
+// Refine at 506 m (550 × 0.92) to cover the full 480 m turret range plus cockpit offsets.
+export const hollowCoastDistances: TerrainDistances = { tile: 550, block: 900, region: 2400, far: 5000 };
 
 export function createHollowCoastTerrain() {
   return new TerrainView(hollowCoastTiles, hollowCoastGroundMaterial(), hollowCoastDistances);

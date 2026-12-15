@@ -38,7 +38,7 @@ export class GunSight {
   private readonly point: Vec3 = [0, 0, 0];
   private readonly muzzleRotation: Orientation = [0, 0, 0, 1];
   private readonly prediction = new GunAim();
-  private readonly origin = new Vector3();
+  readonly origin = new Vector3();
   private readonly direction = new Vector3();
   private readonly eye = new Vector3();
   private readonly facing = new Quaternion();

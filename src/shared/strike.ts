@@ -35,6 +35,8 @@ export interface StrikeEvent {
    * player saw. Clients time the tracer from it against the aircraft as they draw it.
    */
   fired?: number;
+  /** World-space speed in m/s, including the firing aircraft's motion. */
+  speed?: number;
 }
 
 export interface GlidePose {

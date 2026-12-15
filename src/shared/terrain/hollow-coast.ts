@@ -420,6 +420,7 @@ for (const road of [northRoad, northBypass]) roadBeds.push(new RoadBed(road, 9, 
 
 /** The solid surface the simulation flies over: the ground, or the sea's surface at 0 m. */
 export const hollowCoastTerrain: TerrainDefinition = {
+  triangulated: true,
   extent: hollowCoastArea.east + hollowCoastMargin, seaLevel: 0,
   elevation: (x, z) => Math.max(0, hollowCoastGround(x, z)),
 };

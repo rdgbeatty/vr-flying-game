@@ -38,6 +38,31 @@ test('height, normal and first contact agree across cells, tile seams, and a gra
   assert.equal(saddle.segmentBlocked([0,1,0], [0,1,0]), false);
 });
 
+test('triangular ridges block at first contact on both diagonals, including a grazing pass', () => {
+  // Even vertices sit 16 m above the odd ones. Every diagonal joins two high vertices.
+  const roof = new Terrain({ extent: 1024, seaLevel: 0, triangulated: true,
+    elevation: (x, z) => (x+z) % 32 === 0 ? 16 : 0 });
+  for (const x of [-272, -256, 0, 16]) {
+    const even = x % 32 === 0;
+    const from: Vec3 = [x, 12, even ? 16 : 0];
+    const to: Vec3 = [x+16, 12, even ? 0 : 16];
+    const hit: Vec3 = [...to];
+    assert.ok(roof.segmentBlocked(from, hit, hit));
+    near(hit[0], x+6);
+    near(hit[1], roof.heightAt(hit[0], hit[2]));
+    const normal = roof.normalAt(hit[0], hit[2]);
+    near(normal[0]/normal[1], -1);
+    near(normal[2]/normal[1], even ? 1 : -1);
+    assert.ok(roof.segmentBlocked(to, from, hit));
+    near(hit[0], x+10);
+    from[1] = to[1] = 16;
+    assert.ok(roof.segmentBlocked(from, to, hit));
+    near(hit[0], x+8);
+    from[1] = to[1] = 16.001;
+    assert.equal(roof.segmentBlocked(from, to), false);
+  }
+});
+
 test('cylinder, building and thin bridge intersect at the nearest face, including caps and bucket edges', () => {
   const hit: Vec3 = [0,0,0];
   assert.equal(terrain.obstacleAt([40,64,64])?.id, 'pillar');

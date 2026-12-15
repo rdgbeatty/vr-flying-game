@@ -70,6 +70,7 @@ test('a turning pilot gun fires from the pose the client showed, not the server 
   const length = Math.hypot(...direction);
   near(direction.map((value) => value / length), flown(nose, pose.velocity),
     'along the shown nose, carrying the shown velocity');
+  assert.equal(shot.speed, shotFlight(...nose, pose.velocity, [0, 0, 0]));
   assert.equal(shot.fired, view, 'the event names the pose it was fired from');
   const server = room.snapshot().aircraft[0].orientation;
   const serverNose = rotateVector(server, 0, 0, -1);
