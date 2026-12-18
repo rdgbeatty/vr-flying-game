@@ -106,6 +106,23 @@ The owner flew solo in the Swift on a Quest 3: Theater strike from 01:38 to 01:5
   - **The Worker now logs a `room-server-start` event with the number of room sockets it closed,** and a `room-tick-error` event if a step throws. The next loss will at least show when it happened and whether our code threw.
   - **Rejoining the room after a restart** would need the room list and missions saved to Durable Object storage. That is a design choice for the owner, not yet planned.
 
+### Second session, 18 December (11:49–11:57 UTC)
+
+The owner flew North Field raid solo in the Swift on the Quest 3 after the phugoid damper (decision 19) went live. Run `78086ad6`, failed on losses to flak.
+
+- **Full power pitches the nose up and holds it.** "Applying full power almost instantly pitches the nose up 20 degrees and locks it there. Fixes the phugoid, but not exactly what I want from a full power 'let's go fast to the objective' arcade-like feel." The model agrees: from level at 130 kt, full power hands-off gives a 9.5° nose-up attitude after 1 s, 17.5° after 3 s and 20° from 10 s, a 19° climb at 128–135 kt, in Direct and Assist alike. The cause is the auto-trim's speed hold (decision 18), which turns all excess thrust into climb; the damper only removed the oscillation around that climb. The Swift's level top speed is 253 kt, against its 130 kt cruise. The owner is reconsidering a fly-by-wire law.
+- **Frame timing.** 34 reports, all at 72 Hz and Balanced (0.82), all with `?map=off`.
+
+  | Setting | Reports | Slow frames | FPS | p95 frame (median) | Render submit p50 |
+  | --- | --- | --- | --- | --- | --- |
+  | Map off | 23 | 3.2% | 70.1 | 17 ms | 4.0 ms |
+  | Map off, Fixed foveation | 11 | 4.3% | 69.6 | 21 ms | 4.0 ms |
+  | Map on, 17–18 Dec Theater strike (different mission) | 135 | 5.1% | 69.1 | 21 ms | — |
+
+  - Hiding the map helped at most a little, and the only map-on baseline is a different mission. Fixed foveation did not help, so peripheral fill rate is probably not the limit; its reports came later in the run, during the flak fight.
+  - Slow frames varied from 3 to 48 per 10-second report within one setting, much more than between settings. What is in view or happening drives them, not the map.
+  - `gpuRender` was null again. Without GPU time, these comparisons can't attribute cost.
+
 ## Owner decisions
 
 From the interview and the playtest notes, 4–6 December 2026.
