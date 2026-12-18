@@ -208,6 +208,9 @@ async function aimTrainers(targets: (() => number | undefined)[], finished: () =
 async function separateAircraft() {
   await create('separate', 'flight', 'standard', 'listed');
   await launch(a, b);
+  // Orange flies Assist, whose wings level when the held input clears.
+  await b.keyboard.press('f');
+  await until('Orange should switch to Assist', () => craft(aTrace, 'orange')?.assist === true);
   await Promise.all([a.keyboard.down('d'), b.keyboard.down('a')]);
   const pair = await until('Both pilots should bank in opposite directions', () => {
     const blue = craft(aTrace, 'blue');
@@ -261,7 +264,7 @@ async function remainingScenarios() {
   await a.keyboard.press('r');
   await until('Both clients should see the reset before the roll', () =>
     craft(aTrace, 'blue')?.generation === 1 && craft(bTrace, 'blue')?.generation === 1);
-  await a.keyboard.press('f');
+  // Fixed-wing aircraft start in Direct (ADR 73).
   await until('Direct mode should be visible to the observer', () => craft(bTrace, 'blue')?.assist === false);
   let previousBank = bank(craft(bTrace, 'blue'));
   let totalBank = 0;
@@ -285,8 +288,7 @@ async function remainingScenarios() {
 
   await a.keyboard.press('r');
   await until('The aircraft should reset from the rolling attitude', () => craft(aTrace, 'blue')?.generation === 2);
-  await a.keyboard.press('f');
-  await until('Pilot should be in Direct before the stall demonstration', () => craft(aTrace, 'blue')?.assist === false);
+  await until('Pilot should still be in Direct after the reset', () => craft(aTrace, 'blue')?.assist === false);
   await a.keyboard.down('s');
   await a.locator('#telemetry').filter({ hasText: /\bSTALL\b/ }).waitFor();
   await until('The observer should see the same stall', () => craft(bTrace, 'blue')?.aero?.stall === 'stalled');
@@ -607,6 +609,9 @@ async function remainingScenarios() {
   await create('bomber', 'defense');
   await launch(a, b);
   await Promise.all([a.locator('#strike-status').waitFor(), b.locator('#strike-status').waitFor()]);
+  // In Assist the wings level after the bank, which keeps the scripted gunner's drones ahead.
+  await a.keyboard.press('f');
+  await until('The bomber pilot should switch to Assist', () => craft(aTrace, 'blue')?.assist === true);
   await a.keyboard.down('d');
   await until('The pilot should be able to bank the bomber', () => Math.abs(bank(craft(aTrace, 'blue'))) > 0.045);
   await a.keyboard.up('d');

@@ -12,11 +12,18 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Already flown, 18 December.** The Swift "feels much better to fly." The other airframes were not tried yet.
   - **Rolls.** In the Swift in Direct, make hard rolls at high AoA in a turn. Does the nose stay put after the stick is centered? Do rolls at 100, 160 and 200 kt feel alike?
   - **Each airframe's roll.** Is the Bulwark slower than the Trainer? Are the Portside and the Bomber slow to start and stop rolling?
-  - **Auto-trim.** From a full-power climb, push to level and accelerate to 160 kt. The stick should come back to center within about 15 s, and hands-off should hold the speed. Chopping the power should drop the nose.
   - **Stall and rudder.** Do the ailerons soften at the stall warning? Does manual rudder still slip the aircraft?
-  - **Phugoid damper.** Fly the Swift at full throttle hands-off for a minute after takeoff and after a level-off. The speed should stay within a few knots, with no porpoise. Then fly normally: the pitch response with your hand on the stick should feel unchanged.
+  - **Already flown, 18 December, second session.** The phugoid damper held the speed, but full power pitched the Swift 20° nose-up and held it there. ADR 73 replaced the speed-holding trim.
 
   [ADR 72](docs/adr/72-fixed-wing-handling.md)
+- **Throttle-led trim and Assist flight-path hold (ADR 73).** Fixed-wing aircraft now start in Direct, and a takeoff needs a pull.
+  - **Direct, full power.** In the Swift, level off after takeoff and go to full power hands-off. The nose should stay near the horizon while the speed builds past 200 kt toward about 250 kt, with no porpoise. Is that the "go fast to the objective" feel?
+  - **Direct, power changes.** Pull back to cruise power, then idle, hands-off. The airplane should slow nearly level, then glide at idle. Climb with back stick and let go: the nose should ease back to level as the speed builds.
+  - **Assist.** Switch Assist on with the ASSIST switch. Pull into a climb or push into a dive and let go: Assist should hold that angle; within 4° of level it should level off. A banked turn hands-off should hold height. Hold a steep climb at cruise power: the nose should lower near best-glide speed rather than stall. Does Assist earn its place, or should it go?
+  - **Other airframes.** Try the Trainer and the Bomber in both modes. At full power they now reach about 142 and 147 kt level.
+
+  [ADR 73](docs/adr/73-throttle-led-trim-and-flight-path-hold.md)
+- **Scene counters (ADR 74).** Any headset session fills them in. Afterwards, check that `work.scene` and `work.gpuTimer` appear in the `headset-timing` events, and compare draws, uploads and program links in the slow reports with the smooth ones. [ADR 74](docs/adr/74-headset-scene-counters.md)
 - **Projectile playback (ADR 70).** Check the first Portside turret shot after Fly next in the window and scope. Compare short impacts and sustained fire during a turn, then slew the Lantern and Bulwark through both comfort modes. Check ridge contact and frame timing over Hollow Coast on both devices.
 
 - **Mission pacing (ADR 65).** Fly Theater strike as a two-player crew on Standard, then **Fly next** into North Field raid. Time each from takeoff to the debrief: the target is 10–15 minutes. Can both seats read the targets left on the glare shield strip, the gunner's display and under the turret ring? Does each objective kill's chime and banner register with the younger crewmate without hiding the target? When a site falls, are the fanfare, the banner and the fireball a big enough moment? After the last target, does the six-second **MISSION COMPLETE** countdown feel like a win before the debrief opens? On the debrief, is **Fly next** the obvious choice for the host, and does the crew land in North Field raid in the same seats? Note whether the guest wanted a say. Export the run stats afterwards for 10.9. [ADR 65](docs/adr/65-mission-pacing.md)

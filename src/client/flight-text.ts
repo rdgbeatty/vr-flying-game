@@ -179,7 +179,8 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
     if (seat.crewPilot || seat.rotaryPilot) {
       lines.push(`A or X on the other hand: ${holdLabel(seat, flight)}, the HOLD switch.`);
     }
-    lines.push('The ASSIST switch flies a steadier, assisted aircraft.', 'B or Y recenters the view.');
+    lines.push(seat.rotaryPilot ? 'The ASSIST switch flies a steadier, assisted aircraft.' :
+      'The ASSIST switch holds your bank and climb angle when you let go.', 'B or Y recenters the view.');
     return lines;
   }
   if (!seat.gunner) return ['Grab the amber grip to point, or hold trigger and point.', 'B or Y recenters the view.'];

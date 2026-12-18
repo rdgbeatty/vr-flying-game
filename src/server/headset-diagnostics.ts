@@ -13,7 +13,10 @@ export class HeadsetDiagnostics extends HeadsetTiming {
       if (headline) {
         const refresh = entry.refreshHz === null ? 'unknown refresh' : `${Math.round(entry.refreshHz)} Hz`;
         const rtt = entry.rttMs === null ? 'unknown RTT' : `${entry.rttMs} ms RTT`;
-        console.info(`[headset ${entry.headset}] ${entry.runtime} ${entry.mission}/${entry.seat} | ${entry.fps} FPS at ${refresh}, ${entry.renderScale}× | p95 ${entry.p95Ms} ms, peak ${entry.peakMs} ms, ${entry.slowFrames} slow | ${rtt} | ${entry.server.stalls} server stalls`);
+        const scene = entry.work?.scene;
+        const draws = scene ? ` | ${scene.drawCalls.p50}–${scene.drawCalls.peak} draws, ${scene.textureUploads} uploads, ${scene.programLinks} links` : '';
+        const gpu = entry.work?.gpuTimer ? ` | GPU timer ${entry.work.gpuTimer}` : '';
+        console.info(`[headset ${entry.headset}] ${entry.runtime} ${entry.mission}/${entry.seat} | ${entry.fps} FPS at ${refresh}, ${entry.renderScale}× | p95 ${entry.p95Ms} ms, peak ${entry.peakMs} ms, ${entry.slowFrames} slow | ${rtt} | ${entry.server.stalls} server stalls${draws}${gpu}`);
       }
     });
     try {

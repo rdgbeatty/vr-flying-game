@@ -876,7 +876,10 @@ export class Room {
     this.stats?.endService(aircraft.spawn.id, false);
     this.stats?.trackGap(aircraft);
     if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
+    // The pilot's Assist choice survives the reset.
+    const { assist } = aircraft.state;
     aircraft.state = spawnFlight(spawn, aircraft.config);
+    aircraft.state.assist = assist;
     aircraft.history.clear();
     aircraft.health = aircraft.config.health;
     aircraft.respawnAt = undefined;
@@ -1013,8 +1016,11 @@ export class Room {
         }
       }
       // Lost input and Heading Hold use the existing stabilized flight mode.
+      // They leave out Assist's flight-path hold, because they command pitch themselves.
       const preferredAssist = state.assist;
-      if (recovery || !pilot?.flight || aircraft.hold !== null) state.assist = true;
+      const forced = Boolean(recovery || !pilot?.flight || aircraft.hold !== null);
+      if (forced) state.assist = true;
+      if (state.model === 'fixed-wing') state.autopilot = forced || undefined;
       const runway = runwayNear(map, state.position[0], state.position[2]);
       const crashed = stepFlight(state, command, config, STEP, runway, terrain);
       state.assist = preferredAssist;

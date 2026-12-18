@@ -8,11 +8,12 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { FrameTiming } from '../src/client/frame-timing.ts';
+import { FrameWorkTiming } from '../src/client/frame-work-timing.ts';
 import { HeadsetDiagnostics } from '../src/server/headset-diagnostics.ts';
 import { attachFlightServer } from '../src/server/socket.ts';
 import { bankAngle } from '../src/shared/flight-math.ts';
 import { neutralFlight } from '../src/shared/flight.ts';
-import { PROTOCOL_VERSION as v, SOCKET_PATH } from '../src/shared/protocol.ts';
+import { PROTOCOL_VERSION as v, readClientMessage, SOCKET_PATH } from '../src/shared/protocol.ts';
 import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/protocol.ts';
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { trainerAim } from './trainer-aim.ts';
@@ -409,6 +410,56 @@ test('headset timing reports a ten-second window and discards a pause', () => {
     cpuRender: { samples: 715, p50Ms: 3, p95Ms: 3, peakMs: 3 },
     gpuRender: null,
   });
+});
+
+test('headset timing counts draws, uploads and program links, and says why GPU times are missing', () => {
+  const work = new FrameWorkTiming();
+  const calls: string[] = [];
+  class Context {
+    texImage2D() { calls.push('texImage2D'); return 'uploaded'; }
+    texSubImage2D() { calls.push('texSubImage2D'); }
+    linkProgram() { calls.push('linkProgram'); }
+    // WebGL 1 has no queries, so the timer is unsupported.
+    getExtension() { return null; }
+  }
+  const context = new Context();
+  work.attach(context as unknown as WebGLRenderingContext);
+  assert.equal((context as unknown as { texImage2D(): string }).texImage2D(), 'uploaded');
+  context.texSubImage2D();
+  context.linkProgram();
+  for (let frame = 0; frame < 20; frame++) {
+    work.cpuUpdate.add(1);
+    work.cpuRender.add(2);
+    work.beginGpu(context as unknown as WebGLRenderingContext);
+    if (frame % 2) work.addPass({ calls: 6, triangles: 1000 });
+    work.addPass({ calls: frame < 19 ? 120 : 400, triangles: 90_000 });
+    work.endFrame();
+  }
+  assert.deepEqual(calls, ['texImage2D', 'texSubImage2D', 'linkProgram']);
+  const summary = work.summary();
+  assert.equal(summary?.gpuTimer, 'unsupported');
+  assert.deepEqual(summary?.scene, {
+    drawCalls: { p50: 120, p95: 126, peak: 406 },
+    triangles: { p50: 90_000, p95: 91_000, peak: 91_000 },
+    textureUploads: 2,
+    programLinks: 1,
+  });
+  const read = (scene: object, gpuTimer: unknown = 'unsupported') => readClientMessage(JSON.stringify({ v, type: 'headset-timing',
+    report: { runtime: 'quest', windowMs: 10_000, frames: 720, p95Ms: 14, peakMs: 32, slowFrames: 2, refreshHz: 72,
+      renderScale: 0.82, rttMs: 10, work: { ...summary, gpuTimer, scene } } }));
+  const accepted = read(summary!.scene!);
+  assert.ok(accepted?.type === 'headset-timing');
+  assert.deepEqual(accepted.report.work?.scene, summary?.scene);
+  assert.equal(accepted.report.work?.gpuTimer, 'unsupported');
+  assert.equal(read(summary!.scene!, 'broken'), null);
+  assert.equal(read({ ...summary!.scene!, textureUploads: -1 }), null);
+  assert.equal(read({ ...summary!.scene!, drawCalls: { p50: 130, p95: 126, peak: 400 } }), null);
+  assert.equal(read({ ...summary!.scene!, triangles: { p50: 1.5, p95: 2, peak: 3 } }), null);
+  work.clear();
+  work.detach();
+  assert.equal(Object.prototype.hasOwnProperty.call(context, 'texImage2D'), false);
+  context.texImage2D();
+  assert.equal(work.summary(), undefined);
 });
 
 test('headset reports are local, rate limited, and attributed to independent seated clients', async (t) => {

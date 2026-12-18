@@ -54,6 +54,8 @@ test('a fixed wing lands, stops, services both stations and takes off again', ()
   assert.equal(crew.weapon, 'glide');
 
   const generation = aircraft.generation;
+  // A hands-off takeoff needs Assist; Direct waits for the pilot to pull.
+  state.assist = true;
   step(1, 660);
   assert.equal(aircraft.generation, generation);
   assert.equal(snapshot().aero?.onRunway, false);

@@ -162,6 +162,8 @@ test('a lined-up Bulwark climbs through 15 m before Ridge Strip ends', () => {
   step(0, 10 * SIM_HZ + 2);
   assert.equal(request(), undefined);
   step(0, fadeTicks);
+  // A hands-off takeoff needs Assist; Direct waits for the pilot to pull.
+  aircraft.state.assist = true;
   const generation = aircraft.generation;
   let liftOff: number | undefined;
   let clear: number | undefined;

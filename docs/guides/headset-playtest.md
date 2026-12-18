@@ -28,6 +28,24 @@ In local Node play, reports append to `.iwsdk/diagnostics/headsets-<port>.jsonl`
 
 The optional `work` field reports sample counts, median, 95th percentile and peak in milliseconds. `cpuUpdate` measures elapsed time in the game's update. `cpuRender` measures main-scene render submission on the browser main thread. `gpuRender` measures the main scene's WebGL work about once every eight frames and is `null` when no valid samples are available. The main-scene timings cover the headset view. The optional Glide cockpit monitor runs inside the game update, so its GPU work sits outside the main-scene GPU query. These timings are collected during normal play without USB debugging or an additional headset app. Compare them with the 13.9 ms deadline at 72 Hz or 11.1 ms at 90 Hz. CPU submission and GPU work can overlap, and headset compositor timing is outside the browser measurements.
 
+From protocol 32, `work` also carries:
+- **`gpuTimer`.** It says why `gpuRender` is empty. `unsupported` means the browser offers no GPU timer extension, `disjoint` means it discarded every sample, `pending` means none had arrived yet, and `ok` means `gpuRender` has samples.
+- **`scene`.** `drawCalls` and `triangles` give p50, p95 and peak per frame, summed over every render pass, including the Glide monitor's camera. `textureUploads` counts texture uploads and copies in the window. `programLinks` counts shader programs linked, each of which compiles shaders. A link mid-flight is a likely cause of a one-off long frame.
+
+Compare slow reports with smooth ones: more draws or triangles point at scene content, and uploads or links point at hitches. [ADR 74](../adr/74-headset-scene-counters.md)
+
+### GPU counters from the headset (untried)
+
+Quest Browser gives the page no GPU time, so GPU numbers have to come from Meta's tools. Meta's OVR Metrics Tool overlay shows App GPU Time and GPU utilization while you fly. In January 2025 Meta said its CSV recording does not work for Quest Browser, so there may be no file to move.
+
+`ovrgpuprofiler` ships with the headset and prints GPU counters into an `adb shell`, so the data lands on the computer as text. Over wireless adb no cable is needed during play:
+1. Connect the headset by USB once after it boots, with developer mode on, and run `adb tcpip 5555`. Meta Quest Developer Hub's ADB over Wi-Fi switch does the same.
+2. Unplug, then run `adb connect <headset-ip>:5555`.
+3. List the counters with `adb shell ovrgpuprofiler -m`. Stream the chosen IDs once a second with `adb shell ovrgpuprofiler -r"<ids>"`, piped through a timestamp, to a file on the computer.
+4. Fly as usual. Afterwards, join the lines to the `headset-timing` reports by time.
+
+The render-stage trace (`ovrgpuprofiler -e`, a Quest Browser restart, then `-t`) shows per-surface and per-bin GPU time, but adds roughly 10% to GPU time. Turn it off afterwards with `ovrgpuprofiler -d`. [Meta: WebXR performance tools](https://developers.meta.com/horizon/documentation/web/webxr-perf-tools/) · [ovrgpuprofiler](https://developers.meta.com/horizon/documentation/native/android/ts-ovrgpuprofiler/)
+
 ### Map on and off
 
 The moving map is the only cockpit display that redraws several times a second. To test what it costs, add `?map=off` to the game's address, for example `https://flight.ryanbeatty.net/?map=off`, before you create or join the room. The map screen stays blank and dark in every pilot seat. Its reports carry `"mapHidden": true`. Use **Line up** on the crew screen, because the map's YES button is hidden too. Fly the same seat and mission with and without the flag, for at least two minutes each, then compare slow frames by `model`. Compare **Fixed foveation** in **Controls and comfort** the same way; each report carries `fixedFoveation`. [ADR 68](../adr/68-pilot-seat-frame-time.md)
@@ -38,7 +56,7 @@ In Workers Logs or the Cloudflare Observability API, filter by `$workers.scriptN
 
 To analyze a session in a spreadsheet, export the events from Observability as CSV.
 - **Column names.** The report's fields arrive as `source.*` columns, such as `source.work.cpuRender.p95Ms`.
-- **Missing fields.** Null fields are dropped. On Quest Browser, `gpuRender` was null in every report of the 6 December session, so the GPU time is not measured there.
+- **Missing fields.** Null fields are dropped. On Quest Browser, `gpuRender` has been null in every report so far; from protocol 32, `gpuTimer` says why.
 - **Headset ids.** The `headset` id is random for each connection. It stays the same while a player stays connected, and changes after a reconnect.
 - **Headset model.** From protocol 31, `model` names the headset when Quest Browser's user agent does, such as `Quest 2` or `Quest 3`. Group reports by it in place of the random id. [ADR 68](../adr/68-pilot-seat-frame-time.md)
 - **Gaps.** Reports pause whenever the seat is not live: a loss and its 5-second respawn notice, a mission outcome, a seat change, a lesson step, or the headset menu. A pause restarts the 10-second window, so a 5-second pause leaves a gap of about 15–25 seconds. When both seats of one aircraft have a gap at the same moment, that usually marks a loss or a Retry.

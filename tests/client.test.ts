@@ -899,7 +899,7 @@ test('flight text describes the seat', () => {
   assert.equal(waypointText('Relay', '1.2 KM', -24.6), 'Waypoint: Relay · 1.2 km · 25° left');
   assert.equal(waypointText('Relay', '300 M', 2), 'Waypoint: Relay · 300 m · ahead');
   assert.equal(holdLabel(pilot.capabilities, pilot.flight), 'Heading Hold');
-  assert.match(telemetry(pilot.flight!, true, 0.5), /^\d+ m {2}· {2}\d+ kt {2}· {2}50% {2}· {2}Assist/);
+  assert.match(telemetry(pilot.flight!, true, 0.5), /^\d+ m {2}· {2}\d+ kt {2}· {2}50% {2}· {2}Direct/);
   assert.match(weaponStatus(crew.strike!, gunner.flight!, gunner.capabilities, crew.tick, true, true, false), /Turret \d+ · Ready · Laser 2 · Seeker 3 · Hit confirmed/);
   const glide = { ...gunner.flight!, crew: { ...gunner.flight!.crew!, weapon: 'glide' as const } };
   assert.match(weaponStatus(crew.strike!, glide, gunner.capabilities, crew.tick, true, false, false), /Glide bomb 3 · No lock/);

@@ -19,7 +19,8 @@
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
 | [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Claude | — | 68 | Done, protocol 31; headset check open |
-| [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72 | Done; headset check open |
+| [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72, 73 | Done; throttle-led trim and Assist flight-path hold (ADR 73); headset check open |
+| Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -146,6 +147,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 17. **Start Phase 10, polish.** Split the work into technical tasks for Codex, tasks for Claude that need an interview before coding, and purely creative tasks for Claude. Each runs in a separate session.
 18. **Fixed-wing handling, 17 December.** After flying the Swift in Direct, the owner chose auto-trim in both modes and roll rates by airframe. They also chose heavier roll for the Portside, Bomber and Bulwark, ailerons that soften near the stall, and an automatic rudder in both modes that yields to manual rudder. There is no thrust lapse, because the Swift should behave like a jet, and there is no trim-speed marker. The full-power phugoid was left open. [ADR 72](adr/72-fixed-wing-handling.md)
 19. **Phugoid damper, 18 December.** After the playtest, the owner chose a hands-off damper for the full-power phugoid. They had first chosen less Swift thrust, but changed after seeing both options measured. [ADR 72](adr/72-fixed-wing-handling.md)
+20. **Throttle-led trim and fly-by-wire Assist, 18 December.** The damper fixed the porpoise, but full power then held the Swift 20° nose-up. The owner wants full power to mean "let's go fast to the objective." They chose the recommendation: in Direct, the throttle leads the trim, so hands-off full power stays level and accelerates. In Assist, a flight-path hold keeps the climb or dive angle the stick leaves. Fixed-wing aircraft start in Direct, because the owner is considering removing Assist. The Swift keeps its 253 kt top speed. This replaces the auto-trim part of decision 18. [ADR 73](adr/73-throttle-led-trim-and-flight-path-hold.md)
+21. **Measure before optimizing, 18 December.** The owner wants GPU data before frame-rate work. Headset reports now count draws, triangles, texture uploads and program links, and say why GPU timer samples are missing. A repeatable benchmark flight is deferred, because it needs the pilot to hold still or the flight to take over the view. The owner will install OVR Metrics Tool, but wants something better than USB to get data off the headset. [ADR 74](adr/74-headset-scene-counters.md)
 
 ## Rules for every task
 

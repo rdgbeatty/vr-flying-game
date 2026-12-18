@@ -10,9 +10,19 @@ const SEA_LEVEL_DENSITY = 1.225;
 const dynamicPressure = (speed: number) => 0.5 * SEA_LEVEL_DENSITY * speed ** 2;
 const takeoffPitchRateLimit = radians(5.5);
 const departureClimbAngle = radians(12);
-/** Trim angle per g of along-path acceleration while the stick is centered. ADR 72. */
+/** Trim angle per g of unwanted along-path acceleration while the stick is centered. ADRs 72 and 73. */
 const phugoidDamping = 0.5;
 const phugoidDampingLimit = radians(4);
+/** The throttle-led trim's time constant near its goal, in seconds. */
+const throttleLeadTime = 2;
+/** Assist's flight-path hold: releases within this angle of level hold level flight. */
+const pathHoldLevel = radians(4);
+/** Steeper than this, the hold gives way to the stick and trim alone. */
+const pathHoldSteep = radians(45);
+const pathHoldGain = 1.2;
+const pathHoldRate = radians(12);
+const pathHoldIntegral = 0.5;
+const pathHoldTrimLimit = radians(3);
 type Aerodynamics = FixedWingDefinition['aerodynamics'];
 
 const smoothstep = (t: number) => {
@@ -29,6 +39,8 @@ interface Trim {
   stallSpeed: number;
   /** The level-flight speed at full power. */
   maxLevelSpeed: number;
+  /** Level-flight power at evenly spaced speeds from best glide to `maxLevelSpeed`, rising with speed. */
+  levelPowers: Float64Array;
 }
 
 /** Level flight at one airspeed, written by `solveLevel` so that per-step use allocates nothing. */
@@ -47,6 +59,19 @@ function solveLevel(config: Aerodynamics, speed: number, iterations = 4) {
   level.angle = angle;
   level.power = drag / (Math.cos(angle) * config.maxThrust);
   return level;
+}
+
+const levelSamples = 33;
+/** The level-flight speed that a power setting holds, from best glide up to full power's top speed. */
+function levelSpeedFor(trim: Trim, power: number) {
+  const powers = trim.levelPowers;
+  if (power <= powers[0]) return trim.glideSpeed;
+  const last = powers.length - 1;
+  if (power >= powers[last]) return trim.maxLevelSpeed;
+  let i = 1;
+  while (powers[i] < power) i++;
+  const t = (power - powers[i - 1]) / (powers[i] - powers[i - 1]);
+  return trim.glideSpeed + (trim.maxLevelSpeed - trim.glideSpeed) * (i - 1 + t) / last;
 }
 
 const trims = new WeakMap<Aerodynamics, Trim>();
@@ -70,7 +95,11 @@ export function trimFor(config: Aerodynamics): Trim {
     if (solveLevel(config, middle, 8).power < 1) slow = middle;
     else fast = middle;
   }
-  const trim = { cruiseAngle, cruisePower, glideAngle, glideSpeed, stallSpeed, maxLevelSpeed: slow };
+  const levelPowers = new Float64Array(levelSamples);
+  for (let i = 0; i < levelSamples; i++) {
+    levelPowers[i] = solveLevel(config, glideSpeed + (slow - glideSpeed) * i / (levelSamples - 1), 8).power;
+  }
+  const trim = { cruiseAngle, cruisePower, glideAngle, glideSpeed, stallSpeed, maxLevelSpeed: slow, levelPowers };
   trims.set(config, trim);
   return trim;
 }
@@ -82,7 +111,7 @@ export function spawnFixedWing(spawn: Spawn, definition: FixedWingDefinition): F
     model: 'fixed-wing', position: [...spawn.position],
     velocity: [-Math.sin(spawn.heading) * config.cruiseSpeed, 0, -Math.cos(spawn.heading) * config.cruiseSpeed],
     orientation: orientationFromEuler(trim.cruiseAngle, spawn.heading, 0), angularVelocity: [0, 0, 0],
-    power: trim.cruisePower, throttle: trim.cruisePower, trimSpeed: config.cruiseSpeed, assist: true,
+    power: trim.cruisePower, throttle: trim.cruisePower, trimSpeed: config.cruiseSpeed, assist: false,
     aero: { angleOfAttack: trim.cruiseAngle, sideslip: 0, loadFactor: 1, stall: 'normal', onRunway: false },
   };
 }
@@ -103,10 +132,42 @@ function departureRelease(state: FixedWingState, config: Aerodynamics, speed: nu
   return Math.max(clamp((height - 30) / 70, 0, 1), clamp((speed - config.cruiseSpeed) / 6, 0, 1));
 }
 
+/** The angle of attack that `holdPath` asks for, written in place so that per-step use allocates nothing. */
+const path = { trim: 0 };
+/**
+ * Assist's flight-path hold. While the pilot moves the stick, the hold follows the flight path; on release it keeps
+ * that climb or dive angle, or level flight if the release was within a few degrees of it, and the throttle sets
+ * the speed. The held angle gives way to a descent below best-glide speed and to level flight well past the top
+ * speed. Returns the hold's weight, which fades out when the airplane is steep or far from upright.
+ */
+function holdPath(state: FixedWingState, config: Aerodynamics, trim: Trim, speed: number, alpha: number,
+  bank: number, upHeight: number, pressureArea: number, handsOff: number, dt: number) {
+  const flightPath = Math.asin(clamp(state.velocity[1] / Math.max(speed, 1)));
+  const weight = smoothstep((upHeight - 0.4) / 0.2) * (1 - smoothstep((Math.abs(flightPath) - pathHoldSteep) / radians(15)));
+  if (handsOff < 0.5 || weight < 0.5) state.pathHold = state.pathHoldTrim = undefined;
+  else state.pathHold ??= Math.abs(flightPath) < pathHoldLevel ? 0 : clamp(flightPath, -pathHoldSteep, pathHoldSteep);
+  // Below best-glide speed the hold lets the nose down rather than slow further.
+  const slow = clamp((speed - trim.glideSpeed) / (0.35 * trim.glideSpeed), -0.25, 1);
+  const fast = clamp((1.2 * trim.maxLevelSpeed - speed) / (0.25 * trim.maxLevelSpeed), 0, 1);
+  const wanted = clamp(state.pathHold ?? flightPath, -pathHoldSteep * fast, pathHoldSteep * slow);
+  const pathRate = clamp(pathHoldGain * (wanted - flightPath), -pathHoldRate, pathHoldRate);
+  // A slow integral takes out what the model below leaves, such as the pitch damping in a turn.
+  if (state.pathHold !== undefined) {
+    state.pathHoldTrim = clamp((state.pathHoldTrim ?? 0) + pathHoldIntegral * (wanted - flightPath) * dt,
+      -pathHoldTrimLimit, pathHoldTrimLimit);
+  }
+  // The lift that holds the path through the bank, less the share that the tilted thrust carries.
+  const lift = config.mass * (GRAVITY * Math.cos(flightPath) + speed * pathRate) / Math.max(Math.cos(bank), 0.5) -
+    config.maxThrust * state.power * Math.sin(alpha);
+  path.trim = clamp((lift / Math.max(pressureArea, 1) - config.zeroAngleLift) / config.liftSlope + (state.pathHoldTrim ?? 0),
+    -0.5 * config.criticalAngle, 0.84 * config.criticalAngle);
+  return weight;
+}
+
 function applyMoments(
   state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition,
   speed: number, alpha: number, beta: number, betaRate: number, separation: number, bank: number, upHeight: number,
-  alongAcceleration: number, dt: number,
+  phugoidAcceleration: number, dt: number,
 ) {
   const config = definition.aerodynamics;
   const trim = trimFor(config);
@@ -123,11 +184,9 @@ function applyMoments(
   let trimAngle = cruiseTrim;
   let pitchSurface = command.pitch * (state.assist ? 0.86 : 1);
   let pitchRateLimit = 0;
-  let damping = 1;
   if (state.takeoff) {
     const height = state.position[1] - state.takeoff.surface;
     const release = departureRelease(state, config, speed);
-    damping = release;
     pitchRateLimit = Math.min(clamp((50 - height) / 20, 0, 1), 1 - release);
     // A sustained pull supports the climb without asking for a second rotation just above the pavement.
     pitchSurface -= Math.max(0, pitchSurface) * (state.assist ? 0.88 : 0.45) * (1 - release);
@@ -146,13 +205,19 @@ function applyMoments(
     }
   }
   // With the stick centered and the airplane upright, raise the nose while it speeds up along its path and lower
-  // it while it slows. This damps the phugoid, which constant thrust leaves undamped at high power, so the
-  // damper fades in with power and leaves the idle response alone.
+  // it while it slows, counting only the speed changes the trim does not ask for. This damps the phugoid, which
+  // constant thrust leaves undamped at high power. Assist's flight-path hold replaces it.
   const handsOff = 1 - smoothstep(Math.abs(command.pitch) / 0.05);
   const upright = smoothstep((upHeight - 0.4) / 0.2);
-  const highPower = smoothstep((state.power - 0.3) / 0.4);
-  trimAngle += damping * handsOff * upright * highPower *
-    clamp(phugoidDamping * alongAcceleration / GRAVITY, -phugoidDampingLimit, phugoidDampingLimit);
+  let pathHold = 0;
+  if (state.assist && !state.autopilot && !state.takeoff) {
+    pathHold = holdPath(state, config, trim, speed, alpha, bank, upHeight, pressureArea, handsOff, dt);
+    trimAngle += (path.trim - trimAngle) * pathHold;
+  } else {
+    state.pathHold = state.pathHoldTrim = undefined;
+  }
+  if (!state.takeoff) trimAngle += handsOff * upright * (1 - pathHold) *
+    clamp(phugoidDamping * phugoidAcceleration / GRAVITY, -phugoidDampingLimit, phugoidDampingLimit);
   const authority = 1 - 0.64 * separation;
   // The ailerons soften between the stall warning and the critical angle.
   const rollAuthority = authority *
@@ -206,22 +271,24 @@ function applyMoments(
 }
 
 /**
- * Move the trim speed toward the airspeed while the pilot holds the stick toward it near 1 g and upright.
- * At idle it drifts down to best-glide speed. It reads the previous step's load factor.
+ * Move the trim speed toward the airspeed while the pilot holds the stick toward it near 1 g and upright, and
+ * toward the speed the throttle holds while the stick is centered (ADR 73). It reads the previous step's load factor.
  */
 function followTrim(state: FixedWingState, command: FlightCommand, config: Aerodynamics, speed: number,
   upHeight: number, dt: number) {
   const trim = trimFor(config);
+  const steady = (1 - smoothstep((Math.abs(state.aero.loadFactor - 1) - 0.3) / 0.3)) * smoothstep((upHeight - 0.4) / 0.2);
+  const stick = smoothstep(Math.abs(command.pitch) / 0.04);
   const agree = (command.pitch < 0 && speed > state.trimSpeed) || (command.pitch > 0 && speed < state.trimSpeed);
-  if (agree) {
-    const gate = smoothstep(Math.abs(command.pitch) / 0.04) *
-      (1 - smoothstep((Math.abs(state.aero.loadFactor - 1) - 0.3) / 0.3)) * smoothstep((upHeight - 0.4) / 0.2);
-    state.trimSpeed += (speed - state.trimSpeed) * (1 - Math.exp(-dt / 2.5)) * gate;
-  }
-  if (state.trimSpeed > trim.glideSpeed) {
-    const idle = 1 - smoothstep(state.power / 0.15);
-    state.trimSpeed += (trim.glideSpeed - state.trimSpeed) * (1 - Math.exp(-dt / 8)) * idle;
-  }
+  if (agree) state.trimSpeed += (speed - state.trimSpeed) * (1 - Math.exp(-dt / 2.5)) * stick * steady;
+  // Hands-off, the throttle leads the trim toward the speed its power holds in level flight. The trim speed
+  // changes no faster than the power would change the airspeed in level flight at the trim speed, so the nose
+  // stays near the horizon and the power goes into speed rather than climb or descent.
+  const powerSpeed = levelSpeedFor(trim, state.power);
+  const levelAcceleration = (state.power - solveLevel(config, state.trimSpeed).power) * config.maxThrust / config.mass;
+  const limit = Math.abs(levelAcceleration) * dt;
+  state.trimSpeed += clamp((powerSpeed - state.trimSpeed) * (1 - Math.exp(-dt / throttleLeadTime)), -limit, limit) *
+    (1 - stick) * steady;
   state.trimSpeed = clamp(state.trimSpeed, 1.3 * trim.stallSpeed, trim.maxLevelSpeed);
 }
 
@@ -272,7 +339,13 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   }
 
   const betaRate = clamp((beta - state.aero.sideslip) / dt, -2, 2);
+  const priorTrimSpeed = state.trimSpeed;
   if (!state.takeoff) followTrim(state, command, config, speed, up[1], dt);
+  // Speed changes that the trim does not ask for are the phugoid's exchange of height for speed. While the trim
+  // leads the airspeed, its own rate is the wanted acceleration; while it catches up with the airspeed, none is.
+  const trimRate = (state.trimSpeed - priorTrimSpeed) / dt;
+  const leading = clamp((Math.sign(trimRate) * (state.trimSpeed - speed) + 2) / 2, 0, 1);
+  const phugoidAcceleration = alongAcceleration - trimRate * leading;
 
   state.aero.angleOfAttack = alpha;
   state.aero.sideslip = beta;
@@ -282,7 +355,7 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   state.aero.stall = stallFraction >= 1 ? 'stalled' : stallFraction >= 0.84 ? 'approaching' : 'normal';
 
   applyMoments(state, command, definition, speed, alpha, beta, betaRate, separation, Math.atan2(right[1], up[1]), up[1],
-    alongAcceleration, dt);
+    phugoidAcceleration, dt);
   if (state.takeoff) state.takeoff.elapsed += dt;
   return checkRunwayContact(state, definition, runway, terrainContact);
 }

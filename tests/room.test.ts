@@ -26,7 +26,8 @@ test('seat claims are exclusive, membership is limited, and role permissions are
   room.step(33);
   const [aircraft] = room.snapshot().aircraft;
   assert.equal(aircraft.generation, 0);
-  assert.equal(aircraft.assist, true);
+  // Fixed-wing aircraft start in Direct, and the observer cannot switch it.
+  assert.equal(aircraft.assist, false);
   assert.ok(Math.abs(bankAngle(aircraft.orientation)) < 1e-9);
   assert.equal(aircraft.throttle, initialThrottle);
   const mount = aircraftDefinitions.bulwark.aimMount;
@@ -110,6 +111,20 @@ test('a solo observer gets a straight flight pass and a takeover warning near th
   assert.equal(nearEdge.route?.leg, start.route?.leg);
   assert.ok(Math.abs(headingOf(nearEdge.orientation) - headingOf(start.orientation)) < 0.02);
   assert.ok(Math.abs(nearEdge.position[1] - start.position[1]) < 1);
+});
+
+test('a fixed wing starts in Direct, and the pilot\'s Assist choice survives a reset', () => {
+  const room = flyingRoom('0123456789', 'shared');
+  room.join('pilot');
+  room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  assert.equal(room.snapshot().aircraft[0].assist, false);
+  room.handle('pilot', { v, type: 'assist' }, 0);
+  room.step(33);
+  assert.equal(room.snapshot().aircraft[0].assist, true);
+  room.handle('pilot', { v, type: 'reset' }, 40);
+  room.step(66);
+  assert.equal(room.snapshot().aircraft[0].generation, 1, 'reset');
+  assert.equal(room.snapshot().aircraft[0].assist, true);
 });
 
 test('assisted seat handoff is atomic and preserves a maneuvering bomber and its mission', () => {

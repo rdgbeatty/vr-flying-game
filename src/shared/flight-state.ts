@@ -30,6 +30,12 @@ export interface FixedWingState extends FlightPose {
   power: number;
   /** The airspeed the automatic trim holds, in metres per second. It stays on the server. */
   trimSpeed: number;
+  /** Assist's held flight-path angle in radians while the stick is centered. It stays on the server. */
+  pathHold?: number;
+  /** The hold's integral correction to the angle of attack, in radians. */
+  pathHoldTrim?: number;
+  /** Set while the server's autopilot or lost-input recovery flies, which leaves out the flight-path hold. */
+  autopilot?: boolean;
   runwayRollTime?: number;
   takeoff?: { surface: number; elapsed: number; rotationPitch: number };
   aero: FixedWingTelemetry;

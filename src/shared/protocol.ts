@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 31;
+export const PROTOCOL_VERSION = 32;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -35,10 +35,36 @@ export interface FrameCost {
   peakMs: number;
 }
 
+export interface FrameCount {
+  p50: number;
+  p95: number;
+  peak: number;
+}
+
+/**
+ * Why a report has GPU times or not: Quest Browser may not offer the timer extension (`unsupported`), may
+ * discard every sample (`disjoint`), or may not have returned one yet (`pending`). ADR 74.
+ */
+export type GpuTimerStatus = 'ok' | 'unsupported' | 'disjoint' | 'pending';
+
+/** What the client drew in the window (ADR 74). */
+export interface HeadsetScene {
+  /** Draw calls per frame, summed over every render pass in the frame. */
+  drawCalls: FrameCount;
+  /** Triangles per frame, summed over every render pass in the frame. */
+  triangles: FrameCount;
+  /** Texture uploads and copies in the window. */
+  textureUploads: number;
+  /** Shader programs linked in the window; each one compiles shaders. */
+  programLinks: number;
+}
+
 export interface HeadsetFrameWork {
   cpuUpdate: FrameCost;
   cpuRender: FrameCost;
   gpuRender: FrameCost | null;
+  gpuTimer?: GpuTimerStatus;
+  scene?: HeadsetScene;
 }
 
 export interface HeadsetFrameReport {
@@ -220,6 +246,26 @@ function readFrameCost(value: unknown, frames: number, windowMs: number): FrameC
   return { samples, p50Ms, p95Ms, peakMs };
 }
 
+function readFrameCount(value: unknown, max: number): FrameCount | null {
+  const data = record(value);
+  if (!data) return null;
+  const { p50, p95, peak } = data;
+  if (!bounded(peak, 0, max) || !bounded(p95, 0, peak) || !bounded(p50, 0, p95) ||
+    !Number.isInteger(p50) || !Number.isInteger(p95) || !Number.isInteger(peak)) return null;
+  return { p50, p95, peak };
+}
+
+function readHeadsetScene(value: unknown): HeadsetScene | null {
+  const data = record(value);
+  if (!data) return null;
+  const drawCalls = readFrameCount(data.drawCalls, 100_000);
+  const triangles = readFrameCount(data.triangles, 100_000_000);
+  const { textureUploads, programLinks } = data;
+  if (!drawCalls || !triangles || !validSequence(textureUploads) || textureUploads > 1_000_000 ||
+    !validSequence(programLinks) || programLinks > 100_000) return null;
+  return { drawCalls, triangles, textureUploads, programLinks };
+}
+
 function readHeadsetReport(value: unknown): HeadsetReport | null {
   const data = record(value);
   if (!data) return null;
@@ -251,6 +297,16 @@ function readHeadsetReport(value: unknown): HeadsetReport | null {
     const gpuRender = readFrameCost(work.gpuRender, frames, windowMs);
     if (!cpuUpdate || !cpuRender || (work.gpuRender !== null && !gpuRender)) return null;
     report.work = { cpuUpdate, cpuRender, gpuRender };
+    if (work.gpuTimer !== undefined) {
+      if (work.gpuTimer !== 'ok' && work.gpuTimer !== 'unsupported' && work.gpuTimer !== 'disjoint' &&
+        work.gpuTimer !== 'pending') return null;
+      report.work.gpuTimer = work.gpuTimer;
+    }
+    if (work.scene !== undefined) {
+      const scene = readHeadsetScene(work.scene);
+      if (!scene) return null;
+      report.work.scene = scene;
+    }
   }
   return report;
 }

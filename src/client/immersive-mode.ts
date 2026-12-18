@@ -42,9 +42,16 @@ export class ImmersiveMode {
     const { renderer } = world;
     const work = this.timing.work;
     const render = renderer.render;
+    work.attach(renderer.getContext());
     renderer.render = (scene, camera) => {
-      if (!work.enabled || scene !== world.scene || camera !== world.camera) {
+      if (!work.enabled) {
         render.call(renderer, scene, camera);
+        return;
+      }
+      if (scene !== world.scene || camera !== world.camera) {
+        // Render-target passes, such as the Glide monitor's camera, count toward the frame's draws.
+        render.call(renderer, scene, camera);
+        work.addPass(renderer.info.render);
         return;
       }
       const gpu = work.beginGpu(renderer.getContext());
@@ -53,6 +60,8 @@ export class ImmersiveMode {
       finally {
         work.cpuRender.add(performance.now() - start);
         if (gpu) work.endGpu();
+        work.addPass(renderer.info.render);
+        work.endFrame();
       }
     };
     const resetGpu = () => work.disposeGpu();
@@ -68,6 +77,7 @@ export class ImmersiveMode {
     world.addCleanup(() => {
       unsubscribe();
       renderer.render = render;
+      work.detach();
       renderer.domElement.removeEventListener('webglcontextrestored', resetGpu);
       resetGpu();
     });
