@@ -670,6 +670,50 @@ test('cutting power in Direct slows the Swift nearly level, and a pull-up settle
 
 const flightPath = (state: FixedWingState) => Math.asin(state.velocity[1] / speed(state));
 
+test('in Direct, power changes and a fast level-off settle without a pitch buzz', () => {
+  // Before ADR 75 the damper's reference switched with the trim's steady-flight gate, and the pitch rate chattered.
+  const pitchRate = (state: FixedWingState) => degrees(Math.abs(state.angularVelocity[0]));
+  const power = level('swift', 130, false);
+  fly(power, 'swift', neutralFlight(1), 20);
+  fly(power, 'swift', neutralFlight(0.31), 20);
+  fly(power, 'swift', neutralFlight(1), 15, () => {
+    assert.ok(pitchRate(power) < 3, `${pitchRate(power).toFixed(1)}°/s after full power while slowing`);
+  });
+
+  const fast = fullPower(level('swift', 130, false));
+  fly(fast, 'swift', t => ({ ...neutralFlight(1), pitch: t > 20 && t < 23 ? 0.25 : t > 23 && t < 24.5 ? -0.25 : 0 }), 24.5);
+  let reversals = 0, last = 0;
+  fly(fast, 'swift', neutralFlight(1), 15, () => {
+    const q = degrees(fast.angularVelocity[0]);
+    if (Math.abs(q) < 0.2) return;
+    if (Math.sign(q) !== Math.sign(last)) reversals++;
+    last = q;
+  });
+  assert.ok(reversals <= 5, `${reversals} pitch-rate reversals after a full-power level-off`);
+});
+
+test('fly-by-wire in Direct holds the flight path the stick leaves, and height after a turn', () => {
+  const fbw = (command: ReturnType<typeof neutralFlight>) => ({ ...command, flyByWire: true as const });
+  const climb = level('swift', 130, false);
+  fly(climb, 'swift', t => fbw({ ...neutralFlight(climb.throttle), pitch: t < 1.5 ? 0.3 : 0 }), 3);
+  const held = flightPath(climb);
+  assert.ok(held > radians(10), `${degrees(held).toFixed(1)}° after the pull`);
+  // Within five seconds: then the climb has slowed to best glide, and the glide protection gives it up.
+  fly(climb, 'swift', fbw(neutralFlight(climb.throttle)), 5, () => {
+    assert.ok(Math.abs(flightPath(climb) - held) < radians(1.5), `${degrees(flightPath(climb)).toFixed(1)}°`);
+  });
+  assert.equal(climb.assist, false);
+
+  const turn = level('swift', 130, false, radians(30));
+  const height = turn.position[1];
+  fly(turn, 'swift', fbw(neutralFlight(turn.throttle)), 10);
+  assert.ok(Math.abs(turn.position[1] - height) < 10, `height change ${(turn.position[1] - height).toFixed(1)} m in a bank`);
+
+  const direct = level('swift', 130, false);
+  fly(direct, 'swift', neutralFlight(direct.throttle), 1);
+  assert.equal(direct.pathHold, undefined, 'plain Direct has no path hold');
+});
+
 test('Assist holds the flight path the stick leaves, and level flight within 4° of level', () => {
   const climb = level('swift', 130, true);
   fly(climb, 'swift', t => ({ ...neutralFlight(climb.throttle), pitch: t < 1.5 ? 0.3 : 0 }), 3);

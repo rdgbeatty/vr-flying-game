@@ -19,7 +19,7 @@
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
 | [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Claude | — | 68 | Done, protocol 31; headset check open |
-| [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72, 73 | Done; throttle-led trim and Assist flight-path hold (ADR 73); headset check open |
+| [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72, 73, 75 | Done; throttle-led trim and Assist flight-path hold (ADR 73); Direct fly-by-wire setting and damper fix (ADR 75); headset check open |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 
 **Lanes.** Owner decision 17 splits the work three ways.
@@ -149,6 +149,7 @@ From the interview and the playtest notes, 4–6 December 2026.
 19. **Phugoid damper, 18 December.** After the playtest, the owner chose a hands-off damper for the full-power phugoid. They had first chosen less Swift thrust, but changed after seeing both options measured. [ADR 72](adr/72-fixed-wing-handling.md)
 20. **Throttle-led trim and fly-by-wire Assist, 18 December.** The damper fixed the porpoise, but full power then held the Swift 20° nose-up. The owner wants full power to mean "let's go fast to the objective." They chose the recommendation: in Direct, the throttle leads the trim, so hands-off full power stays level and accelerates. In Assist, a flight-path hold keeps the climb or dive angle the stick leaves. Fixed-wing aircraft start in Direct, because the owner is considering removing Assist. The Swift keeps its 253 kt top speed. This replaces the auto-trim part of decision 18. [ADR 73](adr/73-throttle-led-trim-and-flight-path-hold.md)
 21. **Measure before optimizing, 18 December.** The owner wants GPU data before frame-rate work. Headset reports now count draws, triangles, texture uploads and program links, and say why GPU timer samples are missing. A repeatable benchmark flight is deferred, because it needs the pilot to hold still or the flight to take over the view. The owner will install OVR Metrics Tool, but wants something better than USB to get data off the headset. [ADR 74](adr/74-headset-scene-counters.md)
+22. **Fly-by-wire in Direct, 18 December.** Acceleration felt good, but levelling out, rolling out of a turn and power changes oscillated. The owner asked for an investigation, and for an option to turn on fly-by-wire controls in Direct. The damper's reference switched with the trim's steady-flight gate and made a pitch buzz; it now uses level-flight acceleration from thrust. A Comfort setting, *Direct fly-by-wire*, runs Assist's flight-path hold in Direct (protocol 33). [ADR 75](adr/75-direct-fly-by-wire-and-damper-reference.md)
 
 ## Rules for every task
 

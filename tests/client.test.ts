@@ -567,7 +567,7 @@ test('the crew screen gives a host pilot the aircraft and mission choices, and c
   assert.deepEqual(host.taken, ['assist', 'restart'], 'a press after the lapse asks again');
 
   const comfort = host.page('comfort');
-  assert.deepEqual(tiles(comfort).map(({ id }) => id), ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'large-hud']);
+  assert.deepEqual(tiles(comfort).map(({ id }) => id), ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'large-hud', 'fly-by-wire']);
   tile(comfort, 'mirror')!.run!();
   assert.equal(host.settings.value.mirror, true);
   assert.equal(tile(host.menu.view(), 'mirror')!.detail, 'On');
@@ -685,10 +685,12 @@ test('one comfort row reaches the lobby, the crew screen and its scoped seats', 
   for (const row of comfortRows) assert.ok(settings.includes(row.id), `${row.id} is in the VR lobby settings`);
   const pilot = deriveSeat(seated('separate', 'flight', { a: 'blue/pilot' }), 'a', undefined).capabilities;
   const turret = deriveSeat(seated('shared', 'crew', { a: 'blue/observer' }), 'a', undefined).capabilities;
+  const rotor = deriveSeat(seated('rotary', 'flight', { a: 'blue/pilot' }), 'a', undefined).capabilities;
+  assert.ok(rotor.rotaryPilot, 'the rotor pilot flies a helicopter');
   for (const row of comfortRows) {
-    const shown = [comfortRowsFor(pilot), comfortRowsFor(turret)].map((rows) => rows.includes(row));
-    const expected = { any: [true, true], pilot: [true, false], turret: [false, true], glide: [false, true],
-      entry: [false, false] }[row.scope];
+    const shown = [comfortRowsFor(pilot), comfortRowsFor(turret), comfortRowsFor(rotor)].map((rows) => rows.includes(row));
+    const expected = { any: [true, true, true], pilot: [true, false, true], wing: [true, false, false],
+      turret: [false, true, false], glide: [false, true, false], entry: [false, false, false] }[row.scope];
     assert.deepEqual(shown, expected, row.id);
   }
 });

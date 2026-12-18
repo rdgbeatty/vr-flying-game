@@ -22,7 +22,14 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Assist.** Switch Assist on with the ASSIST switch. Pull into a climb or push into a dive and let go: Assist should hold that angle; within 4° of level it should level off. A banked turn hands-off should hold height. Hold a steep climb at cruise power: the nose should lower near best-glide speed rather than stall. Does Assist earn its place, or should it go?
   - **Other airframes.** Try the Trainer and the Bomber in both modes. At full power they now reach about 142 and 147 kt level.
 
+  - **Already flown, 18 December, third session.** "Go Fast" and acceleration felt good, but levelling out, rolling out of a turn and power changes oscillated. ADR 75 fixed a pitch buzz in the damper.
+
   [ADR 73](docs/adr/73-throttle-led-trim-and-flight-path-hold.md)
+- **Direct oscillations and fly-by-wire (ADR 75).**
+  - **Direct.** Level off at full power, roll out of a turn at full power, and go to full power while still slowing after a power cut. The nose should settle without a buzz or a bounce.
+  - **Fly-by-wire.** Turn on **Direct fly-by-wire** on the crew screen's Comfort page, or under Controls and comfort on desktop. It resets when the page reloads. In Direct, a centered stick should hold the climb or dive angle you left, level off within 4° of level, and hold height in a turn, while roll stays Direct. Is this the control feel you want? If so, Assist may only need its bank hold.
+
+  [ADR 75](docs/adr/75-direct-fly-by-wire-and-damper-reference.md)
 - **Scene counters (ADR 74).** Any headset session fills them in. Afterwards, check that `work.scene` and `work.gpuTimer` appear in the `headset-timing` events, and compare draws, uploads and program links in the slow reports with the smooth ones. [ADR 74](docs/adr/74-headset-scene-counters.md)
 - **Projectile playback (ADR 70).** Check the first Portside turret shot after Fly next in the window and scope. Compare short impacts and sustained fire during a turn, then slew the Lantern and Bulwark through both comfort modes. Check ridge contact and frame timing over Hollow Coast on both devices.
 

@@ -13,6 +13,10 @@ const departureClimbAngle = radians(12);
 /** Trim angle per g of unwanted along-path acceleration while the stick is centered. ADRs 72 and 73. */
 const phugoidDamping = 0.5;
 const phugoidDampingLimit = radians(4);
+/** Power above the least that holds level flight, over which the damper's level-flight reference fades in. */
+const poweredBand = 0.05;
+/** Speed above best glide, in metres per second, over which the level-flight reference returns at idle. */
+const glideBand = 5;
 /** The throttle-led trim's time constant near its goal, in seconds. */
 const throttleLeadTime = 2;
 /** Assist's flight-path hold: releases within this angle of level hold level flight. */
@@ -210,14 +214,17 @@ function applyMoments(
   const handsOff = 1 - smoothstep(Math.abs(command.pitch) / 0.05);
   const upright = smoothstep((upHeight - 0.4) / 0.2);
   let pathHold = 0;
-  if (state.assist && !state.autopilot && !state.takeoff) {
+  // Assist always holds the path; Direct does when the pilot turns on fly-by-wire (ADR 75).
+  if ((state.assist || command.flyByWire) && !state.autopilot && !state.takeoff) {
     pathHold = holdPath(state, config, trim, speed, alpha, bank, upHeight, pressureArea, handsOff, dt);
     trimAngle += (path.trim - trimAngle) * pathHold;
   } else {
     state.pathHold = state.pathHoldTrim = undefined;
   }
+  // Its limit is sized at cruise speed and shrinks with dynamic pressure, so it never asks for more load factor.
+  const damperLimit = phugoidDampingLimit * Math.min(1, (config.cruiseSpeed / Math.max(speed, 1)) ** 2);
   if (!state.takeoff) trimAngle += handsOff * upright * (1 - pathHold) *
-    clamp(phugoidDamping * phugoidAcceleration / GRAVITY, -phugoidDampingLimit, phugoidDampingLimit);
+    clamp(phugoidDamping * phugoidAcceleration / GRAVITY, -damperLimit, damperLimit);
   const authority = 1 - 0.64 * separation;
   // The ailerons soften between the stall warning and the critical angle.
   const rollAuthority = authority *
@@ -339,13 +346,15 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   }
 
   const betaRate = clamp((beta - state.aero.sideslip) / dt, -2, 2);
-  const priorTrimSpeed = state.trimSpeed;
   if (!state.takeoff) followTrim(state, command, config, speed, up[1], dt);
-  // Speed changes that the trim does not ask for are the phugoid's exchange of height for speed. While the trim
-  // leads the airspeed, its own rate is the wanted acceleration; while it catches up with the airspeed, none is.
-  const trimRate = (state.trimSpeed - priorTrimSpeed) / dt;
-  const leading = clamp((Math.sign(trimRate) * (state.trimSpeed - speed) + 2) / 2, 0, 1);
-  const phugoidAcceleration = alongAcceleration - trimRate * leading;
+  // The airplane should gain or lose speed as it would in level flight, except in a glide: with too little power to
+  // hold level flight, near best-glide speed. The rest of the along-path acceleration is the phugoid's exchange of
+  // height for speed.
+  const trim = trimFor(config);
+  const levelAcceleration = (thrust - solveLevel(config, Math.max(speed, 1)).power * config.maxThrust) / config.mass;
+  const levelWeight = Math.max(smoothstep((state.power - trim.levelPowers[0]) / poweredBand),
+    smoothstep((speed - trim.glideSpeed) / glideBand));
+  const phugoidAcceleration = alongAcceleration - levelAcceleration * levelWeight;
 
   state.aero.angleOfAttack = alpha;
   state.aero.sideslip = beta;

@@ -836,7 +836,8 @@ class FlightGame {
     const seq = this.session.nextSequence();
     const tracked = pose ? { pose, view } : { view };
     if (pilot) {
-      this.session.send({ type: 'flight', seq, generation, command: this.input.flight,
+      const command = this.settings.value.flyByWire ? { ...this.input.flight, flyByWire: true as const } : this.input.flight;
+      this.session.send({ type: 'flight', seq, generation, command,
         ...(armed ? { weapons: { gun: this.input.gun, assist: false } } : {}), ...tracked });
     } else if (this.localGlide) {
       this.session.send({ type: 'aim', seq, generation, command: this.input.glide, glide: this.localGlide.id, ...tracked });

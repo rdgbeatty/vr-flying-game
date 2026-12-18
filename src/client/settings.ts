@@ -49,11 +49,13 @@ export interface CockpitSettings {
   glideView: 'ride' | 'monitor';
   /** Powered-turret yoke offset in metres: 0 standard, positive near, negative far. */
   yokeReach: number;
+  /** In Direct, a fixed-wing pilot's centered stick holds the flight path, as Assist does (ADR 75). */
+  flyByWire: boolean;
 }
 
 export const defaultCockpitSettings: CockpitSettings = {
   mirror: false, sensitivity: 1, seatHeight: 0, largeHud: false, vrResolution: 0.82, vrRefresh: 72,
-  fixedFoveation: false, rideTurret: true, levelHorizon: true, yokeReach: 0, glideView: 'ride',
+  fixedFoveation: false, rideTurret: true, levelHorizon: true, yokeReach: 0, glideView: 'ride', flyByWire: false,
 };
 
 export const sliders = {
@@ -76,8 +78,11 @@ export function stepSlider(key: keyof typeof sliders, value: number) {
   return next > max ? min : next;
 }
 
-/** Where a comfort row applies: every seat, pilots, powered-turret gunners, or only the next VR entry (lobby only). */
-export type ComfortScope = 'any' | 'pilot' | 'turret' | 'glide' | 'entry';
+/**
+ * Where a comfort row applies: every seat, pilots, fixed-wing pilots, powered-turret gunners, or only the next VR
+ * entry (lobby only).
+ */
+export type ComfortScope = 'any' | 'pilot' | 'wing' | 'turret' | 'glide' | 'entry';
 
 interface Choice<T> { readonly value: T; readonly label: string }
 
@@ -108,6 +113,8 @@ export const comfortRows: readonly ComfortRow[] = [
   { key: 'seatHeight', id: 'seatHeight', label: sliders.seatHeight.label, desktop: sliders.seatHeight.label, scope: 'any' },
   { key: 'largeHud', id: 'large-hud', label: 'Larger readouts', desktop: 'Larger instrument readouts', scope: 'pilot',
     choices: toggle('On', 'Off') },
+  { key: 'flyByWire', id: 'fly-by-wire', label: 'Direct fly-by-wire', desktop: 'Fly-by-wire pitch in Direct',
+    scope: 'wing', choices: toggle('On · holds the climb angle', 'Off · trimmed airplane') },
   { key: 'rideTurret', id: 'ride-turret', label: 'Gunner seat turns', desktop: 'VR gunner seat turns with the turret',
     scope: 'turret', choices: toggle('On · rides the turret', 'Off · fixed to the airframe') },
   { key: 'levelHorizon', id: 'level-horizon', label: 'Gunner level horizon', desktop: 'VR gunner view keeps the horizon level',

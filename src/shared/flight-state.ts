@@ -5,6 +5,8 @@ export interface FlightCommand {
   roll: number;
   yaw: number;
   throttle: number;
+  /** The pilot's fly-by-wire setting: in Direct, a centered stick holds the flight path (ADR 75). */
+  flyByWire?: true;
 }
 
 export interface FlightPose {

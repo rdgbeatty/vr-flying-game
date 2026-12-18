@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { unlocks, type Profile, type Unlock } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 32;
+export const PROTOCOL_VERSION = 33;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -416,11 +416,13 @@ export function readClientMessage(json: string): ClientMessage | null {
           ...(data.stick === true ? { stick: true } : {}) };
       }
       if (!finite(command.roll) || !finite(command.throttle)) return null;
+      if (command.flyByWire !== undefined && command.flyByWire !== true) return null;
       const weapons = record(data.weapons);
       if (data.weapons !== undefined &&
         (!weapons || typeof weapons.gun !== 'boolean' || typeof weapons.assist !== 'boolean')) return null;
       return { ...header, type: data.type, command: {
         ...motion, roll: clamp(command.roll), throttle: clamp(command.throttle, 0, 1),
+        ...(command.flyByWire === true ? { flyByWire: true } : {}),
       }, ...(weapons ? { weapons: { gun: weapons.gun === true, assist: weapons.assist === true } } : {}) };
     }
     default: return null;

@@ -41,6 +41,7 @@ export interface CrewMenuOptions {
 /** Which comfort rows a seat sees. The lobby shows them all. */
 export function comfortRowsFor(seat: SeatControls['capabilities']): ComfortRow[] {
   return comfortRows.filter((row) => row.scope === 'any' || (row.scope === 'pilot' && seat.flies) ||
+    (row.scope === 'wing' && seat.flies && !seat.rotaryPilot) ||
     (row.scope === 'turret' && seat.poweredTurret) || (row.scope === 'glide' && seat.glideAvailable));
 }
 
