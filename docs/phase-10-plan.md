@@ -19,11 +19,13 @@
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
 | [10.13 Pilot-seat frame time](#1013-pilot-seat-frame-time) | Technical · Claude | — | 68 | Done, protocol 31; headset check open |
+| [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72 | Done; headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
 - **Claude with the owner:** 10.6 (a short choice), 10.7, 10.8 and 10.10, then 10.9 once a playtest has produced run stats and 10.8 has a weapon list.
 - **Claude, creative, at any time:** 10.11 and 10.12.
+- **Either agent:** 10.14, from the owner's 17 December handling review.
 
 **Next playtest gate.** 10.1 must be live. 10.2, 10.3 and 10.5 should be, because they address what went wrong in the last playtest.
 
@@ -101,6 +103,7 @@ From the interview and the playtest notes, 4–6 December 2026.
 15. **Build run stats before the next playtest.**
 16. **No playtest card.** The owner writes notes in Notepad and pastes them into the session. Anything that makes that loop easier is welcome.
 17. **Start Phase 10, polish.** Split the work into technical tasks for Codex, tasks for Claude that need an interview before coding, and purely creative tasks for Claude. Each runs in a separate session.
+18. **Fixed-wing handling, 17 December.** After flying the Swift in Direct, the owner chose auto-trim in both modes and roll rates by airframe. They also chose heavier roll for the Portside, Bomber and Bulwark, ailerons that soften near the stall, and an automatic rudder in both modes that yields to manual rudder. There is no thrust lapse, because the Swift should behave like a jet, and there is no trim-speed marker. The full-power phugoid is undecided. [ADR 72](adr/72-fixed-wing-handling.md)
 
 ## Rules for every task
 
@@ -581,6 +584,173 @@ Then apply the answers to the other seven Hollow Coast missions, using their mea
 
 **Done, 13 December.** Claude took the task while Codex's budget was low. Reports carry the headset `model` and, with `?map=off`, `mapHidden` (protocol 31). The map redraws only while its face is in the view frustum and something on it changed. In IWER the map's face sits about 40° right and 40° down, so its corner is in a Quest 3's view while the pilot looks ahead; redraws stop when the pilot looks left, aside or behind. Draw calls, triangles and uploads did not change, because three.js already skipped uploads for the culled face. The pilot seat adds 4–6 draws and about 23k triangles over the Bulwark gunner, 2 of them the map. The emulator cannot say which part costs Quest frames, so the headset check compares the map off and fixed foveation by model. [ADR 68](adr/68-pilot-seat-frame-time.md)
 
+## 10.14 Fixed-wing handling
+
+**Agent.** Codex or Claude. **Owner decisions.** [ADR 72](adr/72-fixed-wing-handling.md) and decision 18. The decisions are made, so don't reopen them. The full-power phugoid is still the owner's to decide, and it is out of scope.
+
+**Why.** The owner flew the Swift in Direct. At high AoA, its rolls snapped: the nose slid sideways in the roll direction after the stick was centered. Its roll rate also tripled across its speed range. Assist's bank hold rolls the airplane hard through a loop with no input. Every fixed-wing airframe shares one aileron constant, and the heavies start and stop rolling faster than the Swift. Cruising fast needs constant forward stick, because the trim is fixed at the cruise angle of attack. ADR 72 has the causes and the prototype measurements.
+
+**Load into context.** Line numbers are from `main` at commit `21f4b6b`.
+- **Read these in full:**
+  - `docs/adr/72-fixed-wing-handling.md`.
+  - `src/shared/fixed-wing.ts` (200 lines). All of it is in play:
+    - `trimFor` (line 23) caches trim values per `aerodynamics` object.
+    - `spawnFixedWing` (47), `coefficients` (59) and `departureRelease` (70).
+    - `applyMoments` (75–144):
+      - the trim law (83–89)
+      - the takeoff block (92–111), which stays
+      - the Assist roll law (115–117)
+      - the turn coordination (118–119), which goes
+      - the moment sums (121–124)
+      - the implicit rate integration (126–141)
+    - `fixedWing` (147–200) computes alpha and beta (164–165) and the forces. It writes `state.aero` (190–195) before calling `applyMoments` (197).
+  - `src/shared/flight-state.ts` (48 lines). `FixedWingTelemetry` (line 18) is copied into every snapshot, so add nothing to it. `FixedWingState` (26) gets the new field.
+- **Read these parts:**
+  - `src/shared/aircraft.ts`:
+    - lines 107–124: `FixedWingDefinition['aerodynamics']`
+    - 153–162: `trainer`
+    - 166–246: `bulwark`, `fortress` (the Portside Gunship), `bomber` and `swift`
+    
+    The Bulwark spreads `...trainer`, so today it shares the Trainer's `aerodynamics` object; give it its own.
+  - `src/shared/runway.ts`:
+    - lines 27–64: `checkRunwayContact` and `clearAirData`. A touchdown zeroes `aero.sideslip`.
+    - 85–140: `rollAlongRunway`. Lift-off creates `state.takeoff` at line 137.
+  - `src/shared/flight-math.ts` (59 lines): `clamp`, `radians`, `rotateVector`, `orientationFromEuler`, `bankAngle` and `KNOTS_PER_MPS`.
+  - `src/server/room.ts`:
+    - lines 107–130: `aircraftSnapshot` spreads `state.aero` onto the wire (line 128).
+    - 985–1021: the step. The autopilot, boundary recovery and Heading Hold substitute the command and force `state.assist` on.
+    - 1079–1099: `lineUp` rebuilds `aero`.
+  - `src/server/straight-level.ts` lines 39–53: the autopilot reads `trimFor().cruiseAngle` and `cruisePower`, so keep both fields.
+  - `tests/flight.test.ts`: lines 1–27 (the fixture and `advance`) and the existing tests named under **Done when**.
+  - `tests/flight.bench.ts`, run as in `docs/guides/development.md` line 11.
+- **Skip client code.** The client draws server snapshots through `src/client/snapshot-playback.ts`, never imports `fixed-wing.ts` or `runway.ts`, and never steps the model.
+
+**Conventions.** The old sideslip bug was a sign error, so check every new term against these:
+- **Axes.** Body axes are +X right, +Y up and −Z forward. `angularVelocity` is `[pitch, yaw, roll]` about +X, +Y and +Z:
+  - positive pitch raises the nose
+  - positive yaw moves the nose **left**
+  - positive roll raises the **right** wing, a left roll
+- **Sideslip.** `beta = asin(dot(airDirection, right))` is positive when the relative wind comes from the right.
+- **Bank.** The `bank` that `fixedWing` passes (`atan2(right[1], up[1])`) is positive for a left bank.
+- **Commands.** `command.roll` +1 is right stick, `command.pitch` +1 is aft stick and `command.yaw` +1 is right rudder. Direct uses `rollSurface = -command.roll`.
+- **Moment scaling.** Each moment is a coefficient times `q·S·chord / I_pitch`, `q·S·span / I_yaw` or `q·S·span / I_roll`. Rate damping is integrated implicitly with the nondimensional rate `rate · length / (2V)`.
+
+**AI decisions.** A prototype measured these settings. Tune within the **Done when** limits, and record any change in ADR 72.
+1. **Roll rate by airframe.** Add `maxRollRate` (radians per second) to `aerodynamics`: Swift 150°/s, Trainer 100°/s, Bulwark 85°/s, Portside 45°/s and Bomber 40°/s. In `applyMoments`, replace the shared aileron constant 0.095 with `aileron = maxRollRate · 0.40 · span / (2 · max(V, cruiseSpeed))`. The steady rate is `(aileron / 0.40) · 2V / span`, so it grows with airspeed up to `maxRollRate` at cruise speed and holds above it. Keep the roll damping coefficient at 0.40.
+2. **Heavier roll.** `inertia` is `[pitch, yaw, roll]`. Set the Bulwark to `[1250, 3500, 2100]`, the Portside to `[3600, 30700, 25600]` and the Bomber to `[5700, 79200, 69700]`; leave the Trainer and Swift unchanged. The roll time constant at cruise is `I_roll / (0.1 · ρ · V_cruise · S · span²)`, which gives 0.22, 0.30 and 0.40 s. Yaw inertia stays about 1.05 × (roll + pitch), so the inertia-coupling terms stay physical. Mass and pitch inertia don't change.
+3. **Ailerons soften near the stall.** `rollAuthority = authority · (1 − 0.4 · smoothstep((|α| − 0.84 · criticalAngle) / (0.16 · criticalAngle)))`. Aileron power falls to 60% between the stall warning and the critical angle, and the existing separation loss continues beyond it. Only the aileron moment uses `rollAuthority`; the elevator and rudder keep `authority`.
+4. **Sideslip roll.** In the roll moment, replace `- 0.018 * beta` with `+ 0.06 * beta`, so wind from the right raises the right wing.
+5. **Automatic rudder in both modes.**
+   - In `fixedWing`, before line 191 overwrites it, compute `betaRate = (beta − state.aero.sideslip) / dt`, clamped to ±2 rad/s, and pass it to `applyMoments`.
+   - `autoRudder = (1 − |command.yaw|) · clamp(−(36·β + 9.6·betaRate) / max(q·S·span / I_yaw, 1), −0.08, 0.08)`. That is a sideslip loop at 6 rad/s with 0.8 damping, fading out as the pilot adds manual rudder.
+   - `yawMoment = −0.035·command.yaw·authority − 0.10·β + autoRudder`. Remove `coordinatedRate` and `coordination`. Don't model adverse yaw.
+6. **Assist roll law.** Pass `up[1]`, the world height of the body up axis, to `applyMoments`.
+   - `hold = smoothstep((up[1] − 0.25) / 0.3)` and `assistRate = min(maxRollRate, 90°/s)`.
+   - `toBank = clamp(3 · (−command.roll · bankLimit − bank), −assistRate, assistRate)`.
+   - `wanted = hold · toBank + (1 − hold) · (−command.roll · assistRate)`.
+   - Invert the roll model: `rollSurface = clamp((8 · (wanted − rollRate) + rollDamping · rollRate) / max(rollAccel, 1e-6))`.
+     - `rollAccel = q·S·span / I_roll · aileron · rollAuthority`
+     - `rollDamping = q·S·span / I_roll · 0.40 · span / (2V)`
+   
+   Past about 65° nose-up, or inverted, the Assist stick commands roll rate. Assist holds bank again once the airplane is upright.
+7. **Auto-trim in both modes.**
+   - **State.** Add `trimSpeed: number` to `FixedWingState`, not to `aero`. `spawnFixedWing` sets it to `cruiseSpeed`. `rollAlongRunway` resets it to `cruiseSpeed` where lift-off creates `state.takeoff`, which covers runway spawns, touchdowns, service and line-up.
+   - **Cache.** Extend the `trimFor` cache with `stallSpeed` (1 g at the critical angle) and `maxLevelSpeed` (level flight at full power), each computed once.
+   - **Trim law.** Replace lines 85–88 with `powerFraction = clamp(power / levelPower(trimSpeed), 0, 1)` and `cruiseTrim = levelAlpha(trimSpeed) − radians(0.6) · (1 − powerFraction)`.
+     - `levelAlpha(v) = (W / (q(v)·S) − zeroAngleLift) / liftSlope`
+     - `levelPower(v) = q(v)·S·(parasiteDrag + inducedDrag·CL²) / maxThrust`, with `CL = W / (q(v)·S)`
+     
+     The takeoff block keeps using `cruiseTrim`. During takeoff `trimSpeed` is the cruise speed, so departures behave as before.
+   - **Follower.** It runs in `fixedWing` before `applyMoments`, only while `state.takeoff` is undefined. Read the previous step's `state.aero.loadFactor` as `n` before line 192 overwrites it.
+     - `agree` is true when `command.pitch < 0` and `speed > trimSpeed`, or when `command.pitch > 0` and `speed < trimSpeed`.
+     - `gate = agree ? smoothstep(|command.pitch| / 0.04) · (1 − smoothstep((|n − 1| − 0.3) / 0.3)) · smoothstep((up[1] − 0.4) / 0.2) : 0`.
+     - `trimSpeed += (speed − trimSpeed) · (1 − exp(−dt / 2.5)) · gate`.
+     - At idle, `idle = 1 − smoothstep(power / 0.15)`. While `trimSpeed > glideSpeed`, apply `trimSpeed += (glideSpeed − trimSpeed) · (1 − exp(−dt / 8)) · idle`.
+     - Clamp `trimSpeed` to `[1.3 · stallSpeed, maxLevelSpeed]`.
+   - **Server commands.** The autopilot, recovery and Heading Hold feed the same follower. They fly near cruise speed, so leave that unless a test shows drift.
+8. **Per-step cost.** Allocate nothing per step, because the server steps every aircraft at 30 Hz. `smoothstep(t)` clamps `t` to [0, 1] and returns `t²(3 − 2t)`.
+
+**Out of scope.** The phugoid damper and thrust lapse (ADR 72, **Open**); a trim control or trim-speed marker; pitch response at speed; client prediction of the pilot's own aircraft; helicopters; aircraft mass and performance.
+
+**Files.** `src/shared/fixed-wing.ts`, `flight-state.ts`, `aircraft.ts` and `runway.ts`; tests in `tests/flight.test.ts`; `docs/adr/72-fixed-wing-handling.md`; `IMPLEMENTATION_STATUS.md`.
+
+**Test helpers.** Most checks start from level 1 g flight at a chosen speed. A positive `bank` is a left bank.
+
+```ts
+function level(archetype: Archetype, knots: number, assist: boolean, bank = 0): FixedWingState {
+  const definition = aircraftDefinitions[archetype] as FixedWingDefinition;
+  const c = definition.aerodynamics;
+  const state = spawnFixedWing({ id: archetype, archetype, heading: 0, position: [0, 3000, 0] }, definition);
+  const v = knots / KNOTS_PER_MPS, qS = 0.5 * 1.225 * v * v * c.wingArea;
+  const cl = c.mass * GRAVITY / (qS * Math.cos(bank));
+  state.velocity = [0, 0, -v];
+  orientationFromEuler((cl - c.zeroAngleLift) / c.liftSlope * Math.cos(bank), 0, bank, state.orientation);
+  state.power = state.throttle = Math.min(1, qS * (c.parasiteDrag + c.inducedDrag * cl * cl) / c.maxThrust);
+  state.assist = assist;
+  return state;
+}
+```
+
+The auto-trim check uses a simple pilot. Start with the Swift level at 130 kt, then fly 30 s hands-off at full power. Set `h0` to the current height plus 60 m and fly 40 s like this, starting with `throttle = 1` and `integral = 0`:
+
+```ts
+const stick = clamp((clamp((h0 - y) * 0.25, -15, 15) - vy) * 0.035 - pitchRate * 0.25);
+if (knots > 155 || throttle < 1) {
+  integral = clamp(integral + (160 - knots) * 0.0006);
+  throttle = clamp(0.45 + (160 - knots) * 0.03 + integral, 0, 1);
+}
+```
+
+**Done when.**
+- New tests in `tests/flight.test.ts` pass. The figures in brackets are today's model, then the prototype.
+  - **Direct high-AoA roll (the reported snap).** Fly the Swift in Direct, level at 100 kt and full power. Hold 0.8 aft for 1.2 s, add full right aileron for 0.8 s, then center the aileron for 0.8 s with the pull held.
+    - Sideslip stays under 3° [10.3°, 1.6°].
+    - AoA stays within 2.5° of its value when the roll starts [it falls 5.4°, then 1.9°].
+  - **Rates.** In Direct, full aileron from level 1 g:
+    - the steady rate at cruise and at 1.5× cruise is within 5% of `maxRollRate` for every airframe
+    - at 1.3× stall speed, it is within 15% of `maxRollRate · V / cruiseSpeed`
+  - **Roll response.** At cruise, the time to 63% of the steady rate is:
+    - at most 0.20 s for the Trainer [0.17]
+    - at most 0.23 s for the Swift [0.20]
+    - 0.24–0.30 s for the Bulwark [0.27]
+    - 0.30–0.37 s for the Portside [0.33]
+    - 0.39–0.47 s for the Bomber [0.43]
+  - **Aileron fade.** Fly the Swift in Direct at 90 kt and full power. After 1.5 s of full aft stick (AoA at least 15°), the peak full-aileron roll over 1.2 s is at most 65% of a 1 g roll at that airspeed [prototype 59%].
+  - **Sideslip roll sign.** Start level at 100 kt with the velocity turned 5° so that the wind comes from the right. Hold full right rudder, which takes out the automatic rudder, with no aileron. After one step the roll rate is positive (the right wing rises).
+  - **Automatic rudder.**
+    - Fly each airframe at cruise in Direct at full power, with full right aileron and 0.7 aft for 3 s: sideslip stays under 3° [prototype at most 2.1°].
+    - In the Swift at 130 kt, a 0.5 s full-rudder pulse leaves no opposite sideslip beyond 1.5° after release [5.1°, none].
+    - Full manual rudder for 2 s at 100 kt still reaches at least 15° of sideslip [22.6°, 22.6°].
+  - **Assist.**
+    - Swift at 160 kt and full power, 4 s of full aft stick with no roll input: peak roll rate under 5°/s [197, 0].
+    - Swift at 130 kt and full power, full right and full aft stick for 6 s: no left roll faster than 25°/s after the first 0.5 s [148, 17].
+    - Each airframe, full stick from wings level at cruise and at 1.5× cruise:
+      - it reaches 90% of `bankLimit` with at most 2° of overshoot
+      - the two capture times are within 15% of each other
+      - it returns within 2° of level within 1.2 s of release
+      
+      [Prototype: Swift 0.63 s; Bomber 0.90–1.00 s; overshoot at most 0.9°.]
+  - **Auto-trim, in Direct and in Assist.**
+    - **Level-off.** With the pilot above, the mean absolute stick over the last 15 s is under 0.015 [0.056, 0.005]. Then 30 s hands-off at the final power stays within 8 kt of 160 kt and within 60 m of height [138 kt and 186 m; 156 kt and 31 m].
+    - **Hard turn.** Swift at 130 kt and full power, full right and 0.7 aft for 6 s: `trimSpeed` moves less than 2 kt.
+    - **Hands-off.** 30 s hands-off at full power leaves `trimSpeed` unchanged.
+    - **Slow flight.** The Swift starts at 100 kt on 12% power and holds height with back stick down to 62 kt. `trimSpeed` never falls below 1.3× stall speed. When the stick is centered, speed rises within 3 s.
+  - **Idle and spiral.**
+    - Hands-off at idle from cruise, the Swift settles at 85–92 kt [prototype 88].
+    - In Direct, with `trimSpeed` set to the flight speed, hands-off from 20° of bank at 80, 130 and 180 kt: the bank after 30 s is 5–25° [180 kt today diverges to 49° in 20 s; prototype 23°, 12° and 10°].
+- **Existing tests.** They pass. The Direct 360° roll test may need its 4 s window widened to 5 s, because the Trainer now rolls at 100°/s; keep its other assertions. The takeoff, departure, glide, stall and landing tests pass unchanged.
+- **Checks.** `npm run typecheck`, `npm test` and the browser regression pass. Report the `tests/flight.bench.ts` p50 and p95 before and after.
+- **ADR 72.** The prototype column is replaced with measured values.
+- **Headset check.** `IMPLEMENTATION_STATUS.md` gets one to fly:
+  - In the Swift in Direct, hard rolls at high AoA in a turn: the nose doesn't slide after the stick is centered, and rolls at 100, 160 and 200 kt feel alike.
+  - The roll feel of each airframe: the Bulwark is slower than the Trainer, and the Portside and Bomber are slow to start and stop.
+  - From a full-power climb, push to level and accelerate to 160 kt. The stick should come back to center within about 15 s, and hands-off should hold speed. Chopping the power should drop the nose.
+  - The ailerons soften at the stall warning.
+  - Manual rudder still slips the aircraft.
+  - For the open phugoid decision, fly the Swift at full throttle hands-off for a minute. Note whether the 33 s porpoise (90–160 kt, nose up to 35°) is noticeable.
+
+**Deploy.** Only the server steps the model. The snapshot doesn't change, so `PROTOCOL_VERSION` stays 31. Release the client and the Worker together as usual, and deploy the Worker with Wrangler.
+
 ## Parallel runs and ports
 
 Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Install dependencies with `npm ci --onnxruntime-node-install-cuda=skip`.
@@ -600,6 +770,7 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Insta
 | 10.11 | `p10/mission-page` | 8481 | 8211 |
 | 10.12 | `p10/enemy-field` | 8482 | 8212 |
 | 10.13 | `p10/frame-time` | 8483 | 8213 |
+| 10.14 | `p10/handling` | 8484 | 8214 |
 | Release | `main` | 8443 | 8081 |
 
 The worktree is `~/wt/p10-<name>`, for example `~/wt/p10-stats`. The browser regression and dev-server commands are in the [development guide](guides/development.md).

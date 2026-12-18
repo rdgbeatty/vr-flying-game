@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aircraftDefinitions, archetypes, type Vec3 } from '../src/shared/aircraft.ts';
+import {
+  aircraftDefinitions, archetypes, type Archetype, type FixedWingDefinition, type Vec3,
+} from '../src/shared/aircraft.ts';
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
 import { fixedWing, spawnFixedWing, trimFor } from '../src/shared/fixed-wing.ts';
 import { neutralFlight, rotaryWing, spawnFlight, stepFlight, STEP } from '../src/shared/flight.ts';
@@ -363,6 +365,272 @@ test('each fixed-wing airframe stops from an approach-speed touchdown within 300
     }
     assert.equal(speed(state), 0, archetype);
     assert.ok(touchdownZ - state.position[2] <= 300, archetype);
+  }
+});
+
+// Fixed-wing handling (ADR 72). Body roll rate is positive for a left roll; a positive bank is a left bank.
+type FixedWingArchetype = { [K in Archetype]: typeof aircraftDefinitions[K] extends FixedWingDefinition ? K : never }[Archetype];
+const fixedWingTypes = archetypes.filter(archetype =>
+  aircraftDefinitions[archetype].model === 'fixed-wing') as FixedWingArchetype[];
+const definitionOf = (archetype: FixedWingArchetype) => aircraftDefinitions[archetype] as FixedWingDefinition;
+const degrees = (value: number) => value * 180 / Math.PI;
+const stallSpeed = (archetype: FixedWingArchetype) => trimFor(definitionOf(archetype).aerodynamics).stallSpeed;
+const bankOf = (state: FixedWingState) => {
+  const right = rotateVector(state.orientation, 1, 0, 0), up = rotateVector(state.orientation, 0, 1, 0);
+  return Math.atan2(right[1], up[1]);
+};
+
+/** Level 1 g flight at the given airspeed and bank. */
+function level(archetype: FixedWingArchetype, knotsValue: number, assist: boolean, bank = 0): FixedWingState {
+  const definition = definitionOf(archetype);
+  const c = definition.aerodynamics;
+  const state = spawnFixedWing({ id: archetype, archetype, heading: 0, position: [0, 3000, 0] }, definition);
+  const v = knotsValue / KNOTS_PER_MPS, qS = 0.5 * 1.225 * v * v * c.wingArea;
+  const cl = c.mass * GRAVITY / (qS * Math.cos(bank));
+  state.velocity = [0, 0, -v];
+  orientationFromEuler((cl - c.zeroAngleLift) / c.liftSlope * Math.cos(bank), 0, bank, state.orientation);
+  state.power = state.throttle = Math.min(1, qS * (c.parasiteDrag + c.inducedDrag * cl * cl) / c.maxThrust);
+  state.assist = assist;
+  return state;
+}
+
+const fullPower = (state: FixedWingState) => {
+  state.power = state.throttle = 1;
+  return state;
+};
+
+/** Fly for a time with a fixed or scripted command, calling `each` after every step. */
+function fly(state: FixedWingState, archetype: FixedWingArchetype, command: FlightCommand | ((t: number) => FlightCommand),
+  seconds: number, each?: (t: number) => void) {
+  const definition = definitionOf(archetype);
+  for (let tick = 0; tick < Math.round(seconds / STEP); tick++) {
+    const t = tick * STEP;
+    assert.equal(fixedWing(state, typeof command === 'function' ? command(t) : command, definition, STEP), false,
+      `${archetype} touched the ground`);
+    each?.(t + STEP);
+  }
+}
+
+/** The peak full-aileron roll rate in Direct from level flight, and the time to 63% of it. */
+function directRoll(archetype: FixedWingArchetype, knotsValue: number) {
+  const state = level(archetype, knotsValue, false);
+  const rates: number[] = [];
+  fly(state, archetype, { ...neutralFlight(state.throttle), roll: 1 }, 2, () => rates.push(-state.angularVelocity[2]));
+  const peak = Math.max(...rates);
+  return { peak, rise: (rates.findIndex(rate => rate >= 0.63 * peak) + 1) * STEP };
+}
+
+test('a Direct roll at high AoA does not snap the nose sideways', () => {
+  const state = fullPower(level('swift', 100, false));
+  const pull = { ...neutralFlight(1), pitch: 0.8 };
+  fly(state, 'swift', pull, 1.2);
+  const startAlpha = state.aero.angleOfAttack;
+  let sideslip = 0, alphaChange = 0;
+  fly(state, 'swift', t => ({ ...pull, roll: t < 0.8 ? 1 : 0 }), 1.6, () => {
+    sideslip = Math.max(sideslip, Math.abs(state.aero.sideslip));
+    alphaChange = Math.max(alphaChange, Math.abs(state.aero.angleOfAttack - startAlpha));
+  });
+  assert.ok(degrees(sideslip) < 3, `sideslip ${degrees(sideslip).toFixed(1)}°`);
+  assert.ok(degrees(alphaChange) <= 2.5, `AoA change ${degrees(alphaChange).toFixed(1)}°`);
+});
+
+test('each airframe rolls at its own rate, which grows with airspeed only up to cruise speed', () => {
+  for (const archetype of fixedWingTypes) {
+    const { maxRollRate, cruiseSpeed } = definitionOf(archetype).aerodynamics;
+    const cruiseKnots = cruiseSpeed * KNOTS_PER_MPS;
+    for (const factor of [1, 1.5]) {
+      const { peak } = directRoll(archetype, factor * cruiseKnots);
+      assert.ok(Math.abs(peak / maxRollRate - 1) <= 0.05,
+        `${archetype} at ${factor}× cruise: ${degrees(peak).toFixed(0)}°/s`);
+    }
+    const slow = 1.3 * stallSpeed(archetype);
+    const { peak } = directRoll(archetype, slow * KNOTS_PER_MPS);
+    const expected = maxRollRate * slow / cruiseSpeed;
+    assert.ok(Math.abs(peak / expected - 1) <= 0.15,
+      `${archetype} at 1.3× stall: ${degrees(peak).toFixed(0)}°/s against ${degrees(expected).toFixed(0)}°/s`);
+  }
+});
+
+test('the heavier airframes are slower to start and stop rolling', () => {
+  const limits: Record<FixedWingArchetype, [number, number]> = {
+    trainer: [0, 0.20], swift: [0, 0.23], bulwark: [0.24, 0.30], fortress: [0.30, 0.37], bomber: [0.39, 0.47],
+  };
+  for (const archetype of fixedWingTypes) {
+    const { rise } = directRoll(archetype, definitionOf(archetype).aerodynamics.cruiseSpeed * KNOTS_PER_MPS);
+    const [low, high] = limits[archetype];
+    assert.ok(rise >= low - 1e-9 && rise <= high + 1e-9, `${archetype} reaches 63% in ${rise.toFixed(2)} s`);
+  }
+});
+
+test('the ailerons soften near the stall', () => {
+  const pulled = fullPower(level('swift', 90, false));
+  fly(pulled, 'swift', { ...neutralFlight(1), pitch: 1 }, 1.5);
+  assert.ok(degrees(pulled.aero.angleOfAttack) >= 15, `AoA ${degrees(pulled.aero.angleOfAttack).toFixed(1)}°`);
+  let stalledPeak = 0;
+  fly(pulled, 'swift', { ...neutralFlight(1), pitch: 1, roll: 1 }, 1.2, () => {
+    stalledPeak = Math.max(stalledPeak, Math.abs(pulled.angularVelocity[2]));
+  });
+  const unloaded = fullPower(level('swift', 90, false));
+  let peak = 0;
+  fly(unloaded, 'swift', { ...neutralFlight(1), roll: 1 }, 1.2, () => {
+    peak = Math.max(peak, Math.abs(unloaded.angularVelocity[2]));
+  });
+  assert.ok(stalledPeak <= 0.65 * peak, `${(100 * stalledPeak / peak).toFixed(0)}% of a 1 g roll`);
+});
+
+test('sideslip from the right raises the right wing', () => {
+  const state = level('swift', 100, false);
+  const [, , vz] = state.velocity;
+  state.velocity = [-vz * Math.sin(radians(5)), 0, vz * Math.cos(radians(5))];
+  fixedWing(state, { ...neutralFlight(state.throttle), yaw: 1 }, definitionOf('swift'), STEP);
+  assert.ok(state.aero.sideslip > 0);
+  assert.ok(state.angularVelocity[2] > 0, `roll rate ${state.angularVelocity[2]}`);
+});
+
+test('the automatic rudder holds the ball in the middle, and manual rudder still slips', () => {
+  for (const archetype of fixedWingTypes) {
+    const state = fullPower(level(archetype, definitionOf(archetype).aerodynamics.cruiseSpeed * KNOTS_PER_MPS, false));
+    let sideslip = 0;
+    fly(state, archetype, { ...neutralFlight(1), roll: 1, pitch: 0.7 }, 3, () => {
+      sideslip = Math.max(sideslip, Math.abs(state.aero.sideslip));
+    });
+    assert.ok(degrees(sideslip) < 3, `${archetype} rolling turn: ${degrees(sideslip).toFixed(1)}°`);
+  }
+  const pulse = level('swift', 130, false);
+  let opposite = 0;
+  fly(pulse, 'swift', t => ({ ...neutralFlight(pulse.throttle), yaw: t < 0.5 ? 1 : 0 }), 5, t => {
+    if (t > 0.5) opposite = Math.max(opposite, pulse.aero.sideslip);
+  });
+  assert.ok(degrees(opposite) <= 1.5, `opposite sideslip ${degrees(opposite).toFixed(1)}°`);
+
+  const slip = level('swift', 100, false);
+  let manual = 0;
+  fly(slip, 'swift', { ...neutralFlight(slip.throttle), yaw: 1 }, 2, () => {
+    manual = Math.max(manual, Math.abs(slip.aero.sideslip));
+  });
+  assert.ok(degrees(manual) >= 15, `manual sideslip ${degrees(manual).toFixed(1)}°`);
+});
+
+test('Assist does not roll through a loop or fight a climbing turn', () => {
+  const loop = fullPower(level('swift', 160, true));
+  let loopRoll = 0;
+  fly(loop, 'swift', { ...neutralFlight(1), pitch: 1 }, 4, () => {
+    loopRoll = Math.max(loopRoll, Math.abs(loop.angularVelocity[2]));
+  });
+  assert.ok(degrees(loopRoll) < 5, `loop roll ${degrees(loopRoll).toFixed(1)}°/s`);
+
+  const turn = fullPower(level('swift', 130, true));
+  let leftRoll = 0;
+  fly(turn, 'swift', { ...neutralFlight(1), roll: 1, pitch: 1 }, 6, t => {
+    if (t > 0.5) leftRoll = Math.max(leftRoll, turn.angularVelocity[2]);
+  });
+  assert.ok(degrees(leftRoll) <= 25, `left roll ${degrees(leftRoll).toFixed(1)}°/s`);
+});
+
+test('Assist captures its bank limit in the same time at every airspeed and levels on release', () => {
+  for (const archetype of fixedWingTypes) {
+    const { bankLimit, aerodynamics: { cruiseSpeed } } = definitionOf(archetype);
+    const captures: number[] = [];
+    for (const factor of [1, 1.5]) {
+      const context = `${archetype} at ${factor}× cruise`;
+      const state = level(archetype, factor * cruiseSpeed * KNOTS_PER_MPS, true);
+      let capture = Infinity, peak = 0;
+      fly(state, archetype, { ...neutralFlight(state.throttle), roll: 1 }, 3, t => {
+        const bank = -bankOf(state);
+        if (bank >= 0.9 * bankLimit) capture = Math.min(capture, t);
+        peak = Math.max(peak, bank);
+      });
+      assert.ok(Number.isFinite(capture), `${context} never reached its bank limit`);
+      assert.ok(degrees(peak - bankLimit) <= 2, `${context} overshoots by ${degrees(peak - bankLimit).toFixed(1)}°`);
+      captures.push(capture);
+      fly(state, archetype, neutralFlight(state.throttle), 1.2);
+      assert.ok(degrees(Math.abs(bankOf(state))) < 2, `${context} is ${degrees(bankOf(state)).toFixed(1)}° from level`);
+    }
+    assert.ok(Math.max(...captures) <= 1.15 * Math.min(...captures),
+      `${archetype} captures in ${captures.map(t => t.toFixed(2)).join(' and ')} s`);
+  }
+});
+
+for (const assist of [false, true]) {
+  const mode = assist ? 'Assist' : 'Direct';
+  test(`auto-trim in ${mode} relieves the stick after a level-off and holds the new speed`, () => {
+    const state = fullPower(level('swift', 130, assist));
+    fly(state, 'swift', neutralFlight(1), 30);
+    const h0 = state.position[1] + 60;
+    let throttle = 1, integral = 0, stickSum = 0, stickSamples = 0, stick = 0;
+    fly(state, 'swift', () => ({ ...neutralFlight(throttle), pitch: stick }), 40, t => {
+      const knotsNow = knots(state), vy = state.velocity[1];
+      stick = clamp((clamp((h0 - state.position[1]) * 0.25, -15, 15) - vy) * 0.035 - state.angularVelocity[0] * 0.25);
+      if (knotsNow > 155 || throttle < 1) {
+        integral = clamp(integral + (160 - knotsNow) * 0.0006);
+        throttle = clamp(0.45 + (160 - knotsNow) * 0.03 + integral, 0, 1);
+      }
+      if (t > 25) {
+        stickSum += Math.abs(stick);
+        stickSamples++;
+      }
+    });
+    const meanStick = stickSum / stickSamples;
+    assert.ok(meanStick < 0.015, `mean stick ${meanStick.toFixed(4)}`);
+    const height = state.position[1];
+    fly(state, 'swift', neutralFlight(throttle), 30);
+    assert.ok(Math.abs(knots(state) - 160) <= 8, `hands-off ${knots(state).toFixed(1)} kt`);
+    assert.ok(Math.abs(state.position[1] - height) <= 60, `height change ${(state.position[1] - height).toFixed(0)} m`);
+  });
+
+  test(`auto-trim in ${mode} ignores hard turns and hands-off flight, and stops short of the stall`, () => {
+    const turn = fullPower(level('swift', 130, assist));
+    const turnTrim = turn.trimSpeed;
+    fly(turn, 'swift', { ...neutralFlight(1), roll: 1, pitch: 0.7 }, 6);
+    assert.ok(Math.abs(turn.trimSpeed - turnTrim) * KNOTS_PER_MPS < 2,
+      `hard turn moved the trim ${((turn.trimSpeed - turnTrim) * KNOTS_PER_MPS).toFixed(1)} kt`);
+
+    const handsOff = fullPower(level('swift', 130, assist));
+    const handsOffTrim = handsOff.trimSpeed;
+    fly(handsOff, 'swift', neutralFlight(1), 30);
+    assert.equal(handsOff.trimSpeed, handsOffTrim);
+
+    const slow = level('swift', 100, assist);
+    slow.power = slow.throttle = 0.12;
+    const h0 = slow.position[1];
+    const floor = 1.3 * stallSpeed('swift');
+    let stick = 0, seconds = 0;
+    while (knots(slow) > 62) {
+      assert.ok(seconds < 90, `still ${knots(slow).toFixed(1)} kt`);
+      fly(slow, 'swift', () => ({ ...neutralFlight(0.12), pitch: stick }), STEP, () => {
+        stick = clamp((clamp((h0 - slow.position[1]) * 0.25, -15, 15) - slow.velocity[1]) * 0.035 -
+          slow.angularVelocity[0] * 0.25);
+        assert.ok(slow.trimSpeed >= floor - 1e-9, 'trim below 1.3× stall speed');
+      });
+      seconds += STEP;
+    }
+    assert.ok(stick > 0, 'holding height needs back stick');
+    const released = knots(slow);
+    fly(slow, 'swift', neutralFlight(0.12), 3);
+    assert.ok(knots(slow) > released, `${released.toFixed(1)} kt became ${knots(slow).toFixed(1)} kt`);
+  });
+}
+
+test('the Swift glides hands-off near its best-glide speed', () => {
+  const state = level('swift', 130, false);
+  let sum = 0, samples = 0;
+  fly(state, 'swift', neutralFlight(0), 150, t => {
+    if (t > 120) {
+      sum += knots(state);
+      samples++;
+    }
+  });
+  const glide = sum / samples;
+  assert.ok(glide >= 85 && glide <= 92, `glide ${glide.toFixed(1)} kt`);
+});
+
+test('a Direct bank neither diverges nor levels quickly at any speed', () => {
+  for (const knotsValue of [80, 130, 180]) {
+    const state = level('swift', knotsValue, false, radians(20));
+    state.trimSpeed = knotsValue / KNOTS_PER_MPS;
+    fly(state, 'swift', neutralFlight(state.throttle), 30);
+    const bank = degrees(Math.abs(bankOf(state)));
+    assert.ok(bank >= 5 && bank <= 25, `${knotsValue} kt: ${bank.toFixed(1)}° after 30 s`);
   }
 });
 

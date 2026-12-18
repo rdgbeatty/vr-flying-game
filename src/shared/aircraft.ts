@@ -111,7 +111,10 @@ export interface FixedWingDefinition extends Airframe {
     wingArea: number;
     chord: number;
     span: number;
+    /** Pitch, yaw and roll moments of inertia. */
     inertia: Vec3;
+    /** Full-aileron roll rate in radians per second, reached at cruise speed and held above it. */
+    maxRollRate: number;
     maxThrust: number;
     cruiseSpeed: number;
     zeroAngleLift: number;
@@ -155,7 +158,7 @@ const trainer: FixedWingDefinition = {
   weaponMounts: pilotGuns([0, 0, -3.78]), bankLimit: radians(30),
   aerodynamics: {
     mass: 850, wingArea: 17.5, chord: 1.55, span: 10,
-    inertia: [1250, 1900, 1350], maxThrust: 2300, cruiseSpeed: 85 / KNOTS_PER_MPS,
+    inertia: [1250, 1900, 1350], maxRollRate: radians(100), maxThrust: 2300, cruiseSpeed: 85 / KNOTS_PER_MPS,
     zeroAngleLift: 0.16, liftSlope: 4.9, criticalAngle: radians(15.2),
     parasiteDrag: 0.038, inducedDrag: 0.08, gearHeight: 0.69,
   },
@@ -171,6 +174,8 @@ export const aircraftDefinitions = {
     laserLaunch: { position: [0, -1.05, -1.2] },
     // The nose ball fills the nose, so the pilot's gun sits in a chin fairing below it.
     weaponMounts: pilotGuns([0, -0.62, -3.75]),
+    // The Trainer's wing with a heavier, slower roll.
+    aerodynamics: { ...trainer.aerodynamics, inertia: [1250, 3500, 2100], maxRollRate: radians(85) },
     gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },
     // A chin-style nose ball: ±80° in azimuth, 30° up to 55° down. Everything aft of it is outside its travel.
     aimMount: {
@@ -195,7 +200,7 @@ export const aircraftDefinitions = {
     bankLimit: radians(25),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 2500, wingArea: 49, chord: 2.45, span: 20,
-      inertia: [3600, 8200, 6600], maxThrust: 6100, cruiseSpeed: 69 / KNOTS_PER_MPS,
+      inertia: [3600, 30700, 25600], maxRollRate: radians(45), maxThrust: 6100, cruiseSpeed: 69 / KNOTS_PER_MPS,
       zeroAngleLift: 0.27, liftSlope: 5.1, criticalAngle: radians(17.8), gearHeight: 1.0,
     },
   },
@@ -217,7 +222,7 @@ export const aircraftDefinitions = {
     bankLimit: radians(24),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 3650, wingArea: 60, chord: 2.9, span: 24,
-      inertia: [5700, 11900, 9100], maxThrust: 8800, cruiseSpeed: 80 / KNOTS_PER_MPS,
+      inertia: [5700, 79200, 69700], maxRollRate: radians(40), maxThrust: 8800, cruiseSpeed: 80 / KNOTS_PER_MPS,
       // Tall fixed gear keeps the belly ball (bottom 2.1 m below the origin) about 35 cm off the runway.
       zeroAngleLift: 0.23, criticalAngle: radians(18), gearHeight: 2.45,
     },
@@ -240,7 +245,7 @@ export const aircraftDefinitions = {
     weaponMounts: pilotGuns([0, 0, -4.23], 'repeater'),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 1050, wingArea: 14, chord: 1.65, span: 8.5,
-      inertia: [1320, 2050, 1500], maxThrust: 4700, cruiseSpeed: 130 / KNOTS_PER_MPS,
+      inertia: [1320, 2050, 1500], maxRollRate: radians(150), maxThrust: 4700, cruiseSpeed: 130 / KNOTS_PER_MPS,
       parasiteDrag: 0.032,
     },
   },

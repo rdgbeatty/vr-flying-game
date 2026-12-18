@@ -135,6 +135,7 @@ export function rollAlongRunway(state: FixedWingState, command: FlightCommand, d
     state.aero.onRunway = false;
     state.runwayRollTime = undefined;
     state.takeoff = { surface: airstrip.surface, elapsed: 0, rotationPitch: pitch };
+    state.trimSpeed = config.cruiseSpeed;
   }
   return false;
 }

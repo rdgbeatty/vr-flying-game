@@ -540,8 +540,10 @@ async function remainingScenarios() {
     await b.keyboard.up('Space');
     assert.equal(targetHealth(index), 0);
   };
+  // The scripted gunner aims from a lagging snapshot, so a burst at 200–270 m can land at the target's edge.
+  // Four tries fit in the cannon's seven rounds across both targets.
   const trackWithBurst = async (index: number, point: (index: number) => Promise<void>) => {
-    for (let shot = 0; shot < 3 && targetHealth(index); shot++) {
+    for (let shot = 0; shot < 4 && targetHealth(index); shot++) {
       await until('The moving target should arrive and the burst cannon should be ready', () => {
         const snap = bTrace.latest();
         return snap?.strike?.targets[index].active !== false && !!snap?.aircraft[0]?.crew &&

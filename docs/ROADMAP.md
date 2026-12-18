@@ -19,6 +19,7 @@ Phase 10 polishes what the owner's first two-player Theater strike playtest show
 | [10.11 Mission page by place](phase-10-plan.md#1011-mission-page-by-place) | Claude, creative | **Live.** [ADR 66](adr/66-mission-page-by-place.md) |
 | [10.12 Enemy airfield look](phase-10-plan.md#1012-enemy-airfield-look) | Claude, creative | **Live.** [ADR 67](adr/67-enemy-airfield-look.md) |
 | [10.13 Pilot-seat frame time](phase-10-plan.md#1013-pilot-seat-frame-time) | Claude | **Live.** Protocol 31. Headset model in timing reports, map redraws only in view and when changed, `?map=off` A/B flag. [ADR 68](adr/68-pilot-seat-frame-time.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
+| [10.14 Fixed-wing handling](phase-10-plan.md#1014-fixed-wing-handling) | Codex or Claude | **Live.** Roll rates by airframe, automatic rudder, an Assist bank-hold fix and auto-trim, from the owner's Swift review. The full-power phugoid is still undecided. [ADR 72](adr/72-fixed-wing-handling.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
 
 Codex runs one task at a time because of its usage budget. Claude sessions run the interview and creative tasks with the owner, and release finished tasks one at a time. [How to start a task](phase-10-plan.md#starting-a-task) · [Release](phase-10-plan.md#release)
 

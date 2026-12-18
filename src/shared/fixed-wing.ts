@@ -12,11 +12,38 @@ const takeoffPitchRateLimit = radians(5.5);
 const departureClimbAngle = radians(12);
 type Aerodynamics = FixedWingDefinition['aerodynamics'];
 
+const smoothstep = (t: number) => {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+};
+
 interface Trim {
   cruiseAngle: number;
   cruisePower: number;
   glideAngle: number;
   glideSpeed: number;
+  /** The 1 g speed at the critical angle. */
+  stallSpeed: number;
+  /** The level-flight speed at full power. */
+  maxLevelSpeed: number;
+}
+
+/** Level flight at one airspeed, written by `solveLevel` so that per-step use allocates nothing. */
+const level = { angle: 0, power: 0 };
+/** Solve the angle of attack and power for level 1 g flight, including the lift share of body-axis thrust. */
+function solveLevel(config: Aerodynamics, speed: number, iterations = 4) {
+  const weight = config.mass * GRAVITY;
+  const pressureArea = dynamicPressure(speed) * config.wingArea;
+  let angle = (weight / pressureArea - config.zeroAngleLift) / config.liftSlope;
+  let drag = 0;
+  for (let i = 0; i < iterations; i++) {
+    const lift = config.zeroAngleLift + config.liftSlope * angle;
+    drag = pressureArea * (config.parasiteDrag + config.inducedDrag * lift ** 2);
+    angle = ((weight - drag * Math.tan(angle)) / pressureArea - config.zeroAngleLift) / config.liftSlope;
+  }
+  level.angle = angle;
+  level.power = drag / (Math.cos(angle) * config.maxThrust);
+  return level;
 }
 
 const trims = new WeakMap<Aerodynamics, Trim>();
@@ -25,21 +52,22 @@ export function trimFor(config: Aerodynamics): Trim {
   if (cached) return cached;
 
   const weight = config.mass * GRAVITY;
-  const pressureArea = dynamicPressure(config.cruiseSpeed) * config.wingArea;
   const glideLift = Math.sqrt(config.parasiteDrag / config.inducedDrag);
   const glideAngle = (glideLift - config.zeroAngleLift) / config.liftSlope;
   const glideDrag = config.parasiteDrag + config.inducedDrag * glideLift ** 2;
   const glideSpeed = Math.sqrt(2 * weight / (SEA_LEVEL_DENSITY * config.wingArea * Math.hypot(glideLift, glideDrag)));
 
-  // Solve level cruise including the upward component of body-axis thrust.
-  let cruiseAngle = (weight / pressureArea - config.zeroAngleLift) / config.liftSlope;
-  let drag = 0;
-  for (let i = 0; i < 8; i++) {
-    const lift = config.zeroAngleLift + config.liftSlope * cruiseAngle;
-    drag = pressureArea * (config.parasiteDrag + config.inducedDrag * lift ** 2);
-    cruiseAngle = ((weight - drag * Math.tan(cruiseAngle)) / pressureArea - config.zeroAngleLift) / config.liftSlope;
+  const { angle: cruiseAngle, power: cruisePower } = solveLevel(config, config.cruiseSpeed, 8);
+  const maximumLift = config.zeroAngleLift + config.liftSlope * config.criticalAngle;
+  const stallSpeed = Math.sqrt(2 * weight / (SEA_LEVEL_DENSITY * config.wingArea * maximumLift));
+  // Above the minimum-power speed, level power rises with airspeed.
+  let slow = glideSpeed, fast = 10 * config.cruiseSpeed;
+  for (let i = 0; i < 48; i++) {
+    const middle = (slow + fast) / 2;
+    if (solveLevel(config, middle, 8).power < 1) slow = middle;
+    else fast = middle;
   }
-  const trim = { cruiseAngle, cruisePower: drag / (Math.cos(cruiseAngle) * config.maxThrust), glideAngle, glideSpeed };
+  const trim = { cruiseAngle, cruisePower, glideAngle, glideSpeed, stallSpeed, maxLevelSpeed: slow };
   trims.set(config, trim);
   return trim;
 }
@@ -51,7 +79,7 @@ export function spawnFixedWing(spawn: Spawn, definition: FixedWingDefinition): F
     model: 'fixed-wing', position: [...spawn.position],
     velocity: [-Math.sin(spawn.heading) * config.cruiseSpeed, 0, -Math.cos(spawn.heading) * config.cruiseSpeed],
     orientation: orientationFromEuler(trim.cruiseAngle, spawn.heading, 0), angularVelocity: [0, 0, 0],
-    power: trim.cruisePower, throttle: trim.cruisePower, assist: true,
+    power: trim.cruisePower, throttle: trim.cruisePower, trimSpeed: config.cruiseSpeed, assist: true,
     aero: { angleOfAttack: trim.cruiseAngle, sideslip: 0, loadFactor: 1, stall: 'normal', onRunway: false },
   };
 }
@@ -74,18 +102,21 @@ function departureRelease(state: FixedWingState, config: Aerodynamics, speed: nu
 
 function applyMoments(
   state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition,
-  speed: number, alpha: number, beta: number, separation: number, bank: number, dt: number,
+  speed: number, alpha: number, beta: number, betaRate: number, separation: number, bank: number, upHeight: number,
+  dt: number,
 ) {
   const config = definition.aerodynamics;
   const trim = trimFor(config);
   const [pitchRate, yawRate, rollRate] = state.angularVelocity;
   const pressureArea = dynamicPressure(speed) * config.wingArea;
-  // As propwash falls away, the neutral pitching moment approaches the idle
-  // curve. The low-power contribution increases as dynamic pressure falls.
-  const powerFraction = clamp(state.power / trim.cruisePower, 0, 1);
-  const slowAirflow = clamp((config.cruiseSpeed - speed) / (config.cruiseSpeed - trim.glideSpeed), 0, 1.08) ** 1.05;
-  const cruiseTrim = trim.cruiseAngle + (1 - powerFraction) *
-    ((trim.glideAngle - trim.cruiseAngle) * slowAirflow - radians(0.6) * (1 - slowAirflow));
+  // The trim holds the level angle of attack for the trim speed. As propwash falls away below the power that
+  // holds that speed, the neutral pitching moment approaches the idle curve: the nose trims slightly lower, and
+  // toward the glide angle as the airspeed falls below the trim speed.
+  const { angle: levelAngle, power: trimPower } = solveLevel(config, state.trimSpeed);
+  const powerFraction = clamp(state.power / trimPower, 0, 1);
+  const slowAirflow = clamp((state.trimSpeed - speed) / Math.max(state.trimSpeed - trim.glideSpeed, 1), 0, 1.08) ** 1.05;
+  const cruiseTrim = levelAngle + (1 - powerFraction) *
+    ((trim.glideAngle - levelAngle) * slowAirflow - radians(0.6) * (1 - slowAirflow));
   let trimAngle = cruiseTrim;
   let pitchSurface = command.pitch * (state.assist ? 0.86 : 1);
   let pitchRateLimit = 0;
@@ -110,22 +141,40 @@ function applyMoments(
     }
   }
   const authority = 1 - 0.64 * separation;
+  // The ailerons soften between the stall warning and the critical angle.
+  const rollAuthority = authority *
+    (1 - 0.4 * smoothstep((Math.abs(alpha) - 0.84 * config.criticalAngle) / (0.16 * config.criticalAngle)));
   const rateLength = 1 / (2 * Math.max(speed, 1));
-
-  const rollSurface = state.assist
-    ? clamp(2.6 * (-command.roll * definition.bankLimit - bank) - 0.24 * rollRate)
-    : -command.roll;
-  const coordinatedRate = GRAVITY * Math.tan(clamp(bank, -definition.bankLimit, definition.bankLimit)) / Math.max(speed, 12);
-  const coordination = state.assist ? 0.04 * (coordinatedRate - yawRate) : 0;
-  // Stability moments oppose both excess angle of attack and sideways drift.
-  const pitchMoment = 0.39 * pitchSurface * authority -
-    1.18 * clamp(alpha - trimAngle, -0.65, 0.65);
-  const yawMoment = -0.035 * command.yaw * authority - 0.10 * beta + coordination;
-  const rollMoment = 0.095 * rollSurface * authority - 0.018 * beta;
   const [pitchInertia, yawInertia, rollInertia] = config.inertia;
   const pitchScale = pressureArea * config.chord / pitchInertia;
   const yawScale = pressureArea * config.span / yawInertia;
   const rollScale = pressureArea * config.span / rollInertia;
+
+  // The steady full-aileron roll rate grows with airspeed up to maxRollRate at cruise speed and holds above it.
+  const rollDampingCoefficient = 0.40;
+  const aileron = config.maxRollRate * rollDampingCoefficient * config.span / (2 * Math.max(speed, config.cruiseSpeed));
+  let rollSurface = -command.roll;
+  if (state.assist) {
+    // Hold bank while upright and not steep. Otherwise the stick commands roll rate, because bank is
+    // ill-defined near vertical and inverted.
+    const hold = smoothstep((upHeight - 0.25) / 0.3);
+    const assistRate = Math.min(config.maxRollRate, radians(90));
+    const toBank = clamp(3 * (-command.roll * definition.bankLimit - bank), -assistRate, assistRate);
+    const wanted = hold * toBank + (1 - hold) * (-command.roll * assistRate);
+    // Invert the roll model so that bank capture takes the same time at every airspeed.
+    const rollAcceleration = rollScale * aileron * rollAuthority;
+    const rollDamping = rollScale * rollDampingCoefficient * config.span * rateLength;
+    rollSurface = clamp((8 * (wanted - rollRate) + rollDamping * rollRate) / Math.max(rollAcceleration, 1e-6));
+  }
+  // The automatic rudder nulls sideslip in both modes and yields as the pilot adds rudder.
+  const autoRudder = (1 - Math.min(1, Math.abs(command.yaw))) *
+    clamp(-(36 * beta + 9.6 * betaRate) / Math.max(yawScale, 1), -0.08, 0.08);
+  // Stability moments oppose both excess angle of attack and sideways drift. Sideslip from the right raises
+  // the right wing.
+  const pitchMoment = 0.39 * pitchSurface * authority -
+    1.18 * clamp(alpha - trimAngle, -0.65, 0.65);
+  const yawMoment = -0.035 * command.yaw * authority - 0.10 * beta + autoRudder;
+  const rollMoment = aileron * rollSurface * rollAuthority + 0.06 * beta;
   const pitchCoupling = (rollInertia - yawInertia) * yawRate * rollRate / pitchInertia;
   const yawCoupling = (pitchInertia - rollInertia) * rollRate * pitchRate / yawInertia;
   const rollCoupling = (yawInertia - pitchInertia) * pitchRate * yawRate / rollInertia;
@@ -138,9 +187,29 @@ function applyMoments(
   state.angularVelocity[1] = (yawRate + dt * (yawScale * yawMoment - yawCoupling)) /
     (1 + dt * yawScale * 0.28 * config.span * rateLength);
   state.angularVelocity[2] = (rollRate + dt * (rollScale * rollMoment - rollCoupling)) /
-    (1 + dt * rollScale * 0.40 * config.span * rateLength);
+    (1 + dt * rollScale * rollDampingCoefficient * config.span * rateLength);
 
   integrateOrientation(state.orientation, state.angularVelocity, dt);
+}
+
+/**
+ * Move the trim speed toward the airspeed while the pilot holds the stick toward it near 1 g and upright.
+ * At idle it drifts down to best-glide speed. It reads the previous step's load factor.
+ */
+function followTrim(state: FixedWingState, command: FlightCommand, config: Aerodynamics, speed: number,
+  upHeight: number, dt: number) {
+  const trim = trimFor(config);
+  const agree = (command.pitch < 0 && speed > state.trimSpeed) || (command.pitch > 0 && speed < state.trimSpeed);
+  if (agree) {
+    const gate = smoothstep(Math.abs(command.pitch) / 0.04) *
+      (1 - smoothstep((Math.abs(state.aero.loadFactor - 1) - 0.3) / 0.3)) * smoothstep((upHeight - 0.4) / 0.2);
+    state.trimSpeed += (speed - state.trimSpeed) * (1 - Math.exp(-dt / 2.5)) * gate;
+  }
+  if (state.trimSpeed > trim.glideSpeed) {
+    const idle = 1 - smoothstep(state.power / 0.15);
+    state.trimSpeed += (trim.glideSpeed - state.trimSpeed) * (1 - Math.exp(-dt / 8)) * idle;
+  }
+  state.trimSpeed = clamp(state.trimSpeed, 1.3 * trim.stallSpeed, trim.maxLevelSpeed);
 }
 
 /** Advance the fixed-wing model and return true when ground contact requires a reset. */
@@ -187,6 +256,9 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
     state.velocity[axis] += acceleration * dt;
   }
 
+  const betaRate = clamp((beta - state.aero.sideslip) / dt, -2, 2);
+  if (!state.takeoff) followTrim(state, command, config, speed, up[1], dt);
+
   state.aero.angleOfAttack = alpha;
   state.aero.sideslip = beta;
   state.aero.loadFactor = (liftMagnitude * dot(liftDirection, up) + sideMagnitude * dot(sideDirection, up)) /
@@ -194,7 +266,8 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   const stallFraction = Math.abs(alpha) / config.criticalAngle;
   state.aero.stall = stallFraction >= 1 ? 'stalled' : stallFraction >= 0.84 ? 'approaching' : 'normal';
 
-  applyMoments(state, command, definition, speed, alpha, beta, separation, Math.atan2(right[1], up[1]), dt);
+  applyMoments(state, command, definition, speed, alpha, beta, betaRate, separation, Math.atan2(right[1], up[1]), up[1],
+    dt);
   if (state.takeoff) state.takeoff.elapsed += dt;
   return checkRunwayContact(state, definition, runway, terrainContact);
 }
