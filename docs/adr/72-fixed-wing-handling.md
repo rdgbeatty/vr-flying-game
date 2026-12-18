@@ -28,7 +28,13 @@ The fixes:
 - **Aileron fade.** Aileron power falls to 60% between the stall warning and the critical angle.
 - **Auto-trim.** A trim speed follows the airspeed while the pilot holds the stick toward it, near 1 g and upright, with a 2.5 s time constant. Its floor is 1.3 times stall speed and its ceiling is the full-power level speed. At idle it drifts to best-glide speed. The trim speed stays inside the server's flight state, so the snapshot stays on protocol 31.
 
-**Open.** At full power, the Swift's phugoid is unstable. With constant thrust, a climbing phugoid loses its damping once thrust exceeds about three times drag. The Swift reaches 3.45 times; the Trainer and Bulwark reach 2.2 times, and theirs decays. Hands-off, the Swift cycles every 33 s between 159 kt in a 1° climb and 91 kt in a 37° climb, without decaying. A hands-off Assist damper on along-path acceleration (gain 0.5) settled it in about 25 s without changing pull response or performance. The owner had not noticed the porpoise and will decide after a playtest.
+**Phugoid.** At full power, the Swift's phugoid was unstable. With constant thrust, a climbing phugoid loses its damping once thrust exceeds about three times drag, and the Swift reaches 3.25 times at cruise. Hands-off, it cycled every 33 s between 91 and 159 kt without decaying.
+
+**Owner decision, 18 December 2026.** After a playtest the owner found the porpoise "definitely noticeable and distracting from gameplay." They first chose less Swift thrust, then chose a hands-off damper after seeing both measured:
+- **Less thrust.** At 3600 N, 23% less, the first swing narrowed to 109–149 kt. It took about 2 minutes to settle within ±8 kt, climb fell from 21 to 14 m/s, and top level speed fell from 253 to 220 kt.
+- **Damper.** It held 126–135 kt from the start, with no change to climb or top speed.
+
+**AI decision.** With the stick centered, the trim angle rises by 0.5 rad per g of along-path acceleration, clamped to ±4°, in both modes and on every fixed-wing airframe. The damper fades out over the first 0.05 of pitch stick. It acts only while the airplane is upright, so a roll through inverted is unchanged. It fades in with power from 30% to 70%, because the phugoid loses its damping only at high power and the idle response should stay as it was. During a departure it phases in with the takeoff release. Hands-off at full power and at 60% power, every airframe now holds its speed within a few knots in both modes.
 
 **Implementation.** The shipped model follows the prototype with two changes:
 - **Exact level trim.** The level angle of attack and power for the trim speed include the lift share of body-axis thrust, so a spawn at cruise still holds its speed and height exactly.
@@ -52,4 +58,5 @@ The table compares the model before 10.14 with the shipped model. [Tests](../../
 | Direct Swift hands-off from 20° of bank at 80, 130, 180 kt, after 30 s | 180 kt diverges to 49° in 20 s | 22.7°, 12.1°, 10.2° |
 | Swift level-off to 160 kt: mean stick over the last 15 s; then 30 s hands-off | −0.056; 138 kt, +186 m | 0.006; 156 kt, +31 m (Direct) and 156 kt, +26 m (Assist) |
 | Idle glide, Swift and Trainer | 89 kt 7.7:1, 67 kt 9.5:1 | 88 kt 10.5:1, 68 kt 9.0:1 |
-| Server step, two fixed-wing aircraft ([bench](../../tests/flight.bench.ts)): p50, p95 | 0.0019, 0.0038 ms | 0.0021, 0.0045 ms |
+| Swift hands-off at full power for 120 s: speed range, mean climb | 91–159 kt, not decaying | 126–136 kt, 21.3 m/s (with the damper) |
+| Server step, two fixed-wing aircraft ([bench](../../tests/flight.bench.ts)): p50, p95 | 0.0019, 0.0038 ms | 0.0022, 0.0047 ms (with the damper) |

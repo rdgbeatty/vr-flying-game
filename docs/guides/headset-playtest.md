@@ -32,7 +32,18 @@ The optional `work` field reports sample counts, median, 95th percentile and pea
 
 The moving map is the only cockpit display that redraws several times a second. To test what it costs, add `?map=off` to the game's address, for example `https://flight.ryanbeatty.net/?map=off`, before you create or join the room. The map screen stays blank and dark in every pilot seat. Its reports carry `"mapHidden": true`. Use **Line up** on the crew screen, because the map's YES button is hidden too. Fly the same seat and mission with and without the flag, for at least two minutes each, then compare slow frames by `model`. Compare **Fixed foveation** in **Controls and comfort** the same way; each report carries `fixedFoveation`. [ADR 68](../adr/68-pilot-seat-frame-time.md)
 
-To analyze a session, export the events from Observability as CSV.
+Agents on the owner's WSL machine can query the same events without an export. The owner keeps a Cloudflare API token with only the **Workers Observability: Read** account permission in `~/.config/flight-sandbox/cloudflare-token`. Wrangler's own login gets `Forbidden` from this API. Read the token into the request header without printing it:
+
+```bash
+curl -s -X POST "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/observability/telemetry/query" \
+  -H "Authorization: Bearer $(tr -d '\n' < ~/.config/flight-sandbox/cloudflare-token)" -H "Content-Type: application/json" \
+  --data '{"queryId":"adhoc","view":"events","limit":2000,"timeframe":{"from":FROM_MS,"to":TO_MS},
+    "parameters":{"filters":[{"key":"$workers.scriptName","operation":"eq","type":"string","value":"flight-sandbox-api"}]}}'
+```
+
+`npx wrangler whoami` prints the account ID. Each event's report is under `source`. The Worker also logs `room-server-start` when the Durable Object starts. A nonzero `closedRoomSockets` means a restart dropped live rooms. It logs `room-tick-error` when a simulation step throws.
+
+To analyze a session in a spreadsheet, export the events from Observability as CSV.
 - **Column names.** The report's fields arrive as `source.*` columns, such as `source.work.cpuRender.p95Ms`.
 - **Missing fields.** Null fields are dropped. On Quest Browser, `gpuRender` was null in every report of the 6 December session, so the GPU time is not measured there.
 - **Headset ids.** The `headset` id is random for each connection. It stays the same while a player stays connected, and changes after a reconnect.

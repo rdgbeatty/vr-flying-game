@@ -9,11 +9,12 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 ### Phase 10 headset playtest
 
 - **Fixed-wing handling (ADR 72).** Fly the Swift first, then each other fixed-wing airframe.
+  - **Already flown, 18 December.** The Swift "feels much better to fly." The other airframes were not tried yet.
   - **Rolls.** In the Swift in Direct, make hard rolls at high AoA in a turn. Does the nose stay put after the stick is centered? Do rolls at 100, 160 and 200 kt feel alike?
   - **Each airframe's roll.** Is the Bulwark slower than the Trainer? Are the Portside and the Bomber slow to start and stop rolling?
   - **Auto-trim.** From a full-power climb, push to level and accelerate to 160 kt. The stick should come back to center within about 15 s, and hands-off should hold the speed. Chopping the power should drop the nose.
   - **Stall and rudder.** Do the ailerons soften at the stall warning? Does manual rudder still slip the aircraft?
-  - **Phugoid, for the owner's open decision.** Fly the Swift at full throttle hands-off for a minute. Is the 33 s porpoise noticeable, from 90 to 160 kt with the nose up to 35°?
+  - **Phugoid damper.** Fly the Swift at full throttle hands-off for a minute after takeoff and after a level-off. The speed should stay within a few knots, with no porpoise. Then fly normally: the pitch response with your hand on the stick should feel unchanged.
 
   [ADR 72](docs/adr/72-fixed-wing-handling.md)
 - **Projectile playback (ADR 70).** Check the first Portside turret shot after Fly next in the window and scope. Compare short impacts and sustained fire during a turn, then slew the Lantern and Bulwark through both comfort modes. Check ridge contact and frame timing over Hollow Coast on both devices.

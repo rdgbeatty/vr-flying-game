@@ -53,11 +53,20 @@ export class FlightRooms extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    let closed = 0, kept = 0;
     for (const socket of ctx.getWebSockets()) {
       // A room lives in memory. Ask clients to reconnect if the runtime replaced this instance.
-      if (socket.deserializeAttachment() === true) socket.close(1012, 'Room server restarted');
-      else this.attachSocket(socket);
+      if (socket.deserializeAttachment() === true) {
+        socket.close(1012, 'Room server restarted');
+        closed++;
+      } else {
+        this.attachSocket(socket);
+        kept++;
+      }
     }
+    // Workers Logs keeps no invocation outcomes, so this marks when the runtime replaced the instance.
+    // A restart with players in rooms loses those rooms.
+    console.info({ event: 'room-server-start', closedRoomSockets: closed, keptSockets: kept });
   }
 
   fetch(request: Request): Response | Promise<Response> {
@@ -86,7 +95,12 @@ export class FlightRooms extends DurableObject<Env> {
     if (this.rooms.hasRooms && this.timer === null) {
       this.rooms.resetClock();
       this.timer = setInterval(() => {
-        this.rooms.advance();
+        try {
+          this.rooms.advance();
+        } catch (error) {
+          console.error({ event: 'room-tick-error', message: String(error), stack: (error as Error)?.stack });
+          throw error;
+        }
         if (!this.rooms.hasRooms) {
           clearInterval(this.timer);
           this.timer = null;

@@ -624,6 +624,23 @@ test('the Swift glides hands-off near its best-glide speed', () => {
   assert.ok(glide >= 85 && glide <= 92, `glide ${glide.toFixed(1)} kt`);
 });
 
+for (const assist of [false, true]) {
+  test(`the Swift climbs hands-off at full power in ${assist ? 'Assist' : 'Direct'} without porpoising`, () => {
+    // Before the damper, the speed cycled between 91 and 159 kt every 33 s without decaying.
+    const state = spawnFixedWing({ id: 'swift', archetype: 'swift', heading: 0, position: [0, 1000, 0] },
+      definitionOf('swift'));
+    state.assist = assist;
+    state.power = state.throttle = 1;
+    let slowest = Infinity, fastest = 0;
+    fly(state, 'swift', neutralFlight(1), 120, () => {
+      slowest = Math.min(slowest, knots(state));
+      fastest = Math.max(fastest, knots(state));
+    });
+    assert.ok(slowest >= 120 && fastest <= 140, `${slowest.toFixed(0)}–${fastest.toFixed(0)} kt`);
+    assert.ok((state.position[1] - 1000) / 120 >= 20, `climb ${((state.position[1] - 1000) / 120).toFixed(1)} m/s`);
+  });
+}
+
 test('a Direct bank neither diverges nor levels quickly at any speed', () => {
   for (const knotsValue of [80, 130, 180]) {
     const state = level('swift', knotsValue, false, radians(20));

@@ -82,6 +82,30 @@ The owner exported the session's `headset-timing` events from Cloudflare Workers
   - Median round trip was 63 ms for the pilot and 50 ms for the gunner, and at most 176 ms.
   - Workers Free held the session.
 
+## Playtest findings, 18 December 2026
+
+The owner flew solo in the Swift on a Quest 3: Theater strike from 01:38 to 01:52 UTC (completed), then North Field raid until the room was lost at about 02:10. Run IDs `37461359` and `7f8a3a16`. The headset timing reports came from the [Workers Observability API](guides/headset-playtest.md#headset-timing-logs).
+
+- **Handling (10.14).** "The Swift feels much better to fly." The other airframes were not tried.
+- **Phugoid.** It is "definitely noticeable and distracting from gameplay." The run shows it after the takeoff at 315 s: at full power with wings level, 134 → 103 → 136 kt over about 33 s while climbing about 840 m. Decision 19 fixes it.
+- **Frame timing.** All 175 reports came from one Quest 3 in the Swift pilot seat, with Fixed foveation off and the map on.
+
+  | Setting | Reports | Slow frames | FPS | p95 frame | Update p95 | Render submit p95 |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 72 Hz, Balanced (0.82), Theater strike | 135 | 5.1% | 69.1 of 72 | 21 ms | 1.1 ms | 5.6 ms |
+  | 90 Hz, Full resolution (1.0), North Field raid | 39 | 12.5% | 79.9 of 90 | 20 ms | 1.0 ms | 5.3 ms |
+
+  - **The main thread is not the limit.** Update and render submission together stay under 7 ms against budgets of 13.9 ms at 72 Hz and 11.1 ms at 90 Hz. The slow frames come from GPU work or the compositor, which Quest Browser doesn't time (`gpuRender` was null again).
+  - **The settings were switched mid-session.** From 02:03 the headset ran at **90 Hz** and **Full resolution** from **Controls and comfort**. That is about 1.5 times the pixels with a 20% shorter frame budget. Slow frames rose from 5% to 12.5%, as a GPU-bound load would predict.
+  - **The Swift pilot is a little worse than the 6 December Bulwark pilot.** It ran 5.1% slow frames against 4.0%. The two runs used different headsets and seats, so this is not a regression measurement.
+  - **The ADR 68 comparison is still open.** No report carried `mapHidden` or Fixed foveation, so this session can't say whether the map or the GPU's fill rate costs the frames. To settle it, fly the Swift pilot seat for two minutes each at 72 Hz and Balanced: as normal, with `?map=off`, and with Fixed foveation on. [Map on and off](guides/headset-playtest.md#map-on-and-off)
+- **Room lost mid-flight.** At about 02:10 the North Field raid room disappeared, and the reconnecting client couldn't find it.
+  - **The Durable Object restarted.** Rooms live only in its memory. The new instance marked the active run `interrupted` and closed the room sockets with code 1012. The run's last saved batch was at 02:09:51, and the next run began at 02:10:17. This is the only interrupted run in the 30-day archive.
+  - **The server was healthy up to the loss.** The last headset report, at 02:09:58, shows a 10 ms peak timer gap, no stalls and no skipped simulation time. Round trip was normal (49–72 ms). No deployment happened then; the last was at 01:14.
+  - **The cause is unknown.** `wrangler.jsonc` turns invocation logs off, so Workers Logs keeps no outcome, such as an exceeded CPU or memory limit or an exception. Turning them on would log every WebSocket message and could use up the Workers Free daily log allowance. One server step costs about 0.002 ms, so CPU exhaustion is unlikely. The likeliest cause is a restart by the Cloudflare runtime, which Durable Objects may have at any time.
+  - **The Worker now logs a `room-server-start` event with the number of room sockets it closed,** and a `room-tick-error` event if a step throws. The next loss will at least show when it happened and whether our code threw.
+  - **Rejoining the room after a restart** would need the room list and missions saved to Durable Object storage. That is a design choice for the owner, not yet planned.
+
 ## Owner decisions
 
 From the interview and the playtest notes, 4–6 December 2026.
@@ -103,7 +127,8 @@ From the interview and the playtest notes, 4–6 December 2026.
 15. **Build run stats before the next playtest.**
 16. **No playtest card.** The owner writes notes in Notepad and pastes them into the session. Anything that makes that loop easier is welcome.
 17. **Start Phase 10, polish.** Split the work into technical tasks for Codex, tasks for Claude that need an interview before coding, and purely creative tasks for Claude. Each runs in a separate session.
-18. **Fixed-wing handling, 17 December.** After flying the Swift in Direct, the owner chose auto-trim in both modes and roll rates by airframe. They also chose heavier roll for the Portside, Bomber and Bulwark, ailerons that soften near the stall, and an automatic rudder in both modes that yields to manual rudder. There is no thrust lapse, because the Swift should behave like a jet, and there is no trim-speed marker. The full-power phugoid is undecided. [ADR 72](adr/72-fixed-wing-handling.md)
+18. **Fixed-wing handling, 17 December.** After flying the Swift in Direct, the owner chose auto-trim in both modes and roll rates by airframe. They also chose heavier roll for the Portside, Bomber and Bulwark, ailerons that soften near the stall, and an automatic rudder in both modes that yields to manual rudder. There is no thrust lapse, because the Swift should behave like a jet, and there is no trim-speed marker. The full-power phugoid was left open. [ADR 72](adr/72-fixed-wing-handling.md)
+19. **Phugoid damper, 18 December.** After the playtest, the owner chose a hands-off damper for the full-power phugoid. They had first chosen less Swift thrust, but changed after seeing both options measured. [ADR 72](adr/72-fixed-wing-handling.md)
 
 ## Rules for every task
 

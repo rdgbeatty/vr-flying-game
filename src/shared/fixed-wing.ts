@@ -10,6 +10,9 @@ const SEA_LEVEL_DENSITY = 1.225;
 const dynamicPressure = (speed: number) => 0.5 * SEA_LEVEL_DENSITY * speed ** 2;
 const takeoffPitchRateLimit = radians(5.5);
 const departureClimbAngle = radians(12);
+/** Trim angle per g of along-path acceleration while the stick is centered. ADR 72. */
+const phugoidDamping = 0.5;
+const phugoidDampingLimit = radians(4);
 type Aerodynamics = FixedWingDefinition['aerodynamics'];
 
 const smoothstep = (t: number) => {
@@ -103,7 +106,7 @@ function departureRelease(state: FixedWingState, config: Aerodynamics, speed: nu
 function applyMoments(
   state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition,
   speed: number, alpha: number, beta: number, betaRate: number, separation: number, bank: number, upHeight: number,
-  dt: number,
+  alongAcceleration: number, dt: number,
 ) {
   const config = definition.aerodynamics;
   const trim = trimFor(config);
@@ -120,9 +123,11 @@ function applyMoments(
   let trimAngle = cruiseTrim;
   let pitchSurface = command.pitch * (state.assist ? 0.86 : 1);
   let pitchRateLimit = 0;
+  let damping = 1;
   if (state.takeoff) {
     const height = state.position[1] - state.takeoff.surface;
     const release = departureRelease(state, config, speed);
+    damping = release;
     pitchRateLimit = Math.min(clamp((50 - height) / 20, 0, 1), 1 - release);
     // A sustained pull supports the climb without asking for a second rotation just above the pavement.
     pitchSurface -= Math.max(0, pitchSurface) * (state.assist ? 0.88 : 0.45) * (1 - release);
@@ -140,6 +145,14 @@ function applyMoments(
       trimAngle = departureTrim + (cruiseTrim - departureTrim) * release;
     }
   }
+  // With the stick centered and the airplane upright, raise the nose while it speeds up along its path and lower
+  // it while it slows. This damps the phugoid, which constant thrust leaves undamped at high power, so the
+  // damper fades in with power and leaves the idle response alone.
+  const handsOff = 1 - smoothstep(Math.abs(command.pitch) / 0.05);
+  const upright = smoothstep((upHeight - 0.4) / 0.2);
+  const highPower = smoothstep((state.power - 0.3) / 0.4);
+  trimAngle += damping * handsOff * upright * highPower *
+    clamp(phugoidDamping * alongAcceleration / GRAVITY, -phugoidDampingLimit, phugoidDampingLimit);
   const authority = 1 - 0.64 * separation;
   // The ailerons soften between the stall warning and the critical angle.
   const rollAuthority = authority *
@@ -248,10 +261,12 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   const sideMagnitude = -pressureArea * 0.65 * beta;
   const thrust = config.maxThrust * state.power;
 
+  let alongAcceleration = 0;
   for (let axis = 0; axis < 3; axis++) {
     const force = thrust * forward[axis] + liftMagnitude * liftDirection[axis] -
       dragMagnitude * airDirection[axis] + sideMagnitude * sideDirection[axis];
     const acceleration = force / config.mass - (axis === 1 ? GRAVITY : 0);
+    alongAcceleration += acceleration * airDirection[axis];
     state.position[axis] += (state.velocity[axis] + acceleration * dt / 2) * dt;
     state.velocity[axis] += acceleration * dt;
   }
@@ -267,7 +282,7 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   state.aero.stall = stallFraction >= 1 ? 'stalled' : stallFraction >= 0.84 ? 'approaching' : 'normal';
 
   applyMoments(state, command, definition, speed, alpha, beta, betaRate, separation, Math.atan2(right[1], up[1]), up[1],
-    dt);
+    alongAcceleration, dt);
   if (state.takeoff) state.takeoff.elapsed += dt;
   return checkRunwayContact(state, definition, runway, terrainContact);
 }
