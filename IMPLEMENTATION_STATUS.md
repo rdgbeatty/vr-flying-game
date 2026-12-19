@@ -8,6 +8,8 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
+**Fixed-wing follow-up approved, implementation pending.** [ADR 76](docs/adr/76-fixed-wing-pitch-and-stall-recovery.md) reverses the speed-stability requirement. The ADR 73 and 75 checks below describe the current release. After the [pitch and stall recovery work](docs/flight-handling-investigation.md#implementation-brief), check that an unsustainable climb rounds off smoothly, adding power accelerates without restoring the climb, and a deliberate stall recovers without a second stall. The current 4° level capture and best-glide intervention are open to revision.
+
 - **Fixed-wing handling (ADR 72).** Fly the Swift first, then each other fixed-wing airframe.
   - **Already flown, 18 December.** The Swift "feels much better to fly." The other airframes were not tried yet.
   - **Rolls.** In the Swift in Direct, make hard rolls at high AoA in a turn. Does the nose stay put after the stick is centered? Do rolls at 100, 160 and 200 kt feel alike?

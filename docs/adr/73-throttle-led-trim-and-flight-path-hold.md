@@ -1,5 +1,7 @@
 # ADR 73 — Throttle-led trim, Assist flight-path hold, Direct by default
 
+**Follow-up approved.** [ADR 76](76-fixed-wing-pitch-and-stall-recovery.md) revises the low-speed handling goal. The best-glide intervention and 4° level capture below describe the original implementation.
+
 **Owner decision, 18 December 2026.** After flying the Swift with the [ADR 72](72-fixed-wing-handling.md) damper, the owner reported that full power "almost instantly pitches the nose up 20 degrees and locks it there", which is not the arcade "full power, let's go fast to the objective" feel they want. The cause was the speed-holding auto-trim: hands-off, all spare thrust became climb. Of the options offered (throttle-led trim, a fly-by-wire flight-path hold, a pitch-attitude hold, an arcade speed governor), the owner chose the recommendation: the flight-path hold in Assist and the throttle-led trim in Direct. Fixed-wing aircraft start in Direct, because the owner is considering removing Assist. The Swift keeps its 253 kt top speed. This replaces the auto-trim and damper parts of ADR 72's decisions; roll, rudder and the rest of ADR 72 stand.
 
 **AI decision.** In [`fixed-wing.ts`](../../src/shared/fixed-wing.ts):

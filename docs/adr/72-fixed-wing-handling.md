@@ -1,6 +1,6 @@
 # ADR 72 — Fixed-wing roll, automatic rudder and auto-trim
 
-**Superseded in part.** [ADR 73](73-throttle-led-trim-and-flight-path-hold.md) replaces the auto-trim and phugoid damper below with a throttle-led trim and an Assist flight-path hold. Roll, rudder and aileron fade stand.
+**Superseded in part.** [ADR 73](73-throttle-led-trim-and-flight-path-hold.md) replaced the auto-trim and phugoid damper below. In [ADR 76](76-fixed-wing-pitch-and-stall-recovery.md) the owner reversed the requirement to keep conventional speed stability. Automatic trim, roll, rudder and aileron fade stand.
 
 **Owner decision.** On 17 December 2026 the owner, a GA pilot, flight instructor and RC pilot, flew the Swift in Direct and reported that its roll was inconsistent and "almost seems more like a snap or stall" at high angles of attack. They also reported that holding forward stick to cruise fast is poor gameplay. The owner chose:
 - **Trim.** Trim follows the pilot automatically in both modes, with no manual trim control. The airplane keeps its speed stability, so the nose still drops by itself.

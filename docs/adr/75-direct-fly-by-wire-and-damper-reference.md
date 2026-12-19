@@ -1,5 +1,7 @@
 # ADR 75 — Fly-by-wire in Direct, and a steady phugoid damper reference
 
+**Follow-up approved.** [ADR 76](76-fixed-wing-pitch-and-stall-recovery.md) records the owner's decision on pitch and stall recovery. The [implementation brief](../flight-handling-investigation.md#implementation-brief) starts with this option.
+
 **Owner decision, 18 December 2026.** After flying [ADR 73](73-throttle-led-trim-and-flight-path-hold.md), the owner said "Go Fast" and acceleration feel good. They reported "weird oscillations when levelling out, stopping a turn, or making a power change." They asked for an investigation, and for an option to turn on fly-by-wire controls in Direct, since Assist already has them. They are considering removing Assist.
 
 **AI decision: what oscillated.** A scripted Swift in Direct reproduced the oscillations ([measurements](#measurements)). The damper's reference was the trim speed's rate of change, which the trim's steady-flight gate switches on and off with load factor. The damper's command depended on that rate, so it swung by the full level-flight acceleration and swung load factor with it. Load factor then flipped the gate again: a limit cycle of about 3 Hz. It showed only while the trim and the airspeed disagreed, as after a power change or a fast level-off. The damper's ±4° limit was sized at cruise speed, but at 250 kt the same angle gives almost four times the load factor.
