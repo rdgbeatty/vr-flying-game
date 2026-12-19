@@ -670,6 +670,173 @@ test('cutting power in Direct slows the Swift nearly level, and a pull-up settle
 
 const flightPath = (state: FixedWingState) => Math.asin(state.velocity[1] / speed(state));
 
+function cruise(archetype: FixedWingArchetype = 'swift') {
+  return spawnFixedWing({ id: archetype, archetype, heading: 0, position: [0, 3000, 0] }, definitionOf(archetype));
+}
+
+const wire = (throttle: number, pitch = 0): FlightCommand => ({ ...neutralFlight(throttle), pitch, flyByWire: true });
+
+test('an exhausted climb rounds off and stays discarded across small corrections and a power increase', () => {
+  const paths = [0, 0.024, 0.026].map(pulse => {
+    const state = cruise();
+    const power = state.throttle;
+    fly(state, 'swift', wire(power, 0.25), 2);
+    let minimumLoad = 1, minimumSpeed = Infinity, downRate = 0;
+    fly(state, 'swift', t => wire(power, t >= 13 && t < 13.1 ? pulse : 0), 14, t => {
+      if (t < 3) return;
+      minimumLoad = Math.min(minimumLoad, state.aero.loadFactor);
+      minimumSpeed = Math.min(minimumSpeed, knots(state));
+      downRate = Math.max(downRate, -degrees(state.angularVelocity[0]));
+    });
+    assert.ok(minimumLoad > 0.7 && minimumSpeed > 75 && downRate < 4, JSON.stringify({ minimumLoad, minimumSpeed, downRate }));
+    const slow = knots(state);
+    fly(state, 'swift', wire(1), 4);
+    assert.ok(knots(state) > slow + 18 && Math.abs(degrees(flightPath(state))) < 5);
+    return degrees(flightPath(state));
+  });
+  assert.ok(Math.max(...paths) - Math.min(...paths) < 1, paths.join(', '));
+});
+
+// 3a3b29b at the instant the pilot releases the stick after the idle stall below.
+function stalledSwift(): FixedWingState {
+  return {
+    ...cruise(), position: [0, 2889.940734377245, -2704.6107482158695],
+    velocity: [0, 9.19429937665754, -26.661246049835515],
+    orientation: [0.30802699137344314, 0, 0, 0.951377618291194],
+    angularVelocity: [0.08711275665697164, 0, 0], power: 3.5870836923591747e-60, throttle: 0,
+    trimSpeed: 37.28349043447445,
+    aero: { angleOfAttack: 0.29148144715183244, sideslip: 0, loadFactor: 0.9248465041926482,
+      stall: 'stalled', onRunway: false },
+  };
+}
+
+test('idle release unloads the stalled Swift without a second stall or a sustained dive', () => {
+  for (const saved of [true, false]) {
+    const state = saved ? stalledSwift() : cruise();
+    if (!saved) {
+      fly(state, 'swift', wire(0), 55);
+      let warned = false;
+      fly(state, 'swift', wire(0, 0.75), 4, () => {
+        if (state.aero.stall === 'approaching') warned = true;
+        if (state.aero.stall === 'stalled') assert.ok(warned);
+      });
+    }
+    assert.ok(state.aero.angleOfAttack >= aircraftDefinitions.swift.aerodynamics.criticalAngle);
+    const height = state.position[1];
+    let cleared = false, recovered = false;
+    fly(state, 'swift', wire(0), 30, t => {
+      if (state.aero.stall !== 'stalled') cleared = true;
+      if (cleared || t >= 1) assert.notEqual(state.aero.stall, 'stalled', `second stall at ${t}s`);
+      const loss = height - state.position[1];
+      if (Math.abs(t - 12) < 0.001) assert.ok(loss < 90, `lost ${loss} m at 12 s`);
+      if (!recovered && knots(state) >= 78 && knots(state) <= 90 && Math.abs(degrees(flightPath(state)) + 6) <= 2) {
+        assert.ok(loss < 115, `lost ${loss} m before glide`);
+        recovered = true;
+      }
+    });
+    assert.ok(recovered);
+  }
+});
+
+test('a small aft correction during recovery cannot capture the descent as a commanded dive', () => {
+  const state = stalledSwift();
+  fly(state, 'swift', wire(0), 6);
+  assert.ok(flightPath(state) < radians(-15));
+  fly(state, 'swift', wire(0, 0.04), 0.3);
+  fly(state, 'swift', wire(1), 10);
+  assert.ok(Math.abs(degrees(flightPath(state))) < 2);
+});
+
+test('level capture blends across 4° and switching out of fly-by-wire discards the target', () => {
+  for (const sign of [-1, 1]) {
+    const paths = [3.9, 4.1].map(angle => {
+      const state = cruise();
+      const gamma = radians(sign * angle), v = speed(state);
+      state.velocity = [0, v * Math.sin(gamma), -v * Math.cos(gamma)];
+      state.orientation = orientationFromEuler(pitch(state) + gamma, 0, 0);
+      fly(state, 'swift', wire(state.throttle), 5);
+      const path = degrees(flightPath(state));
+      fly(state, 'swift', neutralFlight(state.throttle), 1);
+      assert.equal(state.pathHold, undefined);
+      assert.equal(state.pathHoldTrim, undefined);
+      return path;
+    });
+    assert.ok(Math.abs(paths[1] - paths[0]) < 1, paths.join(', '));
+  }
+});
+
+test('the Trainer, Swift and Bomber accelerate level, glide at idle and settle after roll-out', () => {
+  for (const type of ['trainer', 'swift', 'bomber'] as const) {
+    for (const mode of ['Direct', 'fly-by-wire', 'Assist']) {
+      const start = () => ({ ...cruise(type), assist: mode === 'Assist' });
+      const command = (power: number) => mode === 'fly-by-wire' ? wire(power) : neutralFlight(power);
+      const label = `${type} ${mode}`;
+      const sprint = start(), initial = speed(sprint);
+      fly(sprint, type, command(1), 10);
+      assert.ok(speed(sprint) > initial + 5 && Math.abs(sprint.position[1] - 3000) < 3, label);
+      const glide = start();
+      fly(glide, type, command(0), 90);
+      assert.ok(Math.abs(speed(glide) - trimFor(definitionOf(type).aerodynamics).glideSpeed) < 2, label);
+      const turn = start();
+      const controls = command(turn.throttle);
+      fly(turn, type, t => ({ ...controls, roll: turn.assist ? (t < 5 ? 0.8 : 0) :
+        (t < 0.5 ? 0.4 : t >= 5 && t < 5.5 ? -0.4 : 0) }), 6.5);
+      fly(turn, type, controls, 10, () => assert.ok(Math.abs(degrees(turn.angularVelocity[0])) < 1, label));
+      if (mode === 'Direct') continue;
+      assert.ok(Math.abs(turn.position[1] - 3000) < 3, label);
+      const pass = start();
+      fly(pass, type, { ...controls, pitch: -0.25 }, 1.5);
+      const dive = flightPath(pass);
+      fly(pass, type, controls, 5);
+      assert.ok(dive < radians(-5) && Math.abs(flightPath(pass) - dive) < radians(1), label);
+    }
+  }
+});
+
+test('small Direct corrections at full throttle build progressively from center', () => {
+  let previous = 0;
+  for (let percent = 0; percent <= 5; percent++) {
+    const state = cruise();
+    fly(state, 'swift', { ...neutralFlight(1), pitch: percent / 100 }, 10);
+    const path = degrees(flightPath(state));
+    assert.ok(path >= previous && path - previous < 3, `${percent}% aft went from ${previous}° to ${path}°`);
+    previous = path;
+  }
+});
+
+test('North Field climb-out blends into normal pitch control without a pitch reversal', () => {
+  const { servicePoints, terrain } = maps['hollow-coast'];
+  const field = servicePoints.find(point => point.label === 'North Field');
+  assert.ok(field?.kind === 'runway');
+  const { runway } = field;
+  for (const mode of ['Direct', 'fly-by-wire', 'Assist']) {
+    const state = cruise();
+    state.assist = mode === 'Assist';
+    const flyByWire = mode === 'fly-by-wire' ? true as const : undefined;
+    const swift = aircraftDefinitions.swift;
+    state.position = [runway.x, runway.surface + swift.aerodynamics.gearHeight, runway.z + runway.length / 2 - 2];
+    state.orientation = orientationFromEuler(0, 0, 0);
+    state.velocity = [0, 0, 0];
+    state.power = 0;
+    state.aero.onRunway = true;
+    let released = false;
+    for (let tick = 0; tick < 40 / STEP; tick++) {
+      const height = state.position[1] - runway.surface;
+      const command = { ...neutralFlight(1), flyByWire, pitch: height < 5 ? 0.5 : height < 40 ? 0.1 : 0 };
+      assert.equal(stepFlight(state, command, swift, STEP, runway, terrain), false);
+      if (state.aero.onRunway || state.takeoff) continue;
+      assert.equal(height >= 100, state.assist, 'Assist releases by height, both Direct options by speed');
+      const nose = pitch(state);
+      fly(state, 'swift', command, 0.5, () => {
+        assert.ok(Math.abs(pitch(state) - nose) < radians(2), `nose dropped ${degrees(nose - pitch(state))}°`);
+      });
+      released = true;
+      break;
+    }
+    assert.ok(released);
+  }
+});
+
 test('in Direct, power changes and a fast level-off settle without a pitch buzz', () => {
   // Before ADR 75 the damper's reference switched with the trim's steady-flight gate, and the pitch rate chattered.
   const pitchRate = (state: FixedWingState) => degrees(Math.abs(state.angularVelocity[0]));
@@ -698,7 +865,7 @@ test('fly-by-wire in Direct holds the flight path the stick leaves, and height a
   fly(climb, 'swift', t => fbw({ ...neutralFlight(climb.throttle), pitch: t < 1.5 ? 0.3 : 0 }), 3);
   const held = flightPath(climb);
   assert.ok(held > radians(10), `${degrees(held).toFixed(1)}° after the pull`);
-  // Within five seconds: then the climb has slowed to best glide, and the glide protection gives it up.
+  // Hold the ordinary climb before the loss of speed starts to limit support.
   fly(climb, 'swift', fbw(neutralFlight(climb.throttle)), 5, () => {
     assert.ok(Math.abs(flightPath(climb) - held) < radians(1.5), `${degrees(flightPath(climb)).toFixed(1)}°`);
   });
@@ -714,7 +881,7 @@ test('fly-by-wire in Direct holds the flight path the stick leaves, and height a
   assert.equal(direct.pathHold, undefined, 'plain Direct has no path hold');
 });
 
-test('Assist holds the flight path the stick leaves, and level flight within 4° of level', () => {
+test('Assist holds the flight path the stick leaves and levels off near the horizon', () => {
   const climb = level('swift', 130, true);
   fly(climb, 'swift', t => ({ ...neutralFlight(climb.throttle), pitch: t < 1.5 ? 0.3 : 0 }), 3);
   const held = flightPath(climb);
@@ -738,7 +905,7 @@ test('Assist holds height hands-off in a banked turn', () => {
   assert.ok(Math.abs(state.position[1] - height) < 10, `height change ${(state.position[1] - height).toFixed(1)} m`);
 });
 
-test('Assist gives up a held climb, and level flight at idle, rather than slow below best-glide speed', () => {
+test('Assist gives up a held climb and level flight at idle with speed in reserve', () => {
   const glide = trimFor(definitionOf('swift').aerodynamics).glideSpeed;
   const climb = level('swift', 130, true);
   fly(climb, 'swift', t => ({ ...neutralFlight(climb.throttle), pitch: t < 2 ? 0.3 : 0 }), 2);

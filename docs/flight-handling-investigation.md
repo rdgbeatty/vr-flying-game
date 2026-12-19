@@ -1,12 +1,50 @@
 # What should the Swift do when I let go?
 
-Implementation brief and research · 19 December 2026 · Baseline `3a3b29b` · Approved in [ADR 76](adr/76-fixed-wing-pitch-and-stall-recovery.md) · Implementation pending
+Implementation brief and research · 19 December 2026 · Baseline `3a3b29b` · Approved in [ADR 76](adr/76-fixed-wing-pitch-and-stall-recovery.md) · [Implemented in ADR 77](adr/77-progressive-pitch-support.md)
 
 **Owner decision.** The owner reversed the requirement to preserve conventional speed stability. Keep the Direct roll and the fly-by-wire pitch that already feel good in ordinary flight. When a climb runs out of energy, let it round off. When the pilot adds power, accelerate along the path the airplane is flying now. Require a fresh pull to steepen it again. Give the pilot enough authority to stall, and make easing off reliably reduce the demand on the wing.
 
+## Implementation results
+
+[ADR 77](adr/77-progressive-pitch-support.md) records the tuning choices. These are 30 Hz simulation measurements using the scripts described below and [flight regressions](../tests/flight.test.ts). Headset feel remains open. The rest of the investigation describes the original release and experiments.
+
+### Released Swift climb
+
+The rows use the same spawn throttle and a 25% pull for two seconds. The minimums and peak rate cover 5–16 s with no pulse. The three paths at 20 s use no pulse, then 2.4% and 2.6% aft pulses at 15 s. Power goes to full at 16 s.
+
+| Controller | Lowest load | Lowest speed | Peak nose-down rate | Paths at 20 s | Spread |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Original | 0.44 g | 86.3 kt | 7.0°/s | 18.98°, 18.98°, −0.28° | 19.26° |
+| Only lower the remembered climb | 0.44 g | 86.3 kt | 7.0°/s | 2.62°, 2.60°, −0.28° | 2.90° |
+| ADR 77 | 0.83 g | 77.9 kt | 1.6°/s | 2.26°, 2.31°, 2.31° | 0.05° |
+
+The gentler transition spends about 8 kt more. With no pulse the Swift was climbing at 2.29° and doing 78.0 kt at power application. Four seconds later it was doing 99.4 kt. A fresh two-second 25% pull at 20 s brought the path back to 15.2° by 25 s. The level sprint still reached 179 kt in ten seconds.
+
+### Intentional stall
+
+The [saved state](../tests/flight.test.ts) is the original Swift immediately after 55 s at idle and 4 s at 75% aft in Direct fly-by-wire. The last row repeats the entire maneuver from spawn with ADR 77 active. All recoveries use centered stick and idle. Loss is relative to height at release. The comparison point is the first return to 78–90 kt with a 4–8° descent and normal stall indication.
+
+| Controller | Release speed / path | Second stall | Steepest descent | Loss at 12 s | Loss at comparison point | Speed / descent there |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| Original | 54.8 kt / +19.0° | 2.77 s | 22.5° | 70.8 m | 106.3 m at 17.1 s | 79.8 kt / 8.0° |
+| ADR 77, saved state | 54.8 kt / +19.0° | None | 22.0° | 74.5 m | 98.0 m at 16.0 s | 78.0 kt / 7.9° |
+| ADR 77, from spawn | 52.0 kt / +25.3° | None | 29.6° | 86.3 m | 91.7 m at 12.9 s | 78.7 kt / 8.0° |
+
+From the same stall, the new controller lost 3.7 m more at 12 s and about 8 m less by comparable glide. From spawn, the same held pull produced a steeper climb and a deeper recovery descent. Allow height for this check. A brief aft correction during recovery must leave the automatic descent out of the held target. A deliberate push can still set a descending pass.
+
+In a separate check, the Swift, Trainer and Bomber each flew 55 s at idle, then held full aft until the first stall and centered at idle for 20 s. In plain Direct, Direct fly-by-wire and Assist, all nine runs warned before crossing critical angle and returned to normal without a second stall.
+
+### Direct and departure
+
+Plain Direct at 0, 1, 2, 3, 4 and 5% aft gave 0.01°, 0.38°, 0.81°, 1.33°, 1.98° and 2.83° paths after ten seconds at full throttle. The original sweep reached 31.7°. The scripted Trainer pilot now uses more stick per degree of sight error to track range targets with the stronger damping around center.
+
+At North Field, the original plain Direct nose dropped from 12.2° to 7.5° in the half-second after release. With the blend, plain Direct released by speed at about 65 m and went from 3.15° to 2.52°. Direct fly-by-wire released by speed at 78 m and went from 7.92° to 7.96°. Assist released by height at 100 m and went from 13.85° to 13.49°. Check whether the earlier leveling in plain Direct leaves enough climb for the pilot.
+
+In the power-off Trainer approach fixture, all three modes touched down normally at 64.1–64.3 kt with 10% aft below 5 m. In a separate go-around from the same approach, full power and 25% aft below 10 m took the Trainer back through 25 m in all three modes. Minimum height was 6.8–7.3 m.
+
 ## Implementation brief
 
-**The next task is to implement and test this behavior.** The owner approved the direction after reviewing the investigation. No further interview is needed to revisit speed stability. The flight model can still have natural restoring moments and damping. A return to a particular airspeed is no longer a success criterion. Keep the existing Direct default, fly-by-wire opt-in, Assist, automatic trim without a manual control, Swift performance, roll and rudder. The owner hasn't selected final gains or approved a change of modes.
+**Original brief.** The owner approved the direction after reviewing the investigation. No further interview is needed to revisit speed stability. The flight model can still have natural restoring moments and damping. A return to a particular airspeed is no longer a success criterion. Keep the existing Direct default, fly-by-wire opt-in, Assist, automatic trim without a manual control, Swift performance, roll and rudder. The owner hasn't selected final gains or approved a change of modes.
 
 ### Where to work
 
@@ -59,7 +97,7 @@ These are 30 Hz scripted runs of the [fixed-wing step](../src/shared/fixed-wing.
 
 With Direct fly-by-wire enabled, pull 25% aft for 2 seconds, center, then select full power at 16 seconds. The hold captures a 16.8° climb. As speed falls, the nose drops from 20.3° at 7 seconds to 7.0° at 11 seconds. At the lightest point the Swift is at **89 kt, 0.44 g and about 1° angle of attack**. Angle of attack stays below 5.6° through the entire first 16 seconds. Warning begins at 12.8° and stall at 15.2°.
 
-The [path controller](../src/shared/fixed-wing.ts#L147-L168) reduces its permitted climb from 45° at 114 kt to level at 84.5 kt, then demands descent below that. For this particular 16.8° climb the restriction first bites at about 95.5 kt. Best glide is a [range optimum](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/04_afh_ch3.pdf#page=22). The Swift's nominal 1 g stall speed is 55.7 kt, and [critical angle of attack governs stall](https://www.faa.gov/sites/faa.gov/files/2022-01/Angle%20of%20Attack%20Awareness.pdf#page=2). The automatic push can feel more dramatic than the wing reaching its limit.
+The [path controller](https://github.com/rdgbeatty/vr-flying-game/blob/3a3b29b1754112608949c0713e54476421e6edc6/src/shared/fixed-wing.ts#L147-L168) reduces its permitted climb from 45° at 114 kt to level at 84.5 kt, then demands descent below that. For this particular 16.8° climb the restriction first bites at about 95.5 kt. Best glide is a [range optimum](https://www.faa.gov/sites/faa.gov/files/regulations_policies/handbooks_manuals/aviation/airplane_handbook/04_afh_ch3.pdf#page=22). The Swift's nominal 1 g stall speed is 55.7 kt, and [critical angle of attack governs stall](https://www.faa.gov/sites/faa.gov/files/2022-01/Angle%20of%20Attack%20Awareness.pdf#page=2). The automatic push can feel more dramatic than the wing reaching its limit.
 
 Moving the stick clears the stored target once pitch command exceeds about 2.5% in magnitude. **The speed restriction still acts on the current path under a held pull.** The pilot adds a pitching moment on top of this changing trim. That explains how a pilot can feel resistance followed by a sudden change in authority without a literal switch to manual flight at a particular speed.
 
@@ -77,13 +115,13 @@ This is a sensitivity test. It doesn't establish that a particular controller wi
 
 ### 3. Plain Direct has a separate sensitivity near center
 
-Start level, fly-by-wire off, select full power and hold the indicated input for 10 seconds. Flight paths at 0%, 2%, 3%, 4% and 5% aft were **0°, 2.4°, 9.6°, 24.4° and 31.7°**. Some increasing pitch is expected with sustained back pressure. The surprising part is how rapidly the assistance changes. [Throttle-led trim](../src/shared/fixed-wing.ts#L284-L299) fades out over the first 4% of command and the [damper](../src/shared/fixed-wing.ts#L214-L227) over the first 5%.
+Start level, fly-by-wire off, select full power and hold the indicated input for 10 seconds. Flight paths at 0%, 2%, 3%, 4% and 5% aft were **0°, 2.4°, 9.6°, 24.4° and 31.7°**. Some increasing pitch is expected with sustained back pressure. The surprising part is how rapidly the assistance changes. [Throttle-led trim](https://github.com/rdgbeatty/vr-flying-game/blob/3a3b29b1754112608949c0713e54476421e6edc6/src/shared/fixed-wing.ts#L284-L299) fades out over the first 4% of command and the [damper](https://github.com/rdgbeatty/vr-flying-game/blob/3a3b29b1754112608949c0713e54476421e6edc6/src/shared/fixed-wing.ts#L214-L227) over the first 5%.
 
 At 4% aft, disabling only held-stick trim following left the 24.4° climb unchanged. Keeping throttle-led trim active instead gave 10.3°. Keeping the damper fully active instead gave 4.0°. These were separate diagnostic changes. A permanently active damper could fight intentional maneuvers. This run implicates the loss of assistance near center more than the act of following trim.
 
 ### 4. Climb-out has its own pitch change
 
-At North Field on Hollow Coast, start from rest at the south end, full power, 50% aft to 5 m above the field, 10% to 40 m, then center. With no further pitch input the nose rose from 9.5° to 12.4° as speed built. **Both Direct options did this.** The [departure logic](../src/shared/fixed-wing.ts#L189-L227) still had trim speed at 130 kt and both normal pitch controllers were inactive.
+At North Field on Hollow Coast, start from rest at the south end, full power, 50% aft to 5 m above the field, 10% to 40 m, then center. With no further pitch input the nose rose from 9.5° to 12.4° as speed built. **Both Direct options did this.** The [departure logic](https://github.com/rdgbeatty/vr-flying-game/blob/3a3b29b1754112608949c0713e54476421e6edc6/src/shared/fixed-wing.ts#L189-L227) still had trim speed at 130 kt and both normal pitch controllers were inactive.
 
 At about 92 m and 142 kt the departure ended. Half a second later the nose in plain Direct had fallen to 7.5°. Fly-by-wire captured the 11.3° climb and stayed near 12° nose-up. If the reported pitch-up happens on departure, changing the normal trim follower alone would miss it. Test matching the incoming controller's initial trim to the current pitch moment and blending its authority in as the departure limits fade. Preserve the existing rotation and runway distances.
 
@@ -116,7 +154,7 @@ All three reached 179 kt after 10 seconds in a separate full-power run from leve
 
 1. **Isolate memory first.** Compare today's Direct fly-by-wire with a version that relinquishes a lost climb. Keep the rest identical. Check both sides of the small-input threshold and the 4° level capture. Verify that adding power never restores an abandoned climb.
 2. **Then soften intervention.** Limit automatic back pressure progressively as lift margin shrinks, considering bank, load, angle of attack and speed trend. Let the pilot keep pulling through warning. Preserve a prompt push to unload. Compare the same approach, flare, climbing turn and real stall from matched starting states. Reject a gentler nose motion if it routinely costs a runway or causes a second stall.
-3. **Evaluate the wing separately.** The [lift curve](../src/shared/fixed-wing.ts#L123-L132) flattens at critical angle and blends toward separated flow over 19°. At 2° beyond critical the Swift has lost only about 2% of peak lift coefficient. Try rising buffet audio or controller feedback approaching critical angle alongside the existing aileron fade. If a real stall still feels vague, test a modest airframe-specific pitching moment as separation grows. Avoid a scripted pitch kick or camera shake.
+3. **Evaluate the wing separately.** The [lift curve](https://github.com/rdgbeatty/vr-flying-game/blob/3a3b29b1754112608949c0713e54476421e6edc6/src/shared/fixed-wing.ts#L123-L132) flattens at critical angle and blends toward separated flow over 19°. At 2° beyond critical the Swift has lost only about 2% of peak lift coefficient. Try rising buffet audio or controller feedback approaching critical angle alongside the existing aileron fade. If a real stall still feels vague, test a modest airframe-specific pitching moment as separation grows. Avoid a scripted pitch kick or camera shake.
 4. **Protect ordinary gameplay.** Compare a level sprint, a shallow descending pass, roll-out with a gunner, go-around and accelerated stall. Include a Trainer and a heavy. Ask which version needed less correction, whether the pilot could predict the next two seconds, and which let them judge when to ease off. Log commanded pitch, actual path, stored and limited targets, angle of attack, speed, load, pitch rate and height. Score the pass and recovery as well as the smoothness.
 
 If the owner prefers a gradual natural drift even with ample speed, compare a third behavior that damps pitch rate and approximately balances lift without storing a path. Expect more correction in a bank or on a long pass. Keep roll assistance, the Direct default and the Swift's thrust separate from this choice. A permanent mode change would need an owner decision.

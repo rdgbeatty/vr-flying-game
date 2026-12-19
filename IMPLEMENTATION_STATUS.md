@@ -8,7 +8,10 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
-**Fixed-wing follow-up approved, implementation pending.** [ADR 76](docs/adr/76-fixed-wing-pitch-and-stall-recovery.md) reverses the speed-stability requirement. The ADR 73 and 75 checks below describe the current release. After the [pitch and stall recovery work](docs/flight-handling-investigation.md#implementation-brief), check that an unsustainable climb rounds off smoothly, adding power accelerates without restoring the climb, and a deliberate stall recovers without a second stall. The current 4° level capture and best-glide intervention are open to revision.
+- **Pitch and stall recovery ([ADR 77](docs/adr/77-progressive-pitch-support.md)).** In [practice](https://flight.ryanbeatty.net/?practice), fly the Swift with **Direct fly-by-wire** on, then compare Assist and plain Direct. [Measured tradeoffs](docs/flight-handling-investigation.md#implementation-results)
+  - **Climb and power.** Pull into a climb at cruise power for two seconds and center. Let the climb round off, then add full power. Does the Swift accelerate along the shallower path until you pull again? Repeat with a tiny aft correction before adding power.
+  - **Stall.** Start high with room to descend. At idle, slow into a glide and pull through warning to a stall. Ease off. Can you tell when the wing unloads? Check for a second stall, excessive height loss or a persistent dive.
+  - **Depart and land.** At North Field try a low fast departure and a steeper climb. Does plain Direct level too early? Check small corrections, a shallow descending pass, a go-around and a flare. Repeat with a Trainer and a Bomber.
 
 - **Fixed-wing handling (ADR 72).** Fly the Swift first, then each other fixed-wing airframe.
   - **Already flown, 18 December.** The Swift "feels much better to fly." The other airframes were not tried yet.
@@ -21,7 +24,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 - **Throttle-led trim and Assist flight-path hold (ADR 73).** Fixed-wing aircraft now start in Direct, and a takeoff needs a pull.
   - **Direct, full power.** In the Swift, level off after takeoff and go to full power hands-off. The nose should stay near the horizon while the speed builds past 200 kt toward about 250 kt, with no porpoise. Is that the "go fast to the objective" feel?
   - **Direct, power changes.** Pull back to cruise power, then idle, hands-off. The airplane should slow nearly level, then glide at idle. Climb with back stick and let go: the nose should ease back to level as the speed builds.
-  - **Assist.** Switch Assist on with the ASSIST switch. Pull into a climb or push into a dive and let go: Assist should hold that angle; within 4° of level it should level off. A banked turn hands-off should hold height. Hold a steep climb at cruise power: the nose should lower near best-glide speed rather than stall. Does Assist earn its place, or should it go?
+  - **Assist.** Switch Assist on with the ASSIST switch. Pull into a climb or push into a dive and let go: Assist should hold a sustainable angle and blend toward level between 5° and 3°. A banked turn hands-off should hold height. Hold a steep climb at cruise power: the climb should round off as speed falls. Does Assist earn its place, or should it go?
   - **Other airframes.** Try the Trainer and the Bomber in both modes. At full power they now reach about 142 and 147 kt level.
 
   - **Already flown, 18 December, third session.** "Go Fast" and acceleration felt good, but levelling out, rolling out of a turn and power changes oscillated. ADR 75 fixed a pitch buzz in the damper.
@@ -29,7 +32,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   [ADR 73](docs/adr/73-throttle-led-trim-and-flight-path-hold.md)
 - **Direct oscillations and fly-by-wire (ADR 75).**
   - **Direct.** Level off at full power, roll out of a turn at full power, and go to full power while still slowing after a power cut. The nose should settle without a buzz or a bounce.
-  - **Fly-by-wire.** Turn on **Direct fly-by-wire** on the crew screen's Comfort page, or under Controls and comfort on desktop. It resets when the page reloads. In Direct, a centered stick should hold the climb or dive angle you left, level off within 4° of level, and hold height in a turn, while roll stays Direct. Is this the control feel you want? If so, Assist may only need its bank hold.
+  - **Fly-by-wire.** Turn on **Direct fly-by-wire** on the crew screen's Comfort page, or under Controls and comfort on desktop. It resets when the page reloads. In Direct, a centered stick should hold a sustainable climb or dive, blend toward level near the horizon, and hold height in a turn, while roll stays Direct. Is this the control feel you want? If so, Assist may only need its bank hold.
 
   [ADR 75](docs/adr/75-direct-fly-by-wire-and-damper-reference.md)
 - **Scene counters (ADR 74).** Any headset session fills them in. Afterwards, check that `work.scene` and `work.gpuTimer` appear in the `headset-timing` events, and compare draws, uploads and program links in the slow reports with the smooth ones. [ADR 74](docs/adr/74-headset-scene-counters.md)
