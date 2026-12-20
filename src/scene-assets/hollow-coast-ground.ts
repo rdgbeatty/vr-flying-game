@@ -11,6 +11,7 @@ import {
 import {
   hollowCoastAprons, hollowCoastRiver, hollowCoastRoads, hollowCoastServicePoints,
 } from '../shared/terrain/hollow-coast-sites.ts';
+import { detailMetres, makeCoastDetail } from './hollow-coast-detail.ts';
 
 // Hollow Coast's ground: the colours of each terrain vertex, and a mask that paints roads, paving and the river into
 // the terrain material. Painting them in, rather than laying ribbons over the ground, leaves no coplanar surfaces to
@@ -101,43 +102,63 @@ let material: MeshBasicMaterial | undefined;
  */
 export function hollowCoastGroundMaterial() {
   if (material) return material;
-  const mask = makeMask();
+  const mask = makeMask(), detail = makeCoastDetail();
   material = new MeshBasicMaterial({ vertexColors: true });
   material.name = 'Hollow Coast ground';
   material.customProgramCacheKey = () => 'hollow-coast-ground';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       terrainMask: { value: mask }, terrainMaskOrigin: { value: maskOrigin }, terrainMaskSize: { value: maskSize },
-      paving: { value: paving }, riverWater: { value: riverWater },
+      paving: { value: paving }, riverWater: { value: riverWater }, terrainDetail: { value: detail },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
 uniform vec2 terrainMaskOrigin;
 uniform vec2 terrainMaskSize;
-varying vec2 vTerrainUv;`)
+varying vec2 vTerrainUv;
+varying vec3 vSurface;
+varying vec3 vWeights;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 vec4 terrainWorld = modelMatrix * vec4( transformed, 1.0 );
-vTerrainUv = ( terrainWorld.xz - terrainMaskOrigin ) / terrainMaskSize;`);
+vTerrainUv = ( terrainWorld.xz - terrainMaskOrigin ) / terrainMaskSize;
+vSurface = vec3( terrainWorld.xz / ${detailMetres.toFixed(1)}, terrainWorld.y );
+// Only water has more blue than red. Warm lowland soil gets furrows, warm upland stone gets strata.
+float warm = smoothstep( -0.01, 0.055, vColor.r - vColor.g );
+float upland = smoothstep( 80.0, 180.0, terrainWorld.y );
+vWeights = vec3( step( vColor.r, vColor.b ), warm * ( 1.0 - upland ) * smoothstep( 4.0, 14.0, terrainWorld.y ), warm * upland );`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform sampler2D terrainMask;
+uniform sampler2D terrainDetail;
 uniform vec3 paving;
 uniform vec3 riverWater;
-varying vec2 vTerrainUv;`)
-      // One texture read a pixel, the mask: a detail texture cost more frame time in IWER than it showed. Edges blend over about
-      // a metre and a half; at range the mask's mipmaps average thin roads away.
-      .replace('#include <color_fragment>', `vec2 cover = clamp( ( 0.50196 - texture2D( terrainMask, vTerrainUv ).rg ) * 24.0 + 0.5, 0.0, 1.0 );
+varying vec2 vTerrainUv;
+varying vec3 vSurface;
+varying vec3 vWeights;`)
+      // World coordinates keep both samples aligned across tile levels and the separate ocean mesh.
+      .replace('#include <color_fragment>', `vec2 edges = 0.50196 - texture2D( terrainMask, vTerrainUv ).rg;
+vec2 cover = clamp( edges * 24.0 + 0.5, 0.0, 1.0 );
+vec4 detail = texture2D( terrainDetail, vSurface.xy ) - 0.5;
+// Fade the repeating pattern into the regional colours at range. Fragment depth also works on the big ocean quads.
+float fade = clamp( 480.0 * gl_FragCoord.w - 0.18, 0.0, 1.0 );
+// Broken bedding lines give the steep walls a vertical scale even where the planar texture stretches.
+float strata = sin( vSurface.z * 0.36 + detail.g * 8.0 + detail.r * 3.0 );
+float grain = 0.62 * detail.r + 0.34 * detail.g + 0.48 * vWeights.y * detail.b + 0.14 * vWeights.z * strata;
+// A narrow darker bank follows the river mask.
+grain -= 0.28 * clamp( 1.0 + 6.0 * edges.y, 0.0, 1.0 );
+float relief = mix( grain, detail.a * 1.12, max( vWeights.x, cover.y ) );
+relief = mix( relief, 0.32 * detail.r, cover.x );
 vec3 terrainAlbedo = mix( vColor.rgb * vColor.rgb, riverWater, cover.y );
-diffuseColor.rgb *= mix( terrainAlbedo, paving, cover.x ) * ( vColor.a * ${lightScale.toFixed(2)} );`);
+diffuseColor.rgb *= mix( terrainAlbedo, paving, cover.x ) * ( vColor.a * ${lightScale.toFixed(2)} * ( 1.0 + fade * relief ) );`);
   };
   return material;
 }
 
 // --- Vertex colours -------------------------------------------------------------------------------------------------
 
-const lowGrass = new Color(0x7f9b55);
-const meadow = new Color(0x93aa62);
-const field = new Color(0xa7a76a);
+const lowGrass = new Color(0x729351);
+const meadow = new Color(0x8ba75e);
+const field = new Color(0xb4ad6b);
 const ploughed = new Color(0x9a8664);
 const forest = new Color(0x4d6a3e);
 const scrub = new Color(0x9c9668);

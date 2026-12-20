@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Mesh, Raycaster, Vector3 } from '@iwsdk/core';
+import { Mesh, Raycaster, RepeatWrapping, Vector3 } from '@iwsdk/core';
+import { makeCoastDetail } from '../src/scene-assets/hollow-coast-detail.ts';
 import { outerIsland } from '../src/scene-assets/outer-island.scene-asset.ts';
 import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
@@ -53,6 +54,30 @@ test('Outer Island terrain, water, and runway cover each site with one surface',
   // Sample all three islands and their straits, including shallow coastal terrain.
   for (let z = -1694.7; z < 1200; z += 71.1) {
     for (let x = -1632.3; x < 1891; x += 53.1) surfaceAt(x, z);
+  }
+});
+
+test('Hollow Coast detail tiles without sharp seams and averages back to the ground palette', () => {
+  const texture = makeCoastDetail();
+  assert.equal(texture.wrapS, RepeatWrapping);
+  assert.equal(texture.wrapT, RepeatWrapping);
+  assert.ok(texture.generateMipmaps);
+  const { data, width, height } = texture.image;
+  assert.ok(data instanceof Uint8Array);
+  for (let channel = 0; channel < 4; channel++) {
+    const at = (x: number, z: number) => data[(z * width + x) * 4 + channel];
+    let sum = 0, across = 0, down = 0, seamX = 0, seamZ = 0;
+    for (let z = 0; z < height; z++) for (let x = 0; x < width; x++) {
+      const value = at(x, z);
+      sum += value;
+      if (x) across += Math.abs(value - at(x - 1, z));
+      else seamX += Math.abs(value - at(width - 1, z));
+      if (z) down += Math.abs(value - at(x, z - 1));
+      else seamZ += Math.abs(value - at(x, height - 1));
+    }
+    assert.ok(Math.abs(sum / (width * height) - 128) < 8, 'neutral final mip level');
+    assert.ok(across + down > width * height, 'visible variation');
+    assert.ok(seamX * (width - 1) < 2 * across && seamZ * (height - 1) < 2 * down, 'edges blend like the interior');
   }
 });
 
