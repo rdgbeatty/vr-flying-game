@@ -43,7 +43,7 @@ export const hookGullyPoints: readonly Point[] = [[1900, -700], [1400, 0], [800,
 /** z where the Gorge starts and ends, south to north. */
 export const gorgeSpan = [700, -2700] as const;
 export const gorgeDepth = 300;
-const gorgeShoulder = 520, gorgeHalfWidth = 80, gorgeWall = 70;
+const gorgeShoulder = 520;
 export const table = { x: 1500, z: -3000, radius: 720, height: 360 } as const;
 export const millbridge = { x: 0, z: 1400, radius: 480 } as const;
 export const needles = { x: -4300, z: -2950, radius: 950 } as const;
@@ -68,7 +68,7 @@ export const hollowCoastPads = {
 } as const;
 
 // A natural shelf above the Gorge road, wide enough to settle onto in the Kestrel.
-export const gorgeLandingBench = { x: 200, z: -1000, radius: 46, height: 177 };
+export const gorgeLandingBench = { x: 244, z: -1000, radius: 46, height: 177 };
 
 // --- Noise --------------------------------------------------------------------------------------------------------
 
@@ -200,19 +200,35 @@ export class PathDistance {
   }
 }
 
-export const longValley = new PathDistance(catmull(longValleyPoints), 1400);
+// Let the river wander across its floodplain. Keep the crossings, town and depot tied to the authored course.
+const valleyAxis = catmull(longValleyPoints);
+export const longValley = new PathDistance(valleyAxis.map(([x, z]): Point => {
+  const room = smoothstep(40, 360, Math.min(Math.abs(z - 3540), Math.abs(z - 1400), Math.abs(z + 1800), Math.abs(z + 3950)));
+  const swing = 18 + 30 * smoothstep(700, 1100, z);
+  return [x + room * swing * fbm(x, z, 210, 3, 30), z];
+}), 1400);
 export const slot = new PathDistance(catmull(slotPoints), 1400);
 export const hookGully = new PathDistance(catmull(hookGullyPoints), 400);
 
 // The North Road runs from North Field east past the north side of the Table, then through a side canyon in the Slot
 // mesa to the relay in the Slot's bowl. The Pass Road climbs from Gull Field through Kite Pass to North Field.
-export const northRoad = catmull([[-1900, -4150], [-300, -3950], [900, -3780], [1600, -4120], [2350, -4020],
+export const northRoad = catmull([[-1870, -4160], [-300, -3950], [900, -3780], [1600, -4120], [2350, -4020],
   [2900, -3820], [3350, -3740], [3800, -3600]], 10);
-export const passRoad = catmull([[-4200, 2600], [-3700, 1500], [-3500, 300], [-3500, -1250], [-3700, -2300],
-  [-4300, -2950], [-3300, -3700], [-1900, -4150]], 10);
+export const passRoad = catmull([[-4100, 2600], [-3700, 1500], [-3500, 300], [-3500, -1250], [-3700, -2300],
+  [-4300, -2950], [-3300, -3700], [-1950, -4100]], 10);
 // The North Road bypass reaches the west gate of North Field by the eastern edge of the Needles.
-export const northBypass: readonly Point[] = [northRoad[4], [-1800, -3960], [-2460, -3890], [-3330, -3680],
-  [-3690, -3460], ...passRoad.slice(58, 69), [-2140, -4100]];
+export const northBypass: readonly Point[] = [northRoad[4], [-1640, -3860], [-1850, -3680], [-2120, -3670], [-2460, -3750], [-3330, -3680],
+  [-3690, -3460], ...passRoad.slice(58, 68), [-2140, -4100]];
+
+export const coastRoad = catmull([[-6500, 3300], [-4200, 3500], [-2300, 3600], [-1150, 3550], [300, 3300], [1700, 3050],
+  [3000, 2500]], 10);
+// The Valley Road starts on the east bank at the Coast Road junction. It takes gentler bends than the water.
+export const valleyRoad: Point[] = [coastRoad[31], ...valleyAxis.slice(15).map(([x, z], i): Point =>
+  [Math.max(x + 42, longValley.points[i + 15][0] + 36), z])];
+export const gullyTrack = [...catmull(hookGullyPoints, 10), valleyRoad[63]];
+export const passLink = catmull([passRoad[0], [-4050, 2690], [-4010, 2900], [-4010, 3290], coastRoad[11]], 6);
+export const gullLink: readonly Point[] = [passLink[15], [-4050, 3094], [-4122, 3094]];
+export const ridgeLink = catmull([coastRoad[49], [1550, 2820], [1560, 2690], [1628, 2680]], 6);
 
 // --- Height function ----------------------------------------------------------------------------------------------
 
@@ -226,6 +242,11 @@ function interpolate(value: number, xs: readonly number[], ys: readonly number[]
 
 /** The river's height along the Long Valley, by z. */
 export const valleyFloor = (z: number) => interpolate(-z, [-4200, -1400, 1500, 3000, 5200], [12, 55, 95, 115, 125]);
+/** Half-width in metres, shared by the channel, moving map and surface mask. */
+export function riverHalfWidth(z: number) {
+  return 10 + 4 * valueNoise(0, z, 170, 41) + 2 * valueNoise(0, z, 65, 42) +
+    3 * smoothstep(750, 2000, z) + 16 * smoothstep(3540, 3650, z);
+}
 const slotFloor = (z: number) => interpolate(-z, [-2150, 3600], [70, 105]);
 export const coastZ = (x: number) => 3950 + 260 * Math.sin(x / 1300) + 110 * Math.sin(x / 430 + 1);
 
@@ -234,25 +255,35 @@ function carve(h: number, d: number, floor: number, halfWidth: number, wall: num
   return Math.min(h, floor + (h - floor) * smoothstep(halfWidth, halfWidth + wall, d));
 }
 
-/** 1 on a runway or apron and its levelled shoulder, falling to 0 over 30 m beyond. Roads leave these as they are. */
-function onAirfield(x: number, z: number) {
-  let paved = 0;
-  for (const runway of Object.values(hollowCoastRunways)) {
-    for (const [cx, cz, halfX, halfZ] of [[runway.x, runway.z, runway.width / 2 + 40, runway.length / 2 + 60],
-      [runway.apron.x, runway.apron.z, runway.apron.width / 2, runway.apron.length / 2]]) {
-      const outside = Math.hypot(Math.max(Math.abs(x - cx) - halfX, 0), Math.max(Math.abs(z - cz) - halfZ, 0));
-      paved = Math.max(paved, 1 - smoothstep(0, 30, outside));
-    }
-  }
-  return paved;
+// Loose rock spreads out at the foot, steeper exposed faces break at a ledge, and the rim rolls back
+// into the upland. Sample the two banks independently so the spurs and recesses do not mirror one another.
+function canyon(x: number, z: number, h: number, d: number, floor: number, width: number) {
+  if (d > 380 || h <= floor) return h;
+  const spur = fbm(x, z, 245, 3, 31);
+  const toe = width + 30 * spur;
+  // Hard rock at the depot narrows the Gorge, keeping its approaches sheltered from a cross-valley pass.
+  const narrows = smoothstep(560, 40, Math.abs(z + 1800)) * smoothstep(1000, 600, Math.abs(x - 380));
+  const run = (d - toe) * (1 + 0.95 * narrows);
+  floor = Math.min(h, floor + 3 * smoothstep(30, toe, d) * (1 + spur));
+  if (run <= 0) return floor;
+  const face = run + smoothstep(0, 50, run) * (38 * fbm(x, z, 135, 3, 32) + 10 * valueNoise(x, z, 42, 33));
+  const talus = smoothstep(0, 68, run);
+  const lower = smoothstep(24, 82, face);
+  const upper = smoothstep(72, 135, face + 32 * valueNoise(x, z, 185, 34));
+  const rim = smoothstep(88, 195, face);
+  return floor + (h - floor) * (0.13 * talus + 0.39 * lower + 0.3 * upper + 0.18 * rim);
 }
 
-function flatten(h: number, x: number, z: number, cx: number, cz: number, halfX: number, halfZ: number,
-  height: number, margin: number) {
-  const outside = Math.hypot(Math.max(Math.abs(x - cx) - halfX, 0), Math.max(Math.abs(z - cz) - halfZ, 0));
-  if (outside >= margin) return h;
-  const blend = 1 - smoothstep(0, margin, outside);
-  return h * (1 - blend) + height * blend;
+const fields = Object.values(hollowCoastRunways);
+const clearings = [...Object.values(hollowCoastPads), gorgeLandingBench];
+
+/** Distance beyond the combined runway safety area and apron, including a grid cell under the apron edges. */
+function fieldDistance(x: number, z: number, field: typeof fields[number]) {
+  const { apron } = field;
+  return Math.min(
+    Math.hypot(Math.max(0, Math.abs(x - field.x) - field.width / 2 - 40), Math.max(0, Math.abs(z - field.z) - field.length / 2 - 60)),
+    Math.hypot(Math.max(0, Math.abs(x - apron.x) - apron.width / 2), Math.max(0, Math.abs(z - apron.z) - apron.length / 2)) - 16,
+  );
 }
 
 /** How far outside the authored terrain area a point lies, in metres. */
@@ -298,7 +329,7 @@ function ground(x: number, z: number, graded: number): number {
     const edge = dSlot + 260 * fbm(x, z, 600, 3, 18);
     const rim = smoothstep(1100, 1020, edge);
     if (rim > 0) {
-      const mesa = (330 + 14 * fbm(x, z, 400, 3, 19)) * rim * smoothstep(2350, 2100, z + 150 * fbm(x, z, 500, 2, 20));
+      const mesa = (330 + 52 * fbm(x, z, 400, 4, 19)) * rim * smoothstep(2350, 2100, z + 150 * fbm(x, z, 500, 2, 20));
       h = Math.max(h, mesa);
     }
   }
@@ -307,9 +338,6 @@ function ground(x: number, z: number, graded: number): number {
     const dTable = toTable + 110 * fbm(x, z, 350, 3, 21);
     h = Math.max(h, (table.height + 6 * fbm(x, z, 200, 3, 22)) * smoothstep(table.radius + 60, table.radius, dTable));
   }
-
-  const dGully = hookGully.distance(x, z);
-  if (dGully < hookGully.cap) h = carve(h, dGully, 150, 110, 260);
 
   // Through the range the Long Valley is a wide shoulder at gorgeDepth above the river, raised where the range is low,
   // with the narrow inner gorge cut into it. Elsewhere it is a shallow valley that opens into Millbridge's basin.
@@ -321,35 +349,50 @@ function ground(x: number, z: number, graded: number): number {
     span = smoothstep(gorgeSpan[0] + 700, gorgeSpan[0], zz) * smoothstep(gorgeSpan[1] - 700, gorgeSpan[1], zz);
   }
   if (span > 0) {
-    const shoulder = floor + gorgeDepth + 14 * fbm(x, z, 260, 3, 23);
+    const shoulder = floor + gorgeDepth + 72 * fbm(x, z, 320, 4, 23) + 26 * valueNoise(x, z, 80, 35);
     const raised = Math.max(h, shoulder * smoothstep(1150, 750, dValley + 220 * fbm(x, z, 500, 3, 25)));
     h = h * (1 - span) + raised * span;
     const benched = shoulder + (h - shoulder) * smoothstep(gorgeShoulder, gorgeShoulder + 450, dValley);
     h = h * (1 - span) + Math.min(h, benched) * span;
   }
   if (dValley < 1100) {
-    const basin = 150 + 420 * Math.exp(-((x - millbridge.x) ** 2 + (z - millbridge.z) ** 2) / 520 ** 2);
-    h = carve(h, dValley, floor, basin * (1 - span) + gorgeHalfWidth * span, 230 * (1 - span) + gorgeWall * span);
-    // The river channel, a few metres below the valley floor.
-    h = carve(h, dValley, floor - 3, 7, 16);
+    const basin = 130 + 65 * fbm(x, z, 330, 3, 36) + 420 * Math.exp(-((x - millbridge.x) ** 2 + (z - millbridge.z) ** 2) / 520 ** 2);
+    const valley = carve(h, dValley, floor, basin, 280);
+    h = valley + span * (canyon(x, z, h, dValley, floor, 73) - valley);
+    // Fill low spots in the headwaters so the river can drain south, then cut its bed and banks.
+    if (z < -3000 && dValley < 160) h = Math.max(h, floor * smoothstep(160, 45, dValley));
+    if (dValley < 70) h = carve(h, dValley, Math.min(floor, h) - 1.5, riverHalfWidth(z), 21 + 11 * valueNoise(x, z, 130, 37));
   }
-  if (dSlot < 160) h = carve(h, dSlot, slotFloor(z), 100, 55);
+  h = canyon(x, z, h, dSlot, slotFloor(z), 87);
 
-  for (const runway of Object.values(hollowCoastRunways)) {
-    h = flatten(h, x, z, runway.x, runway.z, runway.width / 2 + 40, runway.length / 2 + 60, runway.height, 220);
-    const { apron } = runway;
-    h = flatten(h, x, z, apron.x, apron.z, apron.width / 2, apron.length / 2, runway.height, 120);
-  }
-  for (const pad of Object.values(hollowCoastPads)) {
-    h = flatten(h, x, z, pad.x, pad.z, pad.radius, pad.radius, pad.height, 60);
+  // Cut the tributary through the raised shoulder too, descending continuously into Millbridge.
+  const dGully = hookGully.distance(x, z);
+  if (dGully < hookGully.cap) {
+    const bed = 57 + 93 * smoothstep(1250, -700, z);
+    h = carve(h, dGully, bed, 65 + 36 * fbm(x, z, 200, 3, 38), 275);
   }
 
-  const bench = gorgeLandingBench;
-  h = flatten(h, x, z, bench.x, bench.z, bench.radius, bench.radius, bench.height, 32);
+  let paved = 0;
+  for (const field of fields) {
+    if (Math.abs(x - field.x) > 600 || Math.abs(z - field.z) > 950) continue;
+    const d = fieldDistance(x, z, field);
+    // A common terrace for runways and hangars. Longer fills carry the grade into the hillside.
+    const run = Math.min(400, 210 + 3 * Math.abs(h - field.height) + 55 * valueNoise(x, z, 240, 39));
+    h = field.height + (h - field.height) * smoothstep(0, run, d);
+    paved = 1 - smoothstep(0, 35, d);
+  }
+  for (const pad of clearings) {
+    const d = Math.hypot(x - pad.x, z - pad.z) - pad.radius - 8;
+    if (d < 160) {
+      const run = 105 + 40 * fbm(x, z, 170, 2, 40);
+      const bank = pad === gorgeLandingBench ? smoothstep(58, 90, dValley) : 1;
+      h += (pad.height - h) * (1 - smoothstep(0, run, d)) * bank;
+      paved = Math.max(paved, 1 - smoothstep(0, 28, d));
+    }
+  }
 
   if (graded) {
-    const paved = onAirfield(x, z);
-    for (let i = 0; i < graded; i++) h = roadBeds[i].grade(h, x, z, paved);
+    for (let i = 0; i < graded; i++) h = roadBeds[i].grade(h, x, z, paved, dValley);
   }
 
   const sea = smoothstep(-60, 160, -inland);
@@ -371,7 +414,7 @@ class RoadBed {
   private readonly halfWidth: number;
 
   /** `graded`: the road beds already cut, which this one meets at their level. */
-  constructor(points: readonly Point[], halfWidth: number, maxGrade: number, graded: number) {
+  constructor(points: readonly Point[], halfWidth: number, maxGrade: number, graded: number, reach = 230) {
     this.halfWidth = halfWidth;
     const dense: Point[] = [points[0]];
     for (let i = 1; i < points.length; i++) {
@@ -379,7 +422,7 @@ class RoadBed {
       const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / roadStep));
       for (let k = 1; k <= steps; k++) dense.push([ax + (bx - ax) * k / steps, az + (bz - az) * k / steps]);
     }
-    this.path = new PathDistance(dense, roadReach);
+    this.path = new PathDistance(dense, reach);
     const lengths = dense.map((p, i) => i ? Math.hypot(p[0] - dense[i - 1][0], p[1] - dense[i - 1][1]) : 0);
     const cut = (heights: number[]) => {
       for (let i = 1; i < heights.length; i++) heights[i] = Math.min(heights[i], heights[i - 1] + maxGrade * lengths[i]);
@@ -397,26 +440,33 @@ class RoadBed {
       return sum / count;
     }));
     // On an airfield the road keeps the levelled ground and leaves it on an embankment no steeper than the road.
-    dense.forEach(([x, z], i) => { if (onAirfield(x, z) > 0) heights[i] = ground(x, z, graded); });
+    dense.forEach(([x, z], i) => {
+      for (const field of fields) if (fieldDistance(x, z, field) <= 0) heights[i] = field.height;
+    });
     for (let i = 1; i < heights.length; i++) heights[i] = Math.max(heights[i], heights[i - 1] - maxGrade * lengths[i]);
     for (let i = heights.length - 2; i >= 0; i--) heights[i] = Math.max(heights[i], heights[i + 1] - maxGrade * lengths[i + 1]);
     this.heights = Float64Array.from(heights);
   }
 
-  grade(h: number, x: number, z: number, paved: number) {
+  grade(h: number, x: number, z: number, paved: number, river: number) {
     const d = this.path.distance(x, z);
-    if (d >= roadReach) return h;
+    if (d >= this.path.cap) return h;
     const i = this.path.nearest, t = this.path.along(x, z);
     const bed = this.heights[i] + (this.heights[i + 1] - this.heights[i]) * t;
-    const blend = smoothstep(this.halfWidth, this.halfWidth + 25 + 0.7 * Math.abs(h - bed), d) +
-      (1 - smoothstep(20, 45, longValley.distance(x, z))) + paved;
+    const blend = smoothstep(this.halfWidth, Math.min(this.path.cap, this.halfWidth + 45 + 0.8 * Math.abs(h - bed)), d) +
+      (1 - smoothstep(10, 27, river)) + paved;
     return blend >= 1 ? h : bed + (h - bed) * blend;
   }
 }
 
-const roadStep = 10, roadReach = 230;
+const roadStep = 10;
 const roadBeds: RoadBed[] = [];
-for (const road of [northRoad, northBypass]) roadBeds.push(new RoadBed(road, 9, 0.06, roadBeds.length));
+for (const road of [northRoad, northBypass, passRoad, coastRoad, passLink, ridgeLink, gullyTrack]) {
+  roadBeds.push(new RoadBed(road, 23, 0.06, roadBeds.length));
+}
+
+// Keep the narrow riverside shelf clear of the cliff above it.
+roadBeds.push(new RoadBed(valleyRoad, 27, 0.06, roadBeds.length, 64));
 
 /** The solid surface the simulation flies over: the ground, or the sea's surface at 0 m. */
 export const hollowCoastTerrain: TerrainDefinition = {

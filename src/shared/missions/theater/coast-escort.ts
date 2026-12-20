@@ -13,7 +13,9 @@ const gully = road('Gully Track');
 
 const gull: Waypoint = { label: 'Gull Field', position: ground(-4220, 3280) };
 const ferris: Waypoint = { label: 'Camp Ferris', position: ground(-120, -650) };
-const convoy = [gull.position, ...coast.slice(10, 21), ...valley.slice(15, 124), ferris.position];
+// Valley Road begins at coast[31]. Follow the bridge and the new airfield link into that junction.
+const toCamp = [...valley.slice(0, 110), ferris.position];
+const convoy = [gull.position, ...coast.slice(10, 31), ...toCamp];
 
 export const coastAmbushes = [
   { id: 'east', progress: 0.33 },
@@ -24,10 +26,10 @@ export const coastAmbushes = [
 
 const routes: TheaterData['routes'] = {
   convoy,
-  east: [...coast.slice(20, 41).reverse(), ...valley.slice(15, 124), ferris.position],
-  pass: [...pass.slice(0, 11).reverse(), coast[10], ...coast.slice(11, 21), ...valley.slice(15, 124), ferris.position],
-  gully: [...gully, ...valley.slice(78, 124), ferris.position],
-  gorge: [...valley.slice(123, 158).reverse(), ferris.position],
+  east: [...coast.slice(32, 41).reverse(), ...toCamp],
+  pass: [...pass.slice(1, 9).reverse(), ...road('Pass Road link'), ...coast.slice(12, 31), ...toCamp],
+  gully: [...gully, ...toCamp.slice(64)],
+  gorge: [...valley.slice(109, 144).reverse(), ferris.position],
 };
 const sites = Object.fromEntries(coastAmbushes.map(({ id }, index) => [id, {
   label: ['Coastal plain patrol', 'Pass Road patrol', 'Hook Gully patrol', 'Gorge patrol'][index], position: routes[id][0],

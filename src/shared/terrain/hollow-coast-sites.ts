@@ -1,17 +1,17 @@
 import { airstrip } from '../runway.ts';
 import type { ServicePoint } from '../maps.ts';
 import type { Point } from './shapes.ts';
-import { gridSpacing, type Obstacle } from './index.ts';
+import { antiDiagonal, gridSpacing, type Obstacle } from './index.ts';
 import {
-  catmull, coastZ, PathDistance, hollowCoastGround, hollowCoastPads, hollowCoastRunways, hollowCoastTerrain, hookGullyPoints, longValley, longValleyPoints,
-  millbridge, needles, northBypass, northRoad, passRoad, valleyFloor,
+  coastRoad, coastZ, gullLink, gullyTrack, hollowCoastPads, hollowCoastRunways, hollowCoastTerrain, longValley,
+  millbridge, needles, northBypass, northRoad, passLink, passRoad, PathDistance, ridgeLink, riverHalfWidth, valleyFloor, valleyRoad,
 } from './hollow-coast.ts';
 
 // What stands on Hollow Coast: airfields, helipads, roads, the town, the Needles and the landmarks. Each solid is a
 // 9.1 obstacle volume. The scenery draws exactly these volumes (tests/scenery.test.ts).
 
 const samples = new Map<string, number>();
-/** The bilinear ground under a point, as the simulation's 16 m grid samples it. */
+/** Sample the same triangles as Terrain without building entire tiles for sparse scenery. */
 function ground(x: number, z: number) {
   const left = Math.floor(x / gridSpacing) * gridSpacing, top = Math.floor(z / gridSpacing) * gridSpacing;
   const u = (x - left) / gridSpacing, v = (z - top) / gridSpacing;
@@ -23,7 +23,10 @@ function ground(x: number, z: number) {
   };
   const a = h(left, top), b = h(left + gridSpacing, top), c = h(left, top + gridSpacing);
   const d = h(left + gridSpacing, top + gridSpacing);
-  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+  if (antiDiagonal(left / gridSpacing, top / gridSpacing)) {
+    return u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d);
+  }
+  return v <= u ? a + u * (b - a) + v * (d - b) : a + v * (c - a) + u * (d - c);
 }
 
 /** Lowest and highest ground under a rectangle, sampled every few metres. */
@@ -88,13 +91,6 @@ export interface Road {
   points: readonly Point[];
 }
 
-const valleyCourse = catmull(longValleyPoints);
-const offset = (points: readonly Point[], dx: number): Point[] => points.map(([x, z]) => [x + dx, z]);
-const valleyRoad = offset(valleyCourse, 40);
-const gullyTrack = [...catmull(hookGullyPoints, 10), valleyRoad[77]];
-const coastRoad = catmull([[-6500, 3300], [-4200, 3500], [-2300, 3600], [-1150, 3550], [300, 3300], [1700, 3050],
-  [3000, 2500]], 10);
-
 /** Millbridge's streets: a grid, broken where it meets the river except along the main street to the bridge. */
 function streets(): Road[] {
   const out: Road[] = [];
@@ -116,7 +112,11 @@ function streets(): Road[] {
     for (let s = 0; s <= length; s += 8) {
       const p: Point = [from[0] + (to[0] - from[0]) * s / length, from[1] + (to[1] - from[1]) * s / length];
       // Streets stay on the basin floor, off the river and the valley walls.
-      const level = Math.abs(hollowCoastGround(p[0], p[1]) - valleyFloor(p[1])) < 9;
+      const [x, z] = p;
+      const y = ground(x, z);
+      const level = Math.abs(y - valleyFloor(z)) < 5 &&
+        Math.max(Math.abs(ground(x + 8, z) - y), Math.abs(ground(x - 8, z) - y),
+          Math.abs(ground(x, z + 8) - y), Math.abs(ground(x, z - 8) - y)) <= 1;
       if (level && (bridge || longValley.distance(p[0], p[1]) > 24)) run.push(p);
       else if (run.length) {
         if (run.length > 1) out.push({ name, width: 8, points: run });
@@ -132,7 +132,9 @@ export const hollowCoastRoads: readonly Road[] = [
   { name: 'Coast Road', width: 9, points: coastRoad },
   { name: 'Valley Road', width: 8, points: valleyRoad },
   { name: 'Pass Road', width: 8, points: passRoad },
-  { name: 'Pass Road link', width: 8, points: [passRoad[0], coastRoad[10]] },
+  { name: 'Pass Road link', width: 8, points: passLink },
+  { name: 'Gull Field link', width: 7, points: gullLink },
+  { name: 'Ridge Strip link', width: 7, points: ridgeLink },
   { name: 'North Road', width: 8, points: northRoad },
   { name: 'North Road bypass', width: 8, points: northBypass },
   { name: 'Gully Track', width: 5, points: gullyTrack },
@@ -140,15 +142,18 @@ export const hollowCoastRoads: readonly Road[] = [
 ];
 
 /** The river runs down the Long Valley to the sea. */
-export const hollowCoastRiver: { width: number; points: readonly Point[] } = { width: 16, points: valleyCourse };
+export const hollowCoastRiver = {
+  points: longValley.points,
+  halfWidths: longValley.points.map(([, z]) => riverHalfWidth(z)),
+};
 
 function riverBank(side: number): Point[] {
-  const { points, width } = hollowCoastRiver;
+  const { points, halfWidths } = hollowCoastRiver;
   return points.map(([x, z], index) => {
     const before = points[Math.max(0, index - 1)];
     const after = points[Math.min(points.length - 1, index + 1)];
     const dx = after[0] - before[0], dz = after[1] - before[1];
-    const offset = side * width / (2 * Math.hypot(dx, dz));
+    const offset = side * halfWidths[index] / Math.hypot(dx, dz);
     return [x - dz * offset, z + dx * offset];
   });
 }
@@ -169,14 +174,18 @@ export const hollowCoastAprons: readonly { x: number; z: number; width: number; 
   { x: -1945, z: -4180, width: 52, length: 300 }, { x: -1852, z: -4150, width: 50, length: 300 },
 ];
 
-/** Where a road crosses the river, the point on the road nearest the river's course. */
-function crossing(points: readonly Point[]) {
-  let best = points[0], distance = Infinity;
-  for (const p of points) {
-    const d = longValley.distance(p[0], p[1]);
-    if (d < distance) [best, distance] = [p, d];
+/** Find the crossing between samples. Road vertices can be more than 100 m apart. */
+function crossing(points: readonly Point[]): Point {
+  for (let i = 1; i < points.length; i++) {
+    const [x, z] = points[i - 1], dx = points[i][0] - x, dz = points[i][1] - z;
+    const steps = Math.ceil(Math.hypot(dx, dz));
+    if (longValley.distance(x, z) > steps) continue;
+    for (let k = 0; k <= steps; k++) {
+      const px = x + dx * k / steps, pz = z + dz * k / steps;
+      if (longValley.distance(px, pz) < 0.5) return [px, pz];
+    }
   }
-  return best;
+  throw new Error('Missing Hollow Coast bridge crossing');
 }
 
 // --- Solids -------------------------------------------------------------------------------------------------------
@@ -293,7 +302,7 @@ function landmarks(): Obstacle[] {
 
 /** Covered bridges where the main street and the North Road cross the river, and the Coast Road's open bridge. */
 export const hollowCoastBridges = (() => {
-  const main = crossing(Array.from({ length: 31 }, (_, i): Point => [millbridge.x - 60 + i * 4, millbridge.z]));
+  const main = [millbridge.x, millbridge.z];
   const north = crossing(northRoad);
   const coast = crossing(coastRoad);
   return [

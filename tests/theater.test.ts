@@ -6,8 +6,10 @@ import { maps } from '../src/shared/maps.ts';
 import { gunRange } from '../src/shared/weapons.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import {
-  catmull, gorgeSpan, hollowCoastArea, hollowCoastGround, hollowCoastPads, hollowCoastRunways, longValleyPoints, needles, table,
+  catmull, gorgeLandingBench, gorgeSpan, hollowCoastArea, hollowCoastGround, hollowCoastPads, hollowCoastRunways,
+  longValley, longValleyPoints, needles, table,
 } from '../src/shared/terrain/hollow-coast.ts';
+import { hollowCoastBridges, hollowCoastRoads } from '../src/shared/terrain/hollow-coast-sites.ts';
 import { createHollowCoastTerrain } from '../src/client/terrain-view.ts';
 import { hollowCoastFar } from '../src/client/map-scenery.ts';
 
@@ -50,7 +52,11 @@ test('Hollow Coast keeps the approved layout\'s area, ceiling, heights and airfi
       assert.equal(terrain.heightAt(runway.x + dx * runway.width / 2, runway.z + dz * runway.length / 2), runway.height);
     }
   }
-  for (const pad of Object.values(hollowCoastPads)) assert.equal(terrain.heightAt(pad.x, pad.z), pad.height);
+  for (const pad of [...Object.values(hollowCoastPads), gorgeLandingBench]) {
+    for (const dx of [-16, 0, 16]) for (const dz of [-16, 0, 16]) {
+      assert.equal(terrain.heightAt(pad.x + dx, pad.z + dz), pad.height);
+    }
+  }
   assert.deepEqual(coast.servicePoints.map(({ kind, label, friendly }) => [kind, label, friendly]), [
     ['runway', 'Gull Field', true], ['runway', 'Ridge Strip', true], ['runway', 'North Field', false],
     ['helipad', 'Gull Field helipad', true], ['helipad', 'Ridge Strip helipad', true],
@@ -60,6 +66,29 @@ test('Hollow Coast keeps the approved layout\'s area, ceiling, heights and airfi
   // The free flight starts clear of the ground and over the sea, south of Gull Field.
   const { position } = mission('coast-flight').spawn;
   assert.ok(position[1] > terrain.heightAt(position[0], position[2]) + 100);
+});
+
+test('Hollow Coast roads stay on gentle grades across the full pavement, with bridges over the river', () => {
+  for (const bridge of hollowCoastBridges) {
+    assert.ok(longValley.distance(bridge.x, bridge.z) < 1, bridge.name);
+  }
+  for (const { name, width, points } of hollowCoastRoads) {
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1], dx = points[i][0] - ax, dz = points[i][1] - az;
+      const length = Math.hypot(dx, dz), steps = Math.ceil(length / 2);
+      // The nominal 6% bed can be steeper on individual triangles at junctions and riverbanks.
+      for (const offset of [-width / 2, 0, width / 2]) {
+        const x = ax - offset * dz / length, z = az + offset * dx / length;
+        let previous = terrain.heightAt(x, z);
+        for (let k = 1; k <= steps; k++) {
+          const y = terrain.heightAt(x + dx * k / steps, z + dz * k / steps);
+          const grade = Math.abs(y - previous) * steps / length;
+          if (y <= 0 || grade > 0.15) assert.fail(`${name} segment ${i} at ${k}/${steps}, height ${y}, grade ${grade}`);
+          previous = y;
+        }
+      }
+    }
+  }
 });
 
 test('every Hollow Coast flight boundary has at least a kilometre of open water inside it', () => {

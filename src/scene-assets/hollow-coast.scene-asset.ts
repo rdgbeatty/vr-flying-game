@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture,
+  AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture,
   Float32BufferAttribute, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, PlaneGeometry, Quaternion, RGBAFormat, SRGBColorSpace, Sprite, SpriteMaterial, Vector3,
+  MeshLambertMaterial, Quaternion, RGBAFormat, SRGBColorSpace, Sprite, SpriteMaterial, Vector3,
 } from '@iwsdk/core';
 import type { ServicePoint } from '../shared/maps.ts';
 import type { Obstacle } from '../shared/terrain/index.ts';
@@ -9,14 +9,13 @@ import {
   fbm, hollowCoastArea, hollowCoastGround, longValley, millbridge, PathDistance, slot,
 } from '../shared/terrain/hollow-coast.ts';
 import {
-  airfieldWindsocks, hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads, hollowCoastServicePoints, padDeck,
+  airfieldWindsocks, hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads, hollowCoastServicePoints, padDeck, runwaySurface,
 } from '../shared/terrain/hollow-coast-sites.ts';
 import { terrainNoise, terrainSeed } from '../shared/terrain/shapes.ts';
 
 // Hollow Coast's scenery. Every solid is drawn from its 9.1 obstacle volume: a unit box or cylinder scaled to the
 // volume in an instanced mesh whose `userData.obstacles` lists the obstacle id of each instance. tests/scenery.test.ts
-// checks that each drawn solid matches its volume exactly. Runways and helipads are flat decals over ground the terrain
-// material already paints as paving, so where depth precision runs out at range the two look the same.
+// checks that each drawn solid matches its volume exactly. The runway and pad edges taper into the paved ground.
 
 const matrix = new Matrix4();
 const position = new Vector3();
@@ -162,6 +161,28 @@ function onCross(x: number, z: number, width: number, length: number) {
   return false;
 }
 
+/** Keep the marked surface level. Extend the outermost asphalt down into the ground in the same draw. */
+function pavement(width: number, length: number, rise: number, round: boolean) {
+  const count = round ? 32 : 4;
+  const positions = [0, 0, 0], uv = [0.5, 0.5], indices: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = i * 2 * Math.PI / count;
+    const x = round ? Math.cos(angle) : i === 0 || i === 3 ? 1 : -1;
+    const z = round ? -Math.sin(angle) : i < 2 ? -1 : 1;
+    positions.push(x * width / 2, 0, z * length / 2,
+      x * (width / 2 + 1.5), -rise - 0.05, z * (length / 2 + 1.5));
+    const u = (1 + x) / 2, v = (1 - z) / 2;
+    uv.push(u, v, u, v);
+    const a = 1 + 2 * i, b = 1 + 2 * ((i + 1) % count);
+    indices.push(0, a, b, a, a + 1, b, b, a + 1, b + 1);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
 function runwayDecal({ label, friendly, runway: { x, z, surface, width, length } }: Extract<ServicePoint, { kind: 'runway' }>) {
   const map = texture(64, 1024, (u, v, col, row) => {
     const x = Math.abs(u - 0.5) * width, z = Math.abs(v - 0.5) * length, end = length / 2 - z;
@@ -174,7 +195,7 @@ function runwayDecal({ label, friendly, runway: { x, z, surface, width, length }
     return centerline || edge || threshold || aiming ? marking : asphalt(col, row, 104);
   });
   const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  const mesh = new Mesh(new PlaneGeometry(width, length).rotateX(-Math.PI / 2), material);
+  const mesh = new Mesh(pavement(width, length, runwaySurface, false), material);
   mesh.name = `${label} runway`;
   mesh.position.set(x, surface, z);
   return mesh;
@@ -192,7 +213,7 @@ function helipads() {
   const group = new Group();
   group.name = 'Helipads';
   for (const { x, z, size, label } of pads) {
-    const disc = new Mesh(new CircleGeometry(size / 2, 32).rotateX(-Math.PI / 2), material);
+    const disc = new Mesh(pavement(size, size, padDeck, true), material);
     disc.name = label;
     disc.position.set(x, hollowCoastGround(x, z) + padDeck, z);
     group.add(disc);

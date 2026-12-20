@@ -44,14 +44,16 @@ function stamp(data: Uint8Array, channel: number, x0: number, z0: number, x1: nu
   }
 }
 
-function stampPath(data: Uint8Array, channel: number, points: readonly Point[], half: number) {
+function stampPath(data: Uint8Array, channel: number, points: readonly Point[], half: number | readonly number[]) {
   for (let i = 1; i < points.length; i++) {
     const [ax, az] = points[i - 1], [bx, bz] = points[i];
     const dx = bx - ax, dz = bz - az, length2 = dx * dx + dz * dz || 1;
-    stamp(data, channel, Math.min(ax, bx) - half, Math.min(az, bz) - half, Math.max(ax, bx) + half, Math.max(az, bz) + half,
+    const start = typeof half === 'number' ? half : half[i - 1], end = typeof half === 'number' ? half : half[i];
+    const extent = Math.max(start, end);
+    stamp(data, channel, Math.min(ax, bx) - extent, Math.min(az, bz) - extent, Math.max(ax, bx) + extent, Math.max(az, bz) + extent,
       (x, z) => {
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / length2));
-        return Math.hypot(x - ax - t * dx, z - az - t * dz) - half;
+        return Math.hypot(x - ax - t * dx, z - az - t * dz) - (start + t * (end - start));
       });
   }
 }
@@ -65,7 +67,7 @@ function stampRect(data: Uint8Array, x: number, z: number, width: number, length
 
 function makeMask() {
   const data = new Uint8Array(maskColumns * maskRows * 2).fill(255);
-  stampPath(data, 1, hollowCoastRiver.points, hollowCoastRiver.width / 2);
+  stampPath(data, 1, hollowCoastRiver.points, hollowCoastRiver.halfWidths);
   for (const road of hollowCoastRoads) stampPath(data, 0, road.points, road.width / 2);
   for (const apron of hollowCoastAprons) stampRect(data, apron.x, apron.z, apron.width, apron.length);
   for (const point of hollowCoastServicePoints) {

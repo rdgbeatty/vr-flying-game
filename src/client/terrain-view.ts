@@ -155,8 +155,11 @@ export class TerrainView {
   private select(node: Node, eye: Vector3, depth: number) {
     const distance = this.distance(node, eye);
     const { tile, block, region, far } = this.distances;
-    const splitAt = depth === 2 ? region : depth === 1 ? block : 0;
-    const fineAt = depth === 2 ? far : depth === 0 ? tile : 0;
+    // Retain the next finer grid farther across deep cuts. With 64 m spacing a single triangle
+    // can otherwise carry the river or road halfway up the wall across from the pilot.
+    const relief = Math.min(1, Math.max(0, (node.maxY - node.minY - 140) / 160));
+    const splitAt = depth === 2 ? region : depth === 1 ? block * (1 + 0.55 * relief) : 0;
+    const fineAt = depth === 2 ? far : depth === 0 ? tile * (1 + 0.55 * relief) : 0;
     // Refine a little inside each threshold, so a node on the boundary does not flicker between levels.
     node.split = node.children.length > 0 && distance < splitAt * (node.split ? 1 : 0.92);
     node.detailed = !node.split && node.fine !== undefined && distance < fineAt * (node.detailed ? 1 : 0.92);

@@ -1,0 +1,5 @@
+# ADR 79 — Hollow Coast landforms and roads
+
+**Owner decision.** The owner asked for gentler roads, more natural gorges and rivers, and airfields that fit their surroundings, alongside the [surface detail pass](78-hollow-coast-surface-detail.md).
+
+**AI decision.** Keep the shared 16 m [terrain grid](32-solid-terrain.md) and show its finer meshes farther across steep terrain. Vary the valley shoulders, cliff ledges and riverbanks while keeping the depot sheltered. Cut Hook Gully through the raised valley shoulder, extend [road grading](52-graded-north-road.md) to the other main routes, and stop town streets before they climb the walls. One terrace supports each runway and apron. Taper the pavement edges into it, connect the aprons to the roads and move the Gorge landing bench 44 m east to clear Valley Road. Protocol 34 keeps collision, bridges and convoy routes in sync. The [theater tests](../../tests/theater.test.ts) check grades at both edges and the centre of each road, landing surfaces, cover and mesh agreement. Headset frame time still needs a physical playtest.
