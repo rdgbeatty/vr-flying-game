@@ -1,0 +1,1 @@
+See [AGENTS.md](AGENTS.md) for Flight Sandbox project instructions. For Quest GPU benchmarking over USB, start with the [agent quick start](docs/guides/quest-probe.md#agent-quick-start) for `npm run quest:probe`.

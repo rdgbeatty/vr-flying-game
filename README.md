@@ -21,6 +21,7 @@ On one device choose **Start game**. On the other, open the same site, select **
 - [Missions and arcade play](docs/guides/missions.md) covers Arcade progression, practice missions, and Assisted Crew.
 - [Controls and flight](docs/guides/controls.md) covers keyboard, gamepad and Quest controls, instruments, and fixed-wing handling.
 - [Headset playtesting](docs/guides/headset-playtest.md) covers Quest test setup, timing logs, and LAN hosting.
+- [Quest GPU test runbook](docs/guides/quest-probe.md#agent-quick-start) shows how to run a controlled shader comparison on a USB-connected Quest and collect GPU time automatically.
 - [Deployment](docs/guides/deployment.md) covers GitHub Pages and the Cloudflare room service.
 - [Development and testing](docs/guides/development.md) covers automated, browser and emulator tests.
 

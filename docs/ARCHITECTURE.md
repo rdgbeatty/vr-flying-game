@@ -13,6 +13,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `src/client/` | The browser client, described below. |
 | `src/scene-assets/`, `src/assets.ts` | Procedural models and their asset manifest. |
 | `tests/` | Node tests (`*.test.ts`), benchmarks, and the two-browser Playwright regression (`browser.ts`). |
+| [`scripts/quest-probe/`](../scripts/quest-probe/) | [Quest GPU test runbook](guides/quest-probe.md#agent-quick-start). The runner launches the lobby with a light shader, a heavy shader and the light shader again. It matches headset GPU readings to each trial. |
 
 ## Client
 

@@ -2,7 +2,7 @@
 
 Set up a Quest 2 or Quest 3 playtest, record frame timing, or serve a build over your own Wi-Fi. Use the [open headset checklist](../../IMPLEMENTATION_STATUS.md#open-physical-headset-checks) to choose what to verify.
 
-For agent-driven tests on a Quest resting on a desk, use the [local GPU feasibility probe](quest-probe.md). It covers Developer Mode, USB setup, measurements and restoring the headset.
+For agent-driven tests on a Quest resting on a desk, use the [Quest GPU test runbook](quest-probe.md#agent-quick-start). It covers Developer Mode, USB setup, measurements and restoring the headset.
 
 ## Play on Quest 2 or Quest 3 over Wi-Fi
 
@@ -36,9 +36,13 @@ From protocol 32, `work` also carries:
 
 Compare slow reports with smooth ones: more draws or triangles point at scene content, and uploads or links point at hitches. [ADR 74](../adr/74-headset-scene-counters.md)
 
-### GPU counters from the headset (untried)
+### GPU counters from the headset
 
-Quest Browser gives the page no GPU time, so GPU numbers have to come from Meta's tools. Meta's OVR Metrics Tool overlay shows App GPU Time and GPU utilization while you fly. In January 2025 Meta said its CSV recording does not work for Quest Browser, so there may be no file to move.
+For an automated comparison use the [Quest GPU test runbook](quest-probe.md#agent-quick-start). On Quest 3, the runtime's `VrApi` log supplied application GPU milliseconds over USB even when the page had no GPU timer. [Measured results](quest-probe.md#quest-3-results)
+
+#### Other profiling tools (untried here)
+
+Meta's OVR Metrics Tool overlay shows App GPU Time and GPU utilization while you fly. In January 2025 Meta said its CSV recording does not work for Quest Browser, so there may be no file to move.
 
 `ovrgpuprofiler` ships with the headset and prints GPU counters into an `adb shell`, so the data lands on the computer as text. Over wireless adb no cable is needed during play:
 1. Connect the headset by USB once after it boots, with developer mode on, and run `adb tcpip 5555`. Meta Quest Developer Hub's ADB over Wi-Fi switch does the same.
