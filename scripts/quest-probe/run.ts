@@ -65,7 +65,19 @@ async function main() {
       throw new Error('IWSDK ' + args.slice(0, 2).join(' ') + ' failed. ' + (reason || 'Check local runtime logs.'));
     }
   }
-  const targets = async (): Promise<Page[]> => (await cli('runtime', 'targets')).targets;
+  // On WSL a cold dependency transform can briefly block IWSDK's ownership
+  // check. Retry only read-only queries, never a launch or an input command.
+  async function query(...args: string[]) {
+    for (let attempt = 0; ; attempt++) {
+      check();
+      try { return await cli(...args); }
+      catch (error) {
+        if (attempt >= 5) throw error;
+        await delay(1500);
+      }
+    }
+  }
+  const targets = async (): Promise<Page[]> => (await query('runtime', 'targets')).targets;
   let target: Target | undefined;
   const xr = (action: string, extra = {}) => cli('xr', action, '--input-json', JSON.stringify({ runtimeTarget: target, ...extra }));
   const reportDir = resolve('.iwsdk/diagnostics');
@@ -134,7 +146,7 @@ async function main() {
           await delay(1000);
           target ??= freshTarget(await targets(), device.serial, before);
           if (!target) continue;
-          const state = await xr('status');
+          const state = await query('xr', 'status', '--input-json', JSON.stringify({ runtimeTarget: target }));
           if (state.sessionActive && state.runtimeKind === 'native' && state.visibilityState === 'visible' &&
               (!state.sessionMode || state.sessionMode === 'immersive-vr')) break;
         }
@@ -174,7 +186,13 @@ async function main() {
     stopTrace?.();
     if (reverse) await cleanup('Remove the probe reverse on tcp:' + port, () => device!.remove(port));
     await cleanup('Close smoke browser', async () => browser?.close());
-    if (started) await cleanup('Stop IWSDK at ' + root, () => cli('dev', 'down'));
+    if (started) await cleanup('Stop IWSDK at ' + root, async () => {
+      try { await cli('dev', 'down'); }
+      catch {
+        await delay(3000);
+        if ((await cli('dev', 'status')).state.running) await cli('dev', 'down');
+      }
+    });
     if (!cleanupErrors.length) rmSync(directory, { recursive: true, force: true });
     const signal = smoke ? 'emulation only' : calibration(runs.flatMap(r => r.summary ? [r.summary] : []));
     mkdirSync(reportDir, { recursive: true });
