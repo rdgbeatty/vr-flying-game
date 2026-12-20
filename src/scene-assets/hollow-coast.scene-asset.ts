@@ -5,11 +5,10 @@ import {
 } from '@iwsdk/core';
 import type { ServicePoint } from '../shared/maps.ts';
 import type { Obstacle } from '../shared/terrain/index.ts';
+import { hollowCoastGround } from '../shared/terrain/hollow-coast.ts';
+import { coastTrees } from './hollow-coast-planting.ts';
 import {
-  fbm, hollowCoastArea, hollowCoastGround, longValley, millbridge, PathDistance, slot,
-} from '../shared/terrain/hollow-coast.ts';
-import {
-  airfieldWindsocks, hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads, hollowCoastServicePoints, padDeck, runwaySurface,
+  airfieldWindsocks, hollowCoastObstacles, hollowCoastServicePoints, padDeck, runwaySurface,
 } from '../shared/terrain/hollow-coast-sites.ts';
 import { terrainNoise, terrainSeed } from '../shared/terrain/shapes.ts';
 
@@ -59,7 +58,11 @@ solidMaterial.name = 'Hollow Coast solids';
 const rockMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
 rockMaterial.name = 'Hollow Coast rock';
 
-const boxGeometry = unitSolid(new BoxGeometry(1, 1, 1));
+// Darken the foot of each structure where its wall meets the ground.
+const boxGeometry = unitSolid(new BoxGeometry(1, 1, 1), y => {
+  const shade = 0.52 + 0.48 * y;
+  return [shade, shade, shade];
+});
 const builtColumn = unitSolid(new CylinderGeometry(1, 1, 1, 16));
 // Rock pillars: strata bands and uneven faces in the vertex colours.
 const rockColumn = unitSolid(new CylinderGeometry(1, 1, 1, 12, 8), (y, angle) => {
@@ -192,12 +195,53 @@ function runwayDecal({ label, friendly, runway: { x, z, surface, width, length }
     const threshold = end > 8 && end < 26 && x > 2 && x < width / 2 - 4 && (x - 2) % 3.2 < 1.8;
     const aiming = end > 120 && end < 150 && x > 5 && x < 9;
     if (friendly && end > 2 && end < 6 && x < width / 2 - 1.8) return friendlyGreen;
-    return centerline || edge || threshold || aiming ? marking : asphalt(col, row, 104);
+    if (centerline || edge || threshold || aiming) return marking;
+    // Broken bands of tyre rubber either side of the centreline near the touchdown zones.
+    const rubber = Math.max(0, 1 - Math.abs(x - 2.4) / 2) * Math.max(0, 1 - Math.abs(end - 160) / 115);
+    return asphalt(col, row, 104 - rubber * (12 + 26 * terrainNoise(col, row / 45)));
   });
   const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const mesh = new Mesh(pavement(width, length, runwaySurface, false), material);
   mesh.name = `${label} runway`;
   mesh.position.set(x, surface, z);
+  return mesh;
+}
+
+/** Put a door and a parking lead-in on the runway side of each hangar. All three fields share one draw. */
+function apronDetails() {
+  const vertices: number[] = [], colors: number[] = [];
+  const paint = new Color(0xe0b858), door = new Color(0x495455), rail = new Color(0x929c91);
+  for (const o of hollowCoastObstacles) {
+    if (o.kind !== 'box' || !o.id.includes('-hangar-')) continue;
+    const field = runways.find(({ runway }) => Math.abs(runway.x - o.x) < 150 && Math.abs(runway.z - o.z) < runway.length / 2)!;
+    const { x, surface, width } = field.runway;
+    const side = Math.sign(x - o.x);
+    const front = o.x + side * (o.width / 2 + 0.03);
+    const ground = surface - runwaySurface;
+    const end = Math.abs(x - front) - width / 2 - 2;
+    // Local coordinates run out of the door towards the strip. A vertical rectangle has constant
+    // distance from the door, a painted rectangle has constant height above the apron.
+    const panel = (d0: number, y0: number, d1: number, y1: number, span: number, color: Color) => {
+      const dz = span * (d0 === d1 ? side : -side);
+      for (const k of [0, 1, 2, 2, 1, 3]) {
+        vertices.push(front + side * (k & 1 ? d1 : d0), ground + (k & 1 ? y1 : y0), o.z + (k < 2 ? -dz : dz));
+        colors.push(color.r, color.g, color.b);
+      }
+    };
+    const top = o.top - ground - 1.6;
+    panel(0, 0, 0, top, o.length * 0.38, door);
+    for (let y = 2; y < top; y += 2) panel(0.03, y, 0.03, y + 0.14, o.length * 0.38, rail);
+    panel(0.04, 0, 0.04, top, 0.24, rail);
+    panel(4, 0.04, end, 0.04, 0.28, paint);
+    panel(4, 0.04, 4.55, 0.04, 4, paint);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({
+    vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  }));
+  mesh.name = 'Hangar doors and apron markings';
   return mesh;
 }
 
@@ -313,52 +357,33 @@ function makeWindsocks() {
 
 /** Woods on the lower slopes and windbreaks on the plain, for a sense of height and speed when flying low. */
 function makeTrees() {
-  const roads = hollowCoastRoads.map(({ points, width }) => ({ path: new PathDistance(points, 24), width }));
-  // The largest crown is about 5 m across from its centre. Leave room for it and a gap beyond it.
-  const margin = 10;
-  const inside = (x: number, z: number, box: { x: number; z: number; width: number; length: number }) =>
-    Math.abs(x - box.x) <= box.width / 2 + margin && Math.abs(z - box.z) <= box.length / 2 + margin;
-  const spots: [number, number, number][] = [];
-  for (let i = 0; spots.length < 1500 && i < 60000; i++) {
-    const x = hollowCoastArea.west + terrainSeed(i, 61) * (hollowCoastArea.east - hollowCoastArea.west);
-    const z = hollowCoastArea.north + terrainSeed(i, 62) * (hollowCoastArea.south - hollowCoastArea.north);
-    const ground = hollowCoastGround(x, z);
-    if (ground < 8 || ground > 520) continue;
-    if (fbm(x, z, 520, 3, 32) < 0.12 && terrainSeed(i, 63) > 0.08) continue;
-    if (longValley.distance(x, z) < 40 || slot.distance(x, z) < 140) continue;
-    if (Math.hypot(x - millbridge.x, z - millbridge.z) < millbridge.radius + 40) continue;
-    if (runways.some(({ runway }) => Math.abs(x - runway.x) < 160 && Math.abs(z - runway.z) < runway.length / 2 + 260) ||
-        hollowCoastAprons.some(apron => inside(x, z, apron)) ||
-        pads.some(pad => Math.hypot(x - pad.x, z - pad.z) <= pad.size / 2 + 4 + margin) ||
-        roads.some(({ path, width }) => path.distance(x, z) <= width / 2 + margin) ||
-        hollowCoastObstacles.some(o => o.kind === 'box' ? inside(x, z, o) : Math.hypot(x - o.x, z - o.z) <= o.radius + margin)) continue;
-    spots.push([x, ground, z]);
-  }
   // Trees are grouped in 2 km cells, so the client can draw only the cells near the eye (`woodsCell`). Unlit, with
   // a darker shade on one side, because the many small faces of lit cones cost more than they show.
-  const cone = new ConeGeometry(1, 1, 6, 1, true).translate(0, 0.5, 0);
+  const cone = new ConeGeometry(1, 1, 5, 2, true).translate(0, 0.5, 0);
   const sides = cone.getAttribute('position');
   cone.setAttribute('color', new Float32BufferAttribute(Array.from({ length: sides.count }, (_, i) => {
-    const shade = 0.72 + 0.28 * Math.max(0, -0.55 * sides.getX(i) + 0.44 * sides.getZ(i)) + 0.12 * sides.getY(i);
+    // A wider, sunlit crown above a darker, narrower base.
+    const y = sides.getY(i), radius = y === 0 ? 0.58 : 2;
+    sides.setXYZ(i, radius * sides.getX(i), y === 0.5 ? 0.38 : y, radius * sides.getZ(i));
+    const shade = 0.31 + 1.05 * y + 0.73 * Math.max(0, -0.55 * sides.getX(i) + 0.44 * sides.getZ(i));
     return [shade, shade, shade];
   }).flat(), 3));
   const material = new MeshBasicMaterial({ vertexColors: true });
-  const cells = new Map<string, [number, number, number][]>();
-  for (const spot of spots) {
-    const key = `${Math.floor(spot[0] / woodsCell)},${Math.floor(spot[2] / woodsCell)}`;
+  const cells = new Map<string, typeof coastTrees>();
+  for (const spot of coastTrees) {
+    const key = `${Math.floor(spot.x / woodsCell)},${Math.floor(spot.z / woodsCell)}`;
     const cell = cells.get(key) ?? [];
     cell.push(spot);
     cells.set(key, cell);
   }
   const woods = new Group();
   woods.name = 'Woods';
-  const pine = new Color(0x2f5443), moss = new Color(0x4e673f);
+  const pine = new Color(0x30553c), moss = new Color(0x627737);
   let i = 0;
   for (const [key, cell] of cells) {
     const trees = new InstancedMesh(cone, material, cell.length);
     trees.name = `Woods ${key}`;
-    cell.forEach(([x, y, z], k) => {
-      const height = 9 + terrainSeed(i, 64) * 9, width = height * (0.2 + 0.08 * terrainSeed(i, 65));
+    cell.forEach(({ x, y, z, height, width }, k) => {
       position.set(x, y - 1, z);
       scale.set(width, height, width);
       trees.setMatrixAt(k, matrix.compose(position, identity, scale));
@@ -375,4 +400,4 @@ export const woodsCell = 2000;
 
 export const hollowCoast = new Group();
 hollowCoast.name = 'Hollow Coast';
-hollowCoast.add(makeSolids(), ...runways.map(runwayDecal), helipads(), makeBeacons(), makeWindsocks(), makeTrees());
+hollowCoast.add(makeSolids(), ...runways.map(runwayDecal), apronDetails(), helipads(), makeBeacons(), makeWindsocks(), makeTrees());

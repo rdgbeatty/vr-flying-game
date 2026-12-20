@@ -1,0 +1,5 @@
+# ADR 80 — Hollow Coast ground transitions
+
+**Owner decision.** The owner requested a third pass to bring [surface detail](78-hollow-coast-surface-detail.md) and [landforms](79-hollow-coast-landforms.md) together. The texture pass aimed to help pilots judge altitude during low flight.
+
+**AI decision.** Reuse the ground material's distance mask and detail texture for gravel shoulders, irregular riverbanks and shallows. Blend crops into mown airfield clearings, connect Gull Field's south apron, and batch the hangar doors and parking markings in one draw. Place groups of trees along roads and river bends to give pilots familiar objects to judge distance by. Bake soft shade under the trees and buildings into the terrain vertices. Trees sample the same triangles as buildings and remain decorative. The [scenery tests](../../tests/scenery.test.ts) check tree height and clearances. Collision, service areas and protocol 34 stay unchanged. Check frame time and low approaches on a physical headset.

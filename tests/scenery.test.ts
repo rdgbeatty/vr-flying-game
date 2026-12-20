@@ -6,11 +6,10 @@ import { outerIsland } from '../src/scene-assets/outer-island.scene-asset.ts';
 import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
 import { outerTargets } from '../src/shared/missions/outer-island.ts';
-import { PathDistance } from '../src/shared/terrain/hollow-coast.ts';
+import { gorgeLandingBench, hollowCoastRunways, longValley, PathDistance, riverHalfWidth } from '../src/shared/terrain/hollow-coast.ts';
 import {
   airfieldBeacons, airfieldWindsocks, hollowCoastAprons, hollowCoastObstacles, hollowCoastRoads,
 } from '../src/shared/terrain/hollow-coast-sites.ts';
-import { hollowCoastRunways } from '../src/shared/terrain/hollow-coast.ts';
 import { northFieldRaid } from '../src/shared/missions/theater/theater-strike.ts';
 import { targetHitVolume } from '../src/shared/target-hit-volume.ts';
 
@@ -117,16 +116,19 @@ test('every Hollow Coast solid is drawn once, exactly as its obstacle volume', a
   assert.deepEqual([...volumes.keys()].filter((id) => !drawn.has(id)), [], 'every obstacle is drawn');
 
   const roads = hollowCoastRoads.map(road => ({ ...road, path: new PathDistance(road.points, 24) }));
-  const { servicePoints } = maps['hollow-coast'];
+  const { servicePoints, terrain } = maps['hollow-coast'];
   let trees = 0;
   for (const mesh of scene.getObjectByName('Woods')!.children) {
     assert.ok(mesh instanceof InstancedMesh);
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, matrix);
       matrix.premultiply(mesh.matrixWorld);
-      const [x, , z] = matrix.elements.slice(12, 15);
+      const [x, y, z] = matrix.elements.slice(12, 15);
+      near(y + 1, terrain.heightAt(x, z), 'tree planted in the terrain mesh');
       // The crown radius is the horizontal instance scale. Check the crown plus a few metres around it.
       const clearance = Math.hypot(...matrix.elements.slice(0, 3)) + 3;
+      assert.ok(longValley.distance(x, z) > riverHalfWidth(z) + clearance, `tree in the river at (${x}, ${z})`);
+      assert.ok(Math.hypot(x - gorgeLandingBench.x, z - gorgeLandingBench.z) > gorgeLandingBench.radius + clearance);
       const offBox = (box: { x: number; z: number; width: number; length: number }) =>
         Math.abs(x - box.x) > box.width / 2 + clearance || Math.abs(z - box.z) > box.length / 2 + clearance;
       for (const obstacle of volumes.values()) {

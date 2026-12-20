@@ -28,6 +28,7 @@ function ground(x: number, z: number) {
   }
   return v <= u ? a + u * (b - a) + v * (d - b) : a + v * (c - a) + u * (d - c);
 }
+export { ground as hollowCoastSiteHeight };
 
 /** Lowest and highest ground under a rectangle, sampled every few metres. */
 function footprint(x: number, z: number, width: number, length: number) {

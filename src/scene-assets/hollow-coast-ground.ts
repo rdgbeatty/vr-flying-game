@@ -5,12 +5,14 @@ import {
 import type { Point } from '../shared/terrain/shapes.ts';
 import { smoothstep } from '../shared/terrain/shapes.ts';
 import {
-  coastZ, fbm, hollowCoastArea, hollowCoastGround, longValley, millbridge, outsideArea, seaFloor, slot, table, valleyFloor,
+  coastZ, fbm, hollowCoastArea, hollowCoastGround, hollowCoastPads, hollowCoastRunways, longValley, millbridge,
+  outsideArea, riverHalfWidth, seaFloor, slot, table, valleyFloor,
   valueNoise,
 } from '../shared/terrain/hollow-coast.ts';
 import {
   hollowCoastAprons, hollowCoastRiver, hollowCoastRoads, hollowCoastServicePoints,
 } from '../shared/terrain/hollow-coast-sites.ts';
+import { contactShade } from './hollow-coast-planting.ts';
 import { detailMetres, makeCoastDetail } from './hollow-coast-detail.ts';
 
 // Hollow Coast's ground: the colours of each terrain vertex, and a mask that paints roads, paving and the river into
@@ -70,6 +72,10 @@ function makeMask() {
   stampPath(data, 1, hollowCoastRiver.points, hollowCoastRiver.halfWidths);
   for (const road of hollowCoastRoads) stampPath(data, 0, road.points, road.width / 2);
   for (const apron of hollowCoastAprons) stampRect(data, apron.x, apron.z, apron.width, apron.length);
+  // The south hardstand at Gull Field stops short of the strip. Connect its two ends and the tower.
+  stampRect(data, -4177, 3064, 30, 18);
+  stampRect(data, -4177, 3156, 30, 18);
+  stampRect(data, -4140, 3015, 13, 82);
   for (const point of hollowCoastServicePoints) {
     if (point.kind === 'runway') {
       const { x, z, width, length } = point.runway;
@@ -94,7 +100,10 @@ function makeMask() {
 /** Vertex colours hold the albedo's square root, and alpha the baked light divided by this. */
 export const lightScale = 1.6;
 const paving = new Color(0x6a6660);
-const riverWater = new Color(0x3e7c88);
+const riverWater = new Color(0x306775);
+const shoal = new Color(0x659c94);
+const gravel = new Color(0xb7a686);
+const reeds = new Color(0x536f3c);
 
 let material: MeshBasicMaterial | undefined;
 
@@ -112,6 +121,7 @@ export function hollowCoastGroundMaterial() {
     Object.assign(shader.uniforms, {
       terrainMask: { value: mask }, terrainMaskOrigin: { value: maskOrigin }, terrainMaskSize: { value: maskSize },
       paving: { value: paving }, riverWater: { value: riverWater }, terrainDetail: { value: detail },
+      shoal: { value: shoal }, gravel: { value: gravel }, reeds: { value: reeds },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -134,24 +144,48 @@ uniform sampler2D terrainMask;
 uniform sampler2D terrainDetail;
 uniform vec3 paving;
 uniform vec3 riverWater;
+uniform vec3 shoal;
+uniform vec3 gravel;
+uniform vec3 reeds;
 varying vec2 vTerrainUv;
 varying vec3 vSurface;
 varying vec3 vWeights;`)
       // World coordinates keep both samples aligned across tile levels and the separate ocean mesh.
-      .replace('#include <color_fragment>', `vec2 edges = 0.50196 - texture2D( terrainMask, vTerrainUv ).rg;
-vec2 cover = clamp( edges * 24.0 + 0.5, 0.0, 1.0 );
+      .replace('#include <color_fragment>', `// Signed distances in metres, negative inside the pavement or river.
+vec2 edge = (texture2D( terrainMask, vTerrainUv ).rg * 255.0 - 128.0) * 0.125;
 vec4 detail = texture2D( terrainDetail, vSurface.xy ) - 0.5;
 // Fade the repeating pattern into the regional colours at range. Fragment depth also works on the big ocean quads.
 float fade = clamp( 480.0 * gl_FragCoord.w - 0.18, 0.0, 1.0 );
 // Broken bedding lines give the steep walls a vertical scale even where the planar texture stretches.
 float strata = sin( vSurface.z * 0.36 + detail.g * 8.0 + detail.r * 3.0 );
 float grain = 0.62 * detail.r + 0.34 * detail.g + 0.48 * vWeights.y * detail.b + 0.14 * vWeights.z * strata;
-// A narrow darker bank follows the river mask.
-grain -= 0.28 * clamp( 1.0 + 6.0 * edges.y, 0.0, 1.0 );
-float relief = mix( grain, detail.a * 1.12, max( vWeights.x, cover.y ) );
-relief = mix( relief, 0.32 * detail.r, cover.x );
-vec3 terrainAlbedo = mix( vColor.rgb * vColor.rgb, riverWater, cover.y );
-diffuseColor.rgb *= mix( terrainAlbedo, paving, cover.x ) * ( vColor.a * ${lightScale.toFixed(2)} * ( 1.0 + fade * relief ) );`);
+// The channel opens into shoals and disappears into the sea. Vary the bank and gravel bar widths
+// with the same world-space patches that break up the grass. Keep the wet edge inside that fringe.
+vec3 soil = vColor.rgb * vColor.rgb;
+float water = 0.0;
+if ( edge.y < 15.0 ) {
+  float land = 1.0 - vWeights.x;
+  float bank = edge.y + detail.g * 4.0 + detail.r * 1.3;
+  float outlet = smoothstep( 3630.0, 3720.0, vSurface.y * ${detailMetres.toFixed(1)} );
+  water = (1.0 - smoothstep( -0.9, 0.9, bank )) * (1.0 - outlet);
+  float bars = smoothstep( -0.19, 0.24, detail.g );
+  soil = mix( soil, reeds, land * (1.0 - smoothstep( 1.0, 12.0, bank )) * 0.85 );
+  soil = mix( soil, gravel, land * (1.0 - smoothstep( 0.0, 1.5 + 6.0 * bars, bank )) * (0.14 + 0.8 * bars) );
+  vec3 channel = mix( riverWater, shoal, smoothstep( -6.0 - 5.0 * bars, 0.5, bank ) );
+  soil = mix( soil, channel, water );
+}
+// A worn verge and a narrow aggregate shoulder tie the road and apron to the ground.
+float road = 0.0;
+if ( edge.x < 9.0 ) {
+  float verge = edge.x + detail.g * 2.5 + detail.r;
+  soil *= 0.8 + 0.2 * smoothstep( 2.0, 7.0, verge );
+  soil = mix( soil, gravel, 0.67 * (1.0 - smoothstep( 0.6, 3.6, verge )) );
+  road = clamp( 0.5 - 0.75 * edge.x, 0.0, 1.0 );
+  soil = mix( soil, paving, road );
+}
+float relief = mix( grain, detail.a * 1.12, max( vWeights.x, water ) );
+relief = mix( relief, 0.32 * detail.r, road );
+diffuseColor.rgb *= soil * ( vColor.a * ${lightScale.toFixed(2)} * ( 1.0 + fade * relief ) );`);
   };
   return material;
 }
@@ -170,11 +204,33 @@ const cliff = new Color(0x75695c);
 const sand = new Color(0xd6c497);
 const canyonFloor = new Color(0xb39b74);
 const townGround = new Color(0x8f8775);
+const turf = new Color(0x809758);
+const floodplain = new Color(0x61844d);
 const shallows = new Color(0x5aa3a6);
 const deepSea = new Color(0x2c6c86);
 /** The sea's colour, for the open water beyond the land. */
 export const openSea = deepSea;
 
+const fields = Object.values(hollowCoastRunways);
+const pads = Object.values(hollowCoastPads);
+
+/** Mown grass extends past the safety areas and fades out into the neighbouring crops. */
+function clearing(x: number, z: number) {
+  for (const field of fields) {
+    const dx = Math.abs(x - field.x), dz = Math.abs(z - field.z);
+    if (dx > 280 || dz > field.length / 2 + 180) continue;
+    const a = field.apron;
+    const strip = Math.max(dx - field.width / 2 - 46, dz - field.length / 2 - 55);
+    const apron = Math.max(Math.abs(x - a.x) - a.width / 2 - 15, Math.abs(z - a.z) - a.length / 2 - 15);
+    return 1 - smoothstep(0, 70, Math.min(strip, apron) + 12 * valueNoise(x, z, 92, 73));
+  }
+  for (const pad of pads) {
+    if (Math.abs(x - pad.x) < 110 && Math.abs(z - pad.z) < 110) {
+      return 1 - smoothstep(pad.radius, pad.radius + 50, Math.hypot(x - pad.x, z - pad.z));
+    }
+  }
+  return 0;
+}
 /** Direction to the sun, matching the scene's sunlight. */
 const sun = [-0.55, 0.71, 0.44] as const;
 const work = new Color();
@@ -221,10 +277,21 @@ export function shadeHollowCoast(x: number, z: number, ground: number, nx: numbe
     if (Math.hypot(x - table.x, z - table.z) < table.radius && ground > table.height - 20) work.lerp(scrub, 0.55);
     // The valley floor near the river.
     const toRiver = longValley.distance(x, z);
-    if (toRiver < 200) work.lerp(meadow, (1 - smoothstep(40, 200, toRiver)) * (1 - smoothstep(valleyFloor(z) + 8, valleyFloor(z) + 30, ground)) * 0.6);
+    if (toRiver < 200) {
+      const bank = toRiver - riverHalfWidth(z);
+      const low = 1 - smoothstep(valleyFloor(z) + 8, valleyFloor(z) + 30, ground);
+      work.lerp(meadow, (1 - smoothstep(15, 150, bank)) * low);
+      work.lerp(floodplain, (1 - smoothstep(4, 50 + 22 * patch, bank)) * low);
+    }
     // Millbridge's yards and lanes.
     const toTown = Math.hypot(x - millbridge.x, z - millbridge.z);
     if (toTown < millbridge.radius) work.lerp(townGround, (1 - smoothstep(millbridge.radius - 160, millbridge.radius, toTown)) * 0.75);
+    const mown = clearing(x, z);
+    if (mown > 0) {
+      work.lerp(turf, mown);
+      light *= 1 + mown * (0.12 * patch + 0.06 * Math.sin(x * Math.PI / 24));
+    }
+    light *= 1 - contactShade(x, z);
     // Beaches where the land meets the sea.
     work.lerp(sand, (1 - smoothstep(1.5, 5, ground)) * (1 - smoothstep(140, 260, inland)) * (1 - smoothstep(0.1, 0.25, steep)));
   }
