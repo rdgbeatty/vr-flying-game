@@ -2,6 +2,10 @@
 
 Use the [roadmap](docs/ROADMAP.md) for planned work. When a check passes, remove it here and record the result in the matching ADR or commit message. [Earlier verification](docs/archive/implementation-status-2026-11-27.md)
 
+## Local Quest feasibility check
+
+With an authorized Quest on USB, run the [desk test](docs/guides/quest-probe.md) once. Record whether it renders off-head for two minutes, relaunches twice without input and shows a reversible change in application GPU time. The three-launch emulator check passed. [ADR 81](docs/adr/81-quest-probe.md)
+
 ## Open physical-headset checks
 
 Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [headset playtest guide](docs/guides/headset-playtest.md) for setup and timing measurements.

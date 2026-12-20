@@ -2,6 +2,8 @@
 
 Set up a Quest 2 or Quest 3 playtest, record frame timing, or serve a build over your own Wi-Fi. Use the [open headset checklist](../../IMPLEMENTATION_STATUS.md#open-physical-headset-checks) to choose what to verify.
 
+For agent-driven tests on a Quest resting on a desk, use the [local GPU feasibility probe](quest-probe.md). It covers Developer Mode, USB setup, measurements and restoring the headset.
+
 ## Play on Quest 2 or Quest 3 over Wi-Fi
 
 Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter VR** on the home page. Touch the menu tiles with a fingertip or controller tip, or move with the thumbstick and press **A** to select and **B** to go back. The host selects **Start game**. The guest selects **Join game** and chooses the host’s game. To play privately, set **Settings → New games** to invite only before starting and use an invite link or code. Add `?practice` to the URL for unscored practice games with every mission and aircraft.
