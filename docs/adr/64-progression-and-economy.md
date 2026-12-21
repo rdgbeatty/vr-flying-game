@@ -1,0 +1,43 @@
+# ADR 64 — Progression and economy
+
+**Owner decision.** These answers come from the [10.9 interview](../phase-10-plan.md#109-progression-and-economy) on 21 December 2026. They followed a review of the economy's numbers and the 18 December solo Swift run stats. At that point the Hangar sold 440 credits' worth of items, the missions paid 4,726 in all, and North Field raid had failed three times on losses.
+- **Upgrades are few, and you can feel them.** Each upgrade changes what you can do. There are about two to four per aircraft or tool, not stat ladders.
+- **The seat owns the upgrade.** A player's pilot purchases apply when that player flies. Their gunner purchases apply when they hold the tool. A crew still flies any aircraft either player has unlocked ([ADR 21](21-crew-shared-unlocks.md)).
+- **Credits buy gunner tools and aids, airframe upgrades and pilot weapons.** Support upgrades were offered and not chosen: faster rearm, an extra life, and AA marked on the map.
+- **A new gunner owns only the turret.** The designator, the Seeker and the glide stick must be bought, along with the [ADR 63](63-gunner-tools.md) aids: the stabiliser, the lead pipper, laser range and the long-range glide bomb.
+- **Pilot weapons are still open.** "I might need to think more about this … I was thinking more like 'more bombs' or 'more bullets' for the pilot. Larger explosion radius for the gun and bombs seems like a good idea. The pilot aimed guided bomb should not happen — that's specifically the gunner's role. I think rockets might make sense either traded for bombs to give an aircraft a different feel, or added to an aircraft that's short on other things."
+- **Harder versions are separate Veteran missions.**
+  - Each Veteran mission has its own tile on the place page and opens once its Standard mission is completed.
+  - It changes the layout and the enemies.
+  - It is harder in four ways: heavier AA, AA sites that outrange the guns, mobile and hidden AA, and more and tougher targets.
+  - Enemy fighter dogfights stay outside the plan.
+- **There is one difficulty.** "I think we should do away with the 'relaxed' version of missions." Hard goes too, so the Difficulty picker goes. Standard keeps three lives.
+- **A loss costs only the run,** as it does now.
+- **Each reward pays once per profile,** as in [ADR 31](31-mission-tree.md). There is no replay wage. "Replays can clear optional objectives that were skipped the first time to pay more."
+- **The price curve.**
+  - "About 75% of the way through Standard all aircraft should be able to be purchased."
+  - "By the time Standard is clear, the player should have all aircraft and weapons, and have a few minor upgrades purchased as well."
+  - "Veteran is for unlocking anything the player skipped, all the upgrades, and then the challenge of getting 100% completion."
+  - "Something like 85%–90% completion should buy everything."
+- **Each mission gets a few challenges.** Each pays once and shows on the mission tile and the debrief.
+- **Hollow Coast opens after Island strike and Crew training.** "I think some of the Island missions need to be rethought … The idea is that the Island should be the tutorial / Training, and right now I'm not sure it fits that mark. The player should be comfortable with the game mechanics and what targets look [like] before moving on." That rethink is task [10.15](../phase-10-plan.md#1015-islands-as-training).
+- **The Suited badge goes, and each aircraft gets a job.**
+  - Remove the Suited badge and the preselected aircraft.
+  - Each aircraft finds its niche through its own upgrades and weapons.
+  - The Bulwark becomes the all-rounder that is best at nothing.
+- **Hosted profiles are erased** when the new economy ships, as [ADR 31](31-mission-tree.md) did.
+
+**AI decisions.**
+- **Completion** is the share of all the credits the game can pay, counting Veteran missions and challenges.
+- **A catalog test enforces the price curve,** as [`tests/mission-pacing.test.ts`](../../tests/mission-pacing.test.ts) does for mission length.
+- **Prices** rise to hundreds of credits. The first purchase comes after about two missions.
+- **The Bulwark stays the cheapest two-seater,** so a crew gets flying together early.
+- **Veteran missions are for Hollow Coast only.** The Islands are training. Veteran versions of Theater strike and North Field raid come first.
+- **Veteran starting values:** Hard's AA fire with three lives. Each Veteran mission pays whatever the curve needs.
+- **Rollout.**
+  - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
+  - The shop, the gunner's kit and the profile erase ship together.
+  - Gunner upgrades, aircraft jobs, challenges, new enemies and Veteran missions follow, and each keeps the curve test passing.
+- **The proposed per-aircraft jobs and pilot upgrades** wait for the owner's review, because the owner is still thinking about pilot weapons.
+
+Briefs 10.9.1–10.9.8 in the [Phase 10 plan](../phase-10-plan.md#1091-one-difficulty) carry the details.

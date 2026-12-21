@@ -14,7 +14,7 @@
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 Swift's repeater live (protocol 29) |
-| [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Open |
+| [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Interviewed 21 December; briefs [10.9.1–10.9.8](#1091-one-difficulty) open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Live (protocol 30) |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
@@ -22,12 +22,17 @@
 | [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72, 73, 75 | Done; throttle-led trim and Assist flight-path hold (ADR 73); Direct fly-by-wire setting and damper fix (ADR 75); headset check open |
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
+| [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | next free | Open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
 - **Claude with the owner:** 10.6 (a short choice), 10.7, 10.8 and 10.10, then 10.9 once a playtest has produced run stats and 10.8 has a weapon list.
 - **Claude, creative, at any time:** 10.11 and 10.12.
 - **Either agent:** 10.14, from the owner's 17 December handling review.
+- **10.9 briefs:**
+  - Codex takes 10.9.1, 10.9.2 and 10.9.7.
+  - Claude takes 10.9.3, 10.9.4, 10.9.6 and 10.9.8.
+  - 10.9.5 and 10.15 start with the owner.
 
 **Next playtest gate.** 10.1 must be live. 10.2, 10.3 and 10.5 should be, because they address what went wrong in the last playtest.
 
@@ -152,6 +157,19 @@ From the interview and the playtest notes, 4–6 December 2026.
 21. **Measure before optimizing, 18 December.** The owner wants GPU data before frame-rate work. Headset reports now count draws, triangles, texture uploads and program links, and say why GPU timer samples are missing. A repeatable benchmark flight is deferred, because it needs the pilot to hold still or the flight to take over the view. The owner will install OVR Metrics Tool, but wants something better than USB to get data off the headset. [ADR 74](adr/74-headset-scene-counters.md)
 22. **Fly-by-wire in Direct, 18 December.** Acceleration felt good, but levelling out, rolling out of a turn and power changes oscillated. The owner asked for an investigation, and for an option to turn on fly-by-wire controls in Direct. The damper's reference switched with the trim's steady-flight gate and made a pitch buzz; it now uses level-flight acceleration from thrust. A Comfort setting, *Direct fly-by-wire*, runs Assist's flight-path hold in Direct (protocol 33). [ADR 75](adr/75-direct-fly-by-wire-and-damper-reference.md)
 23. **Pitch and stall recovery, 19 December.** The owner reversed the requirement to preserve conventional speed stability. Keep acceleration and deliberate stalls. Let an unsustainable climb round off without automatically resuming it when power returns. [ADR 76](adr/76-fixed-wing-pitch-and-stall-recovery.md) · [Implementation brief](flight-handling-investigation.md#implementation-brief)
+24. **Progression and economy, 21 December.** The 10.9 interview settled the following:
+    - **What credits buy.** Aircraft, pilot weapons, the gunner's handheld tools, and a few upgrades you can feel.
+    - **Ownership.** Each upgrade belongs to the seat it improves, and a new gunner owns only the turret.
+    - **Difficulty.** Relaxed and Hard go. Harder versions become separate Veteran missions.
+    - **Pay.** Each reward pays once. A loss costs only the run. Each mission gets a few challenges.
+    - **Prices.** They follow the owner's curve: 85–90% completion buys everything.
+    - **Gate.** Hollow Coast opens after Island strike and Crew training.
+    - **Aircraft.** The Suited badge goes, and each aircraft gets a job.
+    - **Profiles.** Hosted profiles are erased when the new shop ships.
+    - **Still open.** The owner is still deciding pilot weapons.
+
+    [ADR 64](adr/64-progression-and-economy.md) · [Briefs](#1091-one-difficulty)
+25. **The Islands should be the training, 21 December.** "The player should be comfortable with the game mechanics and what targets look [like] before moving on." The owner thinks some Islands missions need to be rethought. See [10.15](#1015-islands-as-training).
 
 ## Rules for every task
 
@@ -491,7 +509,7 @@ These are unlocks, so the progression interview prices and gates them:
 - the long-range glide bomb
 - the turret stabiliser and the lead pipper
 
-Until then, every gunner carries every tool their station fits.
+Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-progression-and-economy.md) prices these items. A new gunner will own only the turret and buy the rest ([10.9.3](#1093-the-shop-and-the-gunners-kit)). The aids come in [10.9.4](#1094-gunner-upgrades).
 
 ## 10.9 Progression and economy
 
@@ -520,6 +538,222 @@ Until then, every gunner carries every tool their station fits.
 - **Suggested aircraft.** From the 10.10 interview: "Eventually the suggested aircraft concept goes away — the players should be flying whatever they find most interesting, and discover what weapon combos work best. We seem to have a tiered system where the Bulwark is the best for everything though." ([ADR 65](adr/65-mission-pacing.md))
 
 **Done when.** The ADR records the design. Then either the data and Hangar changes are implemented, or Codex briefs for them are added to this plan.
+
+**Owner choice, 21 December.** [ADR 64](adr/64-progression-and-economy.md) records the answers (owner decisions 24 and 25):
+- **What credits buy.** Aircraft, pilot weapons, the gunner's handheld tools, and a few upgrades you can feel, about two to four per aircraft or tool. Support items are not for sale: faster rearm, extra lives, AA on the map.
+- **The seat owns it.** Pilot purchases apply when you fly. Gunner purchases apply when you hold the tool. A new gunner owns only the turret.
+- **One difficulty.** Relaxed and Hard go.
+- **Veteran missions.** These are the harder versions. Each opens after its Standard mission is completed and has its own tile, layout and enemies. They bring heavier AA, AA that outranges the guns, mobile and hidden AA, and more and tougher targets.
+- **Pay.** Each reward pays once. A replay pays only for optional objectives skipped before. A loss costs only the run. Each mission gets a few challenges.
+- **The price curve.**
+  - All aircraft are affordable about 75% of the way through Standard.
+  - By the Standard clear, a player owns all aircraft and weapons plus a few minor upgrades.
+  - Veteran missions pay for the rest and all the upgrades.
+  - 85–90% completion buys everything.
+- **The gate.** Hollow Coast opens after Island strike and Crew training. The Islands themselves get rethought as training in [10.15](#1015-islands-as-training).
+- **Aircraft.** The Suited badge and the preselected aircraft go. Each aircraft gets a job, and the Bulwark becomes the all-rounder.
+- **Profiles.** Hosted profiles are erased when the new shop ships.
+- **The Phase 7 pacing question.** Every player in the room keeps earning the full pay, once per profile. So a solo pilot, two wingmen and a crew all reach their first purchase after about two missions. A crew whose players buy for different seats equips faster.
+
+| Brief | Agent | After | Branch |
+| --- | --- | --- | --- |
+| [10.9.1 One difficulty](#1091-one-difficulty) | Codex | — | `p10/progression-difficulty` |
+| [10.9.2 The Hollow Coast gate and aircraft choice](#1092-the-hollow-coast-gate-and-aircraft-choice) | Codex | 10.9.1 | `p10/progression-gate` |
+| [10.9.3 The shop and the gunner's kit](#1093-the-shop-and-the-gunners-kit) | Claude | 10.9.2 | `p10/progression-shop` |
+| [10.9.4 Gunner upgrades](#1094-gunner-upgrades) | Claude, creative | 10.9.3 | `p10/progression-gunner` |
+| [10.9.5 Aircraft jobs and pilot upgrades](#1095-aircraft-jobs-and-pilot-upgrades) | Claude, owner review first | 10.9.3 | `p10/progression-aircraft` |
+| [10.9.6 Challenges](#1096-challenges) | Claude, creative | 10.9.3 | `p10/progression-challenges` |
+| [10.9.7 New enemies](#1097-new-enemies) | Codex | 10.9.1 | `p10/progression-enemies` |
+| [10.9.8 Veteran missions](#1098-veteran-missions) | Claude, creative | 10.9.7, ideally 10.9.4 | `p10/progression-veteran` |
+
+- **Ports.** Claude briefs use the 10.9 ports, 8479 and 8209. Codex briefs use 8486 and 8216, so one of each can run at once.
+- **ADR.** Each brief adds its AI decisions to ADR 64. Give a brief its own ADR only when its decisions are large.
+- **The price curve test.** From 10.9.3 on, `tests/economy.test.ts` checks the owner's price curve against the catalog. Every later brief that adds an item or changes pay must keep it passing.
+
+### 10.9.1 One difficulty
+
+**Agent.** Codex. **Owner decision.** Relaxed and Hard go, and the Difficulty picker with them. Standard keeps three lives.
+- **Plan.** Remove `intensity` from `FlightPlan` and from `readPlan`, `normalize`, `withMission`, `fromMission` and `planProblem` in `src/shared/missions/plan.ts`.
+- **Server.**
+  - Every mission runs on today's Standard values:
+    - `aaTuning.standard` in `src/shared/missions/theater/damage.ts`
+    - `defenseTuning.standard` in `defense.ts`, which the scripted drones in `src/server/objectives/scripted.ts` also use
+    - `outerArmor.standard` in `outer-island.ts`
+  - Rename the `hard` AA row to `veteran` and keep it for 10.9.8.
+  - Remove the other Relaxed and Hard rows and `aaIntensityHelp`.
+- **Keep the catalog's `intensity` field.** It names a mission's rule (`aa`, `drones` or `armor`), and the room reads `'aa'` as a theater mission.
+- **Client.** Remove the Difficulty control and `intensityLabels` from `lobby-menu.ts`, `lobby-text.ts`, `settings.ts` and `session.ts`.
+- **Run stats.** New runs leave out `intensity`. The report still reads older runs that have it.
+- **Tests, benches and scripts that set a difficulty:**
+  - `tests/client.test.ts`, `catalog.test.ts`, `damage.test.ts`, `defense.test.ts`, `fly-next.test.ts` and `run-stats.test.ts`
+  - `tests/rooms.ts` and `tests/browser.ts`
+  - the theater and runtime benches
+  - `scripts/quest-probe/replay.ts`
+- **Protocol.** Increase `PROTOCOL_VERSION`.
+- **Done when.**
+  - Typecheck, the Node tests and the browser regression pass.
+  - Desktop and IWER screenshots show the briefing without the picker.
+
+### 10.9.2 The Hollow Coast gate and aircraft choice
+
+**Agent.** Codex. **After** 10.9.1. **Owner decisions.** Hollow Coast opens after Island strike and Crew training. The Suited badge and the preselected aircraft go.
+- **The gate.**
+  - `MissionDefinition.after` takes one mission or a list, and `missionOpen` needs every mission in it.
+  - Theater strike opens after `strike` and `crew`.
+  - The Hollow Coast place card names both missions: "Complete Island strike and Crew training".
+  - `placeBranches` in `src/shared/missions/places.ts` and `nextMission` in `plan.ts` handle a list.
+- **Aircraft choice.**
+  - Remove `suited`, `suggestedAircraft` and the **Suited** badge.
+  - When the crew picks a mission, or **Fly next** launches one, the crew keeps its aircraft if they can fly it. Otherwise each seat gets the first aircraft its player owns that can fly it, in Hangar order.
+  - When no owned aircraft can fly a mission, the lobby names what the mission needs, from `missionBlocker` ("needs a bomb mount"), instead of an aircraft.
+- **The pacing test.** `tests/mission-pacing.test.ts` takes its aircraft from `suited[0]`. Give the test its own table of the aircraft each mission was timed in.
+- **Done when.**
+  - Client and catalog tests cover the two-mission gate and the aircraft choice.
+  - The browser regression passes, with any step that relied on the preselected aircraft fixed.
+  - Desktop and IWER screenshots show the Islands and Hollow Coast cards.
+
+### 10.9.3 The shop and the gunner's kit
+
+**Agent.** Claude. **After** 10.9.2. **Owner decisions.** The seat owns its purchases, a new gunner owns only the turret, prices follow the curve, and hosted profiles are erased when this ships.
+- **The catalog.**
+  - `unlocks` in `src/shared/progression.ts` becomes a catalog of items.
+  - Each item has a kind (aircraft, pilot weapon, gunner tool or upgrade), a seat, a price and one line saying what it does.
+  - The first items:
+    - **Aircraft:** Bulwark, Swift, Kestrel, Portside Gunship and Lantern Bomber. The Trainer is free.
+    - **Pilot weapon:** Bombs, which is today's Arcade payload.
+    - **Gunner tools:** Designator, Seeker and Glide stick.
+  - Upgrades join the catalog in 10.9.4 and 10.9.5, once they work. The shop never sells something that does nothing.
+- **Ownership by seat.**
+  - The room keeps each player's items, as it keeps `player.payload` today.
+  - A gunner's handheld tools come from the gunner's own profile. The station's built-in guns come with the aircraft.
+  - A clip with no owned tool draws nothing. A desktop key for an unowned tool does nothing.
+  - The server refuses an aim message that carries an unowned tool's ray or stick.
+  - A pilot's bombs follow the pilot, as they do now.
+  - A crew still borrows aircraft from either player ([ADR 21](adr/21-crew-shared-unlocks.md)).
+- **The Hangar page.**
+  - Items are grouped as Aircraft, Pilot and Gunner, each with its price and line, and the page marks what the player owns.
+  - Desktop and VR draw it from the one `LobbyMenu` model.
+  - In the interview the owner wasn't sure what "Hangar" meant. The page's name or its home tile should make clear that this is where credits are spent.
+- **The price curve test.** `tests/economy.test.ts` models what a crew earns by completing each mission once without chasing extras: the first clear, the objectives and two thirds of the kills, with no time bonuses or challenges. It checks four things:
+  1. The cheapest item is affordable after the first two missions.
+  2. All aircraft are affordable after the first 75% of Standard missions in tree order.
+  3. All aircraft and weapons plus the three cheapest upgrades are affordable at the Standard clear.
+  4. Once Veteran missions exist, everything costs 85–90% of all the credits the game pays.
+- **Starting prices.** Tune them to the test.
+  - Aircraft: Bulwark 250, Swift 400, Kestrel 500, Portside 600 and Lantern 650.
+  - Weapons: Bombs 100, Designator 150, Seeker 200 and Glide stick 250.
+  - Against today's missions they fit. The model earns 140 after two missions, 2,406 after 13 of 17, and 3,574 at the Standard clear. That covers 2,400 for the aircraft, and 3,550 for the aircraft, the weapons and three 150-credit upgrades.
+  - The Bulwark stays the cheapest two-seater, so a crew starts flying together early.
+- **Profiles.** Raise the profile schema version, which replaces the hosted profile tables when the Worker deploys (owner approved). Say so in the release note.
+- **Files.**
+  - Shared and server: `progression.ts`, `src/server/profiles.ts`, `room.ts` and `strike.ts`
+  - Lobby: `lobby-menu.ts`, `lobby-text.ts`, `desktop-lobby.ts` and `immersive-menu.ts`
+  - Tools: `hand-tool.ts` and the tool views
+- **Protocol.** Increase `PROTOCOL_VERSION`.
+- **Done when.**
+  - Tests cover buying, ownership by seat, a gunner without a tool, a crew borrowing an aircraft, and the curve.
+  - The browser regression buys a tool and uses it.
+  - Desktop and IWER screenshots show the Hangar and an empty clip.
+
+### 10.9.4 Gunner upgrades
+
+**Agent.** Claude, creative. **After** 10.9.3. **Owner decisions.** The [ADR 63](adr/63-gunner-tools.md) aids, bought by the gunner. Each must be felt.
+- **Turret stabiliser.** The turret holds its aim on a point in the world while the pilot maneuvers. That answers the 6 December finding that the gunner could not hit while the pilot evaded.
+- **Lead pipper.** A pip on the turret sight shows where to aim at the target under the ring, worked out from `aimForFlight` and the target's velocity.
+- **Laser range.** The laser missile's reach goes from 600 m to about 1.2 km, beyond the AA's 700 m. The dot's colours and the range readout from 10.8.1 already show reach.
+- **Long-range glide bomb.** The lock range (480 m) and the glide reach (1,200 m) grow, so the bomb can launch from outside AA range. `glideReach` and the glide cue already show the rule.
+- **Where they apply.** Each upgrade works at any station where its owner holds the tool or turret it improves.
+- **Catalog.** Add each upgrade with its price, and keep the curve test passing.
+- **Done when.**
+  - Tests cover each effect, and IWER screenshots show each one.
+  - `IMPLEMENTATION_STATUS.md` gets a headset check for the stabiliser while the pilot evades.
+
+### 10.9.5 Aircraft jobs and pilot upgrades
+
+**Agent.** Claude. Owner review first. **After** 10.9.3. **Owner decisions.** Each aircraft gets a job, and the Bulwark becomes the all-rounder that is best at nothing. Pilot purchases follow the pilot.
+- **Pilot weapons are still open.** The owner is still thinking about them. Their current leaning:
+  - more bombs and more rounds
+  - bigger blasts for the gun and the bombs
+  - no guided bomb aimed by the pilot
+  - rockets, either in place of bombs on one aircraft or on an aircraft short on other things
+
+  Start by showing the owner the proposal below, and record the answer in ADR 64.
+- **The proposal** (AI decision, for review). A pilot buys each upgrade for one aircraft, and it applies when that pilot flies that aircraft. Handling upgrades are left out, because the owner is still tuning handling (10.14).
+
+  | Aircraft | Job | Pilot upgrades |
+  | --- | --- | --- |
+  | Trainer | The learner. Free. | None |
+  | Swift | Fast solo striker | Ammo drum, Explosive rounds. Rockets in place of bombs is a candidate. |
+  | Bulwark | All-rounder two-seater | Armor plate |
+  | Kestrel | Low and slow; hides in the terrain | Armor plate, Ammo drum. A candidate for rockets, since its missions give it no bombs. |
+  | Portside Gunship | Orbits a target while its gunner works | Armor plate, Engines |
+  | Lantern Bomber | Heavy bomber, the toughest | Bomb rack, Heavy bombs, Armor plate |
+- **Starting numbers.**
+  - Armor plate: 25% more health
+  - Ammo drum: 50% more rounds
+  - Bomb rack: two more bombs
+  - Heavy bombs: blast radius from 29 m to 40 m
+  - Explosive rounds: a 4 m burst
+  - Engines: 20% more thrust
+- **Done when.**
+  - The owner's answer is recorded in ADR 64, and the chosen upgrades work and have tests.
+  - The catalog and the curve test include them.
+  - Headset checks are listed in `IMPLEMENTATION_STATUS.md`.
+
+### 10.9.6 Challenges
+
+**Agent.** Claude, creative. **After** 10.9.3. **Owner decision.** Two or three challenges per mission. Each pays once and shows on the mission tile and the debrief.
+- **The bucket.** Add a `challenge` reward bucket to `src/shared/rewards.ts`, with an id, a label and a rule checked at completion against the run's stats (`src/shared/run-stats.ts`). Example rules:
+  - no losses
+  - no service
+  - every bonus site
+  - every target
+  - a time to beat
+- **Time bonuses.** Today's two time thresholds become challenges, so a tile has one list.
+- **Choosing them.** Pick each mission's challenges to suit it. The Islands get simple ones that teach.
+- **Display.** The tile shows how many challenges are done out of the total. The debrief lists each one with what it paid.
+- **The curve.** Keep the curve test passing.
+- **Done when.**
+  - Reward and room tests cover each rule.
+  - Desktop and IWER screenshots show the tile and the debrief.
+
+### 10.9.7 New enemies
+
+**Agent.** Codex. **After** 10.9.1. **Owner decision.** Veteran missions are harder because of longer-range AA, mobile and hidden AA, and more and tougher targets.
+- **Heavy flak site.**
+  - An AA unit that fires from about 1.1 km. That is beyond both of today's answers: the gunner's 480 m turret and the 600 m laser missile.
+  - Only the 10.9.4 standoff upgrades or a well-flown run beat it.
+  - The map shows its own, larger range ring.
+- **Mobile AA.** An AA vehicle that drives a road route between firing positions and stops to fire.
+- **Hidden AA.** An AA gun with no marker or map ring until it first fires.
+- **Tougher targets.** Armored trucks, and a hardened bunker that takes two glide bombs or laser missiles.
+- **Building them.**
+  - Add each as a theater unit kind in `src/shared/missions/theater/types.ts`, with its model, health and behaviour.
+  - Reuse `AntiAir` and the convoy route code.
+  - Show each one in the `runtime-practice` theater.
+- **Done when.**
+  - Unit tests cover range, movement, reveal and health.
+  - The server benchmarks report step time and the worst snapshot size.
+  - IWER screenshots show each model, and draw calls are reported.
+
+### 10.9.8 Veteran missions
+
+**Agent.** Claude, creative. **After** 10.9.7, and ideally 10.9.4 so the standoff upgrades exist. **Owner decisions.** Veteran missions are separate missions that open after the Standard clear, with changed layouts and new enemies. They pay for skipped items and all the upgrades. 85–90% completion buys everything.
+- **Order.** Start with **Veteran Theater strike** and **Veteran North Field raid**, then the rest of Hollow Coast. The Islands get no Veteran missions.
+- **Each mission.**
+  - It has its own catalog entry, with `after` set to its Standard mission, its own theater data and script, and its own rewards and challenges.
+  - It sits beside its Standard mission on the place page.
+- **Starting rules** (AI decision):
+  - the `veteran` AA row, which is today's Hard fire
+  - three lives
+  - at least one heavy flak site that needs an answer from outside its range
+  - mobile or hidden AA
+- **Length.** Time each mission with the playtest crew model in `tests/mission-pacing.test.ts`. The 10–15 minute target still applies.
+- **Pay.** Set Veteran pay so the curve test's 85–90% check passes.
+- **Done when.**
+  - Mission and pacing tests pass.
+  - The browser regression launches one Veteran mission.
+  - IWER screenshots show the new sites.
 
 ## 10.10 Theater mission length and pacing
 
@@ -799,6 +1033,41 @@ if (knots > 155 || throttle < 1) {
 
 **Deploy.** Only the server steps the model. The snapshot doesn't change, so `PROTOCOL_VERSION` stays 31. Release the client and the Worker together as usual, and deploy the Worker with Wrangler.
 
+## 10.15 Islands as training
+
+**Agent.** Claude. An interview, then mission design. **Owner decision.** 25. **After** 10.9.2, which sets the Hollow Coast gate.
+
+**Why.** From the 10.9 interview: "I think some of the Island missions need to be rethought … The idea is that the Island should be the tutorial / Training, and right now I'm not sure it fits that mark. The player should be comfortable with the game mechanics and what targets look [like] before moving on."
+
+**Facts.**
+- **The eight Islands missions all start in the air:**
+  - Training strike, Island strike and Crew training shoot the range's four robot targets.
+  - Low-level strike hits the rotor targets.
+  - Outer Island strike adds an armored target and a bunker.
+  - Convoy escort guards a convoy from scout vehicles.
+  - Bombing sortie and Endless defense fight drones.
+- **What none of them has:**
+  - AA
+  - a runway takeoff, or a landing to rearm
+  - the theater's look: AA guns, parked aircraft, sites, waypoints
+- **Constraints from ADR 63.** There are no help cards; tools carry labels. A practice range for each tool was deferred.
+- **New gunners.** After 10.9.3, a new gunner owns only the turret and buys each handheld tool.
+- **The price curve.** The Islands' pay feeds the 10.9 price curve, so `tests/economy.test.ts` must keep passing.
+
+**Ask the owner about:**
+- **What a player must be able to do before Hollow Coast.** Candidates:
+  - take off from a runway and land
+  - rearm
+  - read the map and waypoints
+  - recognise each target kind
+  - survive AA
+  - use each seat's tools
+- which Islands missions stay, change or go
+- how a gunner learns a tool they have just bought
+- how much training pays, within the 10.9 curve
+
+**Done when.** The ADR records the design. Then either the Islands missions and the curve test are updated, or briefs are added to this plan.
+
 ## Parallel runs and ports
 
 Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Install dependencies with `npm ci --onnxruntime-node-install-cuda=skip`.
@@ -819,6 +1088,8 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Insta
 | 10.12 | `p10/enemy-field` | 8482 | 8212 |
 | 10.13 | `p10/frame-time` | 8483 | 8213 |
 | 10.14 | `p10/handling` | 8484 | 8214 |
+| 10.15 | `p10/islands` | 8485 | 8215 |
+| 10.9 Codex briefs | `p10/progression-<name>` | 8486 | 8216 |
 | Release | `main` | 8443 | 8081 |
 
 The worktree is `~/wt/p10-<name>`, for example `~/wt/p10-stats`. The browser regression and dev-server commands are in the [development guide](guides/development.md).
