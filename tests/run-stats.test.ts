@@ -129,7 +129,7 @@ test('real gun, bomb and glide impacts credit the firing seat and count multi-ki
   const { archive } = setup(t);
   const definition = mission('theater-strike');
   const terrain = new Terrain({ extent: 1024, seaLevel: 0, elevation: () => 0 });
-  const strike = new StrikeRange('theater-strike', 'standard', 0, undefined, terrain);
+  const strike = new StrikeRange('theater-strike', 0, undefined, terrain);
   const stats = strike.stats = archive.create({ id: crypto.randomUUID(), run: 0, mission: 'theater-strike',
     aircraft: ['bulwark'], players: 2, startedAt: Date.now() }, definition, 0, 0)!;
   const { weaponMounts, crewMounts, aimMount } = aircraftDefinitions.bulwark;

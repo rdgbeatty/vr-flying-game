@@ -67,7 +67,7 @@ export interface MissionDefinition<Id extends string = Activity> {
   needsPilot?: true;
   /** Resetting the lead aircraft restarts the mission, because the objective follows it. */
   followsLead?: true;
-  /** The mission rule adjusted by Relaxed, Standard and Hard. */
+  /** The mission's rule: AA marks a theater mission, with lives and AA fire; `drones` and `armor` name the rest. */
   intensity?: 'drones' | 'armor' | 'aa';
   /** Repeats waves for score and never completes. */
   endless?: true;

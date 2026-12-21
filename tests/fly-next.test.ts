@@ -66,7 +66,7 @@ test('after a completed mission the host flies the next one with the same aircra
   assert.equal(next.phase, 'flying', 'launched without a stop in the briefing');
   assert.equal(next.plan.mission, 'north-field-raid');
   assert.deepEqual(next.plan.aircraft, ['bulwark']);
-  assert.equal(next.plan.intensity, 'standard');
+  assert.deepEqual(Object.keys(next.plan).sort(), ['aircraft', 'mission'], 'a plan carries no difficulty (ADR 64)');
   assert.deepEqual(next.seats.filter(({ occupant }) => occupant).map(({ id, occupant }) => [id, occupant]),
     [['blue/pilot', 'host'], ['blue/observer', 'guest']]);
   assert.equal(next.strike?.activity, 'north-field-raid');

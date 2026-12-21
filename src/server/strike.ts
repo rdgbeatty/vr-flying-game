@@ -7,7 +7,6 @@ import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.t
 import { SIM_HZ, STEP } from '../shared/flight.ts';
 import { maps } from '../shared/maps.ts';
 import { mission, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
-import type { DefenseIntensity } from '../shared/missions/defense.ts';
 import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import { aaTuning } from '../shared/missions/theater/damage.ts';
 import type { Unit } from '../shared/missions/theater/types.ts';
@@ -99,12 +98,12 @@ const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = {
   'supply-run': supplyRunScript,
 };
 
-function createObjective(activity: StrikeActivity, definition: MissionDefinition, intensity: DefenseIntensity,
-  host: ObjectiveHost, terrain: Terrain): Objective {
+function createObjective(activity: StrikeActivity, definition: MissionDefinition, host: ObjectiveHost,
+  terrain: Terrain): Objective {
   switch (definition.objective) {
-    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host, terrain, intensity);
+    case 'scripted': return new ScriptedObjective(definition.theater!, missionScripts[activity]!, host, terrain);
     case 'range': return new RangeObjective();
-    case 'defense': return new DefenseObjective(intensity, Boolean(definition.endless));
+    case 'defense': return new DefenseObjective(Boolean(definition.endless));
     default: return new TargetsObjective();
   }
 }
@@ -141,7 +140,6 @@ export class StrikeRange {
   private readonly events: StrikeEvent[] = [];
   private readonly host: ObjectiveHost;
   private readonly rewards?: StrikeRewards;
-  private readonly armor: number;
   /** Air targets are hit with drone boxes and marked where they fly. */
   private readonly airTargets: boolean;
   private nextId = 0;
@@ -153,21 +151,20 @@ export class StrikeRange {
   aborted = false;
   run = 0;
 
-  constructor(activity: StrikeActivity, intensity: DefenseIntensity = 'standard', run = 0, rewards?: StrikeRewards,
+  constructor(activity: StrikeActivity, run = 0, rewards?: StrikeRewards,
     terrain = maps[mission(activity).map].terrain) {
     this.terrain = terrain;
     this.activity = activity;
     this.run = run;
     this.definition = mission(activity);
-    this.lossLimit = aaTuning[intensity].lossLimit;
-    if (this.definition.intensity === 'aa') this.antiAir = new AntiAir(terrain, aaTuning[intensity],
+    this.lossLimit = aaTuning.standard.lossLimit;
+    if (this.definition.intensity === 'aa') this.antiAir = new AntiAir(terrain, aaTuning.standard,
       (tick, kind, aircraft, position, end, damage) => {
         this.event(tick, kind, aircraft, position, end);
         if (kind === 'aa-fire') this.stats?.event('threat', { aircraft, source: 'flak', targetPosition: position });
         if (damage !== undefined) this.stats?.damage(aircraft, damage, 'flak', position);
       });
     this.rewards = rewards;
-    this.armor = outerArmor[intensity];
     this.airTargets = this.definition.markerHeight === undefined;
     this.targets = this.definition.targets.map((definition) => ({
       definition, position: [...definition.position], health: definition.health, renewAt: 0, nextShot: 0,
@@ -193,7 +190,7 @@ export class StrikeRange {
         }
       },
     };
-    this.objective = createObjective(activity, this.definition, intensity, this.host, terrain);
+    this.objective = createObjective(activity, this.definition, this.host, terrain);
     for (const target of this.targets) this.prepare(target);
   }
 
@@ -519,7 +516,7 @@ export class StrikeRange {
   private projectileDamage(target: Target, shot: Projectile) {
     const { kind, health } = target.definition;
     const shielded = kind === 'bunker' || kind === 'armored';
-    return shielded && armorUp(target.health, health) ? Math.max(1, Math.round(shot.damage * this.armor)) : shot.damage;
+    return shielded && armorUp(target.health, health) ? Math.max(1, Math.round(shot.damage * outerArmor)) : shot.damage;
   }
 
   private stepProjectiles(tick: number) {

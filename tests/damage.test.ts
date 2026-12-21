@@ -7,7 +7,6 @@ import { aircraftDefinitions, type Spawn } from '../src/shared/aircraft.ts';
 import { neutralFlight, SIM_HZ, spawnFlight, STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler } from '../src/shared/flight-math.ts';
 import { maps, starterHelipad, type MapDefinition } from '../src/shared/maps.ts';
-import { defenseIntensities, type DefenseIntensity } from '../src/shared/missions/defense.ts';
 import { aaTuning } from '../src/shared/missions/theater/damage.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import { Terrain } from '../src/shared/terrain/index.ts';
@@ -17,8 +16,8 @@ import { flyingRoom } from './rooms.ts';
 const config = aircraftDefinitions.helicopter;
 const spawn: Spawn = { id: 'blue', archetype: 'helicopter', position: [-122, 40, 106], heading: 0 };
 
-function practice(intensity: DefenseIntensity = 'standard') {
-  const room = flyingRoom('0123456789', 'rotary', 'runtime-practice', intensity);
+function practice() {
+  const room = flyingRoom('0123456789', 'rotary', 'runtime-practice');
   room.join('pilot');
   assert.equal(room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0), undefined);
   return room;
@@ -33,7 +32,7 @@ test('AA fires a traveling shell in the open, and a ridge shields the aircraft',
   for (const blocked of [false, true]) {
     const terrain = new Terrain({ extent: 1024, seaLevel: 0,
       elevation: (_x, z) => blocked ? Math.max(0, 70 - Math.abs(z + 16) * 2) : 0 });
-    const strike = new StrikeRange('runtime-practice', 'standard', 0, undefined, terrain);
+    const strike = new StrikeRange('runtime-practice', 0, undefined, terrain);
     const state = spawnFlight(spawn, config);
     const craft = { spawn, state, config, health: config.health };
     for (let tick = 1; tick <= 65; tick++) {
@@ -113,7 +112,7 @@ test('a shootdown respawns both seats over the airfield after five seconds with 
 });
 
 test('a theater mission stays complete through a free-flight crash and respawn', () => {
-  const room = practice('hard');
+  const room = practice();
   const strike = room['strike']!;
   strike['host'].complete();
   room.step(STEP * 1000);
@@ -151,32 +150,32 @@ test('a theater mission stays complete through a free-flight crash and respawn',
   assert.equal(flightOutcomeText(recovered, recovered.aircraft[0], true), undefined);
 });
 
-for (const [intensity, losses] of defenseIntensities.map((id, i) => [id, [4, 3, 2][i]] as const)) {
-  test(`${intensity} counts every shootdown and applies its debrief loss limit`, () => {
-    const room = practice(intensity);
-    let damage: number | undefined;
-    for (let loss = 1; loss <= losses; loss++) {
-      advanceUntil(room, () => {
-        const snapshot = room.snapshot();
-        if (damage === undefined && snapshot.aircraft[0].health! < config.health) {
-          damage = config.health - snapshot.aircraft[0].health!;
-        }
-        return snapshot.strike!.aircraftLosses === loss;
-      }, 950);
-      assert.equal(room.snapshot().phase, loss === losses && intensity !== 'relaxed' ? 'debrief' : 'flying');
-    }
-    assert.equal(damage, aaTuning[intensity].damage);
-    const snapshot = room.snapshot();
-    assert.equal(snapshot.strike!.theater!.failed, intensity !== 'relaxed');
-    assert.equal(snapshot.aircraft[0].respawnAt !== undefined, intensity === 'relaxed');
-    if (intensity !== 'relaxed') assert.deepEqual(flightOutcomeText(snapshot, snapshot.aircraft[0], false), {
-      kind: 'failed', title: 'Mission Failed', detail: 'Aircraft Lost',
-    });
-    assert.equal(room.handle('pilot', { v, type: 'restart', seq: 1, run: snapshot.strike!.run }, room.tick * STEP * 1000), undefined);
-    assert.equal(room.snapshot().strike!.aircraftLosses, 0);
-    assert.equal(room.snapshot().aircraft[0].health, config.health);
+test('a theater mission counts every shootdown and fails on its third loss', () => {
+  const room = practice();
+  const losses = aaTuning.standard.lossLimit;
+  assert.equal(losses, 3, 'Standard keeps three lives (ADR 64)');
+  let damage: number | undefined;
+  for (let loss = 1; loss <= losses; loss++) {
+    advanceUntil(room, () => {
+      const snapshot = room.snapshot();
+      if (damage === undefined && snapshot.aircraft[0].health! < config.health) {
+        damage = config.health - snapshot.aircraft[0].health!;
+      }
+      return snapshot.strike!.aircraftLosses === loss;
+    }, 950);
+    assert.equal(room.snapshot().phase, loss === losses ? 'debrief' : 'flying');
+  }
+  assert.equal(damage, aaTuning.standard.damage);
+  const snapshot = room.snapshot();
+  assert.equal(snapshot.strike!.theater!.failed, true);
+  assert.equal(snapshot.aircraft[0].respawnAt, undefined);
+  assert.deepEqual(flightOutcomeText(snapshot, snapshot.aircraft[0], false), {
+    kind: 'failed', title: 'Mission Failed', detail: 'Aircraft Lost',
   });
-}
+  assert.equal(room.handle('pilot', { v, type: 'restart', seq: 1, run: snapshot.strike!.run }, room.tick * STEP * 1000), undefined);
+  assert.equal(room.snapshot().strike!.aircraftLosses, 0);
+  assert.equal(room.snapshot().aircraft[0].health, config.health);
+});
 
 for (const edge of ['horizontal edge', 'ceiling', 'Hollow Coast east edge']) {
   test(`the ${edge} warns before Assisted Crew turns the aircraft back without a loss`, () => {

@@ -1,4 +1,3 @@
-import { defenseTuning, type DefenseIntensity } from '../../shared/missions/defense.ts';
 import { fireDefenseDrone } from './defense.ts';
 import type { Vec3 } from '../../shared/flight-math.ts';
 import { isGrounded, type FlightPose } from '../../shared/flight-state.ts';
@@ -45,16 +44,14 @@ export class ScriptedObjective implements Objective, MissionApi {
   private readonly from: Vec3 = [0, 0, 0];
   private readonly to: Vec3 = [0, 0, 0];
   private timeline: Generator<void, void>;
-  private readonly droneTuning: typeof defenseTuning[DefenseIntensity];
   private lead?: FlightPose;
   private wingman?: FlightPose;
 
-  constructor(data: TheaterData, script: MissionScript, host: ObjectiveHost, terrain: ScriptTerrain, intensity: DefenseIntensity = 'standard') {
+  constructor(data: TheaterData, script: MissionScript, host: ObjectiveHost, terrain: ScriptTerrain) {
     this.data = data;
     this.script = script;
     this.host = host;
     this.terrain = terrain;
-    this.droneTuning = defenseTuning[intensity];
     const heightAt = (x: number, z: number) => terrain.heightAt(x, z);
     for (const id of Object.keys(data.groups)) this.groups.set(id, { members: [], spawned: null });
     this.motions = data.units.map((unit, index) => {
@@ -243,7 +240,7 @@ export class ScriptedObjective implements Objective, MissionApi {
           const [x, y, z] = this.lead.position;
           const [a, b, c] = target.position;
           if (Math.hypot(x - a, y - b, z - c) <= 220 && !this.terrain.segmentBlocked(target.position, this.lead.position)) {
-            fireDefenseDrone(target, step.tick, this.droneTuning, this.host.fireAtLead);
+            fireDefenseDrone(target, step.tick, this.host.fireAtLead);
           }
         }
       }

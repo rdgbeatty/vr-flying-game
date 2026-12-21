@@ -76,7 +76,7 @@ test('opening a store saved before the mission tree erases every profile', () =>
 
 test('only seated profiles earn, each kill count pays once per profile, and an ended run cannot award', () => {
   const awards: Award[] = [];
-  const room = flyingRoom('ARCADE', 'separate', 'starter', undefined, (_run, award) => awards.push(award));
+  const room = flyingRoom('ARCADE', 'separate', 'starter', (_run, award) => awards.push(award));
   room.join('first');
   room.join('second');
   assert.match(room.handle('first', { v, type: 'claim', seat: 'blue:pilot' }, 0) ?? '', /profile/);

@@ -1,6 +1,5 @@
 import type { Archetype } from './aircraft.ts';
 import type { Activity } from './missions/catalog.ts';
-import type { DefenseIntensity } from './missions/defense.ts';
 import type { UnitKind } from './missions/theater/types.ts';
 import type { WeaponId } from './weapons.ts';
 
@@ -13,7 +12,8 @@ export interface RunHeader {
   id: string;
   run: number;
   mission: Activity;
-  intensity?: DefenseIntensity;
+  /** The difficulty of a run recorded before ADR 64 removed Relaxed and Hard. New runs leave it out. */
+  intensity?: 'relaxed' | 'standard' | 'hard';
   aircraft: Archetype[];
   players: number;
   startedAt: number;

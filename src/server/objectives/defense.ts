@@ -1,6 +1,6 @@
 import {
   defenseCheckpoint, defenseDrones, defenseExit, defenseObjective, defenseTuning, payloadReady,
-  type DefenseIntensity, type DefenseSnapshot,
+  type DefenseSnapshot,
 } from '../../shared/missions/defense.ts';
 import type { FlightPose } from '../../shared/flight-state.ts';
 import { orientationFromEuler, rotateVector, type Vec3 } from '../../shared/flight-math.ts';
@@ -14,9 +14,9 @@ export interface DefenseDroneState {
   wave?: number;
 }
 
-/** Fires a defense drone on its difficulty-adjusted cooldown. */
-export function fireDefenseDrone(drone: DefenseDroneState, tick: number, { interval, damage }: typeof defenseTuning[DefenseIntensity],
-  fire: (from: Vec3, damage: number) => void) {
+/** Fires a defense drone on its cooldown. */
+export function fireDefenseDrone(drone: DefenseDroneState, tick: number, fire: (from: Vec3, damage: number) => void) {
+  const { interval, damage } = defenseTuning;
   if (tick < drone.nextShot) return;
   drone.nextShot = tick + interval;
   fire(drone.position, damage);
@@ -31,9 +31,9 @@ class DefenseSortie {
   readonly endless: boolean;
   private age = 0;
 
-  constructor(intensity: DefenseIntensity, endless: boolean) {
+  constructor(endless: boolean) {
     this.endless = endless;
-    this.state = { intensity, hull: 100, stage: endless ? 'survive' : 'checkpoint', wave: 0 };
+    this.state = { hull: 100, stage: endless ? 'survive' : 'checkpoint', wave: 0 };
   }
 
   get failed() { return this.state.stage === 'lost'; }
@@ -65,7 +65,6 @@ class DefenseSortie {
 
     const [fx, , fz] = rotateVector(pose.orientation, 0, 0, -1);
     const heading = orientationFromEuler(0, Math.atan2(-fx, -fz), 0);
-    const tuning = defenseTuning[this.state.intensity];
     const cycle = this.endless ? Math.floor(this.age / 480) : 0;
     const cycleTick = this.age - cycle * 480;
     for (let i = 0; i < drones.length; i++) {
@@ -90,7 +89,7 @@ class DefenseSortie {
       drone.position[0] += (x - drone.position[0]) * 0.060;
       drone.position[1] += (y - drone.position[1]) * 0.060;
       drone.position[2] += (z - drone.position[2]) * 0.060;
-      fireDefenseDrone(drone, this.age, tuning, fire);
+      fireDefenseDrone(drone, this.age, fire);
     }
   }
 }
@@ -105,8 +104,8 @@ const PAYLOAD_POINTS = 150;
 export class DefenseObjective implements Objective {
   private sortie: DefenseSortie;
 
-  constructor(intensity: DefenseIntensity, endless: boolean) {
-    this.sortie = new DefenseSortie(intensity, endless);
+  constructor(endless: boolean) {
+    this.sortie = new DefenseSortie(endless);
   }
 
   get failed() { return this.sortie.failed; }
@@ -119,7 +118,7 @@ export class DefenseObjective implements Objective {
   }
 
   restart() {
-    this.sortie = new DefenseSortie(this.sortie.state.intensity, this.sortie.endless);
+    this.sortie = new DefenseSortie(this.sortie.endless);
   }
 
   step(host: ObjectiveHost, { lead, pilotPresent, finished }: ObjectiveStep) {

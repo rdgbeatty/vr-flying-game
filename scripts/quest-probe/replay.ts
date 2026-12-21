@@ -7,7 +7,7 @@ import { orientationFromEuler } from '../../src/shared/flight-math.ts';
 // than running simulation on the headset. One clip is reused for all views.
 export function strikeClip() {
   const room = new Room('0123456789', { mode: 'sandbox',
-    plan: { mission: 'theater-strike', aircraft: ['bulwark'], intensity: 'standard' } });
+    plan: { mission: 'theater-strike', aircraft: ['bulwark'] } });
   room.begin();
   room.join('pilot');
   if (room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0)) throw new Error('No pilot');

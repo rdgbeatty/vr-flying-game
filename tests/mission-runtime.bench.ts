@@ -4,7 +4,7 @@ import { neutralFlight, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import type { HealthCursor } from '../src/server/objectives/scripted.ts';
 
-const room = flyingRoom('0123456789', 'separate', 'runtime-practice', 'hard');
+const room = flyingRoom('0123456789', 'separate', 'runtime-practice');
 const pilots = ['blue', 'orange'];
 const cursors: HealthCursor[] = pilots.map(() => ({ health: [] }));
 for (const pilot of pilots) {
@@ -51,7 +51,7 @@ function report(values: number[], digits: number) {
   return [0.5, 0.95, 1].map(p => values[Math.floor((values.length - 1) * p)].toFixed(digits)).join(' / ');
 }
 assert.ok(peakFlak > 0);
-console.log(`Two Trainer pilots firing, 50 static units, 30 moving, one Hard AA gun, ${peakFlak} flak shells at peak.`);
+console.log(`Two Trainer pilots firing, 50 static units, 30 moving, one AA gun, ${peakFlak} flak shells at peak.`);
 console.log('20,000 measured steps after 4,000 warm-up.');
 console.log('Room.step ms (p50 / p95 / max):', report(steps, 4));
 console.log('Full room JSON bytes per recipient (p50 / p95 / max):', report(bytes, 0));

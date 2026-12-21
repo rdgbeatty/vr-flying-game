@@ -5,19 +5,8 @@ export const defenseCheckpoint: Vec3 = [-65, 118, 155];
 export const defenseObjective: Vec3 = [-65, 0, -110];
 export const defenseExit: Vec3 = [-65, 118, -490];
 
-export const defenseIntensities = ['relaxed', 'standard', 'hard'] as const;
-export type DefenseIntensity = typeof defenseIntensities[number];
-export const defenseTuning = {
-  relaxed: { interval: 75, damage: 4 },
-  standard: { interval: 50, damage: 8 },
-  hard: { interval: 37, damage: 12 },
-} satisfies Record<DefenseIntensity, { interval: number; damage: number }>;
-
-export const defenseIntensityHelp: Record<DefenseIntensity, string> = {
-  relaxed: 'Drones fire less often and do less damage',
-  standard: 'Drones fire at the standard rate and damage',
-  hard: 'Drones fire more often and do more damage',
-};
+/** How often a drone fires, in ticks, and the damage a hit does. Every mission flies one difficulty (ADR 64). */
+export const defenseTuning = { interval: 50, damage: 8 };
 
 export const defenseDrones = [
   { id: 'kite-1', position: defenseApproach, offset: [-34, 12, 118], health: 48, points: 100, spawnTick: 38, wave: 1 },
@@ -28,7 +17,6 @@ export const defenseDrones = [
 
 export type DefenseStage = 'survive' | 'checkpoint' | 'payload' | 'delivery' | 'exit' | 'secured' | 'lost';
 export interface DefenseSnapshot {
-  intensity: DefenseIntensity;
   hull: number;
   stage: DefenseStage;
   wave: number;

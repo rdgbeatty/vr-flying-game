@@ -12,7 +12,7 @@ import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession } from '../session.ts';
 import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
-  branchHeading, canEndMission, crewReady, crewUnlocksSeen, difficultyChoices, earningsSummary, gameDirectoryStatus, gameFull,
+  branchHeading, canEndMission, crewReady, crewUnlocksSeen, earningsSummary, gameDirectoryStatus, gameFull,
   gameLabel, missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, placeDetail, placeLocked,
   planTitle, roomTitle, selectedMission,
   sharedSummary, statusText, suggestionText, unlockChoices, walletText,
@@ -317,8 +317,7 @@ export class LobbyMenu {
     const seat = session.reservation;
     const mine = seat ? seatAircraft(snapshot, seat) : plan.aircraft[0];
     const tiles: MenuTile[] = [{
-      id: 'mission', label: planTitle(plan) + (plan.intensity && plan.intensity !== 'standard' ?
-        ` · ${plan.intensity === 'hard' ? 'Hard' : 'Relaxed'}` : ''),
+      id: 'mission', label: planTitle(plan),
       detail: `${maps[definition.map].label} · ${missionGoal(plan.mission)}`, size: 'card',
       badge: hosting ? 'Mission' : 'Suggest mission', run: () => this.open('mission'),
     }, {
@@ -409,13 +408,12 @@ export class LobbyMenu {
   }
 
   /**
-   * The Mission page (ADR 66): one card per place, with the selected mission's difficulty below. A place's page lists
+   * The Mission page (ADR 66): one card per place. A place's page lists
    * its missions in tree order, one row per branch, with locked missions as compact previews.
    */
   private missionView(status: string): MenuView {
     const { session } = this;
     const snapshot = session.snapshot!;
-    const { plan } = snapshot;
     const hosting = session.hosting;
     const arcade = snapshot.mode === 'arcade';
     const list = arcade ? arcadeMissions : activities;
@@ -435,19 +433,6 @@ export class LobbyMenu {
       }];
     });
     const sections: MenuSection[] = [{ tiles }];
-    const difficulty = difficultyChoices(plan);
-    if (hosting && difficulty.length) {
-      const intensity = mission(plan.mission).intensity;
-      sections.push({
-        heading: `${planTitle(plan)} · ${intensity === 'aa' ? 'AA intensity' : intensity === 'drones' ? 'Drone intensity' :
-          'Armor difficulty'}`,
-        tiles: difficulty.map(({ id, label }) => {
-          const [name, help] = label.split(' · ');
-          return { id: `intensity-${id}`, label: name, detail: help, size: 'small', selected: plan.intensity === id,
-            run: () => session.setPlan({ ...plan, intensity: id }) };
-        }),
-      });
-    }
     sections.push({ tiles: [{ id: 'done', label: 'Done', size: 'small', primary: true, run: () => this.open('home') }] });
     return {
       title: hosting ? 'Choose a mission' : 'Suggest a mission',
@@ -470,9 +455,7 @@ export class LobbyMenu {
       if (hosting) {
         if (request) session.setPlan(request);
       } else session.suggest(request ?? null);
-      // The host chooses a difficulty with the selected mission, on the list of places.
-      if (hosting && mission(choice).intensity) this.openPlace(undefined);
-      else this.open('home');
+      this.open('home');
     };
     const tile = (id: Activity): MenuTile => {
       const definition = mission(id);

@@ -44,7 +44,7 @@ test('quantized crew poses round-trip through flight and aim messages', () => {
 });
 
 function crew(preset: Preset, activity: Activity, seats: Record<string, string>) {
-  const room = flyingRoom('ABCDE12345', preset, activity, 'standard');
+  const room = flyingRoom('ABCDE12345', preset, activity);
   let now = 0;
   let seq = 0;
   for (const [player, seat] of Object.entries(seats)) {

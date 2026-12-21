@@ -1,16 +1,12 @@
 import { aircraftDefinitions } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
 import { mission, type Activity } from '../../shared/missions/catalog.ts';
-import { defenseIntensities, defenseIntensityHelp, type DefenseIntensity } from '../../shared/missions/defense.ts';
-import { outerArmorHelp } from '../../shared/missions/outer-island.ts';
 import { missionPlace, places, type Branch, type PlaceId } from '../../shared/missions/places.ts';
-import { aaIntensityHelp } from '../../shared/missions/theater/damage.ts';
 import { missionOpen, ownsAircraft, planUnlocks, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
 import { clearedMissions, unlocks, type Profile, type Unlock } from '../../shared/progression.ts';
 import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession, Earnings } from '../session.ts';
-import { intensityLabels } from '../settings.ts';
 
 /** A lobby button shared by the desktop page and the VR menu. */
 export interface LobbyChoice<T extends string> {
@@ -27,15 +23,7 @@ export const aircraftSummary = ({ aircraft }: FlightPlan) =>
 /** The plan in one line, for players who are not choosing it. */
 export function planSummary(plan: FlightPlan) {
   const definition = mission(plan.mission);
-  return [planTitle(plan), maps[definition.map].label, aircraftSummary(plan), plan.intensity && intensityLabels[plan.intensity],
-  ].filter(Boolean).join(' · ');
-}
-
-export function difficultyChoices(plan: FlightPlan): LobbyChoice<DefenseIntensity>[] {
-  const intensity = mission(plan.mission).intensity;
-  if (!intensity) return [];
-  const help = intensity === 'aa' ? aaIntensityHelp : intensity === 'armor' ? outerArmorHelp : defenseIntensityHelp;
-  return defenseIntensities.map((id) => ({ id, label: `${intensityLabels[id]} · ${help[id]}`, enabled: true }));
+  return [planTitle(plan), maps[definition.map].label, aircraftSummary(plan)].join(' · ');
 }
 
 const hollowCoastService = [

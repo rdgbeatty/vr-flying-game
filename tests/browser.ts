@@ -14,7 +14,6 @@ import { theaterTargets } from '../src/client/theater-targets.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 import { trainerAim } from './trainer-aim.ts';
 import type { AircraftSnapshot, ClientMessage, Snapshot } from '../src/shared/protocol.ts';
-import type { DefenseIntensity } from '../src/shared/missions/defense.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import { plan, type Preset } from './rooms.ts';
 
@@ -128,8 +127,8 @@ const retry = async (page: Page) => {
   await crew(page, 'retry').click();
   await crew(page, 'retry').filter({ hasText: 'Confirm retry' }).click();
 };
-/** Plans a practice game through the briefing tiles: mission (and difficulty), then the host's aircraft. */
-const create = async (layout: Preset, activity: Activity = 'flight', intensity: DefenseIntensity = 'standard',
+/** Plans a practice game through the briefing tiles: mission, then the host's aircraft. */
+const create = async (layout: Preset, activity: Activity = 'flight',
   join: 'invite' | 'listed' | 'later' = 'invite') => {
   if (join === 'listed') {
     await b.goto(origin);
@@ -137,20 +136,16 @@ const create = async (layout: Preset, activity: Activity = 'flight', intensity: 
   }
   await a.goto(`${origin}/?practice`);
   await button(a, 'Start practice game').click();
-  const chosen = plan(layout, activity, intensity);
+  const chosen = plan(layout, activity);
   await tile(a, 'mission').click();
   await tile(a, `place-${missionPlace(activity)}`).click();
   await tile(a, activity).click();
   await until('Host should see the selected mission', () => aTrace.latest()?.plan.mission === activity);
-  if (chosen.intensity) {
-    await tile(a, `intensity-${chosen.intensity}`).click();
-    await button(a, 'Done').click();
-  }
   await tile(a, 'aircraft').click();
   await tile(a, chosen.aircraft[0]).click();
   await until('The saved briefing should match the flight plan', () => {
     const actual = aTrace.latest()?.plan;
-    return actual?.mission === activity && actual.intensity === chosen.intensity && actual.aircraft[0] === chosen.aircraft[0];
+    return actual?.mission === activity && actual.aircraft[0] === chosen.aircraft[0];
   });
   const invite = a.url();
   if (join === 'listed') {
@@ -206,7 +201,7 @@ async function aimTrainers(targets: (() => number | undefined)[], finished: () =
 }
 
 async function separateAircraft() {
-  await create('separate', 'flight', 'standard', 'listed');
+  await create('separate', 'flight', 'listed');
   await launch(a, b);
   // Orange flies Assist, whose wings level when the held input clears.
   await b.keyboard.press('f');
@@ -354,7 +349,7 @@ async function remainingScenarios() {
 
   await leave(a);
   await leave(b);
-  const rangeInvite = await create('separate', 'range', 'standard', 'later');
+  const rangeInvite = await create('separate', 'range', 'later');
   await launch(a);
   await b.goto(rangeInvite);
   await b.getByText('2/2 players', { exact: false }).waitFor();
@@ -595,7 +590,7 @@ async function remainingScenarios() {
   console.log('Fortress: shared moving targets, two side weapons, Route Assist override, synchronized rescue and loss');
   await leave(a);
   await leave(b);
-  const soloPortside = await create('fortress', 'escort', 'standard', 'later');
+  const soloPortside = await create('fortress', 'escort', 'later');
   await launch(a);
   const portsideGeneration = craft(aTrace, 'blue')!.generation;
   await crew(a, 'switch-seat').click();
@@ -660,16 +655,15 @@ async function remainingScenarios() {
 
   await leave(a);
   await leave(b);
-  await create('bomber', 'endless', 'relaxed');
+  await create('bomber', 'endless');
   await launch(a, b);
   await a.getByText('Defend the bomber', { exact: true }).waitFor();
   assert.equal(await button(a, 'Drop payload').isVisible(), false);
-  await until('The endless room should start with the chosen intensity and spawn a drone', () => {
+  await until('The endless room should start and spawn a drone', () => {
     const strike = bTrace.latest()?.strike;
-    return strike?.activity === 'endless' && strike.defense?.intensity === 'relaxed' &&
-      strike.defense.wave === 1 && strike.targets[0].active;
+    return strike?.activity === 'endless' && strike.defense?.wave === 1 && strike.targets[0].active;
   });
-  console.log('Endless defense: room creation, selected intensity, first wave, and survival cockpit');
+  console.log('Endless defense: room creation, first wave, and survival cockpit');
   await leave(a);
   await leave(b);
   await create('rotary', 'rotor-strike');
@@ -855,9 +849,7 @@ async function remainingScenarios() {
     await tile(a, 'mission').click();
     await tile(a, 'place-islands').click();
     await tile(a, 'outer-strike').click();
-    await tile(a, 'intensity-hard').click();
-    await button(a, 'Done').click();
-    await tile(b, 'mission').filter({ hasText: 'Outer Island strike · Hard' }).waitFor();
+    await tile(b, 'mission').filter({ hasText: 'Outer Island strike' }).waitFor();
     await until('The host flies the Swift and the guest brings their own trainer', () =>
       bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
     await launch(a, b);
@@ -869,7 +861,7 @@ async function remainingScenarios() {
     await chooseMission('starter', 'Training strike');
     await until('The guest returns to their own trainer', () => bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
     for (const page of pages) assert.equal(page.url(), arcadeInvite);
-    console.log('Outer Island: opened by the Island strike, flown on Hard in a bought Swift with its repeater, and returned to Starter Island on the same invite');
+    console.log('Outer Island: opened by the Island strike, flown in a bought Swift with its repeater, and returned to Starter Island on the same invite');
     await Promise.all(pages.map(leave));
     await a.reload();
     await a.getByText(/^Balance · \d+ credits$/).waitFor();

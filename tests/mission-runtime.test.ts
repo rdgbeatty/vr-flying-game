@@ -89,7 +89,7 @@ test('practice is excluded from Arcade and the abort zone fails the run', () => 
 test('theater ground units spawn at terrain height and air units keep their altitude', () => {
   const terrain = new Terrain({ extent: 1024, seaLevel: 0, elevation: (x, z) => 25 + (x + z) / 100 });
   const heightAt = terrain.heightAt.bind(terrain);
-  const strike = new StrikeRange(activity, 'standard', 0, undefined, terrain);
+  const strike = new StrikeRange(activity, 0, undefined, terrain);
   strike.step(1, true, pose);
   const snapshot = strike.snapshot(null);
   const targets = theaterTargets(snapshot, data, heightAt);

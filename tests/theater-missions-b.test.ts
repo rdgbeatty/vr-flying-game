@@ -17,7 +17,7 @@ import { flyingRoom } from './rooms.ts';
 function sortie(id: StrikeActivity) {
   const definition = mission(id);
   const rewards: string[] = [];
-  const range = new StrikeRange(id, 'standard', 0,
+  const range = new StrikeRange(id, 0,
     { kill() {}, objective: objective => rewards.push(objective), complete: () => rewards.push('clear') });
   const targets = range['targets'];
   const snapshot = () => range.snapshot(null);

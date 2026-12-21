@@ -316,10 +316,7 @@ function roomViewChanged(previous: Snapshot, next: Snapshot) {
   if (previous.players !== next.players || previous.phase !== next.phase || previous.host !== next.host ||
     previous.strike?.run !== next.strike?.run || previous.strike?.complete !== next.strike?.complete ||
     previous.seats.length !== next.seats.length || previous.seatSwap?.id !== next.seatSwap?.id) return true;
-  const a = previous.plan;
-  const b = next.plan;
-  if (a.mission !== b.mission || a.intensity !== b.intensity ||
-    a.aircraft.length !== b.aircraft.length || a.aircraft.some((archetype, index) => archetype !== b.aircraft[index])) return true;
+  if (!samePlan(previous.plan, next.plan)) return true;
   if ((previous.crewAircraft ?? []).join() !== (next.crewAircraft ?? []).join() ||
     (previous.crewMissions ?? []).join() !== (next.crewMissions ?? []).join()) return true;
   if (previous.issue !== next.issue || previous.next !== next.next || previous.suggestion?.by !== next.suggestion?.by ||

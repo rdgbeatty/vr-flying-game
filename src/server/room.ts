@@ -276,7 +276,7 @@ export class Room {
     this.run++;
     this.startRun(now);
     const scored = this.award && this.definition.rewards.length > 0;
-    this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, plan.intensity, this.run,
+    this.strike = plan.mission === 'flight' ? undefined : new StrikeRange(plan.mission, this.run,
       scored ? {
         kill: (target) => this.payKill(target),
         objective: (id) => {
@@ -336,7 +336,7 @@ export class Room {
   private startRun(now: number) {
     this.seatSwap = undefined;
     this.stats = this.archive?.create({ id: crypto.randomUUID(), run: this.run, mission: this.plan.mission,
-      intensity: this.plan.intensity, aircraft: [...this.plan.aircraft], players: this.players.size, startedAt: Date.now() },
+      aircraft: [...this.plan.aircraft], players: this.players.size, startedAt: Date.now() },
     this.definition, now, this.tick);
     this.earnings.clear();
     this.kills = 0;
@@ -400,10 +400,9 @@ export class Room {
     const cleared = union([access.cleared, [this.plan.mission]]);
     const next = nextMission(this.plan.mission, cleared);
     if (!next) return 'Every mission here is complete.';
-    const intensity = mission(next).intensity ? { intensity: this.plan.intensity ?? 'standard' as const } : {};
     const arcade = this.mode === 'arcade' ? { ...access, cleared } : undefined;
-    const suggested = { ...fromMission(next), ...intensity };
-    const plan = [{ mission: next, aircraft: this.plan.aircraft, ...intensity }, suggested]
+    const suggested = fromMission(next);
+    const plan = [{ mission: next, aircraft: this.plan.aircraft }, suggested]
       .find((candidate) => !planProblem(candidate, this.mode, arcade)) ?? suggested;
     this.toBriefing();
     this.setPlan(plan);

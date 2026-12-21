@@ -85,7 +85,7 @@ test('protocol validates layout, version, sequence and bounded inputs', () => {
 });
 
 test('a solo observer gets a straight flight pass and a takeover warning near the edge', () => {
-  const room = flyingRoom('0123456789', 'fortress', 'escort', 'standard');
+  const room = flyingRoom('0123456789', 'fortress', 'escort');
   room.join('solo');
   room.handle('solo', { v, type: 'claim', seat: 'blue/observer' }, 0);
   const startStrike = room.snapshot().strike!;
@@ -128,7 +128,7 @@ test('a fixed wing starts in Direct, and the pilot\'s Assist choice survives a r
 });
 
 test('assisted seat handoff is atomic and preserves a maneuvering bomber and its mission', () => {
-  const room = flyingRoom('0123456789', 'bomber', 'endless', 'standard');
+  const room = flyingRoom('0123456789', 'bomber', 'endless');
   room.join('solo');
   room.handle('solo', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   const { throttle } = room.snapshot().aircraft[0];
@@ -217,7 +217,7 @@ test('co-op swaps require acceptance from the seated crewmate and preserve the a
 });
 
 test('assisted helicopter holds a hover and stops the assist when the observer leaves', () => {
-  const room = flyingRoom('0123456789', 'rotary', 'rotor-strike', 'standard');
+  const room = flyingRoom('0123456789', 'rotary', 'rotor-strike');
   room.join('solo');
   room.handle('solo', { v, type: 'claim', seat: 'blue/observer' }, 0);
   const start = room.snapshot().aircraft[0];

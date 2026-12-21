@@ -10,7 +10,7 @@ import type { HealthCursor } from '../src/server/objectives/scripted.ts';
 const activity = 'interdiction';
 const { theater, map } = mission(activity);
 const batteries = theater!.units.filter(unit => unit.behavior.kind === 'aa');
-const room = flyingRoom('0123456789', 'separate', activity, 'hard');
+const room = flyingRoom('0123456789', 'separate', activity);
 const pilots = ['blue', 'orange'];
 const cursors: HealthCursor[] = pilots.map(() => ({ health: [] }));
 for (const pilot of pilots) {
@@ -63,7 +63,7 @@ function report(values: number[], digits: number) {
   return [0.5, 0.95, 1].map(p => values[Math.floor((values.length - 1) * p)].toFixed(digits)).join(' / ');
 }
 assert.ok(peakFlak > 0 && bothFiring > 0);
-console.log(`Two Trainer pilots firing, 20 moving vehicles, 4 Hard AA guns, ${peakFlak} flak shells at peak.`);
+console.log(`Two Trainer pilots firing, 20 moving vehicles, 4 AA guns, ${peakFlak} flak shells at peak.`);
 console.log('20,000 measured steps after 4,000 warm-up.');
 console.log('Room.step ms (p50 / p95 / max):', report(steps, 4));
 for (const [index, id] of pilots.entries()) {

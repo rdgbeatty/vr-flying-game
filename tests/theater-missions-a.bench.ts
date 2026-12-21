@@ -17,7 +17,7 @@ function report(values: number[], digits: number) {
 }
 
 for (const id of ['theater-strike', 'valley-run', 'close-support', 'search'] as Activity[]) {
-  const room = flyingRoom('0123456789', 'separate', id, 'hard');
+  const room = flyingRoom('0123456789', 'separate', id);
   const pilots = ['blue', 'orange'];
   const cursors: HealthCursor[] = pilots.map(() => ({ health: [] }));
   for (const pilot of pilots) {

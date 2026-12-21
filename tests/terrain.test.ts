@@ -105,7 +105,7 @@ test('a fixed wing entering an island hill and a helicopter entering a tower tak
 
 const trainer = aircraftDefinitions.trainer;
 function fire(position: Vec3, heading: number, craft: 'trainer' | 'swift' = 'trainer') {
-  const range = new StrikeRange('range', 'standard', 0, undefined, terrain);
+  const range = new StrikeRange('range', 0, undefined, terrain);
   const mount = aircraftDefinitions[craft].weaponMounts!;
   range.fire('gun', 'blue', pose(position, heading), mount, loadWeapons(mount, 'range'), 0);
   for (let t = 1; t <= 15; t++) range.step(t);
@@ -127,7 +127,7 @@ test('gun and Arc rounds hit the near valley wall when crossing and the target w
 });
 
 test('retained lock and release both require a clear sightline to the hull', () => {
-  const range = new StrikeRange('crew', 'standard', 0, undefined, terrain);
+  const range = new StrikeRange('crew', 0, undefined, terrain);
   const craft = aircraftDefinitions.bulwark, mounts = craft.crewMounts!;
   const mount = { ...craft.aimMount, position: [0,0,0] as Vec3 };
   const crew = loadCrew(mounts);
@@ -146,7 +146,7 @@ test('retained lock and release both require a clear sightline to the hull', () 
 
 test('bomb sight and authoritative drop agree on early building impact', () => {
   const from = { ...pose([64,25,64]), velocity: [0,0,-30] as Vec3 }, mount = trainer.weaponMounts!;
-  const range = new StrikeRange('range', 'standard', 0, undefined, terrain);
+  const range = new StrikeRange('range', 0, undefined, terrain);
   range.fire('bomb','blue',from,mount,loadWeapons(mount,'range'),0);
   const [drop] = range.snapshot(null).drops;
   const landing = bombLanding(drop.from, from.velocity, terrain);

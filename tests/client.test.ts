@@ -45,7 +45,7 @@ const code = '0123456789';
 
 /** A real server room with players seated by id, for client-side fixtures. */
 function seated(layout: Preset, activity: Activity, seats: Record<string, string>): Snapshot {
-  const room = flyingRoom(code, layout, activity, 'standard');
+  const room = flyingRoom(code, layout, activity);
   for (const [player, seat] of Object.entries(seats)) {
     room.join(player);
     assert.equal(room.handle(player, { v, type: 'claim', seat }, 0), undefined);
@@ -390,8 +390,8 @@ test('lobby labels match between desktop and VR', () => {
   assert.equal(gameLabel({ code, mode: 'sandbox', phase: 'briefing', plan, players: 2 }), 'Flight practice · Game 6789 · 2/2 · Full');
   assert.equal(gameLabel({ code, mode: 'arcade', phase: 'flying', plan: { mission: 'crew', aircraft: ['bulwark'] }, players: 1 }),
     'Crew training · Game 6789 · 1/2 · In flight');
-  assert.equal(planSummary({ mission: 'defense', aircraft: ['bomber'], intensity: 'hard' }),
-    'Bombing sortie · Starter Island · Lantern Bomber · Hard');
+  assert.equal(planSummary({ mission: 'defense', aircraft: ['bomber'] }),
+    'Bombing sortie · Starter Island · Lantern Bomber');
 
   const { client } = session();
   client.profile = { balance: 40, owned: ['bulwark'], cleared: {} };
@@ -783,7 +783,7 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
   assert.deepEqual(withMission({ mission: 'starter', aircraft: ['bulwark'] }, 'outer-strike', 'arcade', ['bulwark']).aircraft,
     ['bulwark'], 'the current aircraft stays when the suggestion is locked');
   assert.deepEqual(withMission({ mission: 'flight', aircraft: ['fortress'] }, 'defense', 'arcade', ['gunship']),
-    { mission: 'defense', aircraft: ['trainer'], intensity: 'standard' }, 'a compatible aircraft replaces one the mission cannot use');
+    { mission: 'defense', aircraft: ['trainer'] }, 'a compatible aircraft replaces one the mission cannot use');
 });
 
 test('a guest suggests a mission, brings their own single-seater, and shares a two-seater', () => {
@@ -870,9 +870,11 @@ test('places group every mission, and Hollow Coast opens from the Island strike 
   const plan = sent.at(-1);
   assert.ok(plan?.type === 'plan' && plan.plan.mission === 'theater-strike');
   room.handle('host', { v, type: 'plan', plan: plan.plan }, 0);
+  assert.equal(tile(view(), 'mission')!.label, 'Theater strike', 'choosing a mission returns to the briefing');
+  menu.open('mission');
   const places = view();
-  assert.equal(menu.place, undefined, 'a mission with a difficulty returns to the places to choose it');
-  assert.equal(places.sections[1].heading, 'Theater strike · AA intensity');
+  assert.deepEqual(places.sections.map(({ tiles }) => tiles.length), [2, 1], 'the places and Done, with no difficulty picker (ADR 64)');
+  assert.ok(!places.sections.flatMap(({ tiles }) => tiles).some(({ id }) => id.startsWith('intensity-')));
   assert.equal(tile(places, 'place-hollow-coast')!.badge, 'Selected · Theater strike');
 });
 

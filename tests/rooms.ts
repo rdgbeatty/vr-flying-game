@@ -5,8 +5,6 @@ import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import type { CrewAction } from '../src/shared/weapons.ts';
 import { rotateVector, type Orientation, type Vec3 } from '../src/shared/flight-math.ts';
 import { quantizeLaser, type LaserRay } from '../src/shared/laser.ts';
-import { mission } from '../src/shared/missions/catalog.ts';
-import type { DefenseIntensity } from '../src/shared/missions/defense.ts';
 import type { FlightPlan } from '../src/shared/missions/plan.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import type { Award } from '../src/server/profiles.ts';
@@ -24,20 +22,16 @@ export type Preset = keyof typeof presets;
 
 const defaultMission = (preset: Preset): Activity => preset === 'fortress' ? 'escort' : preset === 'bomber' ? 'defense' : 'flight';
 
-export function plan(preset: Preset, activity = defaultMission(preset), intensity?: DefenseIntensity): FlightPlan {
-  return {
-    mission: activity, aircraft: [...presets[preset]],
-    ...(mission(activity).intensity ? { intensity: intensity ?? 'standard' } : {}),
-  };
+export function plan(preset: Preset, activity = defaultMission(preset)): FlightPlan {
+  return { mission: activity, aircraft: [...presets[preset]] };
 }
 
 /**
  * A room that has already launched its plan, so players can claim seats aboard straight away. With `award` it is a
  * scored Arcade room.
  */
-export function flyingRoom(code: string, preset: Preset, activity?: Activity, intensity?: DefenseIntensity,
-  award?: (run: number, award: Award) => void) {
-  const room = new Room(code, { mode: award ? 'arcade' : 'sandbox', plan: plan(preset, activity, intensity), award });
+export function flyingRoom(code: string, preset: Preset, activity?: Activity, award?: (run: number, award: Award) => void) {
+  const room = new Room(code, { mode: award ? 'arcade' : 'sandbox', plan: plan(preset, activity), award });
   room.begin();
   return room;
 }

@@ -1,4 +1,3 @@
-import type { DefenseIntensity } from './defense.ts';
 import type { MissionTarget } from './catalog.ts';
 
 export const outerTargets = [
@@ -10,10 +9,5 @@ export const outerTargets = [
 /** The indicator goes dark and incoming fire reaches the core once half the health is gone. */
 export const armorUp = (health: number, maxHealth: number) => health > maxHealth / 2;
 
-export const outerArmor: Record<DefenseIntensity, number> = { relaxed: 0.75, standard: 0.5, hard: 0.33 };
-
-export const outerArmorHelp: Record<DefenseIntensity, string> = {
-  relaxed: 'Armor absorbs 25% of gunfire',
-  standard: 'Armor absorbs 50% of gunfire',
-  hard: 'Armor absorbs 67% of gunfire',
-};
+/** The share of each hit that gets through an armored target or bunker while its armor is up. */
+export const outerArmor = 0.5;

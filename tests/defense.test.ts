@@ -6,19 +6,18 @@ import { fromMission, planProblem, readPlan } from '../src/shared/missions/plan.
 import { Room } from '../src/server/room.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { aircraftDefinitions, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
-import { defenseDrones, payloadReady, type DefenseIntensity } from '../src/shared/missions/defense.ts';
+import { defenseDrones, defenseTuning, payloadReady } from '../src/shared/missions/defense.ts';
 import { STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 
 /** A gunner aboard without a pilot gets the autopilot, so tests of an empty aircraft leave the gunner seat empty too. */
-function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 'endless' = 'defense', awards?: Award[],
-  gunnerAboard = true) {
+function sortie(activity: 'defense' | 'endless' = 'defense', awards?: Award[], gunnerAboard = true) {
   const room = awards ? new Room('ABCD123456', {
-    mode: 'arcade', plan: { ...fromMission(activity), intensity },
+    mode: 'arcade', plan: fromMission(activity),
     award: (_run, award) => awards.push(award),
-  }) : flyingRoom('ABCD123456', 'bomber', activity, intensity);
+  }) : flyingRoom('ABCD123456', 'bomber', activity);
   if (awards) room.begin();
   const strike = () => room.snapshot().strike!;
   const ship = () => room.snapshot().aircraft[0];
@@ -63,7 +62,7 @@ function sortie(intensity: DefenseIntensity = 'standard', activity: 'defense' | 
 
 test('rear gunner and pilot complete a two-wave bombing sortie with shared damage and a single payload', () => {
   const awards: Award[] = [];
-  const { room, strike, ship, claimPilot, step, drop, command, aim } = sortie('standard', 'defense', awards);
+  const { room, strike, ship, claimPilot, step, drop, command, aim } = sortie('defense', awards);
   claimPilot();
   drop('pilot');
   assert.equal(ship().weapons!.bomb, 1);
@@ -125,8 +124,8 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
   assert.equal(strike().score, 850);
 });
 
-test('an undefended sortie fails, pauses on pilot departure, and retries with the chosen intensity', () => {
-  const { room, strike, ship, send, claimPilot, step, seq } = sortie('hard', 'defense', undefined, false);
+test('an undefended sortie fails, pauses on pilot departure, and retries', () => {
+  const { room, strike, ship, send, claimPilot, step, seq } = sortie('defense', undefined, false);
   step(100);
   assert.equal(strike().defense!.wave, 0);
   assert.equal(strike().defense!.stage, 'checkpoint');
@@ -150,26 +149,26 @@ test('an undefended sortie fails, pauses on pilot departure, and retries with th
   assert.equal(strike().run, 0);
   send('pilot', { v, type: 'restart', seq: seq(), run: 0 });
   assert.equal(strike().run, 1);
-  assert.equal(strike().defense!.intensity, 'hard');
   assert.equal(strike().defense!.stage, 'checkpoint');
   assert.equal(strike().defense!.hull, 100);
   assert.equal(ship().weapons!.bomb, 1);
   assert.equal(room.snapshot().aircraft.length, 1);
 });
 
-test('sortie intensity is validated and affects unopposed damage', () => {
-  assert.equal(planProblem(plan('bomber', 'defense', 'relaxed'), 'sandbox'), undefined);
-  assert.equal(readPlan({ ...plan('bomber', 'defense'), intensity: 'unknown' }), null);
-  assert.equal(planProblem({ ...plan('fortress', 'escort'), intensity: 'hard' }, 'sandbox'), 'That mission has no difficulty setting.');
-  const relaxed = sortie('relaxed');
-  const hard = sortie('hard');
-  for (const scenario of [relaxed, hard]) { scenario.claimPilot(); scenario.step(180); }
-  assert.ok(relaxed.strike().defense!.hull > hard.strike().defense!.hull);
+test('a sortie has one difficulty, and a plan that names one flies Standard', () => {
+  assert.deepEqual(readPlan({ ...plan('bomber', 'defense'), intensity: 'hard' }), plan('bomber', 'defense'),
+    'Relaxed and Hard are gone (ADR 64)');
+  assert.equal(planProblem(plan('bomber', 'defense'), 'sandbox'), undefined);
+  const { claimPilot, step, strike } = sortie();
+  claimPilot();
+  step(180);
+  const hull = strike().defense!.hull;
+  assert.ok(hull < 100 && (100 - hull) % defenseTuning.damage === 0, 'drones hit for the Standard damage');
 });
 
 test('endless defense repeats waves and replenishes gunner ammo while keeping the score', () => {
   const awards: Award[] = [];
-  const { room, strike, ship, claimPilot, step, command, drop, aim } = sortie('relaxed', 'endless', awards);
+  const { room, strike, ship, claimPilot, step, command, drop, aim } = sortie('endless', awards);
   claimPilot();
   command('cycle');
   drop('pilot');

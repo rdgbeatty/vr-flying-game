@@ -594,6 +594,8 @@ Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-
   - Typecheck, the Node tests and the browser regression pass.
   - Desktop and IWER screenshots show the briefing without the picker.
 
+**Done, 21 December,** on `main`, by Claude. Protocol 35. Every mission flies Standard: the AA keeps three lives, Outer Island armor halves each hit, and drones keep Standard fire. `StrikeRange` no longer takes a difficulty, and the defense snapshot no longer carries one. `readPlan` ignores a stray `intensity`. Choosing a mission now returns to the briefing, as other missions did. The benches fly Standard, so their AA figures are lower than the Hard runs in earlier ADRs. Typecheck, 322 Node tests and the browser regression pass. Screenshots: `one-difficulty-briefing-desktop`, `one-difficulty-mission-page-desktop`, `one-difficulty-briefing-vr` and `one-difficulty-vr-mission-page` in [phase-10-evidence](phase-10-evidence/).
+
 ### 10.9.2 The Hollow Coast gate and aircraft choice
 
 **Agent.** Codex. **After** 10.9.1. **Owner decisions.** Hollow Coast opens after Island strike and Crew training. The Suited badge and the preselected aircraft go.

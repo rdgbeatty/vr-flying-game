@@ -161,19 +161,18 @@ function testFire(range: StrikeRange, activity: StrikeActivity, point: Vec3, gun
   }
 }
 
-test('Outer Island armor changes with difficulty and the finite mission reaches completion', () => {
+test('Outer Island armor halves gunfire and the finite mission reaches completion', () => {
   const activity = 'outer-strike';
   const kills: string[] = [];
-  const range = new StrikeRange(activity, 'standard', 0, { kill: () => kills.push('kill'), complete: () => kills.push('complete') });
-  const hard = new StrikeRange(activity, 'hard');
-  const relaxed = new StrikeRange(activity, 'relaxed');
+  const range = new StrikeRange(activity, 0, { kill: () => kills.push('kill'), complete: () => kills.push('complete') });
+  const repeater = new StrikeRange(activity);
   const [scout, shield, vault] = missions[activity].targets;
   const shotPosition = ({ position: [x, , z] }: typeof shield | typeof scout | typeof vault): Vec3 => [x, 2, z + 38];
   const shieldHealth = (strike: StrikeRange) => strike.snapshot(null).targets[1].health;
-  for (const strike of [range, hard, relaxed]) testFire(strike, activity, shotPosition(shield), 'trainer', 1);
-  assert.deepEqual([relaxed, range, hard].map(shieldHealth), [67, 70, 72]);
-  testFire(hard, activity, shotPosition(shield), 'swift', 1, 20);
-  assert.equal(shieldHealth(hard), 68, 'The repeater has no armor exception (ADR 63)');
+  testFire(range, activity, shotPosition(shield), 'trainer', 1);
+  assert.equal(shieldHealth(range), 70);
+  testFire(repeater, activity, shotPosition(shield), 'swift', 1, 20);
+  assert.equal(shieldHealth(repeater), 70, 'The repeater has no armor exception (ADR 63)');
   testFire(range, activity, shotPosition(scout), 'swift', 4, 20);
   // Six half-damage rounds take the shield to 34, below half health, then three full rounds finish it.
   testFire(range, activity, shotPosition(shield), 'swift', 9, 70);

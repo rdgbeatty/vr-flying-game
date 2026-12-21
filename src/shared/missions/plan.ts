@@ -1,6 +1,5 @@
 import { aircraftDefinitions, archetypes, type Archetype } from '../aircraft.ts';
 import type { Unlock } from '../progression.ts';
-import { defenseIntensities, type DefenseIntensity } from './defense.ts';
 import { activities, mission, missionAccepts, missionBlocker, type Activity } from './catalog.ts';
 import { missionPlace } from './places.ts';
 
@@ -18,7 +17,6 @@ export interface FlightPlan {
    * further player brings their own single-seater. An autopilot flies a two-seater whose pilot seat is empty.
    */
   aircraft: Archetype[];
-  intensity?: DefenseIntensity;
 }
 
 /** What a crew may fly in Arcade: aircraft and weapons bought, and missions completed, by anyone aboard. */
@@ -65,10 +63,7 @@ export function defaultPlan(mode: RoomMode): FlightPlan {
 
 /** A mission with its suggested aircraft. */
 export function fromMission(id: Activity): FlightPlan {
-  return {
-    mission: id, aircraft: [suggestedAircraft(id)],
-    ...(mission(id).intensity ? { intensity: 'standard' as const } : {}),
-  };
+  return { mission: id, aircraft: [suggestedAircraft(id)] };
 }
 
 /** The aircraft a mission suggests and preselects. */
@@ -108,9 +103,7 @@ export function withMission(plan: FlightPlan, choice: Activity, mode: RoomMode, 
   const suggested = suggestedAircraft(choice);
   const lead = options.includes(suggested) ? suggested : current && options.includes(current) ? current :
     options.find((archetype) => current && crewedAircraft(archetype) === crewedAircraft(current)) ?? options[0];
-  const sameIntensity = mission(base.mission).intensity === mission(plan.mission).intensity;
-  return normalize({ ...base, aircraft: lead ? [lead] : [], intensity: sameIntensity ? plan.intensity : base.intensity },
-    mode, owned);
+  return normalize({ ...base, aircraft: lead ? [lead] : [] }, mode, owned);
 }
 
 /** Drops options the mission or aircraft cannot use. A two-seater flies alone. */
@@ -121,10 +114,7 @@ export function normalize(plan: FlightPlan, mode: RoomMode, owned: readonly Unlo
   if (!aircraft.length && options.length) aircraft.push(options[0]);
   if (aircraft.length && crewedAircraft(aircraft[0])) aircraft = [aircraft[0]];
   else aircraft = aircraft.filter((archetype) => !crewedAircraft(archetype));
-  return {
-    mission: plan.mission, aircraft,
-    ...(definition.intensity ? { intensity: plan.intensity ?? 'standard' } : {}),
-  };
+  return { mission: plan.mission, aircraft };
 }
 
 /**
@@ -151,7 +141,6 @@ export function planProblem(plan: FlightPlan, mode: RoomMode, access?: CrewAcces
     if (blocker) return `${aircraftDefinitions[archetype].name} ${blocker} for ${definition.label}.`;
   }
   if (!missionAccepts(plan.mission, plan.aircraft)) return 'Choose an aircraft.';
-  if (plan.intensity && !definition.intensity) return 'That mission has no difficulty setting.';
   return undefined;
 }
 
@@ -162,13 +151,9 @@ export function readPlan(value: unknown): FlightPlan | null {
   if (!activities.some((entry) => entry === data.mission)) return null;
   if (!Array.isArray(data.aircraft) || data.aircraft.length < 1 || data.aircraft.length > aircraftSlots.length ||
     !data.aircraft.every((entry) => archetypes.some((archetype) => archetype === entry))) return null;
-  if (data.intensity !== undefined && !defenseIntensities.some((entry) => entry === data.intensity)) return null;
-  return {
-    mission: data.mission as Activity, aircraft: [...data.aircraft] as Archetype[],
-    ...(data.intensity ? { intensity: data.intensity as DefenseIntensity } : {}),
-  };
+  return { mission: data.mission as Activity, aircraft: [...data.aircraft] as Archetype[] };
 }
 
 export const samePlan = (a: FlightPlan, b: FlightPlan) =>
-  a.mission === b.mission && a.intensity === b.intensity &&
+  a.mission === b.mission &&
   a.aircraft.length === b.aircraft.length && a.aircraft.every((archetype, index) => archetype === b.aircraft[index]);
