@@ -166,7 +166,7 @@ export class MapDisplay {
   constructor() {
     this.canvas.width = this.canvas.height = SIZE;
     this.canvas.className = 'flight-map';
-    this.ink = this.canvas.getContext('2d', { alpha: false })!;
+    this.ink = this.canvas.getContext('2d', { alpha: false, willReadFrequently: true })!;
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.generateMipmaps = false;

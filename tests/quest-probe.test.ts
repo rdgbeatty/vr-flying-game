@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { freshTarget, selectQuest, type Page } from '../scripts/quest-probe/device.ts';
-import { calibration, checkBeat, parseMetrics, summarize, type Heartbeat } from '../scripts/quest-probe/measure.ts';
+import { calibration, checkBeat, flightWindows, parseMetrics, summarize, type Heartbeat } from '../scripts/quest-probe/measure.ts';
 
 test('selects only an authorized Quest and preserves the complete new physical target', () => {
   const one = 'Q1 device product:eureka model:Quest_3 device:eureka transport_id:1\r\n';
@@ -56,4 +56,29 @@ test('requires a reversible signal at comparable clocks and excludes samples out
   assert.match(calibration([trial(4), trial(8, 500), trial(4)]), /inconclusive/);
   assert.match(calibration([trial(4), trial(0), trial(4)]), /insufficient/);
   assert.equal(calibration([trial(4)]), 'incomplete');
+});
+
+test('flight comparisons discard transitions and report the dominant clock and actual texture uploads', () => {
+  const beats = Array.from({ length: 15 }, (_, seconds) => ({ ...beat, time: seconds * 1000, seconds,
+    index: 0, mode: 'full', foveation: 0, calls: 100, triangles: 500, uploads: seconds * 5, redraws: seconds * 5, drawMs: 1 }));
+  const metrics = beats.map(b => ({ time: b.time, stale: 1, appMs: b.seconds < 4 ? 20 : 4, gpuMHz: b.seconds === 8 ? 545 : 456 }));
+  const [result] = flightWindows(beats, metrics, ['full']);
+  assert.equal(result.matchedSamples, 10);
+  assert.equal(result.matchedMs, 4);
+  assert.equal(result.uploads, 5);
+  assert.equal(result.stale, 11);
+  assert.equal(result.foveation, 0);
+  assert.throws(() => flightWindows(beats.slice(0, -1), metrics, ['full']));
+  assert.throws(() => flightWindows(beats, metrics, ['simple']));
+});
+
+import { strikeClip } from '../scripts/quest-probe/replay.ts';
+
+test('combat clip holds flight while traversing the Table under fire', () => {
+  const frames = strikeClip();
+  assert.equal(frames.length, 320);
+  assert.ok(frames.every(f => f.phase === 'flying' && f.aircraft[0].health! > 0));
+  assert.ok(frames[0].aircraft[0].position[2] - frames.at(-1)!.aircraft[0].position[2] > 700);
+  const events = new Set(frames.flatMap(f => f.strike!.events.map(e => e.kind)));
+  for (const kind of ['aa-fire', 'gun', 'flak-burst'] as const) assert.ok(events.has(kind));
 });

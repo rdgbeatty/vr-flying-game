@@ -151,3 +151,69 @@ On 20 December 2026, Quest Browser 158.0.0.43.14.1137530722 ran the probe over U
 | 2 | Light repeat | 20 | 1,441 | 72.0 | 19 | 1.77 ms |
 
 All six launches reported 72 Hz and a 1377 × 1443 layer. Five of the 316 GPU readings were at 545 MHz. Restricting the comparison to 456 MHz left every median unchanged. The heavier shader added 2.79 and 2.81 ms even though callback FPS barely changed. These numbers measure a deliberate change to the lobby shader workload. Measuring an actual component in flight still requires a matched flight path and view.
+
+## Hollow Coast flight tests
+
+Follow the same owner setup, typecheck, USB check and cleanup steps above. Replace the calibration command with one of these. Run one at a time and inspect cleanup before starting another.
+
+```sh
+npm run quest:probe -- --coast
+npm run quest:probe -- --detail
+npm run quest:probe -- --gauges
+```
+
+All three commands replay a server-generated Hollow Coast free-flight snapshot without a network connection in the private copy. The Bulwark pilot is over Millbridge at (−330, 230, 1960) m with the nose pitched down 0.18 radians and the test headset pitched down 0.26 radians. There is no synthetic shader pass. The stationary map is marked dirty so that the usual in-view redraw and upload path runs at flight cadence. This measures steady rendering, excluding terrain loading, combat, network traffic and simulation.
+
+- `--coast` launches twice, reversing the order. Foveation goes from 0 to 1. Near and far remove tiles by grid spacing (16–64 m and 128–256 m respectively), leaving open sea and scenery. The simple shader uses the single-mask blend from before 4b20033 with today's terrain and mask. The map can be absent or frozen. Instrument faces include the annunciator and glare shield. Woods and the entire local cockpit are separate tests. Hiding the cockpit still runs game logic and can reveal more terrain.
+- `--detail` repeats four changes in opposite order in one launch, including the frozen map. Maneuver drives bank and altitude on the gauges alone. No-detail replaces the detail texture sample with neutral values while retaining the current mask and edge blending. Coarse disables 16 and 32 m refinement, keeping ground coverage with 64 m cells. This changes visible quality.
+- `--gauges` isolates bank, altitude, map redraws without uploads and both moving instruments with a frozen map. All other conditions keep the usual forced map redraw cadence.
+- Each phase lasts 15 one-second heartbeats. Use `runs[].windows`, or call `flightWindows` from [measure.ts](../../scripts/quest-probe/measure.ts) with the beats, metrics and ordered mode names. Ignore the final completion marker. The first three seconds and the runtime reading crossing that boundary are excluded. Check completion, cleanup, visibility, refresh, buffer, layer foveation readback, uploads per second, power limits, GPU MHz and sample counts. Compare `stale` (sum of the runtime Stale counter) across equal numbers of runtime lines. Use `matchedMs` only across equal clocks with enough samples. Compare repeated changes against the spread of the full-scene controls. The combined launch summary mixes all conditions and cannot score a change.
+
+[Quest 3 pilot-view results and graphs](../quest-evidence/README.md)
+
+## Motion and display tests
+
+Follow the [USB preflight](#agent-quick-start) above. Run the following independently or combine suite names with commas. Let each command finish and verify cleanup. Allow about 25 minutes for the complete set, including launch time.
+
+```sh
+npm run quest:probe -- --suite displays
+npm run quest:probe -- --suite motion,combat,scenery,terrain
+npm run quest:probe -- --suite combined
+```
+
+The runner uses two launches for displays in opposite orders. Each other suite reverses its changes within the same launch. Compare full-scene controls within a suite. The first three seconds after a change are excluded. For each report, verify both the command's completion and the actual counters. A completed launch alone doesn't establish an effect.
+
+- **Displays** varies altitude by ±30 m independently of the view. Needle skips the readout. Paint updates the canvas without requesting texture uploads. Upload resends the unchanged texture at each instrument update. Atlas selects three digits from a prepainted texture. Airspeed varies by ±22 m/s around 50 m/s. Half-map halves both canvas dimensions. Slow-map leaves the dimensions intact and limits refresh to 2 Hz.
+- **Motion** keeps the plane fixed. Turn looks about 99° to one side and back every two seconds. Scan sweeps between ±96° every 2.4 seconds. The player rig rotates around the eye after the normal seat placement. The headset stays on the desk. A static map and maximum foveation are separate scan variants. Batched merges six instrument housings and rims by material. No-panel hides the pilot dashboard with its instruments.
+- **Combat** plays back a prescribed 46 m/s approach to the Table bunkers. A real Room steps 30 times/s with gun bursts and anti-aircraft fire. The headset consumes the recorded states at 20 Hz. Full retains the same targets, damage and aircraft state but suppresses the event list and flak. Combat restores those effects. Compare turns and scans to combat facing forward. The static scan suppresses map refreshes. The foveated scan uses the normal map.
+- **Scenery** moves the aircraft along open water, a wooded valley and the Slot canyon. Bare hides the trees. High repeats the valley at 1,100 m above sea level. Scenery overrides the rendered aircraft pose. It doesn't simulate flight dynamics. Terrain compares the same low routes with 550/900 m, 250/550 m and 0/0 m near refinement thresholds. The last option retains a 64 m near grid. The normal relief and hysteresis rules still apply.
+- **Combined** compares both moving gauges with a three-digit atlas at a fixed view and while scanning. The camera stays at Millbridge. Delayed uses the map's pending-upload path to upload one frame after drawing. Frequent requests a 2D canvas with `willReadFrequently`. Both retain the original resolution and redraw cadence.
+
+Export one or more completed physical reports in command order. This checks continuity and cleanup and prints one row per settled window.
+
+```sh
+node --experimental-strip-types scripts/quest-probe/export.ts REPORT_PATH [MORE_REPORTS...] > measurements.csv
+```
+
+In the CSV, uploads and redraws for the map are rates per second. Instrument uploads, changes, eye frames, gaps and crossings are totals over the window. The `events` counter counts incoming events before the control suppresses them. `moving` counts rendered frames with measured yaw speed above 90°/s. `gaps` counts intervals over 20 ms between render completions. `movingGaps` is their intersection. These intervals include browser scheduling. The headset's Stale counter is an independent measure. Compare Stale per runtime line. A gap can span more than one refresh.
+
+`lost` and `found` are exits and entries of a fixed world point in the left eye projection. Use the Millbridge reference point in motion and combined, and the Table bunker site in combat. Ignore these columns for the other routes. These tests do not check occlusion, pilot attention, targeting lock or physical head tracking. Actual target identification requires a human playtest.
+
+[Quest 3 motion and display results](../quest-evidence/follow-up.md)
+
+## Production readouts, refresh rates and stalls
+
+Use the same USB preflight as above. The displays and combined suites recreate the earlier canvas gauges in the disposable app as historical controls. The matrix and plates suites use the current game readouts and map.
+
+```sh
+npm run quest:probe -- --suite matrix
+npm run quest:probe -- --suite plates
+```
+
+The matrix uses four launches. In order they request 72 Hz Balanced, 90 Hz Balanced, 90 Hz Full and 72 Hz Full. Check actual `hz`, `width` and `height` in each report. An unsupported request can fall back. Full in this suite's mode column means the steady Millbridge control, independent of the launch resolution. Both means changing altitude and airspeed. Each launch also includes gauge and canyon searches plus forward, quick look and search passes over the Table under fire. The replay switches between free flight and the attack. Exclude the first three seconds of each phase for comparisons and inspect those seconds separately for startup stalls.
+
+The plates suite repeats the attack at 72 Hz Balanced. Compare `combat-turn` with the other quick looks. Gun or label holds uploads for the weapons plate or waypoint sprite. Hold suppresses both. Read-gun-only requests frequent reads for the weapons canvas. Read requests that hint for both. The full control is a straight approach without the combat event list or flak. Keep the gun and waypoint upload totals with the results so a missing draw doesn't look like an optimization.
+
+Use the CSV export above. `misses` counts render intervals longer than 1.5 refresh periods. `severe` counts intervals of at least 50 ms. For the worst interval in a window, `before`, `work` and `after` are milliseconds from the previous render completion until game update, inside game update, and from its end until the next render completion. The first part includes scheduling, the probe's snapshot injection and earlier engine work. These are wall times. They cannot by themselves identify a GPU stall or a garbage collection. The plates probe also records the largest delay between 10 ms timer callbacks, the longest browser long task if supported, and the slowest replay injection in the same heartbeat. Check adjacent heartbeats when a stall crosses a reporting boundary.
+
+[Production results and per-window CSVs](../quest-evidence/release.md)

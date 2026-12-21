@@ -141,3 +141,28 @@ test('a headset report carries the model and the map A/B flag', () => {
   assert.equal(read({ model: 'x'.repeat(25) }), null);
   assert.equal(read({ mapHidden: false }), null);
 });
+
+test('numeric gauges share a static atlas across values, heading padding and large HUD', async () => {
+  const { Readout, fillDigits } = await import('../src/client/readout.ts');
+  const out = new Float32Array(6);
+  const glyphs = (value: number, heading = false) => Array.from(out.subarray(0, fillDigits(out, value, heading)));
+  assert.deepEqual(glyphs(4921), [4, 9, 2, 1]);
+  assert.deepEqual(glyphs(0), [0]);
+  assert.deepEqual(glyphs(9, true), [0, 0, 9, 10]);
+  assert.deepEqual(glyphs(359, true), [3, 5, 9, 10]);
+  for (let value = 0; value <= 5000; value++) assert.equal(glyphs(value).join(''), String(value));
+
+  const parent = new Group();
+  const alt = new Readout(parent, 0, 'Altitude');
+  const heading = new Readout(parent, 0, 'Heading', true);
+  const texture = alt.mesh.material.map!;
+  assert.equal(texture, heading.mesh.material.map);
+  const version = texture.version;
+  alt.update(999, false);
+  heading.update(2, true);
+  alt.update(1000, true);
+  assert.equal(texture.version, version);
+  assert.deepEqual(Array.from(alt['glyphs'].slice(0, 4)), [1, 0, 0, 0]);
+  assert.deepEqual(Array.from(heading['glyphs'].slice(0, 4)), [0, 0, 2, 10]);
+  assert.equal(alt['large'].value, true);
+});

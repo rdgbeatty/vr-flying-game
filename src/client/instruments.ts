@@ -1,3 +1,4 @@
+import { Readout } from './readout.ts';
 import { CircleGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Shape, ShapeGeometry } from '@iwsdk/core';
 import { addInstrumentBezel } from '../scene-assets/cockpit.scene-asset.ts';
 import { clamp, KNOTS_PER_MPS } from '../shared/flight-math.ts';
@@ -12,7 +13,6 @@ const faceDiameter = 0.245;
 const rad = Math.PI / 180;
 const muted = '#bccac3';
 const marker = '#ffd787';
-const digits = 'ui-monospace, monospace';
 const needlePaint = new MeshBasicMaterial({ color: 0xffd993, toneMapped: false });
 const hubPaint = new MeshBasicMaterial({ color: 0x263236, toneMapped: false });
 
@@ -35,31 +35,6 @@ function dial(name: string, x: number) {
   group.position.x = x;
   addInstrumentBezel(group, 0.132);
   return group;
-}
-
-class Readout {
-  readonly display = surface(224, 88, 0.113, 0.044);
-  private value = '';
-  private large = false;
-
-  constructor(parent: Group, y: number, name: string) {
-    this.display.mesh.name = name;
-    this.display.mesh.position.set(0, y, 0.025);
-    parent.add(this.display.mesh);
-  }
-
-  update(value: string, large: boolean) {
-    if (value === this.value && large === this.large) return;
-    this.value = value;
-    this.large = large;
-    const { context, texture } = this.display;
-    context.fillStyle = '#526463';
-    context.fillRect(0, 0, 224, 88);
-    context.fillStyle = '#0c171a';
-    context.fillRect(5, 5, 214, 78);
-    text(context, value, 112, 46, large ? 66 : 55, ink, digits);
-    texture.needsUpdate = true;
-  }
 }
 
 interface DialScale {
@@ -147,14 +122,14 @@ class NeedleDial {
     const scale = this.scale!;
     const ratio = scale === altitudeScale ? (value % scale.max) / scale.max : clamp(value / scale.max, 0, 1);
     this.needle.rotation.z = -(scale.start + ratio * scale.sweep);
-    this.readout.update(String(Math.round(value)), large);
+    this.readout.update(Math.round(value), large);
   }
 }
 
 class AttitudeDial {
   readonly group = dial('Attitude indicator', 0);
   private readonly face = surface(faceSize, faceSize, faceDiameter, faceDiameter, true, 2 / 3);
-  private readonly heading = new Readout(this.group, -0.077, 'Heading in degrees');
+  private readonly heading = new Readout(this.group, -0.077, 'Heading in degrees', true);
   private pitch = Infinity;
   private bank = Infinity;
 
@@ -165,7 +140,7 @@ class AttitudeDial {
   }
 
   update(pitch: number, bank: number, heading: number, large: boolean) {
-    this.heading.update(String(heading).padStart(3, '0') + '°', large);
+    this.heading.update(heading, large);
     if (Math.abs(pitch - this.pitch) < 0.008 && Math.abs(bank - this.bank) < 0.008) return;
     this.pitch = pitch;
     this.bank = bank;

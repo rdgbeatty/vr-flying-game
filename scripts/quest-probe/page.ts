@@ -22,7 +22,11 @@ async function run(build: string, endpoint: string, send: (b: Heartbeat) => Prom
   const world = await World.create(surface, projectOptions);
   const { default: job } = await import(/* @vite-ignore */ endpoint + '.js');
   if (job.build !== build) throw new Error('Wrong workload');
-  await startGame(world, surface);
+  if (job.profile) {
+    const { defaultCockpitSettings } = await import('../../src/client/settings.ts');
+    Object.assign(defaultCockpitSettings, job.profile);
+  }
+  const game = await startGame(world, surface);
   const xr = world.renderer.xr;
   const native = !!Reflect.get(window, 'IWER_NATIVE_OVERRIDE') && /OculusBrowser/i.test(navigator.userAgent);
   let frames = 0, draws = 0, stopped = false, interrupted = false, shaderError = false;
@@ -37,7 +41,9 @@ async function run(build: string, endpoint: string, send: (b: Heartbeat) => Prom
   pass.visible = false;
   pass.onAfterRender = () => { if (xr.isPresenting) draws++; };
   world.renderer.debug.onShaderError = () => { shaderError = true; };
-  world.scene.add(pass);
+  if (!job.order) world.scene.add(pass);
+  else world.scene.onAfterRender = () => { if (xr.isPresenting) draws++; };
+  const trial = job.order ? (await import('./coast.ts')).coastTrial(world, game, job.snapshot, job.order, job.clip) : undefined;
   world.onXRFrame(() => {
     pass.visible = true;
     if (world.session?.visibilityState === 'visible') frames++;
@@ -53,7 +59,7 @@ async function run(build: string, endpoint: string, send: (b: Heartbeat) => Prom
     if (world.session) world.exitXR();
   };
   xr.addEventListener('sessionend', stop);
-  const deadline = setTimeout(stop, 240_000);
+  const deadline = setTimeout(stop, trial ? 360_000 : 240_000);
   let sending = false;
   const timer = setInterval(async () => {
     const session = world.session;
@@ -61,7 +67,7 @@ async function run(build: string, endpoint: string, send: (b: Heartbeat) => Prom
     const layer = xr.getBaseLayer();
     if (!layer) return;
     const beat: Heartbeat = {
-      time: Date.now(), build: job.build, iterations: job.iterations, frames, draws, native,
+      ...trial?.(), time: Date.now(), build: job.build, iterations: job.iterations, frames, draws, native,
       visible: !interrupted && session.visibilityState === 'visible', hz: session.frameRate ?? null,
       width: 'textureWidth' in layer ? layer.textureWidth : layer.framebufferWidth,
       height: 'textureHeight' in layer ? layer.textureHeight : layer.framebufferHeight,

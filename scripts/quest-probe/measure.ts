@@ -88,3 +88,42 @@ export function calibration(runs: ReturnType<typeof summarize>[]) {
   return Math.abs(a - c) <= tolerance && b > Math.max(a, c) + tolerance ?
     'App GPU time responded to the shader and returned near baseline' : 'no clear reversible GPU response';
 }
+
+export interface FlightBeat extends Heartbeat {
+  index: number;
+  seconds: number;
+  mode: string;
+  calls: number;
+  triangles: number;
+  uploads: number;
+  redraws: number;
+  horizonUploads?: number;
+  foveation?: number;
+  drawMs: number;
+}
+
+/** Discard the transition and first three seconds, including any material compilation.
+ * The last heartbeat at the start of the next phase is never part of this window. */
+export function flightWindows(beats: FlightBeat[], metrics: Metrics[], order: string[]) {
+  return order.map((mode, index) => {
+    const window = beats.filter(b => b.index === index && b.seconds >= 3);
+    const first = window[0], last = window.at(-1)!;
+    if (window.length !== 12 || window.some((b, i) => b.mode !== mode || b.seconds !== i + 3)) {
+      throw new Error('Incomplete flight window ' + index + ' ' + mode);
+    }
+    const stats = summarize(window, metrics);
+    const stale = metrics.filter(m => m.time >= first.time + 1000 && m.time <= last.time).map(m => m.stale);
+    const matched = summarize(window, metrics.filter(m => m.gpuMHz === stats.medianGpuMHz));
+    const perSecond = (n: number) => +(n * 1000 / stats.durationMs).toFixed(2);
+    const uploads = perSecond(last.uploads - first.uploads);
+    return {
+      stale: stale.length && stale.every(n => n !== undefined) ? stale.reduce<number>((sum, n) => sum + n!, 0) : null,
+      index, mode, ...stats, matchedMs: matched.medianAppMs, matchedSamples: matched.gpuSamples,
+      calls: median(window.map(b => b.calls)), triangles: median(window.map(b => b.triangles)),
+      foveation: window.every(b => b.foveation === (mode.endsWith('foveated') ? 1 : 0)) ? first.foveation : null,
+      uploads, redraws: perSecond(last.redraws - first.redraws),
+      drawMs: last.redraws > first.redraws ? median(window.map(b => b.drawMs)) : null,
+      horizon: last.horizonUploads === undefined ? null : perSecond(last.horizonUploads - first.horizonUploads!),
+    };
+  });
+}
