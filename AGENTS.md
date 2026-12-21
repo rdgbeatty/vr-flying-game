@@ -8,7 +8,7 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It maps the modules and
 
 - `npm run typecheck`: run before testing. Type errors can stop IWSDK systems without a console error.
 - `npm test`: Node tests, including client lobby and seat logic in `tests/client.test.ts`.
-- `npm run build`, then `npm run preview` and `npm run test:browser` in a second terminal: the two-browser regression. Stop the server afterwards.
+- `npm run build`, then `npm run preview:test` and `npm run test:browser` in a second terminal: the two-browser regression. Its four `--scenario` parts can run at once. Stop the server afterwards.
 - `npm run quest:probe` runs a controlled shader test on an authorized headset over USB. Start with the [Quest GPU test runbook](docs/guides/quest-probe.md#agent-quick-start). The runner manages its own server and physical target. Use `-- --smoke` for a headset-free check.
 - `npm run dev` or `npx @iwsdk/cli dev up`: the IWSDK dev server with its managed browser and IWER emulator. Do not run plain `vite`. For managed browser commands, wait for `npx @iwsdk/cli dev status` to report `browserCommandReady: true`. Do not switch the managed window between headed and headless without announcing it.
 - WSL browser and emulator setup: [docs/guides/development.md](docs/guides/development.md#browser-tests-on-wsl).

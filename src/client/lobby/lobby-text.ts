@@ -2,18 +2,11 @@ import { aircraftDefinitions } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
 import { mission, missionsBefore, type Activity } from '../../shared/missions/catalog.ts';
 import { missionPlace, places, type Branch, type PlaceId } from '../../shared/missions/places.ts';
-import { aircraftUnlocks, missionOpen, ownsAircraft, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
-import { clearedMissions, unlocks, type Profile, type Unlock } from '../../shared/progression.ts';
+import { aircraftItems, missionOpen, ownsAircraft, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
+import { clearedMissions, items, type Item, type ItemKind, type Profile } from '../../shared/progression.ts';
 import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession, Earnings } from '../session.ts';
-
-/** A lobby button shared by the desktop page and the VR menu. */
-export interface LobbyChoice<T extends string> {
-  readonly id: T;
-  readonly label: string;
-  readonly enabled: boolean;
-}
 
 export const planTitle = ({ mission: id }: FlightPlan) => mission(id).label;
 
@@ -100,7 +93,7 @@ export function roomTitle({ plan, players, listed, code }: Snapshot) {
 }
 
 export const walletText = (profile?: Profile) => profile ? `Balance · ${profile.balance} credits` :
-  'Start with a trainer and a fixed gun. Earn credits to choose your next unlock.';
+  'Start with a Trainer and its gun. Missions pay credits, and the Hangar shop is where you spend them.';
 
 export function gameDirectoryStatus({ online, requestPending, games }: ClientSession) {
   if (!online) return 'Connecting to server…';
@@ -123,7 +116,7 @@ export function crewReady({ seats, players, issue, host }: Snapshot, playerId = 
   return !issue && players > 0 && seated.length === players && seated.every((seat) => seat.ready || seat.occupant === playerId);
 }
 
-const ownedUnlocks = ({ profile }: ClientSession): Unlock[] => profile?.owned ?? [];
+const ownItems = ({ profile }: ClientSession): Item[] => profile?.owned ?? [];
 const ownCleared = ({ profile }: ClientSession) => clearedMissions(profile);
 
 /** Whether this player opened the mission themselves, rather than through a crewmate. */
@@ -132,12 +125,12 @@ export const ownsMission = (session: ClientSession, id: Activity) =>
 const sharedSuffix = ' · Shared by your crewmate';
 
 /**
- * The unlocks this player can see the crew holding: their own, plus the crew's aircraft. An Arcade briefing lists
+ * The items this player can see the crew holding: their own, plus the crew's aircraft. An Arcade briefing lists
  * those; the plan's own aircraft may belong to someone who has left, so it counts only without that list.
  */
-export function crewUnlocksSeen(session: ClientSession): Unlock[] {
+export function crewItemsSeen(session: ClientSession): Item[] {
   const { snapshot } = session;
-  return union([ownedUnlocks(session), aircraftUnlocks(snapshot?.crewAircraft ?? snapshot?.plan.aircraft ?? [])]);
+  return union([ownItems(session), aircraftItems(snapshot?.crewAircraft ?? snapshot?.plan.aircraft ?? [])]);
 }
 
 /** The local player's own suggestion, if one is waiting for the host. */
@@ -157,14 +150,14 @@ export function selectedMission(session: ClientSession): Activity | undefined {
 export function missionRequest(session: ClientSession, choice: Activity): FlightPlan | undefined {
   const { plan, mode } = session.snapshot!;
   if (!session.hosting && plan.mission === choice) return undefined;
-  return withMission(plan, choice, mode, ownedUnlocks(session), crewUnlocksSeen(session));
+  return withMission(plan, choice, mode, ownItems(session), crewItemsSeen(session));
 }
 
 /** What the crew is flying through a crewmate's unlocks, for the briefing. */
 export function sharedSummary(session: ClientSession): string | undefined {
   const { snapshot } = session;
   if (snapshot?.mode !== 'arcade') return undefined;
-  const owned = ownedUnlocks(session);
+  const owned = ownItems(session);
   const { plan } = snapshot;
   // The aircraft this player flies: the shared two-seater, the host's lead, or a guest's own single-seater.
   const flown = sharedCrew(plan) || session.hosting ? plan.aircraft.slice(0, 1) : plan.aircraft.slice(1);
@@ -187,15 +180,31 @@ export function suggestionText(session: ClientSession): string | undefined {
   return `Your crewmate suggests ${planSummary(missionRequest(session, suggestion.plan.mission)!)}${shared}`;
 }
 
-export function unlockChoices({ profile, online }: ClientSession): LobbyChoice<Unlock>[] {
-  return (Object.keys(unlocks) as Unlock[]).map((id) => {
-    const unlock = unlocks[id];
+/** The Hangar shop's groups: who owns each kind of item, and when it applies (ADR 64). */
+export const shopSections = [
+  { heading: 'Aircraft · either player can bring one', kinds: ['aircraft'] },
+  { heading: 'Pilot · yours when you fly', kinds: ['weapon'] },
+  { heading: 'Gunner · yours when you take the gun', kinds: ['tool'] },
+] as const satisfies readonly { heading: string; kinds: readonly ItemKind[] }[];
+
+export interface ShopItem {
+  readonly id: Item;
+  readonly name: string;
+  readonly line: string;
+  /** The price, or Owned. */
+  readonly tag: string;
+  readonly owned: boolean;
+  /** The player can buy it now. */
+  readonly affordable: boolean;
+}
+
+/** The items of these kinds, in Hangar order, as this player's shop shows them. */
+export function shopItems({ profile, online }: ClientSession, kinds: readonly ItemKind[]): ShopItem[] {
+  return (Object.keys(items) as Item[]).filter((id) => kinds.includes(items[id].kind)).map((id) => {
+    const { name, line, cost } = items[id];
     const owned = Boolean(profile?.owned.includes(id));
-    return {
-      id,
-      label: `${unlock.branch} · ${unlock.name} · ${owned ? 'Owned' : unlock.cost}`,
-      enabled: online && Boolean(profile) && !owned && profile!.balance >= unlock.cost,
-    };
+    return { id, name, line, owned, tag: owned ? 'Owned' : `${cost} credits`,
+      affordable: online && Boolean(profile) && !owned && profile!.balance >= cost };
   });
 }
 

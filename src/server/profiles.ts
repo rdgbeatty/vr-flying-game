@@ -1,4 +1,4 @@
-import { unlocks, type Profile, type Unlock } from '../shared/progression.ts';
+import { items, type Item, type Profile } from '../shared/progression.ts';
 import type { RewardKind } from '../shared/rewards.ts';
 import { activities, type Activity } from '../shared/missions/catalog.ts';
 
@@ -19,15 +19,18 @@ interface ProfileDatabase {
 
 /**
  * Bumping the schema erases every saved profile. Version 2 (ADR 31) started progression over when missions began
- * opening by completion rather than purchase.
+ * opening by completion rather than purchase. Version 3 (ADR 64) starts over with the shop's items and prices.
  */
-const SCHEMA = 2;
+const SCHEMA = 3;
 
 export class Profiles {
   private readonly db: ProfileDatabase;
+  private readonly startingCredits: number;
 
-  constructor(db: ProfileDatabase) {
+  /** `startingCredits` is for local tests: a hosted profile starts with none. */
+  constructor(db: ProfileDatabase, startingCredits = 0) {
     this.db = db;
+    this.startingCredits = startingCredits;
     db.transaction(() => {
       db.exec('CREATE TABLE IF NOT EXISTS profile_schema (version INTEGER NOT NULL)');
       const [row] = db.exec('SELECT version FROM profile_schema');
@@ -42,8 +45,8 @@ export class Profiles {
   }
 
   create(id: string): Profile {
-    this.db.exec('INSERT INTO profiles (id) VALUES (?)', id);
-    return { balance: 0, owned: [], cleared: {} };
+    this.db.exec('INSERT INTO profiles (id, balance) VALUES (?, ?)', id, this.startingCredits);
+    return { balance: this.startingCredits, owned: [], cleared: {} };
   }
 
   get(id: string): Profile | undefined {
@@ -56,19 +59,19 @@ export class Profiles {
     }
     return {
       balance: Number(row.balance),
-      owned: owned.filter((value): value is Unlock => typeof value === 'string' && Object.hasOwn(unlocks, value)),
+      owned: owned.filter((value): value is Item => typeof value === 'string' && Object.hasOwn(items, value)),
       cleared,
     };
   }
 
-  purchase(id: string, unlock: Unlock): Profile | undefined {
+  purchase(id: string, item: Item): Profile | undefined {
     return this.db.transaction(() => {
       const profile = this.get(id);
-      if (!profile || profile.owned.includes(unlock)) return profile;
-      const { cost } = unlocks[unlock];
+      if (!profile || profile.owned.includes(item)) return profile;
+      const { cost } = items[item];
       if (profile.balance < cost) return undefined;
       profile.balance -= cost;
-      profile.owned.push(unlock);
+      profile.owned.push(item);
       this.db.exec('UPDATE profiles SET balance = ?, owned = ? WHERE id = ?', profile.balance, JSON.stringify(profile.owned), id);
       return profile;
     });

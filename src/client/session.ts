@@ -4,7 +4,7 @@ import { maps } from '../shared/maps.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
 import type { ClientMessage, GameListing, ServerMessage, Snapshot } from '../shared/protocol.ts';
-import type { Profile, Unlock } from '../shared/progression.ts';
+import type { Profile, Item } from '../shared/progression.ts';
 import { samePlan, type FlightPlan, type RoomMode } from '../shared/missions/plan.ts';
 import type { Archetype } from '../shared/aircraft.ts';
 import { deriveSeat, unseated, type SeatContext } from './seat-context.ts';
@@ -236,7 +236,7 @@ export class ClientSession {
     this.send(code === undefined ? { type: 'profile-open' } : { type: 'profile-open', code });
   }
 
-  purchase(unlock: Unlock) { this.send({ type: 'purchase', unlock }); }
+  purchase(item: Item) { this.send({ type: 'purchase', item }); }
 
   /**
    * Creates a room, which opens in the briefing. Arcade needs a flight profile, so a player without one gets a new

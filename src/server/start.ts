@@ -16,6 +16,8 @@ const { values } = parseArgs({ options: {
   'socket-only': { type: 'boolean' },
   'allowed-origin': { type: 'string' },
   'profiles-db': { type: 'string' },
+  // For the browser regression, which buys aircraft and tools that would take many missions to earn.
+  'starting-credits': { type: 'string', default: '0' },
   'run-archive-db': { type: 'string' },
 } });
 if (Boolean(values.cert) !== Boolean(values.key)) throw new Error('Pass both --cert and --key for HTTPS.');
@@ -33,7 +35,9 @@ const socketOnly = values['socket-only'];
 if (!socketOnly && !existsSync(resolve(dist, 'index.html'))) throw new Error('Run npm run build before starting LAN play.');
 const serve = socketOnly ? undefined : sirv(dist, { dev: true });
 const diagnostics = new HeadsetDiagnostics(resolve('.iwsdk', 'diagnostics', `headsets-${port}.jsonl`));
-const profileStore = openLocalProfiles(resolve(values['profiles-db'] ?? '.iwsdk/profiles/flight.sqlite'));
+const startingCredits = Number(values['starting-credits']);
+if (!Number.isInteger(startingCredits) || startingCredits < 0) throw new Error('Pass a whole number to --starting-credits.');
+const profileStore = openLocalProfiles(resolve(values['profiles-db'] ?? '.iwsdk/profiles/flight.sqlite'), startingCredits);
 const runStore = openLocalRunArchive(resolve(values['run-archive-db'] ?? `.iwsdk/diagnostics/runs-${port}.sqlite`),
   (summary) => diagnostics.missionRun(summary));
 const request: RequestListener = (req, res) => {

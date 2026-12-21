@@ -1,5 +1,5 @@
 import { aircraftDefinitions, archetypes, type Archetype } from '../aircraft.ts';
-import { unlocks, type Unlock } from '../progression.ts';
+import { items, type Item } from '../progression.ts';
 import { activities, mission, missionAccepts, missionBlocker, missionsBefore, type Activity } from './catalog.ts';
 import { missionPlace } from './places.ts';
 
@@ -21,7 +21,7 @@ export interface FlightPlan {
 
 /** What a crew may fly in Arcade: aircraft and weapons bought, and missions completed, by anyone aboard. */
 export interface CrewAccess {
-  owned: readonly Unlock[];
+  owned: readonly Item[];
   cleared: readonly Activity[];
 }
 
@@ -29,14 +29,14 @@ export interface CrewAccess {
 export const aircraftSlots = ['blue', 'orange'] as const;
 
 /** The unlock an aircraft needs in Arcade (null when free). */
-export const arcadeAircraft: Record<Archetype, Unlock | null> = {
+export const arcadeAircraft: Record<Archetype, Item | null> = {
   trainer: null, bulwark: 'bulwark', swift: 'swift', helicopter: 'kestrel', fortress: 'gunship', bomber: 'bomber',
 };
 
 /** Aircraft as the Hangar lists them, after the free ones. */
 const hangarOrder: readonly Archetype[] = [
   ...archetypes.filter((archetype) => arcadeAircraft[archetype] === null),
-  ...(Object.keys(unlocks) as Unlock[]).flatMap((unlock) => archetypes.filter((archetype) => arcadeAircraft[archetype] === unlock)),
+  ...(Object.keys(items) as Item[]).flatMap((item) => archetypes.filter((archetype) => arcadeAircraft[archetype] === item)),
 ];
 
 /** Missions players can choose in Arcade, in the order of the mission tree. */
@@ -70,10 +70,10 @@ export function fromMission(id: Activity): FlightPlan {
   return { mission: id, aircraft: hangarOrder.filter((archetype) => !missionBlocker(id, archetype)).slice(0, 1) };
 }
 
-const owns = (unlock: Unlock | null, owned: readonly Unlock[]) => unlock === null || owned.includes(unlock);
+const owns = (unlock: Item | null, owned: readonly Item[]) => unlock === null || owned.includes(unlock);
 
 /** Whether this unlock list includes the aircraft. */
-export const ownsAircraft = (archetype: Archetype, owned: readonly Unlock[]) => owns(arcadeAircraft[archetype], owned);
+export const ownsAircraft = (archetype: Archetype, owned: readonly Item[]) => owns(arcadeAircraft[archetype], owned);
 
 /** A crew can fly anything one of its players has unlocked or opened. Each player's own progress stays their own. */
 export function union<T>(lists: Iterable<readonly T[]>): T[] {
@@ -83,11 +83,11 @@ export function union<T>(lists: Iterable<readonly T[]>): T[] {
 }
 
 /** The unlocks these aircraft need. */
-export const aircraftUnlocks = (aircraft: readonly Archetype[]): Unlock[] =>
+export const aircraftItems = (aircraft: readonly Archetype[]): Item[] =>
   union([aircraft.flatMap((archetype) => arcadeAircraft[archetype] ?? [])]);
 
 /** Aircraft that can fly this plan's mission and, in Arcade, that these unlocks include, in Hangar order. */
-export function aircraftOptions(plan: FlightPlan, mode: RoomMode, owned: readonly Unlock[]): Archetype[] {
+export function aircraftOptions(plan: FlightPlan, mode: RoomMode, owned: readonly Item[]): Archetype[] {
   return hangarOrder.filter((archetype) => !missionBlocker(plan.mission, archetype) &&
     (mode === 'sandbox' || owns(arcadeAircraft[archetype], owned)));
 }
@@ -98,7 +98,7 @@ export function aircraftOptions(plan: FlightPlan, mode: RoomMode, owned: readonl
  * `planProblem` says what the mission needs. The room chooses each wingman's aircraft.
  */
 export function withMission(
-  plan: FlightPlan, choice: Activity, mode: RoomMode, owned: readonly Unlock[], crewOwned: readonly Unlock[] = owned,
+  plan: FlightPlan, choice: Activity, mode: RoomMode, owned: readonly Item[], crewOwned: readonly Item[] = owned,
 ): FlightPlan {
   const current = plan.aircraft[0];
   const base = { mission: choice, aircraft: [current] };
@@ -107,7 +107,7 @@ export function withMission(
 }
 
 /** Drops options the mission or aircraft cannot use. A two-seater flies alone. */
-export function normalize(plan: FlightPlan, mode: RoomMode, owned: readonly Unlock[]): FlightPlan {
+export function normalize(plan: FlightPlan, mode: RoomMode, owned: readonly Item[]): FlightPlan {
   const definition = mission(plan.mission);
   const options = aircraftOptions(plan, mode, owned);
   let aircraft = plan.aircraft.filter((archetype) => options.includes(archetype)).slice(0, definition.maxAircraft);

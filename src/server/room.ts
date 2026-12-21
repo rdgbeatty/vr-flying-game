@@ -19,7 +19,7 @@ import type { AimCommand, AircraftSnapshot, ClientMessage, RoomPhase, SeatSnapsh
 
 import type { Activity, WeaponCommand, WeaponReadout } from '../shared/strike.ts';
 import { cycleRotaryHold } from '../shared/rotary-wing.ts';
-import type { CrewReadout } from '../shared/weapons.ts';
+import type { CrewReadout, CrewWeapon } from '../shared/weapons.ts';
 import { clamp, orientationFromEuler, type Vec3 } from '../shared/flight-math.ts';
 import type { LaserRay } from '../shared/laser.ts';
 import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../shared/crew-pose.ts';
@@ -27,7 +27,7 @@ import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { createService, serviceReadout, stepService } from './service.ts';
 import { approachSpawn, updateBoundary, type BoundaryRecovery } from './aircraft-recovery.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
-import { clearedMissions, type Profile, type Unlock } from '../shared/progression.ts';
+import { clearedMissions, toolItems, type Item, type Profile } from '../shared/progression.ts';
 import { completionPayouts, emptyEarnings, killPayout, objectivePayout, type Payout, type RunEarnings } from '../shared/rewards.ts';
 import type { Award } from './profiles.ts';
 
@@ -35,9 +35,11 @@ const noService: readonly ServicePoint[] = [];
 
 interface Player {
   profileId?: string;
-  payload?: boolean;
-  /** The profile's unlocks. In arcade the crew may fly anything one of its players has unlocked. */
-  owned: readonly Unlock[];
+  /**
+   * The profile's items. In Arcade the crew may fly any aircraft one of its players owns, but a player's bombs and
+   * gunner tools serve only the seat they are in ([ADR 64](../../docs/adr/64-progression-and-economy.md)).
+   */
+  owned: readonly Item[];
   /** Missions the profile has completed. In arcade the crew may fly any mission one of its players has opened. */
   cleared: readonly Activity[];
   /** The chosen seat. In briefing it is a reservation; while flying the player is aboard. */
@@ -365,8 +367,15 @@ export class Room {
     this.pay(completionPayouts(this.plan.mission, this.definition.rewards, seconds), { mission: this.plan.mission, seconds });
   }
 
+  /** Whether this pilot may drop bombs. The Bombing sortie supplies its own payload. */
   private payloadAvailable(player?: Player) {
-    return this.mode === 'sandbox' || this.definition.objective === 'defense' || Boolean(player?.payload);
+    return this.mode === 'sandbox' || this.definition.objective === 'defense' || Boolean(player?.owned.includes('bombs'));
+  }
+
+  /** Whether this gunner may use a weapon: the station's own guns, or a handheld tool they own. */
+  private gunnerHolds(player: Player, weapon: CrewWeapon) {
+    const item = toolItems[weapon];
+    return this.mode === 'sandbox' || !item || player.owned.includes(item);
   }
 
   private finishRun(outcome: RunOutcome) {
@@ -458,7 +467,6 @@ export class Room {
     player.profileId = profileId;
     player.owned = [...profile.owned];
     player.cleared = clearedMissions(profile);
-    player.payload = profile.owned.includes('payload');
     this.arrange();
     this.dropIn(player);
     return true;
@@ -570,6 +578,11 @@ export class Room {
     seat.occupant = id;
     const aircraft = this.aircraft.get(seat.aircraftId);
     if (aircraft) {
+      // The last gunner may have left a tool selected that this one does not own.
+      const { crew, config: { crewMounts } } = aircraft;
+      if (seat.role === 'observer' && crew && crewMounts && !this.gunnerHolds(player, crew.weapon)) {
+        this.strike?.select(crew, crewMounts, 'turret');
+      }
       this.updateAutopilot(aircraft);
       this.stats?.event('seat', { aircraft: aircraft.spawn.id, role: seat.role, count: 1 });
     }
@@ -734,9 +747,10 @@ export class Room {
       const { aimMount, crewMounts, laserLaunch } = aircraft.config;
       if (station.role !== 'observer' || !aimMount || !crewMounts) return;
       if (this.strike.hasGlide(aircraft.spawn.id)) return;
-      if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts);
+      if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts, (weapon) => this.gunnerHolds(player, weapon));
       if (!this.hasPilot(aircraft)) return;
       if (message.action === 'laser' || message.action === 'seeker') {
+        if (!this.gunnerHolds(player, message.action)) return;
         const pose = aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state);
         if (message.action === 'laser' && laserLaunch) {
           this.strike.fireLaser(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick, laserLaunch);
@@ -762,6 +776,9 @@ export class Room {
           return;
         }
         if (this.strike?.hasGlide(aircraft.spawn.id)) return;
+        // The client never offers a tool its player does not own, so a message that carries one is refused whole.
+        if (message.laser && !this.gunnerHolds(player, 'laser') || message.seeker && !this.gunnerHolds(player, 'seeker') ||
+          message.stick && !this.gunnerHolds(player, 'glide')) return;
         player.viewLag = viewLag(this.tick, message.view, player.viewLag);
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         player.laser = message.laser && aircraft.config.crewMounts?.laser ? { ray: message.laser, expires: now + INPUT_TIMEOUT_MS } : undefined;

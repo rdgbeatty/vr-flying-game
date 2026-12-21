@@ -509,7 +509,7 @@ These are unlocks, so the progression interview prices and gates them:
 - the long-range glide bomb
 - the turret stabiliser and the lead pipper
 
-Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-progression-and-economy.md) prices these items. A new gunner will own only the turret and buy the rest ([10.9.3](#1093-the-shop-and-the-gunners-kit)). The aids come in [10.9.4](#1094-gunner-upgrades).
+[ADR 64](adr/64-progression-and-economy.md) prices these items. Since [10.9.3](#1093-the-shop-and-the-gunners-kit), a new gunner owns only the turret and buys the rest. The aids come in [10.9.4](#1094-gunner-upgrades).
 
 ## 10.9 Progression and economy
 
@@ -662,6 +662,13 @@ Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-
   - Tests cover buying, ownership by seat, a gunner without a tool, a crew borrowing an aircraft, and the curve.
   - The browser regression buys a tool and uses it.
   - Desktop and IWER screenshots show the Hangar and an empty clip.
+
+**Done, 21 December,** by Claude. Protocol 36, profile schema 3. Deploying the Worker erases the hosted profiles.
+- **The catalog.** `items` in `progression.ts`, at the starting prices above. `toolItems` maps a gunner weapon to the item that supplies it.
+- **Ownership.** `Room.gunnerHolds` decides on the server and `deriveSeat` in the client. If a gunner without the glide stick takes over a station with the glide bomb selected, the turret is selected.
+- **The regression.** One first clear no longer buys an aircraft, so `npm run preview:test` starts each new local profile with 1,000 credits. Hosted profiles start with none.
+- **Checks.** Typecheck, 334 Node tests, the Worker cases on Wrangler's local runtime and the four browser scenarios pass. The curve earns 140, 2,406 and 3,574 credits.
+- **Screenshots.** In [phase-10-evidence](phase-10-evidence/): `shop-briefing-desktop`, `shop-hangar-desktop`, `shop-hangar-vr`, `shop-clips-designator` (Seeker and glide clips empty) and `shop-clips-none`.
 
 ### 10.9.4 Gunner upgrades
 

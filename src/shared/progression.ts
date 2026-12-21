@@ -1,21 +1,45 @@
 import type { Activity } from './strike.ts';
+import type { CrewWeapon } from './weapons.ts';
 
-// Credits buy aircraft and weapons. Missions open by completing earlier ones (missions/catalog.ts `after`).
+// The shop (ADR 64). Credits buy aircraft, pilot weapons and gunner tools, and the seat owns what it uses: a pilot's
+// purchases apply when that player flies, and a gunner's when that player holds the tool. A crew still flies any
+// aircraft either player owns (ADR 21). Missions open by completing earlier ones (missions/catalog.ts `after`).
+// `tests/economy.test.ts` checks the prices against what the missions pay.
 
-export const unlocks = {
-  payload: { name: 'Arcade payload', branch: 'Weapons', cost: 40 },
-  bulwark: { name: 'Bulwark', branch: 'Aircraft', cost: 40 },
-  swift: { name: 'Swift', branch: 'Aircraft', cost: 80 },
-  kestrel: { name: 'Kestrel helicopter', branch: 'Aircraft', cost: 80 },
-  gunship: { name: 'Portside Gunship', branch: 'Aircraft', cost: 100 },
-  bomber: { name: 'Lantern Bomber', branch: 'Aircraft', cost: 100 },
-} as const;
+export type ItemKind = 'aircraft' | 'weapon' | 'tool' | 'upgrade';
+/** Who an item serves. Either player can supply the crew's aircraft. */
+export type ItemSeat = 'crew' | 'pilot' | 'gunner';
 
-export type Unlock = keyof typeof unlocks;
+interface ItemDefinition {
+  name: string;
+  kind: ItemKind;
+  seat: ItemSeat;
+  cost: number;
+  /** What it does, in one short line for its tile. */
+  line: string;
+}
+
+// Declaration order is the Hangar's order, and the order a mission falls back through the aircraft a player owns.
+export const items = {
+  bulwark: { name: 'Bulwark', kind: 'aircraft', seat: 'crew', cost: 250, line: 'Two-seater with a powered nose turret' },
+  swift: { name: 'Swift', kind: 'aircraft', seat: 'crew', cost: 400, line: 'Fast single-seater with a rapid-fire gun' },
+  kestrel: { name: 'Kestrel helicopter', kind: 'aircraft', seat: 'crew', cost: 500, line: 'Two-seat helicopter that hovers and lands on pads' },
+  gunship: { name: 'Portside Gunship', kind: 'aircraft', seat: 'crew', cost: 600, line: 'Two-seater with heavy guns out of the left side' },
+  bomber: { name: 'Lantern Bomber', kind: 'aircraft', seat: 'crew', cost: 650, line: 'Heavy two-seater with an all-round ball turret' },
+  bombs: { name: 'Bombs', kind: 'weapon', seat: 'pilot', cost: 100, line: 'Bombs for each aircraft you pilot that can carry them' },
+  designator: { name: 'Laser designator', kind: 'tool', seat: 'gunner', cost: 150, line: 'Laser missiles fly to your dot · Bulwark, Kestrel, Portside' },
+  seeker: { name: 'Seeker', kind: 'tool', seat: 'gunner', cost: 200, line: 'Missiles that chase a locked target · Bulwark, Kestrel' },
+  glide: { name: 'Glide stick', kind: 'tool', seat: 'gunner', cost: 250, line: 'Glide bombs you steer to the target · Bulwark' },
+} as const satisfies Record<string, ItemDefinition>;
+
+export type Item = keyof typeof items;
+
+/** The gunner weapons that come from the gunner's own profile. The others are built into the station. */
+export const toolItems: Readonly<Partial<Record<CrewWeapon, Item>>> = { laser: 'designator', seeker: 'seeker', glide: 'glide' };
 
 export interface Profile {
   balance: number;
-  owned: Unlock[];
+  owned: Item[];
   /** Missions this profile has completed, with its best time in seconds. */
   cleared: Partial<Record<Activity, number>>;
 }

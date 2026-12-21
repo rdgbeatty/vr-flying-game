@@ -6,7 +6,7 @@ import { aircraftDefinitions, type Archetype } from '../src/shared/aircraft.ts';
 import { activities, mission } from '../src/shared/missions/catalog.ts';
 import { aircraftOptions, arcadeMissions, fromMission, withMission } from '../src/shared/missions/plan.ts';
 import { missionPlace, placeBranches } from '../src/shared/missions/places.ts';
-import type { Profile, Unlock } from '../src/shared/progression.ts';
+import type { Profile, Item } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type AircraftSnapshot, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import type { LaserRay } from '../src/shared/laser.ts';
@@ -35,7 +35,7 @@ import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
   crewReady, earningsSummary, gameLabel, missionBrief, missionRequest, planSummary, roomTitle, selectedMission, sharedSummary,
-  suggestionText, unlockChoices,
+  shopItems, suggestionText,
 } from '../src/client/lobby/lobby-text.ts';
 import { deriveSeat, noSeatSwitch, seatSwitchOffer, unseated } from '../src/client/seat-context.ts';
 import { ClientSession, type OutgoingMessage, type SessionEvents } from '../src/client/session.ts';
@@ -101,7 +101,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(helicopter.rotaryPilot, true);
 });
 
-test('a scored mission locks bombs until the profile owns Arcade payload', () => {
+test('a scored mission locks bombs until the profile owns Bombs', () => {
   const room = new Room(code, { mode: 'arcade' });
   room.begin();
   room.join('a');
@@ -109,7 +109,7 @@ test('a scored mission locks bombs until the profile owns Arcade payload', () =>
   room.handle('a', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   const snapshot = room.snapshot();
   assert.equal(deriveSeat(snapshot, 'a', { balance: 0, owned: [], cleared: {} }).capabilities.payloadLocked, true);
-  assert.equal(deriveSeat(snapshot, 'a', { balance: 0, owned: ['payload'], cleared: {} }).capabilities.payloadLocked, false);
+  assert.equal(deriveSeat(snapshot, 'a', { balance: 0, owned: ['bombs'], cleared: {} }).capabilities.payloadLocked, false);
   const locked = controls(snapshot, 'a');
   assert.equal(switchVisible(locked, 'drop'), false);
   assert.equal(switchVisible(controls(seated('separate', 'strike', { a: 'blue/pilot' }), 'a'), 'drop'), true);
@@ -285,7 +285,7 @@ function briefing() {
 const occupants = (room: Room) => room.snapshot().seats.map(({ id, occupant }) => [id, occupant]);
 
 /** A lobby menu for a client that sees the room's latest snapshot. */
-function lobby(room: Room, playerId: string, owned: Unlock[] = [], platform: 'desktop' | 'vr' = 'vr', cleared: Profile['cleared'] = {}) {
+function lobby(room: Room, playerId: string, owned: Item[] = [], platform: 'desktop' | 'vr' = 'vr', cleared: Profile['cleared'] = {}) {
   const fixture = session();
   const { client } = fixture;
   client.playerId = playerId;
@@ -394,11 +394,11 @@ test('lobby labels match between desktop and VR', () => {
     'Bombing sortie · Starter Island · Lantern Bomber');
 
   const { client } = session();
-  client.profile = { balance: 40, owned: ['bulwark'], cleared: {} };
-  assert.deepEqual(unlockChoices(client).map(({ label, enabled }) => [label, enabled]), [
-    ['Weapons · Arcade payload · 40', true], ['Aircraft · Bulwark · Owned', false],
-    ['Aircraft · Swift · 80', false], ['Aircraft · Kestrel helicopter · 80', false],
-    ['Aircraft · Portside Gunship · 100', false], ['Aircraft · Lantern Bomber · 100', false],
+  client.profile = { balance: 180, owned: ['bulwark'], cleared: {} };
+  assert.deepEqual(shopItems(client, ['aircraft', 'weapon', 'tool']).map(({ name, tag, affordable }) => [name, tag, affordable]), [
+    ['Bulwark', 'Owned', false], ['Swift', '400 credits', false], ['Kestrel helicopter', '500 credits', false],
+    ['Portside Gunship', '600 credits', false], ['Lantern Bomber', '650 credits', false], ['Bombs', '100 credits', true],
+    ['Laser designator', '150 credits', true], ['Seeker', '200 credits', false], ['Glide stick', '250 credits', false],
   ]);
 
   const arcade = new Room(code, { mode: 'arcade' });
@@ -759,7 +759,7 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
   assert.equal(tile(page, 'trainer')!.selected, true);
   assert.ok(tiles(page).every(({ badge }) => badge === undefined), 'no aircraft is singled out for the mission (ADR 64)');
   assert.equal(tile(page, 'bulwark')!.detail, 'Pilot and gunner');
-  assert.equal(tile(page, 'bomber')!.detail, 'Hangar · 100 credits');
+  assert.equal(tile(page, 'bomber')!.detail, 'Hangar · 650 credits');
   assert.equal(tile(page, 'bomber')!.run, undefined);
   assert.equal(tile(page, 'bulwark')!.image, 'bulwark', 'aircraft tiles carry a picture');
   tile(page, 'bulwark')!.run!();
@@ -778,8 +778,30 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
 
 });
 
+test('the Hangar shop groups items by who owns them, with prices and what the player has', () => {
+  const room = new Room(code, { mode: 'arcade' });
+  room.join('host');
+  const { client, menu, view, sent } = lobby(room, 'host', ['bulwark', 'designator']);
+  client.profile = { ...client.profile!, balance: 210 };
+  assert.equal(tile(view(), 'hangar')!.label, 'Hangar shop');
+  assert.equal(tile(view(), 'hangar')!.detail, '210 credits to spend');
+  menu.open('hangar');
+  const page = view();
+  assert.equal(page.title, 'Hangar shop');
+  assert.deepEqual(page.sections.map(({ heading, tiles: row }) => [heading, row.map(({ id }) => id)]), [
+    ['Aircraft · either player can bring one', ['bulwark', 'swift', 'kestrel', 'gunship', 'bomber']],
+    ['Pilot · yours when you fly', ['bombs']],
+    ['Gunner · yours when you take the gun', ['designator', 'seeker', 'glide']],
+  ]);
+  assert.ok(tiles(page).every(({ detail, badge }) => detail && badge), 'every item has a line and a price');
+  assert.deepEqual([tile(page, 'bulwark')!.badge, tile(page, 'bulwark')!.selected, tile(page, 'bulwark')!.run], ['Owned', true, undefined]);
+  assert.equal(tile(page, 'glide')!.run, undefined, 'out of reach at 210 credits');
+  tile(page, 'seeker')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'purchase', item: 'seeker' });
+});
+
 test('a new mission keeps the crew\'s aircraft, or takes the first owned one that can fly it', () => {
-  const picked = (aircraft: Archetype, choice: Activity, own: Unlock[], crew = own) =>
+  const picked = (aircraft: Archetype, choice: Activity, own: Item[], crew = own) =>
     withMission({ mission: 'starter', aircraft: [aircraft] }, choice, 'arcade', own, crew).aircraft;
   assert.deepEqual(picked('bulwark', 'strike', ['bulwark']), ['bulwark']);
   assert.deepEqual(picked('bulwark', 'strike', [], ['bulwark']), ['bulwark'], 'a crewmate\'s aircraft stays too');

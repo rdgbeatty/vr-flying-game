@@ -306,9 +306,12 @@ export class StrikeRange {
         crew.designation, true, Boolean(glide))?.definition.id ?? null : null;
   }
 
-  cycle(crew: CrewReadout, mounts: CrewMounts) {
+  /** Moves to the next cycled weapon that the gunner `holds`. They always have the turret. */
+  cycle(crew: CrewReadout, mounts: CrewMounts, holds: (weapon: CrewWeapon) => boolean = () => true) {
     const { order } = mounts;
-    this.select(crew, mounts, order[(order.indexOf(crew.weapon) + 1) % order.length]);
+    let next = order.indexOf(crew.weapon);
+    do next = (next + 1) % order.length; while (!holds(order[next]) && order[next] !== 'turret');
+    this.select(crew, mounts, order[next]);
   }
 
   /** Selects one of the station's cycled weapons, as the glide stick does when taken and put back (ADR 63). */

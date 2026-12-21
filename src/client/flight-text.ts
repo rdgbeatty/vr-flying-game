@@ -73,8 +73,9 @@ export function strikeProgress(strike: StrikeSnapshot, debrief = false, short = 
     strike.complete ? 'Strike complete' : `Targets ${destroyed}/${strike.targets.length}`;
 }
 
-export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: number, pilotPresent: boolean, glide = false,
-  dropReady = false) {
+/** The crew's weapons line. `gunner` is the gunner's own seat, whose tools it lists, or undefined for the pilot. */
+export function crewArsenal(flight: AircraftSnapshot, gunner: SeatCapabilities | undefined, tick: number,
+  pilotPresent: boolean, glide = false, dropReady = false) {
   const crew = flight.crew!;
   const guided = aircraftDefinitions[flight.archetype].crewMounts?.[crew.weapon]?.kind === 'guided';
   const lock = crew.designation ? `Lock ${crew.designation.toUpperCase()}` : 'No lock';
@@ -91,10 +92,9 @@ export function crewArsenal(flight: AircraftSnapshot, gunner: boolean, tick: num
   const state = glide ? 'In flight' : !pilotPresent ? 'Pilot away' : guided && !crew.designation ? lock :
     crew.readyAt[crew.weapon] > tick ? 'Cooling' : guided ? lock : 'Ready';
   // The handheld tools are held rather than cycled (ADR 63), so their missiles follow whatever weapon is selected.
-  const mounts = aircraftDefinitions[flight.archetype].crewMounts;
-  const laser = mounts?.laser ? ` · Laser ${crew.ammo.laser}` : '';
+  const laser = gunner.designator ? ` · Laser ${crew.ammo.laser}` : '';
   const tone = flight.seeker?.locked ? ' locked' : flight.seeker?.target ? ' tone' : '';
-  const seeker = mounts?.seeker ? ` · Seeker ${crew.ammo.seeker}${tone}` : '';
+  const seeker = gunner.seeker ? ` · Seeker ${crew.ammo.seeker}${tone}` : '';
   return `${crewWeaponLabels[crew.weapon]} ${crew.ammo[crew.weapon]} · ${state}${laser}${seeker}`;
 }
 
@@ -150,18 +150,27 @@ export function aircraftStatus(flight: AircraftSnapshot, direction: string) {
   return `Health ${Math.round(health * 100)}%${cue ? ` · ${cue}` : ''}`;
 }
 
-export const gunnerLesson = [
-  {
+/** The gunner's first-use lesson. Its second step covers the glide bomb only for a gunner who has the stick. */
+export const gunnerLesson = (step: 0 | 1, { glideAvailable }: SeatCapabilities) =>
+  gunnerLessons[step === 0 ? 'aim' : glideAvailable ? 'glide' : 'fire'];
+
+const gunnerLessons = {
+  aim: {
     title: 'Aim the turret',
     desktop: 'Move the mouse over the flight view to aim.',
     immersive: 'Hold either yoke handle and push it the way you want to turn. Your seat turns with the guns.',
   },
-  {
+  fire: {
+    title: 'Fire the turret',
+    desktop: 'Hold Space to fire. Lead a moving target. The Hangar shop sells more weapons for gunners.',
+    immersive: 'Trigger on the yoke fires. Lead a moving target. The Hangar shop sells handheld tools for gunners.',
+  },
+  glide: {
     title: 'Fire the turret',
     desktop: 'Hold Space for turret fire. G cycles weapons. Wait for the lock box and tone, then press Space. Fly Glide with the mouse or arrow keys and press X to detonate.',
     immersive: 'Trigger on the yoke fires. For a Glide bomb, take the glide stick from its clip by your other hand and keep the yoke on a target until the lock box and tone, then pull the stick’s trigger. Tilt the stick to fly the bomb, and let go to fly straight. B or Y detonates and returns you to your seat.',
   },
-] as const;
+} as const;
 
 /** Short VR control reminders for the crew screen's Help page. */
 export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): string[] {
@@ -241,12 +250,11 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
   const grip = seat.poweredTurret
     ? 'In VR, grip either or both yoke handles, push them the way you want to turn, and press trigger. You can also use the thumbstick.'
     : 'In VR, grab the amber grip to aim and squeeze the trigger to fire.';
-  const mounts = flight && aircraftDefinitions[flight.archetype].crewMounts;
-  const lockHint = mounts?.order.some((slot) => mounts[slot]?.kind === 'guided')
-    ? ' Guide the sight onto a target and wait for the lock box and tone before launching the Glide bomb.' : '';
-  const laserHint = mounts?.laser ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
-  const seekerHint = mounts?.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
-  const cycles = (mounts?.order.length ?? 0) > 1;
+  const lockHint = seat.glideAvailable ?
+    ' Guide the sight onto a target and wait for the lock box and tone before launching the Glide bomb.' : '';
+  const laserHint = seat.designator ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
+  const seekerHint = seat.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
+  const cycles = seat.glideAvailable || seat.gunChoice;
   const vrCycle = seat.gunChoice ? ' Press A or X in VR to cycle weapons.' :
     seat.glideAvailable ? ' In VR, take the glide stick from its clip to select the Glide bomb, and tilt it to fly the bomb.' : '';
   return `Mouse aims${cycles ? ' · G cycles weapons' : ''} · Space fires. ` + grip + vrCycle + lockHint + laserHint + seekerHint +
@@ -327,7 +335,7 @@ export function weaponStatus(strike: StrikeSnapshot, flight: AircraftSnapshot, s
   pilotPresent: boolean, hit: boolean, dropReady: boolean) {
   if (strike.defense && !seat.gunner) return defenseCue(strike, dropReady);
   const confirmed = hit ? ' · Hit confirmed' : '';
-  if (flight.crew) return crewArsenal(flight, seat.gunner, tick, pilotPresent,
+  if (flight.crew) return crewArsenal(flight, seat.gunner ? seat : undefined, tick, pilotPresent,
     seat.gunner && strike.glides?.some((glide) => glide.aircraftId === flight.id), dropReady) + confirmed;
   const { gun, bomb, bombReadyAt } = flight.weapons ?? { gun: 0, bomb: 0, bombReadyAt: 0 };
   return `${pilotGunLabel(flight)} ${gun ?? '∞'} · Bomb ${bomb ?? '∞'}` +

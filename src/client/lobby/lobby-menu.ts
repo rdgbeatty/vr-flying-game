@@ -7,15 +7,15 @@ import {
   aircraftOptions, arcadeAircraft, arcadeMissions, crewedAircraft, ownsAircraft, sharedCrew,
 } from '../../shared/missions/plan.ts';
 import { missionPlace, placeBranches, placeIds, places, type PlaceId } from '../../shared/missions/places.ts';
-import { unlocks } from '../../shared/progression.ts';
+import { items } from '../../shared/progression.ts';
 import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession } from '../session.ts';
 import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
-  branchHeading, canEndMission, crewReady, crewUnlocksSeen, earningsSummary, gameDirectoryStatus, gameFull,
+  branchHeading, canEndMission, crewReady, crewItemsSeen, earningsSummary, gameDirectoryStatus, gameFull,
   gameLabel, missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, placeDetail, placeLocked,
   planTitle, roomTitle, selectedMission,
-  sharedSummary, statusText, suggestionText, unlockChoices, walletText,
+  sharedSummary, statusText, shopItems, shopSections, suggestionText, walletText,
 } from './lobby-text.ts';
 
 // One menu model for both lobbies. The desktop page draws it as buttons and the VR lobby as a spatial panel, so
@@ -171,7 +171,7 @@ export class LobbyMenu {
     const { session } = this;
     const { practice, platform } = this.options;
     const extras: MenuTile[] = [
-      { id: 'hangar', label: 'Hangar', detail: session.profile ? `${session.profile.balance} credits` : 'Unlock aircraft',
+      { id: 'hangar', label: 'Hangar shop', detail: session.profile ? `${session.profile.balance} credits to spend` : 'Aircraft and weapons',
         size: 'small', run: () => this.open('hangar') },
       { id: 'settings', label: 'Settings', detail: platform === 'vr' ? 'Comfort and controls' : 'Profile and listing',
         size: 'small', run: () => this.open('settings') },
@@ -236,19 +236,16 @@ export class LobbyMenu {
 
   private hangarView(status: string): MenuView {
     const { session } = this;
-    const tiles: MenuTile[] = session.profile ? unlockChoices(session).map((choice) => {
-      const unlock = unlocks[choice.id];
-      const owned = Boolean(session.profile?.owned.includes(choice.id));
-      return {
-        id: choice.id, label: unlock.name, size: 'tile', selected: owned,
-        detail: `${unlock.branch} · ${owned ? 'Owned' : `${unlock.cost} credits`}`,
-        run: choice.enabled ? () => session.purchase(choice.id) : undefined,
-      };
-    }) : [{ id: 'create-profile', label: 'Create flight profile', size: 'tile', primary: true,
-      detail: 'Saves your credits and unlocks', run: session.online ? () => session.openProfile() : undefined }];
+    const sections: MenuSection[] = session.profile ? shopSections.map(({ heading, kinds }) => ({
+      heading,
+      tiles: shopItems(session, kinds).map(({ id, name, line, tag, owned, affordable }): MenuTile => ({
+        id, label: name, size: 'tile', selected: owned, badge: tag, detail: line,
+        run: affordable ? () => session.purchase(id) : undefined,
+      })),
+    })) : [{ tiles: [{ id: 'create-profile', label: 'Create flight profile', size: 'tile', primary: true,
+      detail: 'Saves your credits and what you buy', run: session.online ? () => session.openProfile() : undefined }] }];
     return {
-      title: 'Hangar', detail: status || walletText(session.profile), notes: [], back: () => this.open('home'),
-      sections: [{ tiles }],
+      title: 'Hangar shop', detail: status || walletText(session.profile), notes: [], back: () => this.open('home'), sections,
     };
   }
 
@@ -287,7 +284,7 @@ export class LobbyMenu {
     const snapshot = session.snapshot!;
     const extras: MenuTile[] = [
       ...(snapshot.mode === 'arcade' && snapshot.phase === 'briefing' ?
-        [{ id: 'hangar', label: 'Hangar', detail: session.profile ? `${session.profile.balance} credits` : undefined,
+        [{ id: 'hangar', label: 'Hangar shop', detail: session.profile ? `${session.profile.balance} credits to spend` : undefined,
           size: 'small' as const, run: () => this.open('hangar') }] : []),
       { id: 'settings', label: 'Settings', size: 'small', run: () => this.open('settings') },
       { id: 'invite', label: snapshot.listed ? 'Copy invite link' : `Invite · ${session.code}`, size: 'small',
@@ -449,7 +446,7 @@ export class LobbyMenu {
     const arcade = snapshot.mode === 'arcade';
     const current = selectedMission(session);
     const crewMissions = snapshot.crewMissions ?? [];
-    const crewOwned = crewUnlocksSeen(session);
+    const crewOwned = crewItemsSeen(session);
     const pick = (choice: Activity) => {
       const request = missionRequest(session, choice);
       if (hosting) {
@@ -500,7 +497,7 @@ export class LobbyMenu {
       return {
         id: archetype, label: aircraftDefinitions[archetype].name, image: archetype, size: 'card',
         selected: current === archetype,
-        detail: blocker ? sentence(blocker) : !available && unlock ? `Hangar · ${unlocks[unlock].cost} credits` :
+        detail: blocker ? sentence(blocker) : !available && unlock ? `Hangar · ${items[unlock].cost} credits` :
           mine ? crewedAircraft(archetype) ? 'Pilot and gunner' : 'One pilot' : 'Shared by your crewmate',
         run: blocker || !available ? undefined : () => {
           session.setAircraft(archetype);

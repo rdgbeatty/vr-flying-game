@@ -358,10 +358,10 @@ class FlightGame {
   private renderLesson() {
     const step = this.outcome.active ? undefined : this.lessonStep;
     const immersive = this.xr.active;
-    this.panel.renderLesson(!immersive && this.lessonAvailable, immersive ? undefined : step);
+    this.panel.renderLesson(this.controls.capabilities, immersive ? undefined : step);
     this.lessonMenu.root.visible = immersive && step !== undefined;
     if (!immersive || step === undefined) return;
-    const lesson = gunnerLesson[step];
+    const lesson = gunnerLesson(step, this.controls.capabilities);
     const rows = [{ label: step === 0 ? 'Next' : 'Resume controls', run: () => this.advanceLesson() }];
     if (step === 0) rows.push({ label: 'Skip lesson', run: () => this.dismissLesson() });
     this.lessonMenu.set(lesson.title, lesson.immersive, rows);
@@ -941,8 +941,8 @@ class FlightGame {
       const octant = Math.round(Math.atan2(source.x, -source.z) * 4 / Math.PI);
       direction = flakDirections[(octant + 8) % 8];
     }
-    this.cockpit.strike.update(snapshot.strike, flight, snapshot.tick, hit, this.range.dropReady, !capabilities.flies, present,
-      capabilities.poweredTurret, direction, snapshot.phase === 'debrief', this.mapContents?.pilotObjective,
+    this.cockpit.strike.update(snapshot.strike, flight, snapshot.tick, hit, this.range.dropReady, capabilities, present,
+      direction, snapshot.phase === 'debrief', this.mapContents?.pilotObjective,
       this.mapContents?.targetsLeft);
     const craft = this.views.get(viewKey(flight))!.root;
     const { x, y, z, w } = craft.quaternion;

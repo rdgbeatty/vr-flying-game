@@ -9,10 +9,10 @@ import type { Vec3 } from './flight-math.ts';
 import { crewActions, type CrewAction, type CrewReadout } from './weapons.ts';
 import { readPlan, roomModes, type FlightPlan, type RoomMode } from './missions/plan.ts';
 import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './strike.ts';
-import { unlocks, type Profile, type Unlock } from './progression.ts';
+import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 35;
+export const PROTOCOL_VERSION = 36;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -92,7 +92,7 @@ export interface HeadsetReport extends HeadsetFrameReport {
 export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   { type: 'create'; mode: RoomMode; listed?: true } |
   { type: 'profile-open'; code?: string } |
-  { type: 'purchase'; unlock: Unlock } |
+  { type: 'purchase'; item: Item } |
   { type: 'plan'; plan: FlightPlan } |
   /** A guest proposes a mission for the host to accept; null withdraws it. */
   { type: 'suggest'; plan: FlightPlan | null } |
@@ -322,8 +322,8 @@ export function readClientMessage(json: string): ClientMessage | null {
       return data.code === undefined || typeof data.code === 'string' && /^[0-9a-f]{64}$/.test(data.code) ?
         { v, type: data.type, code: data.code as string | undefined } : null;
     case 'purchase':
-      return typeof data.unlock === 'string' && Object.hasOwn(unlocks, data.unlock) ?
-        { v, type: data.type, unlock: data.unlock as Unlock } : null;
+      return typeof data.item === 'string' && Object.hasOwn(items, data.item) ?
+        { v, type: data.type, item: data.item as Item } : null;
     case 'plan': {
       const plan = readPlan(data.plan);
       return plan ? { v, type: data.type, plan } : null;

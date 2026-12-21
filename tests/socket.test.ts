@@ -232,7 +232,7 @@ if (workerSocket) {
     assert.notEqual((await wingman.wait('profile')).code, identity.code);
     pilot.send('create', { mode: 'arcade' });
     await pilot.wait('welcome');
-    pilot.send('plan', { plan: { mission: 'crew', aircraft: ['bulwark'] } });
+    pilot.send('plan', { plan: { mission: 'crew', aircraft: ['trainer'] } });
     await pilot.wait('error', (message) => /completed Training strike/.test(message.message));
     pilot.send('leave');
     await pilot.wait('left');
@@ -256,26 +256,26 @@ if (workerSocket) {
       client.send('leave');
       await client.wait('left');
     }
-    pilot.send('purchase', { unlock: 'bulwark' });
-    pilot.send('purchase', { unlock: 'bulwark' });
-    await pilot.wait('profile', ({ profile }) => profile.owned.includes('bulwark'));
+    pilot.send('purchase', { item: 'bombs' });
+    pilot.send('purchase', { item: 'bombs' });
+    await pilot.wait('profile', ({ profile }) => profile.owned.includes('bombs'));
     const restored = await joinWorker();
     restored.send('profile-open', { code: identity.code });
     const saved = await restored.wait('profile');
-    assert.equal(saved.profile.balance, 60);
-    assert.deepEqual(saved.profile.owned, ['bulwark']);
+    assert.equal(saved.profile.balance, 0);
+    assert.deepEqual(saved.profile.owned, ['bombs']);
     assert.deepEqual(Object.keys(saved.profile.cleared), ['starter']);
     restored.send('create', { mode: 'arcade' });
     await restored.wait('welcome');
-    restored.send('plan', { plan: { mission: 'crew', aircraft: ['bulwark'] } });
+    restored.send('plan', { plan: { mission: 'crew', aircraft: ['trainer'] } });
     wingman.send('profile-open');
     await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
     wingman.send('join', { code: (await restored.wait('welcome')).code });
     await wingman.wait('welcome', (message) => message.code !== code);
-    wingman.send('claim', { seat: 'blue/observer' });
-    await restored.wait('snapshot', (message) => message.seats.some(({ role, occupant }) => role === 'observer' && !!occupant));
+    await restored.wait('snapshot', (message) => message.plan.mission === 'crew' && message.seats.length === 2 &&
+      message.seats.every(({ occupant }) => occupant));
 
-    // Reverse the roles: the new player hosts and accepts the veteran guest's crew training in their Bulwark.
+    // Reverse the roles: the new player hosts and accepts the veteran guest's crew training.
     for (const client of [restored, wingman]) {
       client.send('leave');
       await client.wait('left');
@@ -285,7 +285,7 @@ if (workerSocket) {
     const reversed = await wingman.wait('welcome', () => true, since);
     restored.send('join', { code: reversed.code });
     await restored.wait('welcome', (message) => message.code === reversed.code);
-    restored.send('suggest', { plan: { mission: 'crew', aircraft: ['bulwark'] } });
+    restored.send('suggest', { plan: { mission: 'crew', aircraft: ['trainer'] } });
     const suggested = await wingman.wait('snapshot', (message) => message.code === reversed.code &&
       message.suggestion?.plan.mission === 'crew', since);
     wingman.send('plan', { plan: suggested.suggestion!.plan });
@@ -299,7 +299,7 @@ test('a new host flies a veteran guest\'s convoy mission and needs its owner for
   const veteranCode = 'c'.repeat(64);
   const veteranId = await profileId(veteranCode);
   store.profiles.create(veteranId);
-  store.profiles.award([{ id: 'seed', profile: veteranId, kind: 'clear', credits: 100, cleared: { mission: 'crew', seconds: 60 } }]);
+  store.profiles.award([{ id: 'seed', profile: veteranId, kind: 'clear', credits: 600, cleared: { mission: 'crew', seconds: 60 } }]);
   store.profiles.purchase(veteranId, 'gunship');
   const server = createServer();
   const flight = attachFlightServer(server, undefined, undefined, store.profiles);

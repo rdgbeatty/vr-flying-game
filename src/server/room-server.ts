@@ -193,11 +193,11 @@ export class RoomServer {
       if (message.type === 'purchase') {
         const membership = connection.membership;
         if (membership && membership.room.phase !== 'briefing' && membership.room.players.get(membership.playerId)?.seat) {
-          return error('Return to the lobby before buying an unlock.');
+          return error('Return to the lobby before buying anything.');
         }
         try {
-          const profile = this.profiles.purchase(connection.profile, message.unlock);
-          if (!profile) return send({ type: 'progress-error', message: 'You need more credits for that unlock.' });
+          const profile = this.profiles.purchase(connection.profile, message.item);
+          if (!profile) return send({ type: 'progress-error', message: 'You need more credits for that.' });
           if (membership) membership.room.setProfile(membership.playerId, connection.profile, profile);
           return send({ type: 'profile', profile });
         } catch {

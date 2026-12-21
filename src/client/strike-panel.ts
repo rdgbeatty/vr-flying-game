@@ -6,6 +6,7 @@ import type { StrikeSnapshot } from '../shared/strike.ts';
 import {
   aircraftStatus, crewArsenal, defenseCue, healthAlarm, pilotGunLabel, pilotHealth, strikeProgress,
 } from './flight-text.ts';
+import type { SeatCapabilities } from './seat-context.ts';
 import type { GlareshieldText } from './glareshield.ts';
 import type { InstrumentPanel } from './instruments.ts';
 import { fitText } from './panel-surface.ts';
@@ -51,10 +52,10 @@ export class StrikePanel {
   }
 
   update(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
-    drop: boolean, gunner: boolean, pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean,
+    drop: boolean, seat: SeatCapabilities, pilotPresent: boolean, direction: string, debrief: boolean,
     siteObjective?: string, targetsLeft?: number) {
     const shown = Boolean(flight.autopilot || strike && (flight.weapons || flight.crew || flight.health !== undefined));
-    if (!gunner) {
+    if (seat.flies) {
       this.root.visible = false;
       this.updatePilot(shown ? strike : undefined, flight, tick, hit, drop, direction, debrief, shown, siteObjective);
       return;
@@ -63,7 +64,7 @@ export class StrikePanel {
     this.instruments.setCue(undefined);
     this.root.visible = shown;
     if (!shown) return;
-    this.updateGunner(strike, flight, tick, hit, pilotPresent, poweredTurret, direction, debrief, targetsLeft);
+    this.updateGunner(strike, flight, tick, hit, pilotPresent, seat, direction, debrief, targetsLeft);
   }
 
   private updatePilot(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
@@ -81,7 +82,7 @@ export class StrikePanel {
       strike.defense ? `${defenseCue(strike, drop)} · ${strikeProgress(strike, debrief, true)} · ${strike.score} pts` :
       `${strikeProgress(strike, debrief, true)} · ${strike.score} pts`).toUpperCase());
     const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
-    status.weapons = flight.crew ? crewArsenal(flight, false, tick, true, false, drop).toUpperCase() :
+    status.weapons = flight.crew ? crewArsenal(flight, undefined, tick, true, false, drop).toUpperCase() :
       strike && (weapons || !strike.defense) ?
         // Every fixed gun reads GUN here, so the plate fits; the desktop panel names it.
         `GUN ${weapons?.gun ?? '∞'} · BOMB ${weapons?.bomb ?? '∞'} ${state}`.trimEnd() : '';
@@ -98,7 +99,8 @@ export class StrikePanel {
   }
 
   private updateGunner(strike: StrikeSnapshot | undefined, flight: AircraftSnapshot, tick: number, hit: boolean,
-    pilotPresent: boolean, poweredTurret: boolean, direction: string, debrief: boolean, targetsLeft?: number) {
+    pilotPresent: boolean, seat: SeatCapabilities, direction: string, debrief: boolean, targetsLeft?: number) {
+    const { poweredTurret } = seat;
     const takeControls = flight.autopilot === 'take-controls' && !debrief;
     if (poweredTurret) this.display.position.set(-0.34, -0.42, -0.81);
     else this.display.position.set(-0.32, -0.18, -0.78);
@@ -115,7 +117,7 @@ export class StrikePanel {
       strike && targetsLeft !== undefined && !debrief ? `TARGETS LEFT ${targetsLeft}   ·   ${strike.score} PTS` :
       strike ? `${strikeProgress(strike, debrief, true).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
     const bottom = strike?.complete || lost || debrief && strike?.theater ? 'HOST CAN RETRY' :
-      flight.crew ? crewArsenal(flight, true, tick, pilotPresent,
+      flight.crew ? crewArsenal(flight, seat, tick, pilotPresent,
         strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
       strike ? `${pilotGunLabel(flight).toUpperCase()} ${flight.weapons?.gun ?? '∞'}` : 'STRAIGHT & LEVEL';
     const lit = Boolean(strike?.complete || lost || hit || locked);

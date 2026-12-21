@@ -14,6 +14,7 @@
     "deploy:api": "wrangler deploy",
     "start": "node --experimental-strip-types src/server/start.ts",
     "preview": "node --experimental-strip-types src/server/start.ts --host 127.0.0.1",
+    "preview:test": "npm run preview -- --profiles-db .iwsdk/profiles/browser-test.sqlite --starting-credits 1000",
     "dev:lan": "node --experimental-strip-types src/server/start.ts",
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test \"tests/*.test.ts\"",
     "test:browser": "node --experimental-strip-types tests/browser.ts",

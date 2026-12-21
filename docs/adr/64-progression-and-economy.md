@@ -49,6 +49,10 @@
 - **Veteran starting values:** Hard's AA fire with three lives. Each Veteran mission pays whatever the curve needs.
 - **The gate covers all of Hollow Coast.** Supply run opens after Low-level strike and Crew training, so no Hollow Coast mission opens before both gate missions are complete. A mission already completed stays open.
 - **Choosing a mission keeps the crew's aircraft.** If it cannot fly there, the lead takes the first owned aircraft that can, in Hangar order, then a crewmate's. If there is none, the briefing says what the mission needs.
+- **The page is called the Hangar shop.** Its tile says how many credits there are to spend, because the owner wasn't sure what "Hangar" meant. Aircraft, Pilot and Gunner headings say when each item is yours.
+- **An empty clip is the only sign of an unowned tool in the cockpit.** The weapons line, help and lesson leave it out too. The glide monitor stays, because it belongs to the aircraft.
+- **An aim message that carries an unowned tool is ignored whole,** without an error. The game's own client never sends one.
+- **Practice games supply every item,** as they did before the shop.
 - **Rollout.**
   - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
   - The shop, the gunner's kit and the profile erase ship together.

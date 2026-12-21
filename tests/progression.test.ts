@@ -29,7 +29,7 @@ test('awards pay once per id across restarts, completions keep the best time, an
   withStore('flight-progression-', (path) => {
     const kill = (profile: string, n: number): Award => ({ id: `${profile}/strike/kills/${n}`, profile, kind: 'kills', credits: 10 });
     const clear = (profile: string, seconds: number): Award =>
-      ({ id: `${profile}/strike/clear`, profile, kind: 'clear', credits: 60, cleared: { mission: 'strike', seconds } });
+      ({ id: `${profile}/strike/clear`, profile, kind: 'clear', credits: 120, cleared: { mission: 'strike', seconds } });
     let store = openLocalProfiles(path);
     try {
       store.profiles.create('pilot');
@@ -37,17 +37,35 @@ test('awards pay once per id across restarts, completions keep the best time, an
       const first = store.profiles.award([kill('pilot', 1), kill('pilot', 1), kill('wingman', 1)]);
       assert.equal(first.paid.length, 2, 'a repeated id in one batch pays once');
       assert.equal(store.profiles.get('pilot')?.balance, 10);
-      assert.equal(store.profiles.purchase('pilot', 'payload'), undefined);
+      assert.equal(store.profiles.purchase('pilot', 'bombs'), undefined);
       store.profiles.award([clear('pilot', 95.5)]);
-      store.profiles.purchase('pilot', 'payload');
-      store.profiles.purchase('pilot', 'payload');
+      store.profiles.purchase('pilot', 'bombs');
+      store.profiles.purchase('pilot', 'bombs');
       store.close();
       store = openLocalProfiles(path);
       const replay = store.profiles.award([kill('pilot', 1), clear('pilot', 80), clear('pilot', 120)]);
       assert.deepEqual(replay.paid, [], 'a later run pays nothing it already paid');
-      assert.deepEqual(store.profiles.get('pilot'), { balance: 30, owned: ['payload'], cleared: { strike: 80 } },
+      assert.deepEqual(store.profiles.get('pilot'), { balance: 30, owned: ['bombs'], cleared: { strike: 80 } },
         'the best time is kept even when the clear award was already paid');
       assert.deepEqual(store.profiles.get('wingman'), { balance: 10, owned: [], cleared: {} });
+    } finally {
+      store.close();
+    }
+  });
+});
+
+test('the shop\'s schema erases profiles saved before it, and local tests can start with credits', () => {
+  withStore('flight-shop-schema-', (path) => {
+    openLocalProfiles(path).close();
+    const db = new DatabaseSync(path);
+    db.exec('UPDATE profile_schema SET version = 2');
+    db.prepare('INSERT INTO profiles (id, balance, owned) VALUES (?, ?, ?)').run('pilot', 200, JSON.stringify(['swift', 'payload']));
+    db.close();
+    const store = openLocalProfiles(path, 1000);
+    try {
+      assert.equal(store.profiles.get('pilot'), undefined);
+      assert.deepEqual(store.profiles.create('pilot'), { ...fresh(), balance: 1000 });
+      assert.deepEqual(store.profiles.get('pilot'), { ...fresh(), balance: 1000 });
     } finally {
       store.close();
     }

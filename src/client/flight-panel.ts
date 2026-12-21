@@ -2,6 +2,7 @@ import { copyRunStats } from './copy-run-stats.ts';
 import { runSummaryLines } from './run-summary-text.ts';
 import { rotateVector } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
+import type { SeatCapabilities } from './seat-context.ts';
 import { dropAvailable, switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
 import { CrewMenu, type CrewMenuActions } from './cockpit-menu.ts';
 import { element } from './dom.ts';
@@ -171,14 +172,14 @@ export class FlightPanel {
     element('control-guide').textContent = controlGuide(capabilities, flight, snapshot?.strike);
   }
 
-  renderLesson(available: boolean, step: 0 | 1 | undefined) {
+  renderLesson(seat: SeatCapabilities, step: 0 | 1 | undefined) {
     const panel = element('gunner-lesson');
     if (step === undefined && panel.contains(document.activeElement)) {
       element('scene-container').focus({ preventScroll: true });
     }
     panel.hidden = step === undefined;
     if (step === undefined) return;
-    const lesson = gunnerLesson[step];
+    const lesson = gunnerLesson(step, seat);
     const title = element('gunner-lesson-title');
     if (title.textContent === lesson.title) return;
     title.textContent = lesson.title;

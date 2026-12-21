@@ -10,6 +10,7 @@ import { convoyEnd, convoyStart, islandEscortTheater } from '../src/shared/missi
 import { maps } from '../src/shared/maps.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import { missionPlace } from '../src/shared/missions/places.ts';
+import { items, type Item } from '../src/shared/progression.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 import { trainerAim } from './trainer-aim.ts';
@@ -18,8 +19,10 @@ import type { Activity } from '../src/shared/strike.ts';
 import { plan, type Preset } from './rooms.ts';
 
 const { values: { scenario } } = parseArgs({ options: { scenario: { type: 'string' } } });
-if (scenario !== undefined && scenario !== 'separate-aircraft' && scenario !== 'seat-swap') {
-  throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario separate-aircraft or --scenario seat-swap.`);
+// The scenarios are independent, so they can also run side by side against one server.
+const scenarios = { 'separate-aircraft': separateAircraft, 'seat-swap': seatSwapScenario, missions: missionScenarios, arcade: arcadeScenario };
+if (scenario !== undefined && !Object.hasOwn(scenarios, scenario)) {
+  throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario with one of ${Object.keys(scenarios).join(', ')}.`);
 }
 
 const origin = process.env.FLIGHT_TEST_URL ?? 'http://127.0.0.1:8443/';
@@ -238,7 +241,7 @@ async function separateAircraft() {
   console.log('Separate aircraft: simultaneous flight, isolated reset, focus loss');
 }
 
-async function remainingScenarios() {
+async function missionScenarios() {
   const invite = await create('shared');
   await launch(a, b);
   await a.keyboard.down('a');
@@ -736,200 +739,213 @@ async function remainingScenarios() {
       snap.aircraft[0].weapons?.gun === 80 && snap.aircraft[0].crew?.ammo.seeker === 3;
   });
   console.log('Helicopter strike: hover and altitude hold, concurrent pilot fire and the Seeker, Seekers and the turret clear the range, shared victory and retry');
-  {
-    await Promise.all([leave(a), leave(b)]);
-    await Promise.all([a.goto(origin), b.goto(origin)]);
-    // The guest made a profile when it first joined; the host gets one when it starts its first game.
-    await b.getByText('Balance · 0 credits').waitFor();
-    await button(a, 'Start game').click();
-    await tile(a, 'mission').click();
-    assert.ok(await tile(a, 'place-hollow-coast').isDisabled(), 'a locked place says what opens it');
-    await tile(a, 'place-hollow-coast').getByText('Complete Island strike and Crew training to open').waitFor();
-    await tile(a, 'place-islands').click();
-    assert.ok(await tile(a, 'starter').isEnabled());
-    assert.ok(await tile(a, 'strike').isDisabled(), 'locked missions are greyed and say what opens them');
-    await tile(a, 'strike').getByText('Complete Training strike to open').waitFor();
-    await a.locator('#lobby-back').click();
-    await button(a, 'Done').click();
-    const arcadeInvite = a.url();
-    await b.goto(arcadeInvite);
-    await b.getByText('2/2 players', { exact: false }).first().waitFor();
-    await until('Wingmen should each fly a trainer', () => aTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
-    await launch(a, b);
-    assert.equal(await button(a, 'Drop bomb').isVisible(), false);
-    await Promise.all([a.keyboard.down('Space'), b.keyboard.down('Space')]);
-    await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Both profiles should finish the two-target strike');
-    // Two kills, a time bonus for each threshold beaten, and the first clear.
-    const firstPay = /^Mission complete · Kills \+20 · Time \+\d+ · First clear \+40$/;
-    for (const page of pages) {
-      await page.getByText(firstPay).filter({ visible: true }).waitFor();
-      await page.keyboard.up('Space');
-    }
-    await Promise.all(pages.map(returnToMenu));
-    const firstRun = aTrace.latest()!;
-    assert.equal(firstRun.phase, 'debrief');
-    await button(a, 'Back to briefing').click();
-    const balance = async (page: Page) => {
-      const text = await page.getByText(/^Balance · \d+ credits$/).first().textContent();
-      return Number(/\d+/.exec(text ?? '')![0]);
-    };
-    const buy = async (page: Page, unlock: string, cost: number) => {
-      await tile(page, 'hangar').click();
-      const before = await balance(page);
-      assert.ok(before >= 60, `the first clear pays at least 60 credits, not ${before}`);
-      await tile(page, unlock).click();
-      await page.getByText(`Balance · ${before - cost} credits`, { exact: true }).waitFor();
-      await page.locator('#lobby-back').click();
-    };
-    await buy(a, 'swift', 80);
-    await buy(b, 'bulwark', 40);
-    const chooseMission = async (mission: Activity, title: string) => {
-      await tile(a, 'mission').click();
-      await tile(a, `place-${missionPlace(mission)}`).click();
-      await tile(a, mission).click();
-      await b.locator('#title').filter({ hasText: title }).waitFor();
-    };
-    await tile(a, 'mission').click();
-    await tile(a, 'place-islands').getByText('Starter Island and Outer Island · 1 of 8 completed').waitFor();
-    await tile(a, 'place-islands').click();
-    await tile(a, 'starter').getByText(/^Completed · best \d:\d\d$/).waitFor();
-    await a.locator('#lobby-back').click();
-    await button(a, 'Done').click();
-    await until('The guest should bring their own trainer, not borrow the host\'s Swift', () =>
-      bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
-    await chooseMission('strike', 'Island strike');
-    assert.ok(await button(a, 'Launch').isDisabled(), 'a new mission clears readiness');
-    await launch(a, b);
-    const secondRun = await until('Both clients should see the clean Island strike launch', () => {
-      const snapshot = bTrace.latest();
-      return snapshot?.phase === 'flying' && snapshot.plan.mission === 'strike' ? snapshot : undefined;
-    });
-    assert.ok(secondRun.tick > firstRun.tick);
-    assert.equal(secondRun.strike?.score, 0);
-    assert.equal(secondRun.strike?.targets.length, 4);
-    assert.ok(secondRun.strike?.targets.every((target) => target.health > 0));
-    assert.deepEqual(secondRun.aircraft.map((aircraft) => aircraft.generation),
-      firstRun.aircraft.map((aircraft) => aircraft.generation + 1));
-    for (const page of pages) assert.equal(page.url(), arcadeInvite);
-    // Each trainer clears its column: the near target, then the one behind it.
-    const alive = (index: number) => (bTrace.latest()?.strike?.targets[index].health ?? 0) > 0;
-    await Promise.all(pages.map((page) => page.keyboard.down('Space')));
-    await aimTrainers([() => alive(0) ? 0 : 2, () => alive(1) ? 1 : 3], () => Boolean(bTrace.latest()?.strike?.complete),
-      'Both trainers should clear the Island strike', strikeTargets, 400);
-    for (const page of pages) {
-      await page.keyboard.up('Space');
-      await page.getByText(/^Mission complete · Kills \+40 · Time \+\d+ · First clear \+60$/).filter({ visible: true }).waitFor();
-    }
-    // ADR 65: the host flies the mission the Island strike opened, with the same trainers and seats.
-    const flyNext = button(a, 'Fly next: Low-level strike');
-    await flyNext.waitFor();
-    assert.equal(await button(b, 'Fly next: Low-level strike').isVisible(), false, 'the host chooses the next mission');
-    await flyNext.click();
-    const nextRun = await until('Both clients should fly the Low-level strike next', () => {
-      const snapshot = bTrace.latest();
-      return snapshot?.phase === 'flying' && snapshot.strike?.activity === 'rotor-strike' && !snapshot.strike.complete ?
-        snapshot : undefined;
-    });
-    assert.equal(nextRun.plan.aircraft.join(), 'trainer,trainer');
-    await until('The pilot should fly the Low-level strike too', () => aTrace.latest()?.strike?.activity === 'rotor-strike');
-    for (const page of pages) await page.getByRole('dialog', { name: 'Mission Complete' }).waitFor({ state: 'hidden' });
-    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
-    await button(a, 'Back to briefing').click();
-    await chooseMission('starter', 'Training strike');
-    await launch(a, b);
-    await Promise.all(pages.map((page) => page.keyboard.down('Space')));
-    await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Both trainers should replay Training strike');
-    for (const page of pages) {
-      await page.keyboard.up('Space');
-      await page.getByText('Mission complete · Kills +0 · Time +0 · First clear +0', { exact: true }).filter({ visible: true }).waitFor();
-      await returnToMenu(page);
-    }
-    console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, Fly next to the Low-level strike, and a replay pays nothing twice');
-    await button(a, 'Back to briefing').click();
-    await tile(a, 'mission').click();
-    await tile(a, 'place-islands').click();
-    await tile(a, 'outer-strike').click();
-    await tile(b, 'mission').filter({ hasText: 'Outer Island strike' }).waitFor();
-    await tile(a, 'aircraft').click();
-    await tile(a, 'swift').click();
-    await until('The host flies the Swift and the guest brings their own trainer', () =>
-      bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
-    await launch(a, b);
-    await a.getByText(/^Repeater 107 · Bomb \d+$/).filter({ visible: true }).first().waitFor();
-    await b.getByText('Targets 0/3 · Vault sealed · 0 pts', { exact: true }).waitFor();
-    assert.equal(bTrace.latest()?.strike?.activity, 'outer-strike');
-    await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
-    await button(a, 'Back to briefing').click();
-    await chooseMission('starter', 'Training strike');
-    await until('Both pilots keep their aircraft for the next mission', () =>
-      bTrace.latest()?.plan.mission === 'starter' && bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
-    for (const page of pages) assert.equal(page.url(), arcadeInvite);
-    console.log('Outer Island: opened by the Island strike, flown in a bought Swift with its repeater, and returned to Starter Island on the same invite');
-    await Promise.all(pages.map(leave));
-    await a.reload();
-    await a.getByText(/^Balance · \d+ credits$/).waitFor();
-    await tile(a, 'hangar').click();
-    await a.locator('[data-tile="swift"][aria-current="true"]').waitFor();
-    await a.locator('#lobby-back').click();
-    // The host lacks the Bulwark; the guest suggests Crew training in theirs and the host accepts it.
-    await button(a, 'Start game').click();
-    await tile(a, 'mission').waitFor();
-    await b.goto(a.url());
-    await b.getByText('2/2 players', { exact: false }).first().waitFor();
-    await tile(b, 'mission').click();
-    await tile(b, 'place-islands').click();
-    await tile(b, 'crew').click();
-    await b.getByText('Suggested to the host · Crew training', { exact: true }).waitFor();
-    await a.getByText('Your crewmate suggests Crew training', { exact: false }).waitFor();
-    await button(a, 'Accept suggestion').click();
-    await b.locator('#title').filter({ hasText: 'Crew training' }).waitFor();
-    // A mission keeps the crew's aircraft (ADR 64), so the host picks the two-seater.
-    await until('Accepting should keep the trainers', () => bTrace.latest()?.plan.mission === 'crew' &&
-      bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
-    await tile(a, 'aircraft').click();
-    await tile(a, 'bulwark').click();
-    await a.getByText('Shared by your crewmate · Bulwark', { exact: true }).waitFor();
-    assert.equal(await b.getByText('Shared by your crewmate', { exact: false }).count(), 0, 'the owner sees no shared note');
-    await until('Both players should be seated aboard the shared two-seater', () =>
-      bTrace.latest()?.plan.aircraft.join() === 'bulwark' && bTrace.latest()?.seats.every((seat) => seat.occupant));
-    // The host trades seats to try the gunner lesson.
-    await tile(a, 'seat').click();
-    await tile(a, 'blue/observer').click();
-    await until('The crew should trade seats', () => aTrace.latest()?.seats.find((seat) => seat.role === 'observer')?.occupant ===
-      aTrace.latest()?.host);
-    await launch(a, b);
-    await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
-    const lesson = a.locator('#gunner-lesson');
-    await lesson.getByText('Aim the turret').waitFor();
-    assert.equal(await b.locator('#gunner-lesson').isVisible(), false);
-    await button(a, 'Next').click();
-    await lesson.getByRole('heading', { name: 'Fire the turret', exact: true }).waitFor();
-    await button(a, 'Resume controls').click();
-    await a.keyboard.down('Space');
-    const firing = await until('Gunner should fire after completing the lesson', () => {
-      const aim = aTrace.lastAim();
-      return aim?.fire ? aim : undefined;
-    });
-    await crew(a, 'lesson').click();
-    await lesson.getByText('Aim the turret').waitFor();
-    const idle = await until('Opening help should release the gunner input', () => aTrace.lastIdle() > firing.seq && aTrace.lastIdle());
-    const pilotSequence = bTrace.lastFlight()!.seq;
-    await until('The pilot should keep flying while the gunner reads help', () => (bTrace.lastFlight()?.seq ?? 0) > pilotSequence + 2);
-    assert.ok(aTrace.lastAim()!.seq < idle, 'Gunner should send no aim or fire while reading');
-    await button(a, 'Skip lesson').click();
-    await until('Skipping help should resume aim with a neutral trigger', () => {
-      const aim = aTrace.lastAim();
-      return aim && aim.seq > idle && !aim.fire;
-    });
-    await a.keyboard.up('Space');
-    await a.reload();
-    await button(a, 'Take the gunner seat').click();
-    await crew(a, 'lesson').waitFor();
-    assert.equal(await lesson.isVisible(), false);
-    console.log('Bulwark lesson: first-use prompts, held-input release, uninterrupted pilot, and persistence on rejoin');
-    console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and a guest-suggested shared aircraft');
-    await Promise.all(pages.map(leave));
+  await Promise.all([leave(a), leave(b)]);
+}
+
+/** Earning, buying and using items. Its purchases need the credits `npm run preview:test` starts profiles with. */
+async function arcadeScenario() {
+  await Promise.all([a.goto(origin), b.goto(origin)]);
+  await button(a, 'Start game').click();
+  await tile(a, 'mission').click();
+  assert.ok(await tile(a, 'place-hollow-coast').isDisabled(), 'a locked place says what opens it');
+  await tile(a, 'place-hollow-coast').getByText('Complete Island strike and Crew training to open').waitFor();
+  await tile(a, 'place-islands').click();
+  assert.ok(await tile(a, 'starter').isEnabled());
+  assert.ok(await tile(a, 'strike').isDisabled(), 'locked missions are greyed and say what opens them');
+  await tile(a, 'strike').getByText('Complete Training strike to open').waitFor();
+  await a.locator('#lobby-back').click();
+  await button(a, 'Done').click();
+  const arcadeInvite = a.url();
+  await b.goto(arcadeInvite);
+  await b.getByText('2/2 players', { exact: false }).first().waitFor();
+  await until('Wingmen should each fly a trainer', () => aTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
+  await launch(a, b);
+  assert.equal(await button(a, 'Drop bomb').isVisible(), false);
+  await Promise.all([a.keyboard.down('Space'), b.keyboard.down('Space')]);
+  await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Both profiles should finish the two-target strike');
+  // Two kills, a time bonus for each threshold beaten, and the first clear.
+  const firstPay = /^Mission complete · Kills \+20 · Time \+\d+ · First clear \+40$/;
+  for (const page of pages) {
+    await page.getByText(firstPay).filter({ visible: true }).waitFor();
+    await page.keyboard.up('Space');
   }
+  await Promise.all(pages.map(returnToMenu));
+  const firstRun = aTrace.latest()!;
+  assert.equal(firstRun.phase, 'debrief');
+  await button(a, 'Back to briefing').click();
+  const balance = async (page: Page) => {
+    const text = await page.getByText(/^Balance · \d+ credits$/).first().textContent();
+    return Number(/\d+/.exec(text ?? '')![0]);
+  };
+  const buy = async (page: Page, item: Item) => {
+    const { cost } = items[item];
+    await tile(page, 'hangar').click();
+    const before = await balance(page);
+    assert.ok(before >= cost, `${before} credits cannot buy ${item}. Start the server with npm run preview:test.`);
+    await tile(page, item).click();
+    await page.getByText(`Balance · ${before - cost} credits`, { exact: true }).waitFor();
+    await page.locator('#lobby-back').click();
+  };
+  await buy(a, 'swift');
+  await buy(a, 'designator');
+  await buy(b, 'bulwark');
+  const chooseMission = async (mission: Activity, title: string) => {
+    await tile(a, 'mission').click();
+    await tile(a, `place-${missionPlace(mission)}`).click();
+    await tile(a, mission).click();
+    await b.locator('#title').filter({ hasText: title }).waitFor();
+  };
+  await tile(a, 'mission').click();
+  await tile(a, 'place-islands').getByText('Starter Island and Outer Island · 1 of 8 completed').waitFor();
+  await tile(a, 'place-islands').click();
+  await tile(a, 'starter').getByText(/^Completed · best \d:\d\d$/).waitFor();
+  await a.locator('#lobby-back').click();
+  await button(a, 'Done').click();
+  await until('The guest should bring their own trainer, not borrow the host\'s Swift', () =>
+    bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
+  await chooseMission('strike', 'Island strike');
+  assert.ok(await button(a, 'Launch').isDisabled(), 'a new mission clears readiness');
+  await launch(a, b);
+  const secondRun = await until('Both clients should see the clean Island strike launch', () => {
+    const snapshot = bTrace.latest();
+    return snapshot?.phase === 'flying' && snapshot.plan.mission === 'strike' ? snapshot : undefined;
+  });
+  assert.ok(secondRun.tick > firstRun.tick);
+  assert.equal(secondRun.strike?.score, 0);
+  assert.equal(secondRun.strike?.targets.length, 4);
+  assert.ok(secondRun.strike?.targets.every((target) => target.health > 0));
+  assert.deepEqual(secondRun.aircraft.map((aircraft) => aircraft.generation),
+    firstRun.aircraft.map((aircraft) => aircraft.generation + 1));
+  for (const page of pages) assert.equal(page.url(), arcadeInvite);
+  // Each trainer clears its column: the near target, then the one behind it.
+  const alive = (index: number) => (bTrace.latest()?.strike?.targets[index].health ?? 0) > 0;
+  await Promise.all(pages.map((page) => page.keyboard.down('Space')));
+  await aimTrainers([() => alive(0) ? 0 : 2, () => alive(1) ? 1 : 3], () => Boolean(bTrace.latest()?.strike?.complete),
+    'Both trainers should clear the Island strike', strikeTargets, 400);
+  for (const page of pages) {
+    await page.keyboard.up('Space');
+    await page.getByText(/^Mission complete · Kills \+40 · Time \+\d+ · First clear \+60$/).filter({ visible: true }).waitFor();
+  }
+  // ADR 65: the host flies the mission the Island strike opened, with the same trainers and seats.
+  const flyNext = button(a, 'Fly next: Low-level strike');
+  await flyNext.waitFor();
+  assert.equal(await button(b, 'Fly next: Low-level strike').isVisible(), false, 'the host chooses the next mission');
+  await flyNext.click();
+  const nextRun = await until('Both clients should fly the Low-level strike next', () => {
+    const snapshot = bTrace.latest();
+    return snapshot?.phase === 'flying' && snapshot.strike?.activity === 'rotor-strike' && !snapshot.strike.complete ?
+      snapshot : undefined;
+  });
+  assert.equal(nextRun.plan.aircraft.join(), 'trainer,trainer');
+  await until('The pilot should fly the Low-level strike too', () => aTrace.latest()?.strike?.activity === 'rotor-strike');
+  for (const page of pages) await page.getByRole('dialog', { name: 'Mission Complete' }).waitFor({ state: 'hidden' });
+  await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
+  await button(a, 'Back to briefing').click();
+  await chooseMission('starter', 'Training strike');
+  await launch(a, b);
+  await Promise.all(pages.map((page) => page.keyboard.down('Space')));
+  await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Both trainers should replay Training strike');
+  for (const page of pages) {
+    await page.keyboard.up('Space');
+    await page.getByText('Mission complete · Kills +0 · Time +0 · First clear +0', { exact: true }).filter({ visible: true }).waitFor();
+    await returnToMenu(page);
+  }
+  console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, Fly next to the Low-level strike, and a replay pays nothing twice');
+  await button(a, 'Back to briefing').click();
+  await tile(a, 'mission').click();
+  await tile(a, 'place-islands').click();
+  await tile(a, 'outer-strike').click();
+  await tile(b, 'mission').filter({ hasText: 'Outer Island strike' }).waitFor();
+  await tile(a, 'aircraft').click();
+  await tile(a, 'swift').click();
+  await until('The host flies the Swift and the guest brings their own trainer', () =>
+    bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
+  await launch(a, b);
+  await a.getByText(/^Repeater 107 · Bomb \d+$/).filter({ visible: true }).first().waitFor();
+  await b.getByText('Targets 0/3 · Vault sealed · 0 pts', { exact: true }).waitFor();
+  assert.equal(bTrace.latest()?.strike?.activity, 'outer-strike');
+  await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
+  await button(a, 'Back to briefing').click();
+  await chooseMission('starter', 'Training strike');
+  await until('Both pilots keep their aircraft for the next mission', () =>
+    bTrace.latest()?.plan.mission === 'starter' && bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
+  for (const page of pages) assert.equal(page.url(), arcadeInvite);
+  console.log('Outer Island: opened by the Island strike, flown in a bought Swift with its repeater, and returned to Starter Island on the same invite');
+  await Promise.all(pages.map(leave));
+  await a.reload();
+  await a.getByText(/^Balance · \d+ credits$/).waitFor();
+  await tile(a, 'hangar').click();
+  await a.locator('[data-tile="swift"][aria-current="true"]').waitFor();
+  await a.locator('#lobby-back').click();
+  // The host lacks the Bulwark; the guest suggests Crew training in theirs and the host accepts it.
+  await button(a, 'Start game').click();
+  await tile(a, 'mission').waitFor();
+  await b.goto(a.url());
+  await b.getByText('2/2 players', { exact: false }).first().waitFor();
+  await tile(b, 'mission').click();
+  await tile(b, 'place-islands').click();
+  await tile(b, 'crew').click();
+  await b.getByText('Suggested to the host · Crew training', { exact: true }).waitFor();
+  await a.getByText('Your crewmate suggests Crew training', { exact: false }).waitFor();
+  await button(a, 'Accept suggestion').click();
+  await b.locator('#title').filter({ hasText: 'Crew training' }).waitFor();
+  // A mission keeps the crew's aircraft (ADR 64), so the host picks the two-seater.
+  await until('Accepting should keep the trainers', () => bTrace.latest()?.plan.mission === 'crew' &&
+    bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
+  await tile(a, 'aircraft').click();
+  await tile(a, 'bulwark').click();
+  await a.getByText('Shared by your crewmate · Bulwark', { exact: true }).waitFor();
+  assert.equal(await b.getByText('Shared by your crewmate', { exact: false }).count(), 0, 'the owner sees no shared note');
+  await until('Both players should be seated aboard the shared two-seater', () =>
+    bTrace.latest()?.plan.aircraft.join() === 'bulwark' && bTrace.latest()?.seats.every((seat) => seat.occupant));
+  // The host trades seats to try the gunner lesson.
+  await tile(a, 'seat').click();
+  await tile(a, 'blue/observer').click();
+  await until('The crew should trade seats', () => aTrace.latest()?.seats.find((seat) => seat.role === 'observer')?.occupant ===
+    aTrace.latest()?.host);
+  await launch(a, b);
+  await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
+  const lesson = a.locator('#gunner-lesson');
+  await lesson.getByText('Aim the turret').waitFor();
+  assert.equal(await b.locator('#gunner-lesson').isVisible(), false);
+  await button(a, 'Next').click();
+  await lesson.getByRole('heading', { name: 'Fire the turret', exact: true }).waitFor();
+  await button(a, 'Resume controls').click();
+  await a.keyboard.down('Space');
+  const firing = await until('Gunner should fire after completing the lesson', () => {
+    const aim = aTrace.lastAim();
+    return aim?.fire ? aim : undefined;
+  });
+  await crew(a, 'lesson').click();
+  await lesson.getByText('Aim the turret').waitFor();
+  const idle = await until('Opening help should release the gunner input', () => aTrace.lastIdle() > firing.seq && aTrace.lastIdle());
+  const pilotSequence = bTrace.lastFlight()!.seq;
+  await until('The pilot should keep flying while the gunner reads help', () => (bTrace.lastFlight()?.seq ?? 0) > pilotSequence + 2);
+  assert.ok(aTrace.lastAim()!.seq < idle, 'Gunner should send no aim or fire while reading');
+  await button(a, 'Skip lesson').click();
+  await until('Skipping help should resume aim with a neutral trigger', () => {
+    const aim = aTrace.lastAim();
+    return aim && aim.seq > idle && !aim.fire;
+  });
+  await a.keyboard.up('Space');
+  // The gunner bought only the designator (ADR 64), so it works in the pilot's Bulwark, and J and G do nothing.
+  await a.locator('#weapon-status').filter({ hasText: /^Turret \d+ · Ready · Laser 2$/ }).waitFor();
+  await a.keyboard.press('j');
+  await a.keyboard.press('g');
+  await a.keyboard.press('l');
+  await until('The pilot should see the beam of the bought designator', () => craft(bTrace, 'blue')?.laser?.ray);
+  assert.equal(craft(bTrace, 'blue')?.seeker, undefined);
+  assert.equal(craft(bTrace, 'blue')?.crew?.weapon, 'turret');
+  await a.keyboard.press('l');
+  await until('The beam should clear when the designator is stowed', () => !craft(bTrace, 'blue')?.laser);
+  console.log('Hangar shop: a bought designator works from the gunner seat of a crewmate\'s Bulwark, and unowned tools do nothing');
+  await a.reload();
+  await button(a, 'Take the gunner seat').click();
+  await crew(a, 'lesson').waitFor();
+  assert.equal(await lesson.isVisible(), false);
+  console.log('Bulwark lesson: first-use prompts, held-input release, uninterrupted pilot, and persistence on rejoin');
+  console.log('Arcade: exact personal rewards, same-invite mission change, clean relaunch, saved unlocks, and a guest-suggested shared aircraft');
+  await Promise.all(pages.map(leave));
 }
 
 async function seatSwapScenario() {
@@ -961,9 +977,7 @@ async function seatSwapScenario() {
 }
 
 try {
-  if (scenario !== 'seat-swap') await separateAircraft();
-  if (scenario !== 'separate-aircraft') await seatSwapScenario();
-  if (scenario === undefined) await remainingScenarios();
+  for (const [name, run] of Object.entries(scenarios)) if (scenario === undefined || scenario === name) await run();
   assert.deepEqual(errors, []);
 } finally {
   await Promise.all(browsers.map((browser) => browser.close()));
