@@ -31,8 +31,8 @@
 - **Either agent:** 10.14, from the owner's 17 December handling review.
 - **10.9 briefs:**
   - Codex takes 10.9.1, 10.9.2 and 10.9.7.
-  - Claude takes 10.9.3, 10.9.4, 10.9.6 and 10.9.8.
-  - 10.9.5 and 10.15 start with the owner.
+  - Claude takes 10.9.3, 10.9.4, 10.9.5, 10.9.6 and 10.9.8.
+  - 10.15 starts with an owner interview.
 
 **Next playtest gate.** 10.1 must be live. 10.2, 10.3 and 10.5 should be, because they address what went wrong in the last playtest.
 
@@ -166,7 +166,7 @@ From the interview and the playtest notes, 4–6 December 2026.
     - **Gate.** Hollow Coast opens after Island strike and Crew training.
     - **Aircraft.** The Suited badge goes, and each aircraft gets a job.
     - **Profiles.** Hosted profiles are erased when the new shop ships.
-    - **Still open.** The owner is still deciding pilot weapons.
+    - **Pilot weapons.** Upgrades are bought per aircraft. Rockets replace the Kestrel's bombs, with about 600 m reach. Every aircraft can buy Armor plate.
 
     [ADR 64](adr/64-progression-and-economy.md) · [Briefs](#1091-one-difficulty)
 25. **The Islands should be the training, 21 December.** "The player should be comfortable with the game mechanics and what targets look [like] before moving on." The owner thinks some Islands missions need to be rethought. See [10.15](#1015-islands-as-training).
@@ -561,7 +561,7 @@ Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-
 | [10.9.2 The Hollow Coast gate and aircraft choice](#1092-the-hollow-coast-gate-and-aircraft-choice) | Codex | 10.9.1 | `p10/progression-gate` |
 | [10.9.3 The shop and the gunner's kit](#1093-the-shop-and-the-gunners-kit) | Claude | 10.9.2 | `p10/progression-shop` |
 | [10.9.4 Gunner upgrades](#1094-gunner-upgrades) | Claude, creative | 10.9.3 | `p10/progression-gunner` |
-| [10.9.5 Aircraft jobs and pilot upgrades](#1095-aircraft-jobs-and-pilot-upgrades) | Claude, owner review first | 10.9.3 | `p10/progression-aircraft` |
+| [10.9.5 Aircraft jobs and pilot upgrades](#1095-aircraft-jobs-and-pilot-upgrades) | Claude, creative | 10.9.3 | `p10/progression-aircraft` |
 | [10.9.6 Challenges](#1096-challenges) | Claude, creative | 10.9.3 | `p10/progression-challenges` |
 | [10.9.7 New enemies](#1097-new-enemies) | Codex | 10.9.1 | `p10/progression-enemies` |
 | [10.9.8 Veteran missions](#1098-veteran-missions) | Claude, creative | 10.9.7, ideally 10.9.4 | `p10/progression-veteran` |
@@ -622,7 +622,7 @@ Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-
     - **Aircraft:** Bulwark, Swift, Kestrel, Portside Gunship and Lantern Bomber. The Trainer is free.
     - **Pilot weapon:** Bombs, which is today's Arcade payload.
     - **Gunner tools:** Designator, Seeker and Glide stick.
-  - Upgrades join the catalog in 10.9.4 and 10.9.5, once they work. The shop never sells something that does nothing.
+  - Upgrades join the catalog in 10.9.4 and 10.9.5, and Rockets join in 10.9.5, once they work. The shop never sells something that does nothing.
 - **Ownership by seat.**
   - The room keeps each player's items, as it keeps `player.payload` today.
   - A gunner's handheld tools come from the gunner's own profile. The station's built-in guns come with the aircraft.
@@ -670,35 +670,60 @@ Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-
 
 ### 10.9.5 Aircraft jobs and pilot upgrades
 
-**Agent.** Claude. Owner review first. **After** 10.9.3. **Owner decisions.** Each aircraft gets a job, and the Bulwark becomes the all-rounder that is best at nothing. Pilot purchases follow the pilot.
-- **Pilot weapons are still open.** The owner is still thinking about them. Their current leaning:
-  - more bombs and more rounds
-  - bigger blasts for the gun and the bombs
+**Agent.** Claude, creative. **After** 10.9.3. **Owner decisions.**
+- Each aircraft gets a job, and the Bulwark becomes the all-rounder that is best at nothing.
+- Pilot purchases follow the pilot.
+- [ADR 64](adr/64-progression-and-economy.md) records the owner's 21 December review:
+  - each pilot upgrade is bought for one aircraft
+  - rockets replace the Kestrel's bombs, with about 600 m reach
+  - every aircraft can buy Armor plate
   - no guided bomb aimed by the pilot
-  - rockets, either in place of bombs on one aircraft or on an aircraft short on other things
 
-  Start by showing the owner the proposal below, and record the answer in ADR 64.
-- **The proposal** (AI decision, for review). A pilot buys each upgrade for one aircraft, and it applies when that pilot flies that aircraft. Handling upgrades are left out, because the owner is still tuning handling (10.14).
+**Today's pilot weapons.** The Portside pilot has none. Every other pilot has a gun and four bombs. The Kestrel's own missions, Low-level strike and Supply run, load no bombs.
 
-  | Aircraft | Job | Pilot upgrades |
-  | --- | --- | --- |
-  | Trainer | The learner. Free. | None |
-  | Swift | Fast solo striker | Ammo drum, Explosive rounds. Rockets in place of bombs is a candidate. |
-  | Bulwark | All-rounder two-seater | Armor plate |
-  | Kestrel | Low and slow; hides in the terrain | Armor plate, Ammo drum. A candidate for rockets, since its missions give it no bombs. |
-  | Portside Gunship | Orbits a target while its gunner works | Armor plate, Engines |
-  | Lantern Bomber | Heavy bomber, the toughest | Bomb rack, Heavy bombs, Armor plate |
-- **Starting numbers.**
-  - Armor plate: 25% more health
-  - Ammo drum: 50% more rounds
-  - Bomb rack: two more bombs
-  - Heavy bombs: blast radius from 29 m to 40 m
-  - Explosive rounds: a 4 m burst
-  - Engines: 20% more thrust
-- **Done when.**
-  - The owner's answer is recorded in ADR 64, and the chosen upgrades work and have tests.
-  - The catalog and the curve test include them.
-  - Headset checks are listed in `IMPLEMENTATION_STATUS.md`.
+**The upgrades.** A pilot buys each one for one aircraft. It applies when that player flies that aircraft, whichever player supplied it. Handling upgrades are left out while the owner tunes handling (10.14).
+
+| Aircraft | Job | Pilot upgrades |
+| --- | --- | --- |
+| Trainer | The learner. Free. | Armor plate |
+| Swift | Fast solo striker | Ammo drum, Explosive rounds, Armor plate |
+| Bulwark | All-rounder two-seater | Armor plate |
+| Kestrel | Low and slow, with rockets in place of bombs | Ammo drum, Armor plate |
+| Portside Gunship | Orbits a target while its gunner works | Engines, Armor plate |
+| Lantern Bomber | Heavy bomber, the toughest | Bomb rack, Heavy bombs, Armor plate |
+
+**Starting numbers.** Tune them after a headset playtest.
+- Armor plate: 25% more health
+- Ammo drum: 50% more rounds
+- Bomb rack: two more bombs
+- Heavy bombs: blast radius from 29 m to 40 m
+- Explosive rounds: a 4 m burst on each round's impact
+- Engines: 20% more thrust
+
+**Rockets.** These are AI starting decisions unless marked.
+- **The item.** A pilot weapon bought once, like Bombs. Only the Kestrel mounts it. A Kestrel pilot without Rockets has only the gun.
+- **The mount.** Rockets take the Kestrel's bomb slot, so each mission's `bomb` loadout decides whether they load.
+  - Decide whether Low-level strike and Supply run now load them, and keep `tests/mission-pacing.test.ts` passing.
+- **Flight and damage.**
+  - Unguided. They fire in pairs along the nose from pods on the stub wings.
+  - A load is eight rockets, each doing about 40 damage with a 6 m blast. One pair kills an AA gun or an armored vehicle (28–48 health). A bunker (72) takes two pairs.
+  - They are lost after about 600 m (owner decision).
+- **Firing.** The pilot fires with the ADR 62 release control, the throttle-hand trigger, and the weapons plate counts the rockets. The desktop uses the bomb key.
+- **The sight.** A rocket pipper on the pilot's sight shows where the pair will land, with the 10.4 green "on target" cue.
+- **Code.**
+  - Add a `rocket` weapon to `src/shared/weapons.ts`, with its flight on the server.
+  - Add rockets to the run stats weapon list.
+  - Add the pods to the Kestrel's scene asset.
+  - Increase `PROTOCOL_VERSION` if the snapshot or messages change.
+
+**Catalog.** Add each upgrade and Rockets with a price, and keep `tests/economy.test.ts` passing.
+
+**Done when.**
+- Tests cover each upgrade's effect, and the rockets' flight, damage, reach and loadout.
+- The browser regression passes.
+- IWER screenshots show the pods, a pair in flight and the pipper.
+- Draw calls are reported before and after the pods.
+- `IMPLEMENTATION_STATUS.md` lists headset checks for the rocket sight, Explosive rounds and Armor plate.
 
 ### 10.9.6 Challenges
 

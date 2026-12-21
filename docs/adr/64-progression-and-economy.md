@@ -5,7 +5,20 @@
 - **The seat owns the upgrade.** A player's pilot purchases apply when that player flies. Their gunner purchases apply when they hold the tool. A crew still flies any aircraft either player has unlocked ([ADR 21](21-crew-shared-unlocks.md)).
 - **Credits buy gunner tools and aids, airframe upgrades and pilot weapons.** Support upgrades were offered and not chosen: faster rearm, an extra life, and AA marked on the map.
 - **A new gunner owns only the turret.** The designator, the Seeker and the glide stick must be bought, along with the [ADR 63](63-gunner-tools.md) aids: the stabiliser, the lead pipper, laser range and the long-range glide bomb.
-- **Pilot weapons are still open.** "I might need to think more about this … I was thinking more like 'more bombs' or 'more bullets' for the pilot. Larger explosion radius for the gun and bombs seems like a good idea. The pilot aimed guided bomb should not happen — that's specifically the gunner's role. I think rockets might make sense either traded for bombs to give an aircraft a different feel, or added to an aircraft that's short on other things."
+- **Pilot weapons.** "I might need to think more about this … I was thinking more like 'more bombs' or 'more bullets' for the pilot. Larger explosion radius for the gun and bombs seems like a good idea. The pilot aimed guided bomb should not happen — that's specifically the gunner's role. I think rockets might make sense either traded for bombs to give an aircraft a different feel, or added to an aircraft that's short on other things." Later the same day, the owner settled pilot weapons in the [10.9.5 review](../phase-10-plan.md#1095-aircraft-jobs-and-pilot-upgrades):
+  - **Each pilot upgrade is bought for one aircraft.** Armor plate bought for the Bulwark does not armor the Swift.
+  - **Rockets replace the Kestrel's bombs.** They are a pilot weapon bought once, like Bombs, and only the Kestrel mounts them.
+  - **Rockets reach about 600 m.** That is beyond the gun's 360 m but inside the AA's 700 m. Attacks from outside AA range stay the gunner's job.
+  - **The upgrade list.** The owner approved the proposed jobs and upgrades, with Armor plate added to every aircraft:
+
+    | Aircraft | Job | Pilot upgrades |
+    | --- | --- | --- |
+    | Trainer | The learner. Free. | Armor plate |
+    | Swift | Fast solo striker | Ammo drum, Explosive rounds, Armor plate |
+    | Bulwark | All-rounder two-seater | Armor plate |
+    | Kestrel | Low and slow, with rockets in place of bombs | Ammo drum, Armor plate |
+    | Portside Gunship | Orbits a target while its gunner works | Engines, Armor plate |
+    | Lantern Bomber | Heavy bomber, the toughest | Bomb rack, Heavy bombs, Armor plate |
 - **Harder versions are separate Veteran missions.**
   - Each Veteran mission has its own tile on the place page and opens once its Standard mission is completed.
   - It changes the layout and the enemies.
@@ -38,6 +51,13 @@
   - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
   - The shop, the gunner's kit and the profile erase ship together.
   - Gunner upgrades, aircraft jobs, challenges, new enemies and Veteran missions follow, and each keeps the curve test passing.
-- **The proposed per-aircraft jobs and pilot upgrades** wait for the owner's review, because the owner is still thinking about pilot weapons.
+- **Upgrade starting values,** to tune after a headset playtest:
+  - Armor plate: 25% more health
+  - Ammo drum: 50% more rounds
+  - Bomb rack: two more bombs
+  - Heavy bombs: blast radius from 29 m to 40 m
+  - Explosive rounds: a 4 m burst
+  - Engines: 20% more thrust
+- **Handling upgrades** are left out while the owner tunes handling (10.14).
 
 Briefs 10.9.1–10.9.8 in the [Phase 10 plan](../phase-10-plan.md#1091-one-difficulty) carry the details.
