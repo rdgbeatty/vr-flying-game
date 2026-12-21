@@ -12,7 +12,7 @@ import { searchScript } from '../src/server/mission-runtime/scripts/search.ts';
 import { supplyRunScript } from '../src/server/mission-runtime/scripts/supply-run.ts';
 import { northFieldRaidScript, strikeScript, theaterStrikeScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
 import { valleyRunScript } from '../src/server/mission-runtime/scripts/valley-run.ts';
-import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, type Archetype } from '../src/shared/aircraft.ts';
 import { SIM_HZ } from '../src/shared/flight.ts';
 import type { Vec3 } from '../src/shared/flight-math.ts';
 import type { FlightState } from '../src/shared/flight-state.ts';
@@ -83,12 +83,18 @@ function harness(data: TheaterData, script: MissionScript) {
 }
 type Run = ReturnType<typeof harness>;
 
+/** The aircraft each mission was timed in (ADR 65). The game itself suggests none (ADR 64). */
+const timedIn: Partial<Record<Activity, Archetype>> = {
+  'theater-strike': 'bulwark', 'north-field-raid': 'bulwark', 'valley-run': 'swift', 'close-support': 'fortress',
+  search: 'helicopter', 'coast-escort': 'fortress', interdiction: 'swift', intercept: 'swift', 'supply-run': 'helicopter',
+};
+
 /** Flies the crew through a mission on the real terrain and returns its length in minutes. */
 function paced(id: Activity, script: MissionScript, crew: Crew, options: Options = {}, data = mission(id).theater!) {
   const definition = mission(id);
   const run = harness(data, script);
-  // The mission's suggested aircraft, at its cruise speed.
-  const archetype = definition.suited[0];
+  // At cruise speed.
+  const archetype = timedIn[id]!;
   const config = aircraftDefinitions[archetype];
   const rotary = config.model === 'rotary-wing';
   const spawn = { id: 'blue', archetype,

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flyingRoom } from './rooms.ts';
 import { plan } from './rooms.ts';
-import { fromMission, planProblem, readPlan } from '../src/shared/missions/plan.ts';
+import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { Room } from '../src/server/room.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { aircraftDefinitions, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
@@ -15,7 +15,7 @@ import { tracerSpeed } from '../src/shared/weapons.ts';
 /** A gunner aboard without a pilot gets the autopilot, so tests of an empty aircraft leave the gunner seat empty too. */
 function sortie(activity: 'defense' | 'endless' = 'defense', awards?: Award[], gunnerAboard = true) {
   const room = awards ? new Room('ABCD123456', {
-    mode: 'arcade', plan: fromMission(activity),
+    mode: 'arcade', plan: { mission: activity, aircraft: ['bomber'] },
     award: (_run, award) => awards.push(award),
   }) : flyingRoom('ABCD123456', 'bomber', activity);
   if (awards) room.begin();

@@ -744,7 +744,7 @@ async function remainingScenarios() {
     await button(a, 'Start game').click();
     await tile(a, 'mission').click();
     assert.ok(await tile(a, 'place-hollow-coast').isDisabled(), 'a locked place says what opens it');
-    await tile(a, 'place-hollow-coast').getByText('Complete Island strike to open').waitFor();
+    await tile(a, 'place-hollow-coast').getByText('Complete Island strike and Crew training to open').waitFor();
     await tile(a, 'place-islands').click();
     assert.ok(await tile(a, 'starter').isEnabled());
     assert.ok(await tile(a, 'strike').isDisabled(), 'locked missions are greyed and say what opens them');
@@ -850,6 +850,8 @@ async function remainingScenarios() {
     await tile(a, 'place-islands').click();
     await tile(a, 'outer-strike').click();
     await tile(b, 'mission').filter({ hasText: 'Outer Island strike' }).waitFor();
+    await tile(a, 'aircraft').click();
+    await tile(a, 'swift').click();
     await until('The host flies the Swift and the guest brings their own trainer', () =>
       bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
     await launch(a, b);
@@ -859,7 +861,8 @@ async function remainingScenarios() {
     await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
     await button(a, 'Back to briefing').click();
     await chooseMission('starter', 'Training strike');
-    await until('The guest returns to their own trainer', () => bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
+    await until('Both pilots keep their aircraft for the next mission', () =>
+      bTrace.latest()?.plan.mission === 'starter' && bTrace.latest()?.plan.aircraft.join() === 'swift,trainer');
     for (const page of pages) assert.equal(page.url(), arcadeInvite);
     console.log('Outer Island: opened by the Island strike, flown in a bought Swift with its repeater, and returned to Starter Island on the same invite');
     await Promise.all(pages.map(leave));
@@ -880,6 +883,11 @@ async function remainingScenarios() {
     await a.getByText('Your crewmate suggests Crew training', { exact: false }).waitFor();
     await button(a, 'Accept suggestion').click();
     await b.locator('#title').filter({ hasText: 'Crew training' }).waitFor();
+    // A mission keeps the crew's aircraft (ADR 64), so the host picks the two-seater.
+    await until('Accepting should keep the trainers', () => bTrace.latest()?.plan.mission === 'crew' &&
+      bTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
+    await tile(a, 'aircraft').click();
+    await tile(a, 'bulwark').click();
     await a.getByText('Shared by your crewmate · Bulwark', { exact: true }).waitFor();
     assert.equal(await b.getByText('Shared by your crewmate', { exact: false }).count(), 0, 'the owner sees no shared note');
     await until('Both players should be seated aboard the shared two-seater', () =>

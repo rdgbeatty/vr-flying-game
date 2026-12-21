@@ -1,6 +1,6 @@
 import { aircraftDefinitions, archetypes, type Archetype } from '../aircraft.ts';
-import type { Unlock } from '../progression.ts';
-import { activities, mission, missionAccepts, missionBlocker, type Activity } from './catalog.ts';
+import { unlocks, type Unlock } from '../progression.ts';
+import { activities, mission, missionAccepts, missionBlocker, missionsBefore, type Activity } from './catalog.ts';
 import { missionPlace } from './places.ts';
 
 // A flight plan is what the host chooses in the briefing: the mission and the aircraft the crew flies.
@@ -33,14 +33,18 @@ export const arcadeAircraft: Record<Archetype, Unlock | null> = {
   trainer: null, bulwark: 'bulwark', swift: 'swift', helicopter: 'kestrel', fortress: 'gunship', bomber: 'bomber',
 };
 
+/** Aircraft as the Hangar lists them, after the free ones. */
+const hangarOrder: readonly Archetype[] = [
+  ...archetypes.filter((archetype) => arcadeAircraft[archetype] === null),
+  ...(Object.keys(unlocks) as Unlock[]).flatMap((unlock) => archetypes.filter((archetype) => arcadeAircraft[archetype] === unlock)),
+];
+
 /** Missions players can choose in Arcade, in the order of the mission tree. */
 export const arcadeMissions = activities.filter((id) => !mission(id).practice);
 
-/** Whether Arcade offers the mission to a crew that has completed `cleared`. */
-export const missionOpen = (id: Activity, cleared: readonly Activity[]) => {
-  const { practice, after } = mission(id);
-  return !practice && (!after || cleared.includes(after));
-};
+/** Whether Arcade offers the mission to a crew that has completed `cleared`. A completed mission stays open. */
+export const missionOpen = (id: Activity, cleared: readonly Activity[]) =>
+  !mission(id).practice && (cleared.includes(id) || missionsBefore(id).every((before) => cleared.includes(before)));
 
 /**
  * What **Fly next** offers after completing `id` ([ADR 65](../../../docs/adr/65-mission-pacing.md)): the first mission it
@@ -49,7 +53,7 @@ export const missionOpen = (id: Activity, cleared: readonly Activity[]) => {
 export function nextMission(id: Activity, cleared: readonly Activity[]): Activity | undefined {
   const done = [...cleared, id];
   const open = arcadeMissions.filter((other) => !done.includes(other) && missionOpen(other, done));
-  return open.find((other) => mission(other).after === id) ?? open.find((other) => missionPlace(other) === missionPlace(id));
+  return open.find((other) => missionsBefore(other).includes(id)) ?? open.find((other) => missionPlace(other) === missionPlace(id));
 }
 
 /** An aircraft with a pilot seat and a gunner seat. */
@@ -61,13 +65,10 @@ export function defaultPlan(mode: RoomMode): FlightPlan {
   return mode === 'arcade' ? fromMission('starter') : { mission: 'flight', aircraft: ['trainer'] };
 }
 
-/** A mission with its suggested aircraft. */
+/** A mission in the first aircraft that can fly it, whoever owns it. */
 export function fromMission(id: Activity): FlightPlan {
-  return { mission: id, aircraft: [suggestedAircraft(id)] };
+  return { mission: id, aircraft: hangarOrder.filter((archetype) => !missionBlocker(id, archetype)).slice(0, 1) };
 }
-
-/** The aircraft a mission suggests and preselects. */
-export const suggestedAircraft = (id: Activity): Archetype => mission(id).suited[0];
 
 const owns = (unlock: Unlock | null, owned: readonly Unlock[]) => unlock === null || owned.includes(unlock);
 
@@ -81,29 +82,28 @@ export function union<T>(lists: Iterable<readonly T[]>): T[] {
   return [...crew];
 }
 
-/** The aircraft unlocks a plan relies on. */
-export function planUnlocks(plan: FlightPlan): Unlock[] {
-  return union([plan.aircraft.flatMap((archetype) => arcadeAircraft[archetype] ?? [])]);
-}
+/** The unlocks these aircraft need. */
+export const aircraftUnlocks = (aircraft: readonly Archetype[]): Unlock[] =>
+  union([aircraft.flatMap((archetype) => arcadeAircraft[archetype] ?? [])]);
 
-/** Aircraft that can fly this plan's mission and, in Arcade, that these unlocks include. */
+/** Aircraft that can fly this plan's mission and, in Arcade, that these unlocks include, in Hangar order. */
 export function aircraftOptions(plan: FlightPlan, mode: RoomMode, owned: readonly Unlock[]): Archetype[] {
-  return archetypes.filter((archetype) => !missionBlocker(plan.mission, archetype) &&
+  return hangarOrder.filter((archetype) => !missionBlocker(plan.mission, archetype) &&
     (mode === 'sandbox' || owns(arcadeAircraft[archetype], owned)));
 }
 
 /**
- * A new mission preselects its suggested aircraft when the crew has it. Otherwise it keeps the current aircraft if
- * the mission accepts it, then another of the same kind (two-seater or single-seater), then anything compatible.
+ * A new mission keeps the lead aircraft when the crew can fly it there. Otherwise the lead takes the first aircraft
+ * this player owns that can, in Hangar order, then the first a crewmate owns. With none, the aircraft stays and
+ * `planProblem` says what the mission needs. The room chooses each wingman's aircraft.
  */
-export function withMission(plan: FlightPlan, choice: Activity, mode: RoomMode, owned: readonly Unlock[]): FlightPlan {
-  const base = fromMission(choice);
-  const options = aircraftOptions(base, mode, owned);
+export function withMission(
+  plan: FlightPlan, choice: Activity, mode: RoomMode, owned: readonly Unlock[], crewOwned: readonly Unlock[] = owned,
+): FlightPlan {
   const current = plan.aircraft[0];
-  const suggested = suggestedAircraft(choice);
-  const lead = options.includes(suggested) ? suggested : current && options.includes(current) ? current :
-    options.find((archetype) => current && crewedAircraft(archetype) === crewedAircraft(current)) ?? options[0];
-  return normalize({ ...base, aircraft: lead ? [lead] : [] }, mode, owned);
+  const base = { mission: choice, aircraft: [current] };
+  const options = aircraftOptions(base, mode, crewOwned);
+  return { ...base, aircraft: [options.includes(current) ? current : aircraftOptions(base, mode, owned)[0] ?? options[0] ?? current] };
 }
 
 /** Drops options the mission or aircraft cannot use. A two-seater flies alone. */
@@ -123,10 +123,10 @@ export function normalize(plan: FlightPlan, mode: RoomMode, owned: readonly Unlo
  */
 export function planProblem(plan: FlightPlan, mode: RoomMode, access?: CrewAccess): string | undefined {
   if (mode === 'arcade') {
-    const { practice, after } = mission(plan.mission);
-    if (practice) return 'Choose an Arcade mission.';
+    if (mission(plan.mission).practice) return 'Choose an Arcade mission.';
     if (access && !missionOpen(plan.mission, access.cleared)) {
-      return `No one in this crew has completed ${mission(after!).label}. Choose another mission.`;
+      const missing = missionsBefore(plan.mission).filter((id) => !access.cleared.includes(id));
+      return `No one in this crew has completed ${missing.map((id) => mission(id).label).join(' or ')}. Choose another mission.`;
     }
     const locked = access && plan.aircraft.find((archetype) => !ownsAircraft(archetype, access.owned));
     if (locked) {

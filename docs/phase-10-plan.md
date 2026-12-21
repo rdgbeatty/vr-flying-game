@@ -614,6 +614,12 @@ Until then, every gunner carries every tool their station fits. [ADR 64](adr/64-
   - The browser regression passes, with any step that relied on the preselected aircraft fixed.
   - Desktop and IWER screenshots show the Islands and Hollow Coast cards.
 
+**Done, 21 December,** by Claude. No wire change, so the protocol stays at 35.
+- **The gate.** `missionsBefore` in `catalog.ts` lists what opens a mission. Supply run also needs Crew training now. It opened from Low-level strike alone, which would have opened Hollow Coast early.
+- **Aircraft.** `withMission` holds the aircraft rule for the briefing, for suggestions and for **Fly next**. Accepting a suggestion keeps the aircraft the host has now. A mission only a crewmate's aircraft can fly is no longer greyed out for the host.
+- **Checks.** Typecheck, 325 Node tests and the browser regression pass.
+- **Screenshots.** In [phase-10-evidence](phase-10-evidence/): `gate-places-locked`, `gate-islands`, `gate-places-open` and `gate-hollow-coast`, each `-desktop` and `-vr`, and `gate-aircraft-desktop`.
+
 ### 10.9.3 The shop and the gunner's kit
 
 **Agent.** Claude. **After** 10.9.2. **Owner decisions.** The seat owns its purchases, a new gunner owns only the turret, prices follow the curve, and hosted profiles are erased when this ships.

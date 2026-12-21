@@ -4,7 +4,7 @@ import { aircraftDefinitions, archetypes, type Archetype } from '../../shared/ai
 import { maps } from '../../shared/maps.ts';
 import { activities, mission, missionBlocker, type Activity } from '../../shared/missions/catalog.ts';
 import {
-  aircraftOptions, arcadeAircraft, arcadeMissions, crewedAircraft, ownsAircraft, sharedCrew, suggestedAircraft,
+  aircraftOptions, arcadeAircraft, arcadeMissions, crewedAircraft, ownsAircraft, sharedCrew,
 } from '../../shared/missions/plan.ts';
 import { missionPlace, placeBranches, placeIds, places, type PlaceId } from '../../shared/missions/places.ts';
 import { unlocks } from '../../shared/progression.ts';
@@ -350,7 +350,7 @@ export class LobbyMenu {
     const suggestion = snapshot.suggestion;
     if (suggestion && session.hosting) {
       tiles.push({ id: 'accept', label: 'Accept suggestion', detail: planTitle(suggestion.plan), size: 'tile',
-        run: () => session.setPlan(suggestion.plan) });
+        run: () => session.setPlan(missionRequest(session, suggestion.plan.mission)!) });
     } else if (suggestion && suggestion.by === session.playerId) {
       tiles.push({ id: 'withdraw', label: 'Withdraw suggestion', detail: planTitle(suggestion.plan), size: 'tile',
         run: () => session.suggest(null) });
@@ -461,13 +461,14 @@ export class LobbyMenu {
       const definition = mission(id);
       const mine = ownsMission(session, id);
       const open = mine || crewMissions.includes(id);
-      // A helicopter mission needs a helicopter; every other mission can be flown in the starting trainer.
-      const flyable = !arcade || aircraftOptions({ mission: id, aircraft: [] }, 'arcade', crewOwned).length > 0;
+      const flyable = aircraftOptions({ mission: id, aircraft: [] }, snapshot.mode, crewOwned).length > 0;
+      // What the crew's aircraft lack. Today only a helicopter mission rules out the starting trainer.
+      const needs = flyable ? undefined : missionBlocker(id, snapshot.plan.aircraft[0]) ?? 'needs another aircraft';
       const progress = arcade ? missionProgress(session.profile, id) : undefined;
-      const ready = open && flyable;
+      const ready = open && !needs;
       return {
         id, label: definition.label, size: ready ? 'quarter' : 'small', selected: current === id,
-        detail: !open ? progress! : !flyable ? `Needs the ${aircraftDefinitions[suggestedAircraft(id)].name} · Hangar` :
+        detail: !open ? progress! : needs ? `${sentence(needs)} · Hangar` :
           `${missionGoal(id)}${mine ? '' : ' · Shared by your crewmate'}`,
         badge: ready ? progress : undefined,
         run: ready ? () => pick(id) : undefined,
@@ -491,7 +492,6 @@ export class LobbyMenu {
     const crew = snapshot.crewAircraft ?? [];
     const seat = session.reservation;
     const current = hosting || !seat ? plan.aircraft[0] : seatAircraft(snapshot, seat);
-    const { suited } = mission(plan.mission);
     const tile = (archetype: Archetype): MenuTile => {
       const blocker = missionBlocker(plan.mission, archetype);
       const mine = mode === 'sandbox' || ownsAircraft(archetype, owned);
@@ -499,7 +499,7 @@ export class LobbyMenu {
       const unlock = arcadeAircraft[archetype];
       return {
         id: archetype, label: aircraftDefinitions[archetype].name, image: archetype, size: 'card',
-        selected: current === archetype, badge: suited.includes(archetype) ? 'Suited' : undefined,
+        selected: current === archetype,
         detail: blocker ? sentence(blocker) : !available && unlock ? `Hangar · ${unlocks[unlock].cost} credits` :
           mine ? crewedAircraft(archetype) ? 'Pilot and gunner' : 'One pilot' : 'Shared by your crewmate',
         run: blocker || !available ? undefined : () => {

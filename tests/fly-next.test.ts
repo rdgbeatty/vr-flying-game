@@ -20,6 +20,10 @@ const steps = (room: Room, count: number) => { for (let i = 0; i < count; i++) r
 
 test('Fly next offers the mission a completion opens, then the next one at the same place', () => {
   assert.equal(nextMission('starter', []), 'strike');
+  assert.equal(nextMission('outer-strike', ['starter', 'strike', 'rotor-strike', 'escort', 'defense', 'endless']), 'crew',
+    'Hollow Coast still waits for Crew training');
+  assert.equal(nextMission('crew', ['starter', 'strike', 'escort', 'defense']), 'theater-strike', 'the last of the two opens it');
+  assert.equal(nextMission('strike', ['starter', 'crew', 'rotor-strike', 'outer-strike']), 'theater-strike', 'in either order');
   assert.equal(nextMission('theater-strike', ['starter', 'strike']), 'north-field-raid', 'the second half of the old Theater strike');
   assert.equal(nextMission('north-field-raid', ['starter', 'strike', 'theater-strike']), 'valley-run',
     'nothing waits on North Field, so the next uncompleted Hollow Coast mission');
@@ -32,9 +36,9 @@ function strikeCrew() {
   const room = new Room('ABC1234567', { mode: 'arcade' });
   room.join('host');
   room.join('guest');
-  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90 }));
+  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, crew: 80 }));
   room.setProfile('guest', 'guest', fresh());
-  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('theater-strike') }, 0), undefined);
+  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'theater-strike', aircraft: ['bulwark'] } }, 0), undefined);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   room.handle('guest', { v, type: 'claim', seat: 'blue/observer' }, 0);
   room.handle('host', { v, type: 'ready', ready: true }, 0);
@@ -77,7 +81,7 @@ test('after a completed mission the host flies the next one with the same aircra
 test('Fly next waits in the briefing when the crew cannot fly the next mission yet', () => {
   const room = new Room('ABC1234567', { mode: 'arcade' });
   room.join('host');
-  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90 }));
+  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, crew: 80 }));
   assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'rotor-strike', aircraft: ['bulwark'] } }, 0), undefined);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   room.handle('host', { v, type: 'ready', ready: true }, 0);
@@ -88,12 +92,37 @@ test('Fly next waits in the briefing when the crew cannot fly the next mission y
   steps(room, 1);
   assert.equal(room.snapshot().next, 'supply-run');
   // The server waits for the run's awards, which complete the Low-level strike on the profile.
-  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, 'rotor-strike': 200 }));
+  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, crew: 80, 'rotor-strike': 200 }));
   assert.equal(room.handle('host', { v, type: 'fly-next', seq: 2, run }, 0), undefined);
   const briefing = room.snapshot();
   assert.equal(briefing.phase, 'briefing', 'the Supply run needs a helicopter, which no one here has unlocked');
   assert.equal(briefing.plan.mission, 'supply-run', 'the next mission is chosen for the crew');
-  assert.match(briefing.issue!, /Helicopter|unlocked/);
+  assert.deepEqual(briefing.plan.aircraft, ['bulwark'], 'the crew keeps its aircraft');
+  assert.match(briefing.issue!, /needs a helicopter/, 'the briefing says what the mission needs, not which aircraft to buy');
+});
+
+test('Fly next swaps an aircraft that cannot fly the mission for one the crew owns', () => {
+  const room = new Room('ABC1234567', { mode: 'arcade' });
+  room.join('host');
+  room.join('guest');
+  const cleared = { starter: 60, strike: 90, crew: 80 };
+  room.setProfile('host', 'host', fresh([], cleared));
+  room.setProfile('guest', 'guest', fresh(['kestrel']));
+  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('rotor-strike') }, 0), undefined);
+  assert.deepEqual(room.snapshot().plan.aircraft, ['trainer', 'trainer']);
+  room.handle('guest', { v, type: 'ready', ready: true }, 0);
+  assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
+  steps(room, 2);
+  const run = room.snapshot().strike!.run;
+  room['strike']!['complete'] = true;
+  steps(room, 1);
+  room.setProfile('host', 'host', fresh([], { ...cleared, 'rotor-strike': 200 }));
+  assert.equal(room.handle('host', { v, type: 'fly-next', seq: 1, run }, 0), undefined);
+  const next = room.snapshot();
+  assert.equal(next.phase, 'flying');
+  assert.equal(next.plan.mission, 'supply-run');
+  assert.deepEqual(next.plan.aircraft, ['helicopter'], 'the guest\'s Kestrel carries the crew');
+  assert.ok(next.seats.every(({ occupant }) => occupant));
 });
 
 /** Theater strike's opening snapshot, with every unit spawned. */

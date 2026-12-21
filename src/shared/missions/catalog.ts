@@ -21,7 +21,7 @@ import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.t
 
 // Missions: where they are flown, what the crew must do, what an aircraft needs to take part, how they open and what
 // they pay. Requirements name capabilities rather than aircraft, so new aircraft join every mission they can fly.
-// Arcade missions open by completing the mission named in `after`; `practice` missions are for test rooms only.
+// Arcade missions open by completing the missions named in `after`; `practice` missions are for test rooms only.
 
 /** How the server runs the mission. Each kind has an objective in `server/objectives/`. */
 export type ObjectiveKind = 'flight' | 'targets' | 'range' | 'defense' | 'scripted';
@@ -43,10 +43,8 @@ export interface MissionDefinition<Id extends string = Activity> {
   label: string;
   /** Only in unscored practice rooms, which tests reach with `?practice`. */
   practice?: true;
-  /** Arcade opens this mission once the crew has completed `after`. Without it the mission is open from the start. */
-  after?: Id;
-  /** Aircraft that suit the mission, best first. The first is suggested and preselected; any compatible one can fly. */
-  suited: readonly [Archetype, ...Archetype[]];
+  /** Arcade opens this mission once the crew has completed `after`, or all of a list. Without it, it is open from the start. */
+  after?: Id | readonly [Id, ...Id[]];
   /** Arcade reward buckets. Without any, the mission is unscored. */
   rewards: readonly RewardBucket[];
   map: MapId;
@@ -94,47 +92,47 @@ const time = (...seconds: number[]): RewardBucket => ({ kind: 'time', thresholds
 // Declaration order is the mission picker's order.
 export const missions = {
   flight: {
-    label: 'Flight practice', practice: true, suited: ['trainer'], rewards: [],
+    label: 'Flight practice', practice: true, rewards: [],
     map: 'island', objective: 'flight', targets: [], loadout: { gun: 'none', bomb: 'none' },
     spawn: { position: [0, 284, 195], heading: 0, spacing: [16, 4, 0], rotaryPosition: [0, 94, 120] },
     maxAircraft: 2, needs: {},
   },
   range: {
-    label: 'Free play range', practice: true, suited: ['trainer'], rewards: [],
+    label: 'Free play range', practice: true, rewards: [],
     map: 'island', objective: 'range', targets: rangeTargets, markerHeight: rangeMarkerHeight,
     loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
   },
   // Hollow Coast before its missions (task 9.8): fly the theater from Gull Field. Unlimited rounds show terrain impacts.
   'coast-flight': {
-    label: 'Hollow Coast free flight', practice: true, suited: ['trainer', 'swift', 'bulwark', 'helicopter'], rewards: [],
+    label: 'Hollow Coast free flight', practice: true, rewards: [],
     map: 'hollow-coast', objective: 'range', targets: [], loadout: { gun: 'unlimited', bomb: 'unlimited' },
     spawn: { position: [-4200, 160, 4300], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-4110, 60, 3500] },
     maxAircraft: 2, needs: {},
   },
   starter: {
-    label: 'Training strike', suited: ['trainer', 'swift'], rewards: [kills(), time(90, 45), clear(40)],
+    label: 'Training strike', rewards: [kills(), time(90, 45), clear(40)],
     map: 'island', objective: 'targets', targets: rangeTargets.slice(0, 2), markerHeight: rangeMarkerHeight,
     loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
   },
   strike: {
-    label: 'Island strike', after: 'starter', suited: ['trainer', 'swift', 'bulwark'],
+    label: 'Island strike', after: 'starter',
     rewards: [kills(), time(150, 90), clear(60)],
     map: 'island', objective: 'targets', targets: rangeTargets, markerHeight: rangeMarkerHeight,
     loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
   },
   'rotor-strike': {
-    label: 'Low-level strike', after: 'strike', suited: ['helicopter', 'bulwark'], rewards: [kills(), time(180, 110), clear(80)],
+    label: 'Low-level strike', after: 'strike', rewards: [kills(), time(180, 110), clear(80)],
     map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: rotorApproach, heading: 0, spacing: [24, 0, 0] },
     maxAircraft: 2, needs: { weapon: true },
   },
   'outer-strike': {
-    label: 'Outer Island strike', after: 'strike', suited: ['swift'], rewards: [kills(), time(180, 120), clear(100)],
+    label: 'Outer Island strike', after: 'strike', rewards: [kills(), time(180, 120), clear(100)],
     map: 'outer-island', objective: 'targets', targets: outerTargets, markerHeight: 54,
     loadout: { gun: 'full', bomb: 'full' }, spawn: outerSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'armor',
   },
   crew: {
-    label: 'Crew training', after: 'starter', suited: ['bulwark', 'helicopter'], rewards: [kills(), time(150, 90), clear(60)],
+    label: 'Crew training', after: 'starter', rewards: [kills(), time(150, 90), clear(60)],
     map: 'island', objective: 'targets', markerHeight: rangeMarkerHeight,
     targets: rangeTargets.map(({ crewHealth, ...target }) => ({ ...target, health: crewHealth ?? target.health })),
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: crewApproach, heading: 0, spacing: [30, 4, 0] },
@@ -142,20 +140,20 @@ export const missions = {
   },
   // The convoy sets the pace, so there is no time bucket.
   escort: {
-    label: 'Convoy escort', after: 'crew', suited: ['fortress', 'helicopter'], rewards: [kills(), clear(80)],
+    label: 'Convoy escort', after: 'crew', rewards: [kills(), clear(80)],
     map: 'island', objective: 'scripted', theater: islandEscortTheater, targets: islandEscortTheater.units, markerHeight: 61,
     loadout: { gun: 'full', bomb: 'full' }, spawn: { position: escortApproach, heading: 0, spacing: [30, 6, 0] },
     route: escortRoute, maxAircraft: 2, needs: { weapon: true }, needsPilot: true,
   },
   // Drones hold station behind the lead. A gunner covers them, or a wingman flying behind the lead.
   defense: {
-    label: 'Bombing sortie', after: 'crew', suited: ['bomber'], rewards: [kills(), time(60, 40), clear(80)],
+    label: 'Bombing sortie', after: 'crew', rewards: [kills(), time(60, 40), clear(80)],
     map: 'island', objective: 'defense', targets: defenseDrones,
     loadout: { gun: 'full', bomb: 1 }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
     maxAircraft: 2, needs: { bomb: true }, needsPilot: true, followsLead: true, intensity: 'drones',
   },
   endless: {
-    label: 'Endless defense', after: 'defense', suited: ['bomber', 'fortress'], rewards: [kills(5, 24)],
+    label: 'Endless defense', after: 'defense', rewards: [kills(5, 24)],
     map: 'island', objective: 'defense', targets: defenseDrones,
     loadout: { gun: 'full', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
     maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
@@ -163,33 +161,33 @@ export const missions = {
   // Task 9.8 theater missions: Hollow Coast, 10 to 20 minutes at Standard.
   // Theater strike and North Field raid split the 9.8 Theater strike so each fits 10–15 minutes (ADR 65).
   'theater-strike': {
-    label: 'Theater strike', after: 'strike', suited: ['bulwark', 'bomber', 'trainer'],
+    label: 'Theater strike', after: ['strike', 'crew'],
     rewards: [kills(4), time(900, 720), objective({ depot: 60, table: 60, yards: 30 }), clear(60)],
     ...theater(theaterStrike),
     spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
   },
   'north-field-raid': {
-    label: 'North Field raid', after: 'theater-strike', suited: ['bulwark', 'bomber', 'trainer'],
+    label: 'North Field raid', after: 'theater-strike',
     rewards: [kills(4), time(900, 720), objective({ airfield: 80, needles: 30 }), clear(60)],
     ...theater(northFieldRaid),
     // South of Kite Pass, the low route into the basin west of the Greyspine Range.
     spawn: { position: [-3500, 450, -600], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-3500, 300, -500] },
   },
   'valley-run': {
-    label: 'Valley run', after: 'theater-strike', suited: ['swift', 'trainer', 'helicopter'],
+    label: 'Valley run', after: 'theater-strike',
     rewards: [kills(5), time(840, 660), objective({ unseen: 80, posts: 40, relay: 80, home: 40 }), clear(80)],
     ...theater(valleyRun),
     // Gull Field: the opening leg follows the coast east to the Slot mouth.
     spawn: { position: [-4200, 160, 4300], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-4110, 60, 3500] },
   },
   'close-support': {
-    label: 'Close air support', after: 'theater-strike', suited: ['fortress', 'helicopter', 'bulwark'],
+    label: 'Close air support', after: 'theater-strike',
     rewards: [kills(3), objective({ waves: 100, fort: 60, guns: 30 }), clear(80)],
     ...theater(closeSupport),
     spawn: { position: [-600, 320, 3500], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-600, 130, 2950] },
   },
   search: {
-    label: 'Search', after: 'theater-strike', suited: ['helicopter', 'fortress', 'bulwark'],
+    label: 'Search', after: 'theater-strike',
     rewards: [searchKills, time(960, 780), objective({ town: 50, needles: 50, run: 50 }), clear(80)],
     ...theater(searchTheater),
     spawn: { position: [-300, 300, 2800], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-250, 150, 2300] },
@@ -197,7 +195,6 @@ export const missions = {
   // Task 9.9 theater missions
   'coast-escort': {
     label: 'Hollow Coast convoy escort', after: 'theater-strike',
-    suited: ['fortress', 'helicopter', 'bulwark'],
     rewards: [kills(14), time(960, 840), clear(85), objective({ rescued: 55 })],
     map: 'hollow-coast', objective: 'scripted', theater: coastEscortTheater, targets: coastEscortTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'full' },
@@ -206,7 +203,6 @@ export const missions = {
   },
   interdiction: {
     label: 'Convoy interdiction', after: 'theater-strike',
-    suited: ['swift', 'bulwark', 'fortress'],
     rewards: [kills(15, 15), time(930, 750), clear(85), objective({ stopped: 55 })],
     map: 'hollow-coast', objective: 'scripted', theater: interdictionTheater, targets: interdictionTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'full' },
@@ -215,7 +211,6 @@ export const missions = {
   },
   intercept: {
     label: 'Intercept', after: 'theater-strike',
-    suited: ['swift', 'trainer', 'bulwark'],
     rewards: [kills(11), time(800, 730), clear(50),
       objective({ 'wave-1': 20, 'wave-2': 20, 'wave-3': 20, 'wave-4': 20 })],
     map: 'hollow-coast', objective: 'scripted', theater: interceptTheater, targets: interceptTheater.units,
@@ -223,8 +218,9 @@ export const missions = {
     spawn: { position: [-4200, 95, 3300], heading: 0, spacing: [45, 0, 0] },
     maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
   },
+  // Crew training as well, so nothing on Hollow Coast opens before the ADR 64 gate.
   'supply-run': {
-    label: 'Supply run', after: 'rotor-strike', suited: ['helicopter'],
+    label: 'Supply run', after: ['rotor-strike', 'crew'],
     rewards: [kills(20), time(1020, 840), clear(115), objective({ gorge: 55, millbridge: 55, watch: 55 })],
     map: 'hollow-coast', objective: 'scripted', theater: supplyRunTheater, targets: supplyRunTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'none' },
@@ -232,7 +228,7 @@ export const missions = {
     maxAircraft: 2, needs: { rotary: true }, needsPilot: true, intensity: 'aa',
   },
   'runtime-practice': {
-    label: 'Theater runtime practice', practice: true, suited: ['trainer'], rewards: [],
+    label: 'Theater runtime practice', practice: true, rewards: [],
     map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
     loadout: { gun: 'unlimited', bomb: 'unlimited' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'aa',
   },
@@ -242,6 +238,12 @@ export type Activity = keyof typeof missions;
 export const activities: readonly Activity[] = Object.keys(missions) as Activity[];
 
 export const mission = (id: Activity): MissionDefinition => missions[id];
+
+/** Every mission that must be completed to open this one. */
+export function missionsBefore(id: Activity): readonly Activity[] {
+  const { after } = mission(id);
+  return after === undefined ? [] : typeof after === 'string' ? [after] : after;
+}
 
 /** Why an aircraft cannot fly a mission, or undefined when it can. */
 export function missionBlocker(id: Activity, archetype: Archetype): string | undefined {

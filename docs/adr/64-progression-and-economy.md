@@ -47,6 +47,8 @@
 - **The Bulwark stays the cheapest two-seater,** so a crew gets flying together early.
 - **Veteran missions are for Hollow Coast only.** The Islands are training. Veteran versions of Theater strike and North Field raid come first.
 - **Veteran starting values:** Hard's AA fire with three lives. Each Veteran mission pays whatever the curve needs.
+- **The gate covers all of Hollow Coast.** Supply run opens after Low-level strike and Crew training, so no Hollow Coast mission opens before both gate missions are complete. A mission already completed stays open.
+- **Choosing a mission keeps the crew's aircraft.** If it cannot fly there, the lead takes the first owned aircraft that can, in Hangar order, then a crewmate's. If there is none, the briefing says what the mission needs.
 - **Rollout.**
   - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
   - The shop, the gunner's kit and the profile erase ship together.

@@ -18,7 +18,7 @@ import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/proto
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { trainerAim } from './trainer-aim.ts';
 import { plan } from './rooms.ts';
-import { fromMission, type FlightPlan } from '../src/shared/missions/plan.ts';
+import type { FlightPlan } from '../src/shared/missions/plan.ts';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
 import { RUN_EXPORT_PATH, type RunStore } from '../src/server/run-archive.ts';
 import { profileId } from '../src/server/profiles.ts';
@@ -232,7 +232,7 @@ if (workerSocket) {
     assert.notEqual((await wingman.wait('profile')).code, identity.code);
     pilot.send('create', { mode: 'arcade' });
     await pilot.wait('welcome');
-    pilot.send('plan', { plan: fromMission('crew') });
+    pilot.send('plan', { plan: { mission: 'crew', aircraft: ['bulwark'] } });
     await pilot.wait('error', (message) => /completed Training strike/.test(message.message));
     pilot.send('leave');
     await pilot.wait('left');
@@ -267,7 +267,7 @@ if (workerSocket) {
     assert.deepEqual(Object.keys(saved.profile.cleared), ['starter']);
     restored.send('create', { mode: 'arcade' });
     await restored.wait('welcome');
-    restored.send('plan', { plan: fromMission('crew') });
+    restored.send('plan', { plan: { mission: 'crew', aircraft: ['bulwark'] } });
     wingman.send('profile-open');
     await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
     wingman.send('join', { code: (await restored.wait('welcome')).code });
@@ -285,7 +285,7 @@ if (workerSocket) {
     const reversed = await wingman.wait('welcome', () => true, since);
     restored.send('join', { code: reversed.code });
     await restored.wait('welcome', (message) => message.code === reversed.code);
-    restored.send('suggest', { plan: fromMission('crew') });
+    restored.send('suggest', { plan: { mission: 'crew', aircraft: ['bulwark'] } });
     const suggested = await wingman.wait('snapshot', (message) => message.code === reversed.code &&
       message.suggestion?.plan.mission === 'crew', since);
     wingman.send('plan', { plan: suggested.suggestion!.plan });
@@ -322,7 +322,7 @@ test('a new host flies a veteran guest\'s convoy mission and needs its owner for
   assert.deepEqual((await guest.wait('profile')).profile.owned, ['gunship']);
   host.send('create', { mode: 'arcade' });
   const { code } = await host.wait('welcome');
-  const convoy = fromMission('escort');
+  const convoy: FlightPlan = { mission: 'escort', aircraft: ['fortress'] };
   host.send('plan', { plan: convoy });
   await host.wait('error', (reply) => /No one in this crew has completed Crew training/.test(reply.message));
   guest.send('join', { code });

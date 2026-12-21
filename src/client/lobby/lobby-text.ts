@@ -1,8 +1,8 @@
 import { aircraftDefinitions } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
-import { mission, type Activity } from '../../shared/missions/catalog.ts';
+import { mission, missionsBefore, type Activity } from '../../shared/missions/catalog.ts';
 import { missionPlace, places, type Branch, type PlaceId } from '../../shared/missions/places.ts';
-import { missionOpen, ownsAircraft, planUnlocks, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
+import { aircraftUnlocks, missionOpen, ownsAircraft, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
 import { clearedMissions, unlocks, type Profile, type Unlock } from '../../shared/progression.ts';
 import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
@@ -132,13 +132,12 @@ export const ownsMission = (session: ClientSession, id: Activity) =>
 const sharedSuffix = ' · Shared by your crewmate';
 
 /**
- * The unlocks this player can see the crew holding: their own, plus whatever the plan and any suggestion already
- * use, since the server only accepts those when someone in the room has unlocked them.
+ * The unlocks this player can see the crew holding: their own, plus the crew's aircraft. An Arcade briefing lists
+ * those; the plan's own aircraft may belong to someone who has left, so it counts only without that list.
  */
 export function crewUnlocksSeen(session: ClientSession): Unlock[] {
   const { snapshot } = session;
-  return union([ownedUnlocks(session), snapshot ? planUnlocks(snapshot.plan) : [],
-    snapshot?.suggestion ? planUnlocks(snapshot.suggestion.plan) : []]);
+  return union([ownedUnlocks(session), aircraftUnlocks(snapshot?.crewAircraft ?? snapshot?.plan.aircraft ?? [])]);
 }
 
 /** The local player's own suggestion, if one is waiting for the host. */
@@ -152,14 +151,13 @@ export function selectedMission(session: ClientSession): Activity | undefined {
 }
 
 /**
- * The plan to send when this player picks a mission. The host changes the plan; a guest suggests one built from
- * their own unlocks, or withdraws their suggestion by picking the current mission. Undefined means withdraw.
+ * The plan to send when this player picks a mission, which keeps the crew's aircraft when it can. The host changes
+ * the plan; a guest suggests one, or withdraws their suggestion by picking the current mission. Undefined means withdraw.
  */
 export function missionRequest(session: ClientSession, choice: Activity): FlightPlan | undefined {
   const { plan, mode } = session.snapshot!;
-  if (session.hosting) return withMission(plan, choice, mode, crewUnlocksSeen(session));
-  if (plan.mission === choice) return undefined;
-  return withMission(plan, choice, mode, ownedUnlocks(session));
+  if (!session.hosting && plan.mission === choice) return undefined;
+  return withMission(plan, choice, mode, ownedUnlocks(session), crewUnlocksSeen(session));
 }
 
 /** What the crew is flying through a crewmate's unlocks, for the briefing. */
@@ -185,7 +183,8 @@ export function suggestionText(session: ClientSession): string | undefined {
   if (suggestion.by === session.playerId) return `Suggested to the host · ${planTitle(suggestion.plan)}`;
   if (!session.hosting) return undefined;
   const shared = ownsMission(session, suggestion.plan.mission) ? '' : sharedSuffix;
-  return `Your crewmate suggests ${planSummary(suggestion.plan)}${shared}`;
+  // What accepting would fly: the host may have changed aircraft since the suggestion.
+  return `Your crewmate suggests ${planSummary(missionRequest(session, suggestion.plan.mission)!)}${shared}`;
 }
 
 export function unlockChoices({ profile, online }: ClientSession): LobbyChoice<Unlock>[] {
@@ -214,6 +213,8 @@ export function earningsSummary(snapshot: Snapshot | undefined, earnings: Earnin
   return [outcome, ...lines].join(' · ');
 }
 
+const missionNames = (ids: readonly Activity[]) => ids.map((id) => mission(id).label).join(' and ');
+
 /**
  * A mission's progress for its tile: the best time once completed, New when open, or what opens it. Missions
  * without scoring show nothing.
@@ -223,7 +224,7 @@ export function missionProgress(profile: Profile | undefined, id: Activity): str
   const best = profile?.cleared[id];
   if (best !== undefined) return definition.rewards.some((bucket) => bucket.kind === 'time') ? `Completed · best ${formatTime(best)}` : 'Completed';
   if (!definition.rewards.length) return undefined;
-  return missionOpen(id, clearedMissions(profile)) ? 'New' : `Complete ${mission(definition.after!).label} to open`;
+  return missionOpen(id, clearedMissions(profile)) ? 'New' : `Complete ${missionNames(missionsBefore(id))} to open`;
 }
 
 /** A row heading on a place's page (ADR 66). */
@@ -231,7 +232,7 @@ export function branchHeading(branch: Branch) {
   switch (branch.kind) {
     case 'practice': return 'Practice';
     case 'start': return 'Start here';
-    case 'after': return `After ${mission(branch.parent).label}`;
+    case 'after': return `After ${missionNames(branch.parents)}`;
     case 'branch': return `${mission(branch.head).label} branch`;
   }
 }
@@ -250,10 +251,7 @@ export function placeDetail(profile: Profile | undefined, place: PlaceId, ids: r
 
 /** What opens a locked place: the first of its missions that opens from another place. */
 export function placeLocked(profile: Profile | undefined, ids: readonly Activity[]) {
-  const entry = ids.find((id) => {
-    const after = mission(id).after;
-    return after && missionPlace(after) !== missionPlace(id);
-  }) ?? ids[0];
+  const entry = ids.find((id) => missionsBefore(id).some((before) => missionPlace(before) !== missionPlace(id))) ?? ids[0];
   return missionProgress(profile, entry) ?? 'Locked';
 }
 

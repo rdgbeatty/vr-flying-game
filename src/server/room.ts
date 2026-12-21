@@ -9,8 +9,8 @@ import { boundaryClearance, maps, runwayNear, type MapDefinition, type ServicePo
 import { lineUpOffer, lineUpSpot, serviceRunway } from '../shared/line-up.ts';
 import { mission, missionBlocker, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
 import {
-  aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, fromMission, missionOpen, nextMission, normalize,
-  ownsAircraft, planProblem, samePlan, sharedCrew, union, type CrewAccess, type FlightPlan, type RoomMode,
+  aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, nextMission, normalize,
+  ownsAircraft, planProblem, samePlan, sharedCrew, union, withMission, type CrewAccess, type FlightPlan, type RoomMode,
 } from '../shared/missions/plan.ts';
 import { INPUT_TIMEOUT_MS, neutralFlight, SIM_HZ, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
 import { isGrounded } from '../shared/flight-state.ts';
@@ -392,8 +392,8 @@ export class Room {
 
   /**
    * After a completed mission, launches the next one with the same crew and seats ([ADR 65](../../docs/adr/65-mission-pacing.md)).
-   * It keeps the aircraft when they can fly it, or else takes the mission's suggestion. When the crew still cannot fly
-   * it, such as an aircraft no one has unlocked, or someone lacks a seat, it waits in the briefing with the mission chosen.
+   * The crew keeps its aircraft when they can fly it (`withMission`). When no one owns an aircraft that can, or someone
+   * lacks a seat, it waits in the briefing with the mission chosen.
    */
   private flyNext(now: number) {
     const access = this.crewAccess();
@@ -401,11 +401,8 @@ export class Room {
     const next = nextMission(this.plan.mission, cleared);
     if (!next) return 'Every mission here is complete.';
     const arcade = this.mode === 'arcade' ? { ...access, cleared } : undefined;
-    const suggested = fromMission(next);
-    const plan = [{ mission: next, aircraft: this.plan.aircraft }, suggested]
-      .find((candidate) => !planProblem(candidate, this.mode, arcade)) ?? suggested;
     this.toBriefing();
-    this.setPlan(plan);
+    this.setPlan(withMission(this.plan, next, this.mode, this.players.get(this.owner()!)?.owned ?? [], access.owned));
     this.arrange();
     if ([...this.players.values()].every((player) => player.seat) && !planProblem(this.plan, this.mode, arcade)) this.begin(now);
   }

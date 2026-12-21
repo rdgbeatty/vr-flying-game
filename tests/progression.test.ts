@@ -9,7 +9,7 @@ import { flyingRoom } from './rooms.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { Room } from '../src/server/room.ts';
-import { fromMission } from '../src/shared/missions/plan.ts';
+import { fromMission, type FlightPlan } from '../src/shared/missions/plan.ts';
 import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import type { Profile } from '../src/shared/progression.ts';
 import { trainerAim } from './trainer-aim.ts';
@@ -147,8 +147,7 @@ test('a guest suggests a mission they opened, the host accepts, and a new attemp
   room.setProfile('host', 'new', fresh());
   room.setProfile('guest', 'veteran', fresh(['gunship'], { starter: 50, crew: 80 }));
   assert.deepEqual(room.snapshot().crewMissions, ['starter', 'strike', 'crew', 'escort', 'defense']);
-  const convoy = fromMission('escort');
-  assert.deepEqual(convoy.aircraft, ['fortress'], 'the mission suggests the aircraft that suits it best');
+  const convoy: FlightPlan = { mission: 'escort', aircraft: ['fortress'] };
   assert.match(room.handle('host', { v, type: 'suggest', plan: convoy }, 0)!, /host chooses/);
   assert.match(room.handle('guest', { v, type: 'plan', plan: convoy }, 0)!, /Suggest one/);
   assert.equal(room.handle('guest', { v, type: 'suggest', plan: convoy }, 0), undefined);

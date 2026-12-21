@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aircraftDefinitions, archetypes } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, archetypes, type Archetype } from '../src/shared/aircraft.ts';
 import { Room } from '../src/server/room.ts';
 import { loadWeapons, StrikeRange } from '../src/server/strike.ts';
 import { maps } from '../src/shared/maps.ts';
-import { arcadeMissions, fromMission, missionOpen, planProblem, withMission } from '../src/shared/missions/plan.ts';
+import { arcadeMissions, fromMission, missionOpen, planProblem } from '../src/shared/missions/plan.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { completionPayouts, killPayout } from '../src/shared/rewards.ts';
 import type { StrikeActivity } from '../src/shared/strike.ts';
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { presets } from './rooms.ts';
 import {
-  activities, mission, missionAccepts, missionBlocker, missions, spawnPoints, startingRounds, type Activity,
+  activities, mission, missionAccepts, missionBlocker, missions, missionsBefore, spawnPoints, startingRounds, type Activity,
 } from '../src/shared/missions/catalog.ts';
 import { weapons } from '../src/shared/weapons.ts';
 
@@ -76,18 +76,26 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
   assert.deepEqual(open([]), ['starter']);
   assert.deepEqual(open(['starter']), ['starter', 'strike', 'crew']);
   assert.deepEqual(open(['starter', 'strike']),
-    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'theater-strike']);
-  assert.deepEqual(open(['starter', 'strike', 'theater-strike']).slice(-8),
+    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew'], 'Hollow Coast needs Crew training too (ADR 64)');
+  assert.equal(missionOpen('theater-strike', ['starter', 'crew']), false, 'and Crew training alone is not enough');
+  assert.deepEqual(open(['starter', 'strike', 'crew']),
+    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'theater-strike']);
+  assert.equal(missionOpen('theater-strike', ['starter', 'strike', 'theater-strike']), true, 'a completed mission stays open');
+  assert.deepEqual(open(['starter', 'strike', 'crew', 'theater-strike']).slice(-8),
     ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']);
-  assert.equal(missionOpen('supply-run', ['rotor-strike']), true);
+  assert.equal(missionOpen('supply-run', ['rotor-strike']), false);
+  assert.equal(missionOpen('supply-run', ['rotor-strike', 'crew']), true);
   assert.deepEqual(open(['starter', 'crew', 'defense']),
     ['starter', 'strike', 'crew', 'escort', 'defense', 'endless']);
   assert.equal(missionOpen('range', ['starter']), false);
   assert.match(planProblem(fromMission('flight'), 'arcade')!, /Arcade mission/);
+  const gate = (cleared: Activity[]) => planProblem(fromMission('theater-strike'), 'arcade', { owned: [], cleared });
+  assert.match(gate(['starter'])!, /completed Island strike or Crew training\./);
+  assert.match(gate(['starter', 'strike'])!, /completed Crew training\./, 'names only what is missing');
+  assert.equal(gate(['starter', 'strike', 'crew']), undefined);
   for (const id of activities) {
-    const { after, suited, rewards } = mission(id);
-    if (after) assert.ok(arcadeMissions.includes(after), `${id} opens from an Arcade mission`);
-    assert.ok(suited.every((archetype) => !missionBlocker(id, archetype)), `${id} suits only aircraft that can fly it`);
+    const { rewards } = mission(id);
+    assert.ok(missionsBefore(id).every((before) => arcadeMissions.includes(before)), `${id} opens from Arcade missions`);
     if (arcadeMissions.includes(id)) {
       assert.equal(missionBlocker(id, 'trainer'), id === 'supply-run' ? 'needs a helicopter' : undefined, id);
       assert.ok(rewards.length, `${id} is scored`);
@@ -120,7 +128,7 @@ test('reward buckets pay kills up to the target count, each time threshold, and 
     'a completion is recorded even without a clear bonus');
 });
 
-test('each mission launches on the same invite with its suggested aircraft once the crew has opened it', () => {
+test('each mission launches on the same invite in any aircraft once the crew has opened it', () => {
   const code = 'ABC1234567';
   const room = new Room(code, { mode: 'arcade' });
   const owned = ['kestrel', 'gunship', 'bomber', 'swift', 'bulwark'] as const;
@@ -130,11 +138,13 @@ test('each mission launches on the same invite with its suggested aircraft once 
   const send = (message: Extract<ClientMessage, { type: 'plan' | 'claim' | 'ready' | 'launch' | 'briefing' }>) =>
     assert.equal(room.handle('host', message, 0), undefined);
   const flown: Activity[] = ['starter', 'rotor-strike', 'escort', 'defense', 'endless', 'outer-strike', 'crew', 'starter'];
+  const flownIn: Partial<Record<Activity, Archetype>> = {
+    'rotor-strike': 'helicopter', escort: 'fortress', defense: 'bomber', endless: 'bomber', 'outer-strike': 'swift', crew: 'bulwark',
+  };
   for (const [run, id] of flown.entries()) {
-    const plan = withMission(room.plan, id, 'arcade', owned);
+    const plan = { mission: id, aircraft: [flownIn[id] ?? 'trainer' as const] };
     assert.equal(planProblem(plan, 'arcade', { owned, cleared: arcadeMissions }), undefined);
     if (mission(id).after) assert.match(planProblem(plan, 'arcade', { owned, cleared: [] })!, /completed/);
-    assert.deepEqual(plan.aircraft, fromMission(id).aircraft);
     send({ v, type: 'plan', plan });
     send({ v, type: 'claim', seat: 'blue/pilot' });
     send({ v, type: 'ready', ready: true });
