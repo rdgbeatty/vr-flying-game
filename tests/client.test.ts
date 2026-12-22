@@ -7,6 +7,7 @@ import { activities, mission } from '../src/shared/missions/catalog.ts';
 import { aircraftOptions, arcadeMissions, fromMission, withMission } from '../src/shared/missions/plan.ts';
 import { missionPlace, placeBranches } from '../src/shared/missions/places.ts';
 import type { Profile, Item } from '../src/shared/progression.ts';
+import { standardReach } from '../src/shared/weapons.ts';
 import { PROTOCOL_VERSION as v, type AircraftSnapshot, type ServerMessage, type Snapshot } from '../src/shared/protocol.ts';
 import type { Activity } from '../src/shared/strike.ts';
 import type { LaserRay } from '../src/shared/laser.ts';
@@ -66,7 +67,8 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: true,
+    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+    stabiliser: false, pipper: false, reach: standardReach, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 
@@ -791,7 +793,7 @@ test('the Hangar shop groups items by who owns them, with prices and what the pl
   assert.deepEqual(page.sections.map(({ heading, tiles: row }) => [heading, row.map(({ id }) => id)]), [
     ['Aircraft · either player can bring one', ['bulwark', 'swift', 'kestrel', 'gunship', 'bomber']],
     ['Pilot · yours when you fly', ['bombs']],
-    ['Gunner · yours when you take the gun', ['designator', 'seeker', 'glide']],
+    ['Gunner · yours when you take the gun', ['designator', 'seeker', 'glide', 'pipper', 'stabiliser', 'laser-range', 'glide-range']],
   ]);
   assert.ok(tiles(page).every(({ detail, badge }) => detail && badge), 'every item has a line and a price');
   assert.deepEqual([tile(page, 'bulwark')!.badge, tile(page, 'bulwark')!.selected, tile(page, 'bulwark')!.run], ['Owned', true, undefined]);

@@ -8,7 +8,7 @@ import { DIRECTION_SCALE, laserWorld, quantizeLaser, readLaserRay, type LaserRay
 import { maps } from '../src/shared/maps.ts';
 import { rangeTargets } from '../src/shared/missions/range.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
-import { laserFlight, weapons } from '../src/shared/weapons.ts';
+import { laserFlight, standardReach, weapons } from '../src/shared/weapons.ts';
 import { loadCrew, steerToward, StrikeRange } from '../src/server/strike.ts';
 
 const bulwark = aircraftDefinitions.bulwark;
@@ -129,7 +129,7 @@ test('letting go of the designator sends the missile straight on and it is lost'
   assert.ok(strike.fireLaser('blue', at, crewMounts, crew, 0, bulwark.laserLaunch));
   designate(undefined);
   assert.equal(strike.designatorSpot('blue'), undefined);
-  step(laserFlight.seconds * SIM_HZ + 1);
+  step((standardReach.laser / laserFlight.speed + laserFlight.margin) * SIM_HZ + 1);
   assert.equal(health('east-1'), 48);
   assert.equal(strike.snapshot(null).missiles, undefined, 'the missile expires');
   assert.equal(crew.ammo.laser, 1, 'the round is spent');

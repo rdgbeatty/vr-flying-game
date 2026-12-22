@@ -4,7 +4,7 @@ import {
 import { muzzlePoint, type AimMount } from '../shared/aircraft.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import type { Orientation, Vec3 } from '../shared/flight-math.ts';
-import { glideReach, gunRange } from '../shared/weapons.ts';
+import { glideReach, gunRange, leadPoint, shotFlight } from '../shared/weapons.ts';
 import { GunAim, type GunImpact, type GunTarget } from './gun-aim.ts';
 import { beyondReach, CountLabel, RangeLabel } from './laser-view.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
@@ -15,6 +15,9 @@ const referenceDistance = 2.8;
 const ready = 0xffdf99;
 const interrupted = 0xffba69;
 const noTargets: readonly GunTarget[] = [];
+/** The lead pip leads the live target nearest the ring, within this angle of it. */
+const leadCone = Math.cos(12 * Math.PI / 180);
+const leadColor = 0x7df3ff;
 
 /**
  * The gun sight marks the first enemy or terrain impact and fades at the end of the range. Both eyes see the
@@ -38,6 +41,14 @@ export class GunSight {
   private readonly point: Vec3 = [0, 0, 0];
   private readonly muzzleRotation: Orientation = [0, 0, 0, 1];
   private readonly prediction = new GunAim();
+  /** Where to aim at the target under the ring, for a gunner with the Lead pipper ([ADR 64](../../docs/adr/64-progression-and-economy.md)). */
+  readonly lead: Mesh;
+  private readonly leadMaterial = new MeshBasicMaterial({
+    color: leadColor, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
+  });
+  private readonly center: Vec3 = [0, 0, 0];
+  private readonly nearest: Vec3 = [0, 0, 0];
+  private readonly flight: Vec3 = [0, 0, 0];
   readonly origin = new Vector3();
   private readonly direction = new Vector3();
   private readonly eye = new Vector3();
@@ -67,11 +78,19 @@ export class GunSight {
     // Below the ring and its lock box, centred.
     this.count.mesh.position.set(0, -0.15, 0);
     this.root.add(this.count.mesh);
+    // A diamond with a hollow centre, which the ring's dot fills when the guns are on it.
+    this.lead = new Mesh(new RingGeometry(0.0125, 0.0215, 4), this.leadMaterial);
+    this.lead.name = 'Lead pip';
+    this.lead.renderOrder = 1001;
+    this.lead.frustumCulled = false;
+    this.lead.visible = false;
     world.createTransformEntity(this.root);
+    world.createTransformEntity(this.lead);
   }
 
   hide() {
     this.root.visible = false;
+    this.lead.visible = false;
     this.onTarget = false;
   }
 
@@ -91,16 +110,18 @@ export class GunSight {
     this.place(velocity, gunRange.pilot, terrain, camera, targets, false, false);
     this.label.mesh.visible = false;
     this.count.mesh.visible = false;
+    this.lead.visible = false;
   }
 
   /**
    * A gunner's turret, casting from the barrel that will fire next, with the range to the impact beside the ring.
    * Guided weapons keep their pivot sight. With the glide bomb selected, `glide` is the locked target, and the range
-   * beside the ring is to it: green while a bomb launched now can reach it, amber while it cannot.
+   * beside the ring is to it: green while a bomb launched now can reach it, amber while it cannot. With `pipper`, a
+   * pip marks where to lay the ring to hit the target nearest it.
    */
   turret(aircraft: Object3D, velocity: Vec3, mount: AimMount, yaw: number, pitch: number, ammo: number | undefined,
     terrain: Terrain, camera: Object3D, targets: readonly GunTarget[] | undefined, blocked: boolean, locked: boolean,
-    glide?: GunTarget['position']) {
+    glide?: GunTarget['position'], glideRange?: number, pipper = false) {
     const muzzle = ammo === undefined ? mount.position :
       muzzlePoint(mount, yaw, pitch, ammo % 2 ? -1 : 1, this.from, this.muzzleRotation);
     this.origin.set(muzzle[0], muzzle[1], muzzle[2]).applyQuaternion(aircraft.quaternion).add(aircraft.position);
@@ -116,11 +137,47 @@ export class GunSight {
       const height = origin.y - glide.y;
       const across = Math.hypot(glide.x - origin.x, glide.z - origin.z);
       label.mesh.visible = true;
-      label.show(Math.hypot(height, across), glideReach(height, across) ? cueReady : beyondReach);
+      label.show(Math.hypot(height, across), glideReach(height, across, glideRange) ? cueReady : beyondReach);
     } else if (ammo !== undefined && impact !== 'range') {
       label.mesh.visible = true;
       label.show(Math.hypot(point[0] - origin.x, point[1] - origin.y, point[2] - origin.z), this.ringColor);
     } else label.mesh.visible = false;
+    this.lead.visible = false;
+    if (pipper && ammo && targets) this.placeLead(velocity, targets);
+  }
+
+  /** The distance from the gun to what the ring marks, or to the end of the range. */
+  get range() { return this.origin.distanceTo(this.root.position); }
+
+  /** Marks the lead on the live target nearest the guns' line, from the barrel `place` has just cast from. */
+  private placeLead(velocity: Vec3, targets: readonly GunTarget[]) {
+    const { from, aim, center, nearest, flight, lead } = this;
+    shotFlight(aim[0], aim[1], aim[2], velocity, flight);
+    let best = leadCone, range = 0;
+    for (let i = 0; i < targets.length; i++) {
+      const { live, position, volume, velocity: drift } = targets[i];
+      if (!live) continue;
+      // The middle of the hull, which a round aimed at the target strikes.
+      const [low, high] = volume[0];
+      center[0] = position.x + (low[0] + high[0]) / 2;
+      center[1] = position.y + (low[1] + high[1]) / 2;
+      center[2] = position.z + (low[2] + high[2]) / 2;
+      const x = center[0] - from[0], y = center[1] - from[1], z = center[2] - from[2];
+      const distance = Math.hypot(x, y, z);
+      // A target beyond the guns still gets a faint pip while it closes.
+      if (distance > gunRange.observer * 1.5) continue;
+      const alignment = (x * flight[0] + y * flight[1] + z * flight[2]) / distance;
+      if (alignment < best) continue;
+      best = alignment;
+      range = leadPoint(from, center, drift, velocity, nearest);
+    }
+    if (!range) return;
+    lead.visible = true;
+    lead.position.set(nearest[0], nearest[1], nearest[2]);
+    lead.quaternion.copy(this.facing);
+    lead.scale.setScalar(Math.max(0.01, this.eye.distanceTo(lead.position) / referenceDistance));
+    this.leadMaterial.color.setHex(this.onTarget ? cueReady : leadColor);
+    this.leadMaterial.opacity = range > gunRange.observer ? 0.4 : 1;
   }
 
   private place(velocity: Vec3, range: number, terrain: Terrain, camera: Object3D, targets: readonly GunTarget[] | undefined,

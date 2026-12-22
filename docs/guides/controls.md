@@ -25,6 +25,8 @@ The Bulwark nose gunner's **glide stick** hangs in a clip on the stick hand's si
 
 The Bulwark and Kestrel gunners also carry the **Seeker**, a handheld launcher tube. In VR, squeeze at its clip on the free hand's side to take it, and let go to return it. On desktop, press **J**. Point it at a drone or vehicle: it growls with a rising tone, then holds a steady tone once locked, about a second later, and the box on the target turns from amber to green. Then pull the trigger, or press Space, and the missile flies to the target on its own. It is weak against armor and bunkers. The Bulwark gunner's **laser designator** works the same way from its own clip, or with **L** on desktop: a laser missile flies to wherever its dot points.
 
+The Hangar shop sells the gunner four upgrades, which work at every station that has the turret or tool they improve. The **Turret stabiliser** holds the guns on their point while the aircraft moves, until you move them. The **Lead pipper** shows a cyan diamond ahead of a moving target: put the ring on it and fire. **Laser range** and the **Long-range glide bomb** let both weapons launch from beyond the AA guns' 700 m.
+
 Once Glide is airborne, centre the stick or mouse to hold its heading and pitch. The lock box follows the sight as a target cue. **Glide bomb view** defaults to **Ride the bomb**. In VR, choose **Cockpit monitor** in the crew screen's Comfort tab, the VR lobby's Settings, or the desktop **Controls and comfort** panel before entering VR. The monitor is low on the stick-hand side in the Bulwark. B/Y in VR and Y/Triangle on gamepad return to recentering after the flight ends.
 
 ## Cockpit instruments

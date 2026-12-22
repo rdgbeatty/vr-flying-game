@@ -7,7 +7,7 @@ import { maps } from '../shared/maps.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import type { GlidePose, StrikeSnapshot } from '../shared/strike.ts';
-import type { HandheldTool } from '../shared/weapons.ts';
+import { gunRange, type HandheldTool } from '../shared/weapons.ts';
 import {
   aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition, type Station,
 } from '../shared/aircraft.ts';
@@ -25,6 +25,7 @@ import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
 import { ShotPreview } from './shot-preview.ts';
 import { GunSight } from './gun-sight.ts';
+import { TurretHold } from './turret-hold.ts';
 import { LaserView } from './laser-view.ts';
 import { toolClip } from './cockpit-layout.ts';
 import { SeekerView } from './seeker-view.ts';
@@ -124,6 +125,8 @@ class FlightGame {
   private mapContents?: MapContents;
   private mapOverlay = false;
   private readonly sight: GunSight;
+  /** The gunner's Turret stabiliser (ADR 64). */
+  private readonly turretHold = new TurretHold();
   private readonly preview = new ShotPreview();
   private burstPressed = false;
   private sentGun = false;
@@ -564,6 +567,7 @@ class FlightGame {
       const mount = definition?.aimMount;
       this.input.aim.yaw = mount ? yawCommand(mount, flight.aim.yaw) : 0;
       this.input.aim.pitch = mount ? pitchCommand(mount, flight.aim.pitch) : 0;
+      this.turretHold.release();
     }
     const hadOutcome = this.outcome.active;
     this.syncOutcome();
@@ -678,6 +682,12 @@ class FlightGame {
     const craft = this.views.get(viewKey(flight))!;
     const mount = definition.aimMount;
     this.rig.seatIn(craft.root, station);
+    // Correct the aim for the aircraft's motion first, so the gunner's own input and the riding view start from it.
+    const stabilised = capabilities.stabiliser && mount !== undefined && this.inputActive && !this.localGlide;
+    if (stabilised) {
+      const { yaw, pitch } = this.turretHold.steady(craft.root, craft.velocity, mount, this.input.aim);
+      this.input.setAim(yaw, pitch);
+    } else this.turretHold.release();
     // In VR a powered-turret gunner rides the turret, so the view turns with the guns, and the horizon stays
     // level. Each is a comfort setting.
     const turretSeat = immersive && capabilities.poweredTurret && mount !== undefined;
@@ -739,6 +749,10 @@ class FlightGame {
       this.range.slewSound(active ? this.input.slew : 0);
     }
     this.placeSight(craft.root, craft.velocity, definition, capabilities, flight, yaw, pitch, seated && !glideRide);
+    if (stabilised) {
+      this.turretHold.track(craft.root, craft.velocity, mount, this.input.aim,
+        this.sight.root.visible ? this.sight.range : gunRange.observer);
+    }
     this.previewShot(now, flight, definition, pilot, yaw, pitch);
     this.burstPressed = false;
     this.cockpit.strike.setGunOnTarget(pilot && this.sight.onTarget);
@@ -751,7 +765,8 @@ class FlightGame {
     if (capabilities.scopeAvailable && mount) {
       this.cockpit.scope.update(now, mount, this.input.aim, this.input.scopeZoom,
         craft.root.position, craft.root.quaternion, this.session.snapshot?.strike, flight.crew,
-        this.sight.root.visible ? this.sight.root.position : undefined, this.sight.onTarget, this.range);
+        this.sight.root.visible ? this.sight.root.position : undefined, this.sight.onTarget, this.range,
+        this.sight.lead.visible ? this.sight.lead.position : undefined);
     }
     this.glideView.updateMonitor(monitor && this.xr.visible && !glideRide ? this.localGlide : undefined, now, this.cockpit.root);
     // In VR the map draws for a seat with a map screen while its face is in view; on desktop it is always in the panel
@@ -809,7 +824,8 @@ class FlightGame {
       const ammo = crew?.weapon === 'turret' || crew?.weapon === 'burst' ? this.preview.sightAmmo(crew.weapon, crew.ammo[crew.weapon]) : undefined;
       this.sight.turret(aircraft, velocity, turret, yaw, pitch, ammo, terrain, this.world.camera, targets,
         fireBlocked(turret, yaw, pitch), Boolean(crew?.designation),
-        crew?.weapon === 'glide' ? this.lockedTarget(strike.targets, crew.designation) : undefined);
+        crew?.weapon === 'glide' ? this.lockedTarget(strike.targets, crew.designation) : undefined,
+        seat.reach.glide, seat.pipper);
     }
   }
 
@@ -913,7 +929,7 @@ class FlightGame {
       const terrain = maps[mission(strike.activity).map].terrain;
       const targets = snapshot.phase === 'flying' && flight.health !== 0 ? this.range.gunTargets : [];
       this.laser.drawOwn(this.cockpit.root, aircraft, station, position, rotation, this.pointing, terrain, targets,
-        this.world.camera);
+        this.world.camera, seat.reach.laser);
     }
     this.pointed = this.inputActive ? held : null;
   }

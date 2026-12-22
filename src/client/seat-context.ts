@@ -5,6 +5,7 @@ import { armsPilots, mission } from '../shared/missions/catalog.ts';
 import { showsCrewmate } from '../shared/crew-pose.ts';
 import { lineUpOffer } from '../shared/line-up.ts';
 import { maps } from '../shared/maps.ts';
+import { gunnerReach, standardReach, type GunnerReach } from '../shared/weapons.ts';
 import { airfieldWarning, type AirfieldWarning } from './flight-text.ts';
 
 /**
@@ -43,6 +44,12 @@ export interface SeatCapabilities {
   readonly windowGun: boolean;
   /** A gunner with the Portside Gunship scope. */
   readonly scopeAvailable: boolean;
+  /** The gunner's turret holds its point while the aircraft moves ([ADR 64](../../docs/adr/64-progression-and-economy.md)). */
+  readonly stabiliser: boolean;
+  /** The gunner's sight marks where to aim at a moving target. */
+  readonly pipper: boolean;
+  /** How far the gunner's guided weapons reach. */
+  readonly reach: GunnerReach;
   /** The room host, who may restart the mission. */
   readonly host: boolean;
 }
@@ -69,7 +76,8 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false, host: false,
+  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+  stabiliser: false, pipper: false, reach: standardReach, host: false,
 });
 
 export const unseated: SeatContext = Object.freeze({ capabilities: noCapabilities });
@@ -82,6 +90,8 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const bombs = planned.loadout.bomb !== 'none';
   // The seat owns its purchases (ADR 64), so only this player's profile counts.
   const owns = (item: Item) => snapshot.mode !== 'arcade' || Boolean(profile?.owned.includes(item));
+  // Practice supplies every weapon and tool but flies them without upgrades, as the server does.
+  const upgraded = (item: Item) => snapshot.mode === 'arcade' && owns(item);
   const payloadLocked = !bombs || snapshot.plan.mission !== 'defense' && !owns('bombs');
   const flight = chosen && snapshot.aircraft.find((craft) => craft.id === chosen.aircraftId);
   // A seat chosen in the briefing has no aircraft yet. The player stays in the lobby until launch.
@@ -118,6 +128,9 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),
       windowGun: gunner && definition.gunner?.station === 'port-window',
       scopeAvailable: gunner && Boolean(definition.gunner?.scope),
+      stabiliser: gunner && upgraded('stabiliser'),
+      pipper: gunner && upgraded('pipper'),
+      reach: gunner ? gunnerReach(upgraded('laser-range'), upgraded('glide-range')) : standardReach,
       host,
     },
   };

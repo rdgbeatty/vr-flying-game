@@ -53,6 +53,12 @@
 - **An empty clip is the only sign of an unowned tool in the cockpit.** The weapons line, help and lesson leave it out too. The glide monitor stays, because it belongs to the aircraft.
 - **An aim message that carries an unowned tool is ignored whole,** without an error. The game's own client never sends one.
 - **Practice games supply every item,** as they did before the shop.
+- **Gunner upgrades** ([10.9.4](../phase-10-plan.md#1094-gunner-upgrades)):
+  - **The stabiliser runs in the gunner's client,** where the aim lives, so the sight, the riding view and the guns all move together. It holds the world point the ring marks, or a point 480 m out over open sky. Moving the yoke, stick or mouse picks a new point. At a travel stop the turret waits, and picks the point up when it comes back within reach.
+  - **The lead pip marks the target nearest the ring,** within 12° of it. It is a cyan diamond that turns green when the guns are on target, and it is faint beyond the guns' 480 m.
+  - **Laser range reaches 1,200 m.** The long-range glide bomb locks at 960 m and glides 1,800 m.
+  - **Prices** are 100 credits for the Lead pipper, 150 for Laser range, and 200 each for the stabiliser and the long-range glide bomb. The curve leaves 474 credits after the aircraft, weapons and tools, and three upgrades must fit in that.
+  - **Practice games fly without upgrades,** so an aircraft or tool there behaves as it was sold.
 - **Rollout.**
   - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
   - The shop, the gunner's kit and the profile erase ship together.

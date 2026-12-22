@@ -18,8 +18,8 @@ import {
 import { targetHitDistance, targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
-  bombLanding, bombRadius, glideFlight, gunRange, laserFlight, seekerFlight, shotFlight, type CrewMounts, type CrewReadout,
-  type CrewWeapon, type PilotMounts,
+  bombLanding, bombRadius, glideFlight, gunRange, laserFlight, seekerFlight, shotFlight, standardReach, type CrewMounts,
+  type CrewReadout, type CrewWeapon, type GunnerReach, type PilotMounts,
   type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
@@ -299,11 +299,12 @@ export class StrikeRange {
     return this.ray;
   }
 
-  updateLock(aircraftId: string, pose: FlightPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts, crew: CrewReadout) {
+  updateLock(aircraftId: string, pose: FlightPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts, crew: CrewReadout,
+    reach: GunnerReach = standardReach) {
     const glide = this.glides.get(aircraftId);
     crew.designation = !this.finished && mounts[crew.weapon]?.kind === 'guided'
       ? this.lockTarget(glide?.ray ?? this.aimRay(pose, mount, aim),
-        crew.designation, true, Boolean(glide))?.definition.id ?? null : null;
+        crew.designation, true, Boolean(glide), reach.lock)?.definition.id ?? null : null;
   }
 
   /** Moves to the next cycled weapon that the gunner `holds`. They always have the turret. */
@@ -366,10 +367,10 @@ export class StrikeRange {
    * of this aircraft's missiles is in flight. It leaves along the launcher bearing and turns for the dot.
    */
   fireLaser(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number,
-    launch: NonNullable<AircraftDefinition['laserLaunch']>) {
+    launch: NonNullable<AircraftDefinition['laserLaunch']>, reach: GunnerReach = standardReach) {
     const config = mounts.laser;
     const laser = this.designators.get(aircraftId);
-    if (!config || this.finished || !laser?.struck || laser.distance > laserFlight.reach || this.hasMissile(aircraftId) ||
+    if (!config || this.finished || !laser?.struck || laser.distance > reach.laser || this.hasMissile(aircraftId) ||
       crew.ammo.laser === 0 || crew.readyAt.laser > tick) return false;
     const position = mountPosition(pose, launch.position);
     const bearing = launch.heading ?? 0;
@@ -377,7 +378,7 @@ export class StrikeRange {
     this.missiles.set(id, {
       id, kind: 'laser', aircraftId, position, heading: rotateVector(pose.orientation, -Math.sin(bearing), 0, -Math.cos(bearing)),
       damage: config.damage,
-      expires: tick + laserFlight.seconds * SIM_HZ, stats: this.stats?.fire(aircraftId, 'observer', config.id, id, [...position], false),
+      expires: tick + (reach.laser / laserFlight.speed + laserFlight.margin) * SIM_HZ, stats: this.stats?.fire(aircraftId, 'observer', config.id, id, [...position], false),
     });
     crew.ammo.laser--;
     crew.readyAt.laser = tick + config.cooldown;
@@ -460,7 +461,7 @@ export class StrikeRange {
   }
 
   fireCrew(aircraftId: string, pose: ShotPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts,
-    crew: CrewReadout, tick: number, held: boolean) {
+    crew: CrewReadout, tick: number, held: boolean, reach: GunnerReach = standardReach) {
     const weapon = crew.weapon;
     if (this.finished || this.hasGlide(aircraftId) || held !== (weapon === 'turret') ||
       crew.ammo[weapon] === 0 || crew.readyAt[weapon] > tick) return;
@@ -474,7 +475,7 @@ export class StrikeRange {
       this.fireGun(aircraftId, muzzle, heading, pose, config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer', config.id);
     } else {
       const ray = this.aimRay(pose, mount, aim);
-      const target = crew.designation && this.lockTarget(ray, crew.designation, false);
+      const target = crew.designation && this.lockTarget(ray, crew.designation, false, false, reach.lock);
       if (!target) {
         crew.designation = null;
         return;
@@ -488,7 +489,7 @@ export class StrikeRange {
       const position: Vec3 = [...from];
       const glide: Glide = {
         pose: { id, aircraftId, position, yaw, pitch, turnRate: 0 },
-        ray: { from: position, heading: [0, 0, 0] }, damage: config.damage, expires: tick + glideFlight.seconds * SIM_HZ,
+        ray: { from: position, heading: [0, 0, 0] }, damage: config.damage, expires: tick + reach.glide / glideFlight.speed * SIM_HZ,
         steering: { yaw: 0, pitch: 0 }, steersUntil: 0, stats,
       };
       this.glideHeading(glide);
@@ -659,7 +660,8 @@ export class StrikeRange {
     if (missile.stats) this.stats?.impact(missile.stats, point);
   }
 
-  private lockTarget({ from, heading }: typeof this.ray, held: string | null, acquire: boolean, flying = false) {
+  private lockTarget({ from, heading }: typeof this.ray, held: string | null, acquire: boolean, flying = false,
+    range = standardReach.lock) {
     let best: Target | undefined;
     let bestAlignment = acquireLock;
     const { markerHeight } = this.definition;
@@ -672,7 +674,7 @@ export class StrikeRange {
       const cueHeight = flying ? aimHeight : y + (air ? airMarkerHeight : markerHeight!);
       const dx = x - from[0], dy = cueHeight - from[1], dz = z - from[2];
       const along = dx * heading[0] + dy * heading[1] + dz * heading[2];
-      if (along < 10 || along > 480) continue;
+      if (along < 10 || along > range) continue;
       const alignment = along / Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (alignment < (retained ? releaseLock : acquireLock)) continue;
       this.end[0] = x;

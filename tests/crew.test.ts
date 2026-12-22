@@ -6,7 +6,7 @@ import { mission } from '../src/shared/missions/catalog.ts';
 import { plan } from './rooms.ts';
 import { planProblem, readPlan } from '../src/shared/missions/plan.ts';
 import { aimPitch, aimYaw, aircraftDefinitions, fireBlocked, pitchCommand, yawCommand } from '../src/shared/aircraft.ts';
-import { glideFlight, glideReach, seekerFlight, type CrewAction } from '../src/shared/weapons.ts';
+import { glideFlight, glideReach, seekerFlight, standardReach, type CrewAction } from '../src/shared/weapons.ts';
 const crewMounts = aircraftDefinitions.bulwark.crewMounts;
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
@@ -117,7 +117,7 @@ function glideRange(position: Vec3, pitch: number, lockPitch = pitch) {
 test('steering a flown Glide left lands left of the same unsteered shot', () => {
   const land = (yaw: number) => {
     const { range, snapshot, bomb } = glideRange([-81, 90, 85], -0.14);
-    for (let tick = 1; tick <= glideFlight.seconds * SIM_HZ; tick++) {
+    for (let tick = 1; tick <= standardReach.glide / glideFlight.speed * SIM_HZ; tick++) {
       if (tick <= 45) range.steerGlide('blue', bomb.id, { yaw, pitch: 0 }, tick - 1);
       range.step(tick);
       const impact = snapshot().events.find((event) => event.kind === 'impact' && event.shot === bomb.id);
@@ -146,7 +146,7 @@ test('glideReach agrees with where an unsteered Glide aimed at its target strike
     // Lock on the target's marker, then aim the launch at its base.
     const { range, snapshot } = glideRange([x, y + height, z + distance], -Math.atan2(height, distance),
       -Math.atan2(height - targetMarkerHeight, distance));
-    for (let tick = 1; tick <= glideFlight.seconds * SIM_HZ && snapshot().glides; tick++) range.step(tick);
+    for (let tick = 1; tick <= standardReach.glide / glideFlight.speed * SIM_HZ && snapshot().glides; tick++) range.step(tick);
     return snapshot().targets.some(({ health }, index) => health < (strikeTargets[index].crewHealth ?? strikeTargets[index].health));
   };
   assert.ok(strikes(150, 200), 'in reach, the bomb strikes the locked target');
@@ -155,7 +155,7 @@ test('glideReach agrees with where an unsteered Glide aimed at its target strike
 
 test('a level Glide expires on its timeout tick', () => {
   const { range, snapshot } = glideRange([-63, targetMarkerHeight, 85], 0);
-  const timeout = glideFlight.seconds * SIM_HZ;
+  const timeout = standardReach.glide / glideFlight.speed * SIM_HZ;
   for (let tick = 1; tick < timeout; tick++) range.step(tick);
   assert.ok(snapshot().glides?.length);
   range.step(timeout);

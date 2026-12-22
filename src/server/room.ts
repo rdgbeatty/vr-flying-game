@@ -19,7 +19,7 @@ import type { AimCommand, AircraftSnapshot, ClientMessage, RoomPhase, SeatSnapsh
 
 import type { Activity, WeaponCommand, WeaponReadout } from '../shared/strike.ts';
 import { cycleRotaryHold } from '../shared/rotary-wing.ts';
-import type { CrewReadout, CrewWeapon } from '../shared/weapons.ts';
+import { gunnerReach, standardReach, type CrewReadout, type CrewWeapon } from '../shared/weapons.ts';
 import { clamp, orientationFromEuler, type Vec3 } from '../shared/flight-math.ts';
 import type { LaserRay } from '../shared/laser.ts';
 import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../shared/crew-pose.ts';
@@ -376,6 +376,11 @@ export class Room {
   private gunnerHolds(player: Player, weapon: CrewWeapon) {
     const item = toolItems[weapon];
     return this.mode === 'sandbox' || !item || player.owned.includes(item);
+  }
+
+  /** How far this gunner's guided weapons reach, with the upgrades they own. Practice flies without upgrades. */
+  private reach({ owned }: Player) {
+    return this.mode === 'arcade' ? gunnerReach(owned.includes('laser-range'), owned.includes('glide-range')) : standardReach;
   }
 
   private finishRun(outcome: RunOutcome) {
@@ -753,7 +758,8 @@ export class Room {
         if (!this.gunnerHolds(player, message.action)) return;
         const pose = aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state);
         if (message.action === 'laser' && laserLaunch) {
-          this.strike.fireLaser(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick, laserLaunch);
+          this.strike.fireLaser(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick, laserLaunch,
+            this.reach(player));
         } else if (message.action === 'seeker') {
           this.strike.fireSeeker(aircraft.spawn.id, pose, crewMounts, aircraft.crew, this.tick);
         }
@@ -763,7 +769,7 @@ export class Room {
         // A launch fires at once, from the pose shown when the gunner's latest aim was sent, one tick sooner than
         // a held gun's next step.
         this.strike.fireCrew(aircraft.spawn.id, aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state), aimMount,
-          aircraft.aim, crewMounts, aircraft.crew, this.tick, false);
+          aircraft.aim, crewMounts, aircraft.crew, this.tick, false, this.reach(player));
         if (this.strike.hasGlide(aircraft.spawn.id)) this.stopGunnerFire(aircraft);
       }
       return;
@@ -1064,7 +1070,8 @@ export class Room {
           this.strike.fireCrew(aircraft.spawn.id, aircraft.history.at(this.tick, gunner.viewLag, state), config.aimMount,
             aircraft.aim, config.crewMounts, aircraft.crew, this.tick, true);
         }
-        if (gunner) this.strike.updateLock(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts, aircraft.crew);
+        if (gunner) this.strike.updateLock(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts,
+          aircraft.crew, this.reach(gunner));
         // The designator's beam and the Seeker's ray are cast from the pose the gunner saw, like their guns.
         if (gunner && gunner.laser && gunner.laser.expires <= now) gunner.laser = undefined;
         if (gunner && gunner.seeker && gunner.seeker.expires <= now) gunner.seeker = undefined;

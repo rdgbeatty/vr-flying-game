@@ -184,7 +184,7 @@ export function suggestionText(session: ClientSession): string | undefined {
 export const shopSections = [
   { heading: 'Aircraft · either player can bring one', kinds: ['aircraft'] },
   { heading: 'Pilot · yours when you fly', kinds: ['weapon'] },
-  { heading: 'Gunner · yours when you take the gun', kinds: ['tool'] },
+  { heading: 'Gunner · yours when you take the gun', kinds: ['tool', 'upgrade'] },
 ] as const satisfies readonly { heading: string; kinds: readonly ItemKind[] }[];
 
 export interface ShopItem {

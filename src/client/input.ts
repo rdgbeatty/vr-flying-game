@@ -211,6 +211,17 @@ export class CockpitInput {
 
   private hasControl() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
 
+  /** Turns the gunner's aim without letting go of the lever: a held grip keeps its place from the new aim. */
+  setAim(yaw: number, pitch: number) {
+    for (const side of SIDES) {
+      const { aimAtGrab } = this.hands[side];
+      aimAtGrab.yaw += yaw - this.aim.yaw;
+      aimAtGrab.pitch += pitch - this.aim.pitch;
+    }
+    this.aim.yaw = yaw;
+    this.aim.pitch = pitch;
+  }
+
   cycleScopeZoom() {
     this.scopeZoom = this.scopeZoom === 4 ? 1 : this.scopeZoom * 2;
     for (const side of SIDES) {

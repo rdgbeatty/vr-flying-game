@@ -58,34 +58,73 @@ export function aimForFlight(x: number, y: number, z: number, velocity: readonly
   for (let axis = 0; axis < 3; axis++) out[axis] = ((axis ? axis === 1 ? y : z : x) * speed - velocity[axis]) / tracerSpeed;
   return out;
 }
+/**
+ * Where to aim at a target at `target` moving at `drift`, for a round fired from `from` aboard an aircraft moving at
+ * `velocity`: the point where the round and the target meet. A gun sight laid on it hits. Writes `out` and returns
+ * the round's distance to it, which may lie beyond the gun's range. The lead pipper marks it (ADR 64).
+ */
+export function leadPoint(from: Readonly<Vec3>, target: Readonly<Vec3>, drift: Readonly<Vec3>, velocity: Readonly<Vec3>, out: Vec3) {
+  let distance = Math.hypot(target[0] - from[0], target[1] - from[1], target[2] - from[2]);
+  let seconds = distance / tracerSpeed;
+  for (let pass = 0; pass < 4; pass++) {
+    for (let axis = 0; axis < 3; axis++) out[axis] = target[axis] + drift[axis] * seconds;
+    const x = out[0] - from[0], y = out[1] - from[1], z = out[2] - from[2];
+    distance = Math.hypot(x, y, z);
+    if (distance < 1) return distance;
+    // The round's speed along this line, as in `aimForFlight`.
+    aimForFlight(x / distance, y / distance, z / distance, velocity, leadAim);
+    seconds = distance / shotFlight(leadAim[0], leadAim[1], leadAim[2], velocity, leadAim);
+  }
+  return distance;
+}
+const leadAim: Vec3 = [0, 0, 0];
 /** How far gun rounds fly before they expire, for a pilot's fixed gun and a gunner's turret. */
 export const gunRange = { pilot: 360, observer: 480 } as const;
 /** Tracers light this far downrange, or sooner on a shorter shot, so they never start on the barrel. */
 export const tracerStart = 0.30;
 export const bombRadius = 29;
 export const glideFlight = {
-  speed: 60, turnRate: radians(25), minPitch: radians(-65), seconds: 20, radius: bombRadius,
+  speed: 60, turnRate: radians(25), minPitch: radians(-65), radius: bombRadius,
 };
 const glideSlope = Math.tan(-glideFlight.minPitch);
 /**
  * Whether a glide bomb launched `height` metres above a target and `distance` metres from it across the ground can
- * strike it. The bomb cannot climb, dives no steeper than `minPitch` and flies `speed` × `seconds` before it is lost.
+ * strike it. The bomb cannot climb, dives no steeper than `minPitch` and flies `reach` metres before it is lost.
  * Its blast reaches `radius`, so a dive that lands that far past the target, or a flight that ends that far short of it,
  * still counts. The gunner's glide cue shows this for the locked target (ADR 63).
  */
-export function glideReach(height: number, distance: number) {
-  const { speed, seconds, radius } = glideFlight;
-  return height >= 0 && height <= (distance + radius) * glideSlope && Math.hypot(height, distance) <= speed * seconds + radius;
+export function glideReach(height: number, distance: number, reach = standardReach.glide) {
+  const { radius } = glideFlight;
+  return height >= 0 && height <= (distance + radius) * glideSlope && Math.hypot(height, distance) <= reach + radius;
 }
 /**
- * The laser missile flies to the designator's dot ([ADR 63](../../docs/adr/63-gunner-tools.md)). `reach` is the
- * farthest dot it can be launched at, about 4 s of flight. The designator measures range out to `designatorRange`,
- * so the gunner reads distance beyond the missile's reach. The blast catches targets within `radius` of the
- * impact as well as the one it strikes.
+ * The laser missile flies to the designator's dot ([ADR 63](../../docs/adr/63-gunner-tools.md)). The designator
+ * measures range out to `designatorRange`, so the gunner reads distance beyond the missile's reach
+ * (`GunnerReach.laser`). A missile is lost `margin` seconds after it should have arrived. The blast catches targets
+ * within `radius` of the impact as well as the one it strikes.
  */
 export const laserFlight = {
-  reach: 600, designatorRange: 2000, speed: 150, turnRate: radians(80), radius: 8, seconds: 6,
+  designatorRange: 2000, speed: 150, turnRate: radians(80), radius: 8, margin: 2,
 };
+
+/**
+ * How far a gunner's guided weapons reach, in metres. The Laser range and Long-range glide bomb upgrades extend it
+ * past the AA guns' 700 m (`aaRangeMetres`), so their owner can attack from outside it ([ADR 64](../../docs/adr/64-progression-and-economy.md)).
+ */
+export interface GunnerReach {
+  /** The farthest dot a laser missile launches at. */
+  readonly laser: number;
+  /** The farthest target the turret sight locks for a glide bomb. */
+  readonly lock: number;
+  /** How far a glide bomb flies before it is lost. */
+  readonly glide: number;
+}
+export const standardReach: GunnerReach = { laser: 600, lock: 480, glide: 1200 };
+export const extendedReach: GunnerReach = { laser: 1200, lock: 960, glide: 1800 };
+const reaches: readonly GunnerReach[] = [standardReach, { ...standardReach, laser: extendedReach.laser },
+  { ...extendedReach, laser: standardReach.laser }, extendedReach];
+/** The reach of a gunner with either upgrade, both or neither. */
+export const gunnerReach = (longLaser: boolean, longGlide: boolean) => reaches[Number(longLaser) + 2 * Number(longGlide)];
 
 /**
  * The Seeker's fire-and-forget missile ([ADR 63](../../docs/adr/63-gunner-tools.md)). Held on a target within the

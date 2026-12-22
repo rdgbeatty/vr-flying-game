@@ -15,6 +15,7 @@ const height = 216;
 const up = new Vector3(0, 1, 0);
 const onTargetColor = '#' + cueReady.toString(16);
 const gunColor = '#' + cueGold.toString(16);
+const leadColor = '#7df3ff';
 const burstColor = '#80eaff';
 const flashColor = '#ffb060';
 const scaleMarks = [-96, -48, 48, 96];
@@ -55,7 +56,7 @@ export class GunnerScope {
 
   update(now: number, mount: NonNullable<AircraftDefinition['aimMount']>, aim: AimCommand, zoom: number,
     position: Vector3, attitude: Quaternion, strike: StrikeSnapshot | undefined, crew: AircraftSnapshot['crew'],
-    impact: Vector3 | undefined, onTarget: boolean, range: StrikeView) {
+    impact: Vector3 | undefined, onTarget: boolean, range: StrikeView, lead?: Vector3) {
     const designation = crew?.designation;
     const weapon = crew?.weapon;
     if (!this.screen.visible || (this.revision === range.shotRevision && now < this.nextUpdate && zoom === this.lastZoom &&
@@ -158,6 +159,21 @@ export class GunnerScope {
       if (depth > 1) {
         x += this.point.x / depth * focal;
         y -= this.point.y / depth * focal;
+      }
+    }
+    // The Lead pipper's pip, as the sight draws it.
+    if (lead && gun) {
+      this.point.copy(lead).sub(this.origin).applyQuaternion(this.inverse);
+      if (this.toScreen(focal, 1)) {
+        ink.strokeStyle = onTarget ? onTargetColor : leadColor;
+        ink.lineWidth = 3;
+        ink.beginPath();
+        ink.moveTo(this.px, this.py - 7);
+        ink.lineTo(this.px + 7, this.py);
+        ink.lineTo(this.px, this.py + 7);
+        ink.lineTo(this.px - 7, this.py);
+        ink.closePath();
+        ink.stroke();
       }
     }
     ink.strokeStyle = onTarget ? onTargetColor : gun ? gunColor : '#b3e3d2';

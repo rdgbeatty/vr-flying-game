@@ -8,7 +8,7 @@ import { laserTerrainDistance } from '../shared/laser.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { targetHitDistance } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
-import { laserFlight } from '../shared/weapons.ts';
+import { laserFlight, standardReach } from '../shared/weapons.ts';
 import { designatorLens } from '../scene-assets/designator.scene-asset.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { HandTool } from './hand-tool.ts';
@@ -56,8 +56,8 @@ export function castLaser(from: Vec3, direction: Vec3, terrain: Terrain, targets
 }
 
 /** The dot's colour: green on a target within the missile's reach, white on terrain within it, amber beyond it. */
-export function laserCue(cast: LaserCast) {
-  return !cast.struck ? beamRed : cast.distance > laserFlight.reach ? beyondReach : cast.onTarget ? cueReady : 0xffffff;
+export function laserCue(cast: LaserCast, reach = standardReach.laser) {
+  return !cast.struck ? beamRed : cast.distance > reach ? beyondReach : cast.onTarget ? cueReady : 0xffffff;
 }
 
 /** A beam from a lens and the dot where it strikes. */
@@ -217,11 +217,11 @@ export class LaserView extends HandTool {
 
   /**
    * Draws the held designator at the grip, `position` and `rotation` in `cockpit`'s frame, and its beam, and
-   * writes the seat-local `ray` for the aim message. With `rotation` null (desktop) the model stays hidden and
+   * writes the seat-local `ray` for the aim message. The dot is amber beyond `reach`. With `rotation` null (desktop) the model stays hidden and
    * the beam leaves just below the eye along `pointing`, a world direction. Returns the local cast.
    */
   drawOwn(cockpit: Object3D, aircraft: Object3D, station: Station, position: Vector3, rotation: Quaternion | null,
-    pointing: Vector3, terrain: Terrain, targets: readonly GunTarget[], camera: Object3D) {
+    pointing: Vector3, terrain: Terrain, targets: readonly GunTarget[], camera: Object3D, reach: number) {
     this.hold(cockpit, aircraft, station, position, rotation, pointing);
     const { head, direction, origin, heading } = this;
     origin[0] = head.x; origin[1] = head.y; origin[2] = head.z;
@@ -229,7 +229,7 @@ export class LaserView extends HandTool {
     const cast = castLaser(origin, heading, terrain, targets, this.scratch, this.center, this.cast);
     camera.getWorldPosition(this.eye);
     camera.getWorldQuaternion(this.cameraFacing);
-    const color = laserCue(cast);
+    const color = laserCue(cast, reach);
     this.ownBeam.draw(head, direction, cast.distance, cast.struck, color, this.eye, this.cameraFacing);
     this.label.mesh.visible = cast.struck;
     if (cast.struck) {

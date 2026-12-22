@@ -683,6 +683,13 @@ These are unlocks, so the progression interview prices and gates them:
   - Tests cover each effect, and IWER screenshots show each one.
   - `IMPLEMENTATION_STATUS.md` gets a headset check for the stabiliser while the pilot evades.
 
+**Done, 21 December,** by Claude. No protocol change.
+- **The stabiliser.** `TurretHold` corrects the aim before the gunner's input each frame, and `CockpitInput.setAim` moves a held grip's reference with it. In IWER the ring stayed within 1.2 m of its point, 180 m away, through a weave of 22° of bank with 6° of pitch and 9° of heading.
+- **The lead pip.** `leadPoint` solves where the round and the target meet. The Portside scope draws the pip too.
+- **The two ranges.** `gunnerReach` gives each gunner's laser reach, lock range and glide reach. The server and the client's cues both read it.
+- **Checks.** `tests/gunner-upgrades.test.ts` covers each effect, including that the pilot's copy does nothing for the gunner. The pip adds one draw call per eye.
+- **Screenshots.** In [phase-10-evidence](phase-10-evidence/): `upgrade-stabiliser-level`, `upgrade-stabiliser-banked`, `upgrade-lead-pip`, `upgrade-long-glide` and `upgrade-laser-range`.
+
 ### 10.9.5 Aircraft jobs and pilot upgrades
 
 **Agent.** Claude, creative. **After** 10.9.3. **Owner decisions.**
