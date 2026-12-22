@@ -1,11 +1,12 @@
-import { aircraftDefinitions, poweredStation, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
+import { aircraftDefinition, poweredStation, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
 import type { AircraftSnapshot, SeatSnapshot, SeatSwapRequest, Snapshot } from '../shared/protocol.ts';
 import type { Item, Profile } from '../shared/progression.ts';
 import { armsPilots, mission } from '../shared/missions/catalog.ts';
 import { showsCrewmate } from '../shared/crew-pose.ts';
 import { lineUpOffer } from '../shared/line-up.ts';
 import { maps } from '../shared/maps.ts';
-import { gunnerReach, standardReach, type GunnerReach } from '../shared/weapons.ts';
+import { fittedAircraft, payloadItem } from '../shared/upgrades.ts';
+import { firesRockets, gunnerReach, standardReach, type GunnerReach } from '../shared/weapons.ts';
 import { airfieldWarning, type AirfieldWarning } from './flight-text.ts';
 
 /**
@@ -20,6 +21,8 @@ export interface SeatCapabilities {
   readonly armedAircraft: boolean;
   /** No bombs to drop: the mission carries none, or it is scored and this player has not bought Bombs. */
   readonly payloadLocked: boolean;
+  /** The release trigger fires the Kestrel's rockets rather than dropping bombs. */
+  readonly rockets: boolean;
   /** The pilot of an aircraft with a gunner station. */
   readonly crewPilot: boolean;
   /** An armed pilot whose bomb is the Bomber Defense payload. */
@@ -75,7 +78,7 @@ export interface SeatContext {
 }
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
-  role: undefined, flies: false, armedAircraft: false, payloadLocked: false, crewPilot: false, payloadPilot: false,
+  role: undefined, flies: false, armedAircraft: false, payloadLocked: false, rockets: false, crewPilot: false, payloadPilot: false,
   rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
   stabiliser: false, pipper: false, reach: standardReach, host: false,
 });
@@ -92,14 +95,15 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const owns = (item: Item) => snapshot.mode !== 'arcade' || Boolean(profile?.owned.includes(item));
   // Practice supplies every weapon and tool but flies them without upgrades, as the server does.
   const upgraded = (item: Item) => snapshot.mode === 'arcade' && owns(item);
-  const payloadLocked = !bombs || snapshot.plan.mission !== 'defense' && !owns('bombs');
   const flight = chosen && snapshot.aircraft.find((craft) => craft.id === chosen.aircraftId);
+  const mounts = aircraftDefinition(flight?.archetype ?? snapshot.plan.aircraft[0]).weaponMounts;
+  const payloadLocked = !bombs || snapshot.plan.mission !== 'defense' && !owns(payloadItem(mounts));
   // A seat chosen in the briefing has no aircraft yet. The player stays in the lobby until launch.
   if (!chosen || !flight) return { capabilities: { ...noCapabilities, payloadLocked, host } };
   const seat = chosen;
   // The autopilot covers an empty pilot seat, so a crew can always trade seats aboard a two-seater.
   const alternateSeat = snapshot.seats.find((other) => other.aircraftId === seat.aircraftId && other.id !== seat.id);
-  const definition: AircraftDefinition = aircraftDefinitions[flight.archetype];
+  const definition = fittedAircraft(flight.archetype, flight.fit);
   const station = definition.stations.find((entry) => entry.role === seat.role);
   const role = seat.role;
   const crewmate = crewmateOf(flight, definition, alternateSeat);
@@ -117,6 +121,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       flies,
       armedAircraft,
       payloadLocked,
+      rockets: armedAircraft && firesRockets(definition.weaponMounts),
       crewPilot: Boolean(flight.crew && role === 'pilot'),
       payloadPilot: Boolean(armedAircraft && bombs && snapshot.strike?.defense),
       rotaryPilot: definition.model === 'rotary-wing' && role === 'pilot',

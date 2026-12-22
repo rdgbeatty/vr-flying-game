@@ -19,12 +19,13 @@ import type { AimCommand, AircraftSnapshot, ClientMessage, RoomPhase, SeatSnapsh
 
 import type { Activity, WeaponCommand, WeaponReadout } from '../shared/strike.ts';
 import { cycleRotaryHold } from '../shared/rotary-wing.ts';
+import { aircraftFit, fittedAircraft, payloadItem } from '../shared/upgrades.ts';
 import { gunnerReach, standardReach, type CrewReadout, type CrewWeapon } from '../shared/weapons.ts';
 import { clamp, orientationFromEuler, type Vec3 } from '../shared/flight-math.ts';
 import type { LaserRay } from '../shared/laser.ts';
 import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../shared/crew-pose.ts';
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
-import { createService, serviceReadout, stepService } from './service.ts';
+import { createService, refitService, serviceReadout, stepService } from './service.ts';
 import { approachSpawn, updateBoundary, type BoundaryRecovery } from './aircraft-recovery.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
 import { clearedMissions, toolItems, type Item, type Profile } from '../shared/progression.ts';
@@ -65,7 +66,9 @@ interface Player {
 
 export interface Aircraft extends BoundaryRecovery {
   spawn: Spawn;
+  /** The aircraft as this pilot's upgrades fit it, and which those are (upgrades.ts). */
   config: AircraftDefinition;
+  fit: number;
   state: FlightState;
   aim: AimCommand;
   generation: number;
@@ -106,7 +109,7 @@ const viewLag = (tick: number, view: number | undefined, previous: number) => vi
 /** Time for both crew views to fade out before a line-up moves the aircraft. */
 const LINE_UP_TICKS = Math.round(0.3 * SIM_HZ);
 
-function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service,
+function aircraftSnapshot({ spawn, fit, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service,
   lineUpAt }: Aircraft,
   definition: MissionDefinition): AircraftSnapshot {
   const [x, , z] = state.position;
@@ -115,7 +118,7 @@ function aircraftSnapshot({ spawn, state, generation, health, lossCause, respawn
   const needsTakeover = isGrounded(state) ||
     boundaryClearance(maps[definition.map].bounds, x + vx * 9, z + vz * 9) <= 0;
   return {
-    id: spawn.id, archetype: spawn.archetype, generation, aim: { ...aim },
+    id: spawn.id, archetype: spawn.archetype, ...(fit ? { fit } : {}), generation, aim: { ...aim },
     position: [...state.position], velocity: [...state.velocity], orientation: [...state.orientation],
     throttle: state.throttle, assist: state.assist,
     ...(definition.intensity === 'aa' ? { health, lossCause, respawnAt, boundary } : {}),
@@ -301,11 +304,13 @@ export class Room {
   private spawnAircraft(index: number, archetype: Archetype, position: Spawn['position']) {
     const id = aircraftSlots[index];
     const spawn: Spawn = { id, archetype, position, heading: this.definition.spawn.heading };
-    const config: AircraftDefinition = aircraftDefinitions[archetype];
+    const occupant = this.seats.get(seatId(id, 'pilot'))!.occupant;
+    const fit = this.pilotFit(archetype, occupant ? this.players.get(occupant) : undefined);
+    const config = fittedAircraft(archetype, fit);
     const weapons = this.strike && config.weaponMounts ? loadWeapons(config.weaponMounts, this.strike.activity) : undefined;
     const crew = this.strike && config.crewMounts ? loadCrew(config.crewMounts) : undefined;
     const aircraft: Aircraft = {
-      spawn, config, pilot: this.seats.get(seatId(id, 'pilot'))!, gunner: this.seats.get(seatId(id, 'observer')),
+      spawn, config, fit, pilot: this.seats.get(seatId(id, 'pilot'))!, gunner: this.seats.get(seatId(id, 'observer')),
       health: config.health,
       state: spawnFlight(spawn, config), generation: this.nextGeneration(id), aim: { yaw: 0, pitch: 0 }, weapons, crew, hold: null, routeLeg: 0,
       service: createService(weapons, crew), history: new PoseHistory(),
@@ -313,6 +318,36 @@ export class Room {
     this.aircraft.set(id, aircraft);
     this.stats?.newAircraft(aircraft);
     return aircraft;
+  }
+
+  /** The upgrades this pilot has for an aircraft. Practice flies every aircraft as sold. */
+  private pilotFit(archetype: Archetype, player?: Player) {
+    return this.mode === 'arcade' && player ? aircraftFit(archetype, player.owned) : 0;
+  }
+
+  /**
+   * Fits a new pilot's upgrades in place of the last pilot's. Damage and spent ammunition carry over: health keeps its
+   * share of the capacity, and rounds stay as they are within the new capacity.
+   */
+  private refit(aircraft: Aircraft, player: Player) {
+    const { archetype } = aircraft.spawn;
+    const fit = this.pilotFit(archetype, player);
+    if (fit === aircraft.fit) return;
+    const before = aircraft.config.health;
+    aircraft.fit = fit;
+    aircraft.config = fittedAircraft(archetype, fit);
+    if (aircraft.health) aircraft.health = Math.max(1, Math.round(aircraft.health / before * aircraft.config.health));
+    const { weapons, config: { weaponMounts } } = aircraft;
+    if (!weapons || !weaponMounts || !this.strike) return;
+    const full = loadWeapons(weaponMounts, this.strike.activity);
+    const last = aircraft.service.pilotCapacity;
+    for (const slot of ['gun', 'bomb'] as const) {
+      const rounds = weapons[slot], capacity = full[slot];
+      if (rounds === null || capacity === null) continue;
+      // An aircraft that has fired nothing takes the new pilot's full load.
+      weapons[slot] = rounds === last?.[slot] ? capacity : Math.min(rounds, capacity);
+    }
+    refitService(aircraft.service, full);
   }
 
   /**
@@ -367,9 +402,10 @@ export class Room {
     this.pay(completionPayouts(this.plan.mission, this.definition.rewards, seconds), { mission: this.plan.mission, seconds });
   }
 
-  /** Whether this pilot may drop bombs. The Bombing sortie supplies its own payload. */
-  private payloadAvailable(player?: Player) {
-    return this.mode === 'sandbox' || this.definition.objective === 'defense' || Boolean(player?.owned.includes('bombs'));
+  /** Whether this pilot may drop the aircraft's bombs or fire its rockets. The Bombing sortie supplies its own payload. */
+  private payloadAvailable({ config: { weaponMounts } }: Aircraft, player?: Player) {
+    return this.mode === 'sandbox' || this.definition.objective === 'defense' ||
+      Boolean(player?.owned.includes(payloadItem(weaponMounts)));
   }
 
   /** Whether this gunner may use a weapon: the station's own guns, or a handheld tool they own. */
@@ -588,6 +624,7 @@ export class Room {
       if (seat.role === 'observer' && crew && crewMounts && !this.gunnerHolds(player, crew.weapon)) {
         this.strike?.select(crew, crewMounts, 'turret');
       }
+      if (seat.role === 'pilot') this.refit(aircraft, player);
       this.updateAutopilot(aircraft);
       this.stats?.event('seat', { aircraft: aircraft.spawn.id, role: seat.role, count: 1 });
     }
@@ -808,7 +845,7 @@ export class Room {
     if (station.input !== 'flight') return;
     switch (message.type) {
       case 'drop':
-        if (!this.payloadAvailable(player)) return;
+        if (!this.payloadAvailable(aircraft, player)) return;
         if (message.generation === aircraft.generation && aircraft.weapons && aircraft.config.weaponMounts) {
           this.strike?.fire('bomb', aircraft.spawn.id, aircraft.state, aircraft.config.weaponMounts,
             aircraft.weapons, this.tick);
@@ -1180,7 +1217,7 @@ export class Room {
         const snapshot = aircraftSnapshot(craft, this.definition);
         if (!this.flightRuns) delete snapshot.respawnAt;
         const occupant = craft.pilot.occupant;
-        if (snapshot.weapons && !this.payloadAvailable(occupant ? this.players.get(occupant) : undefined)) snapshot.weapons.bomb = 0;
+        if (snapshot.weapons && !this.payloadAvailable(craft, occupant ? this.players.get(occupant) : undefined)) snapshot.weapons.bomb = 0;
         const poses = this.crewPoses(craft);
         if (poses) snapshot.poses = poses;
         const laser = this.designatorReadout(craft);

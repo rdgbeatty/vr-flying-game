@@ -230,7 +230,8 @@ export const aircraftDefinitions = {
   helicopter: {
     name: 'Kestrel helicopter', health: 110, model: 'rotary-wing', liveries: ['helicopter'],
     // The pilot's gun sits under the chin, below the gunner's nose turret.
-    weaponMounts: pilotGuns([0, -0.58, -2.95]),
+    // Rockets hang from its stub wings in place of bombs (ADR 64).
+    weaponMounts: pilotMounts(['fixed-gun', [0, -0.58, -2.95]], ['rocket', [0, -0.42, -1.45]]),
     crewMounts: crewMounts({ turret: 'nose-turret', laser: 'laser-missile', seeker: 'seeker' }),
     laserLaunch: { position: [0, -0.96, -1.45] },
     stations: [{ ...pilot, eye: [-0.43, 0.8, -1.05] }, { ...observer, eye: [0.43, 0.8, -0.8] }],
@@ -268,7 +269,7 @@ export const seatId = (aircraftId: string, role: SeatRole) => `${aircraftId}/${r
 export function aircraftCapabilities(definition: AircraftDefinition) {
   return {
     pilotGuns: Boolean(definition.weaponMounts),
-    bombs: Boolean(definition.weaponMounts?.bomb),
+    bombs: definition.weaponMounts?.bomb.id === 'arcade-bomb',
     gunner: Boolean(definition.crewMounts && definition.aimMount),
   };
 }

@@ -778,8 +778,9 @@ async function arcadeScenario() {
     return Number(/\d+/.exec(text ?? '')![0]);
   };
   const buy = async (page: Page, item: Item) => {
-    const { cost } = items[item];
+    const { cost, seat } = items[item];
     await tile(page, 'hangar').click();
+    await tile(page, `shop-${seat === 'crew' ? 'aircraft' : seat}`).click();
     const before = await balance(page);
     assert.ok(before >= cost, `${before} credits cannot buy ${item}. Start the server with npm run preview:test.`);
     await tile(page, item).click();

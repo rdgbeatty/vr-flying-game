@@ -61,3 +61,18 @@ function collisionDistance(from: Vec3, direction: Vec3, center: Vec3, low: Vec3,
   }
   return start;
 }
+
+/** The distance from `point` to the nearest part of a target's hit boxes; zero inside one. A burst reaches the target within it. */
+export function targetBlastDistance(volume: TargetHitVolume, position: Readonly<Vec3>, point: Readonly<Vec3>) {
+  let nearest = Infinity;
+  for (const [low, high] of volume) {
+    let square = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      const at = point[axis] - position[axis];
+      const gap = Math.max(low[axis] - at, at - high[axis], 0);
+      square += gap * gap;
+    }
+    nearest = Math.min(nearest, square);
+  }
+  return Math.sqrt(nearest);
+}

@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 36;
+export const PROTOCOL_VERSION = 37;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -143,6 +143,8 @@ export interface AircraftSnapshot extends FlightPose {
   archetype: Archetype;
   generation: number;
   aim: AimCommand;
+  /** The pilot's upgrades fitted to this aircraft, as `fittedAircraft` takes them ([ADR 64](../../docs/adr/64-progression-and-economy.md)). */
+  fit?: number;
   /** Theater damage applies to the whole aircraft. Zero means it is destroyed. */
   health?: number;
   lossCause?: 'crash' | 'damage';

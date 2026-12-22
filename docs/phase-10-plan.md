@@ -747,6 +747,15 @@ These are unlocks, so the progression interview prices and gates them:
 - Draw calls are reported before and after the pods.
 - `IMPLEMENTATION_STATUS.md` lists headset checks for the rocket sight, Explosive rounds and Armor plate.
 
+**Done, 21 December,** by Claude. Protocol 37: the aircraft snapshot carries `fit`, and strike events carry `blast`.
+- **Fitting.** `fittedAircraft` in `src/shared/upgrades.ts` returns an aircraft's definition with a pilot's upgrades. The server flies it, and the client reads its gauges and cues from it.
+- **Rockets.** The `rocket` weapon takes the Kestrel's `bomb` slot. `StrikeRange` flies a pair as unguided missiles, and `GunAim.rocket` casts the same flight for the pipper and the weapons plate.
+- **Loadouts.** Low-level strike and Supply run load them. `tests/mission-pacing.test.ts` still passes.
+- **Draw calls.** 82 before the pods and 83 after, from outside the Kestrel. A pair in flight adds eight across both eyes.
+- **Server cost.** In `tests/strike.bench.ts` a step takes 0.0027 ms at the median and 0.0050 ms at the 95th percentile, against 0.0026 and 0.0049 before Phase 10.9.4. The largest snapshot is 4,912 bytes, as before: `fit` is sent only when a pilot has upgrades.
+- **Checks.** `tests/pilot-upgrades.test.ts` covers each upgrade, rocket flight, damage, reach and loadout, and that the pipper is green only when a pair would hurt a target. Typecheck, 352 Node tests and the four browser scenarios pass.
+- **Screenshots.** In [phase-10-evidence](phase-10-evidence/): `rockets-pods-outside`, `rockets-pipper-on-target`, `rockets-pipper-off-target`, `rockets-pair-in-flight`, `shop-pilot-desktop` and `shop-gunner-desktop`.
+
 ### 10.9.6 Challenges
 
 **Agent.** Claude, creative. **After** 10.9.3. **Owner decision.** Two or three challenges per mission. Each pays once and shows on the mission tile and the debrief.

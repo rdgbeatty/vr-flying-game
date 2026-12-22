@@ -58,7 +58,19 @@
   - **The lead pip marks the target nearest the ring,** within 12° of it. It is a cyan diamond that turns green when the guns are on target, and it is faint beyond the guns' 480 m.
   - **Laser range reaches 1,200 m.** The long-range glide bomb locks at 960 m and glides 1,800 m.
   - **Prices** are 100 credits for the Lead pipper, 150 for Laser range, and 200 each for the stabiliser and the long-range glide bomb. The curve leaves 474 credits after the aircraft, weapons and tools, and three upgrades must fit in that.
-  - **Practice games fly without upgrades,** so an aircraft or tool there behaves as it was sold.
+  - **Practice games fly without upgrades,** the pilot's or the gunner's, so an aircraft or tool there behaves as it was sold.
+- **Pilot upgrades and rockets** ([10.9.5](../phase-10-plan.md#1095-aircraft-jobs-and-pilot-upgrades)):
+  - **The aircraft is refitted when its pilot changes.** A new pilot brings their own upgrades. Damage keeps its share of the aircraft's health, and spent rounds stay spent. An empty pilot seat keeps the last pilot's fit.
+  - **Low-level strike and Supply run now load the release trigger's weapon,** so the Kestrel has its rockets in both. Fixed-wing aircraft can bomb in Low-level strike too.
+  - **Rockets fly straight along the nose at 240 m/s.** The aircraft's own motion does not carry them, so the pipper sits still on the nose line. A pull fires a pair, and the next pair is ready 0.8 s later.
+  - **Rockets are halved only by a bunker's armor.** One pair kills an armored vehicle, and a bunker takes two.
+  - **The rocket pipper is a square around the gun's ring.** It is gold, green when a pair fired now would hurt a target, and faint past 600 m.
+  - **Rockets and Explosive rounds burst against a target's hull, not its centre,** so a near miss counts where it looks like one. An explosive round hurts the target it struck once, and its neighbours within 4 m as much.
+  - **Explosive rounds, rockets and Heavy bombs draw a flash sized to their blast.**
+  - **The Kestrel cannot fly the Bombing sortie.** Its payload is a bomb.
+  - **The pods are always on the Kestrel,** whether or not its pilot owns Rockets.
+  - **Prices** are 150 credits for Rockets, and 100 to 250 for each upgrade. The cheapest are Armor plate for the Trainer and the Bulwark. The dearest is Explosive rounds.
+  - **The Hangar shop has three pages:** Aircraft, Pilot and Gunner. Twelve pilot upgrades made one page too long. Each names its aircraft first.
 - **Rollout.**
   - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
   - The shop, the gunner's kit and the profile erase ship together.

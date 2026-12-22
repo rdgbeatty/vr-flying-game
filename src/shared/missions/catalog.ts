@@ -123,7 +123,7 @@ export const missions = {
   'rotor-strike': {
     label: 'Low-level strike', after: 'strike', rewards: [kills(), time(180, 110), clear(80)],
     map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
-    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: rotorApproach, heading: 0, spacing: [24, 0, 0] },
+    loadout: { gun: 'full', bomb: 'full' }, spawn: { position: rotorApproach, heading: 0, spacing: [24, 0, 0] },
     maxAircraft: 2, needs: { weapon: true },
   },
   'outer-strike': {
@@ -223,7 +223,7 @@ export const missions = {
     label: 'Supply run', after: ['rotor-strike', 'crew'],
     rewards: [kills(20), time(1020, 840), clear(115), objective({ gorge: 55, millbridge: 55, watch: 55 })],
     map: 'hollow-coast', objective: 'scripted', theater: supplyRunTheater, targets: supplyRunTheater.units, markerHeight: 5,
-    loadout: { gun: 'full', bomb: 'none' },
+    loadout: { gun: 'full', bomb: 'full' },
     spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },
     maxAircraft: 2, needs: { rotary: true }, needsPilot: true, intensity: 'aa',
   },

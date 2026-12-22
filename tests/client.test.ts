@@ -68,7 +68,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
     rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
-    stabiliser: false, pipper: false, reach: standardReach, host: true,
+    stabiliser: false, pipper: false, reach: standardReach, rockets: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
 
@@ -397,9 +397,9 @@ test('lobby labels match between desktop and VR', () => {
 
   const { client } = session();
   client.profile = { balance: 180, owned: ['bulwark'], cleared: {} };
-  assert.deepEqual(shopItems(client, ['aircraft', 'weapon', 'tool']).map(({ name, tag, affordable }) => [name, tag, affordable]), [
+  assert.deepEqual([...shopItems(client, 'crew', ['aircraft']), ...shopItems(client, 'gunner', ['tool'])].map(({ name, tag, affordable }) => [name, tag, affordable]), [
     ['Bulwark', 'Owned', false], ['Swift', '400 credits', false], ['Kestrel helicopter', '500 credits', false],
-    ['Portside Gunship', '600 credits', false], ['Lantern Bomber', '650 credits', false], ['Bombs', '100 credits', true],
+    ['Portside Gunship', '600 credits', false], ['Lantern Bomber', '650 credits', false],
     ['Laser designator', '150 credits', true], ['Seeker', '200 credits', false], ['Glide stick', '250 credits', false],
   ]);
 
@@ -790,15 +790,26 @@ test('the Hangar shop groups items by who owns them, with prices and what the pl
   menu.open('hangar');
   const page = view();
   assert.equal(page.title, 'Hangar shop');
-  assert.deepEqual(page.sections.map(({ heading, tiles: row }) => [heading, row.map(({ id }) => id)]), [
-    ['Aircraft · either player can bring one', ['bulwark', 'swift', 'kestrel', 'gunship', 'bomber']],
-    ['Pilot · yours when you fly', ['bombs']],
-    ['Gunner · yours when you take the gun', ['designator', 'seeker', 'glide', 'pipper', 'stabiliser', 'laser-range', 'glide-range']],
+  const rows = () => view().sections.map(({ heading, tiles: row }) => [heading, row.map(({ id }) => id)]);
+  const pages = [undefined, ['shop-aircraft', 'shop-pilot', 'shop-gunner']];
+  assert.deepEqual(rows(), [pages, ['Aircraft · either player can bring one', ['bulwark', 'swift', 'kestrel', 'gunship', 'bomber']]]);
+  tile(page, 'shop-pilot')!.run!();
+  assert.deepEqual(rows(), [pages,
+    ['Weapons · for the aircraft you fly', ['bombs', 'rockets']],
+    ['Upgrades · each for one aircraft, whenever you fly it', ['trainer-armor', 'bulwark-armor', 'swift-drum', 'swift-explosive', 'swift-armor',
+      'kestrel-drum', 'kestrel-armor', 'gunship-engines', 'gunship-armor', 'bomber-rack', 'bomber-heavy', 'bomber-armor']],
   ]);
-  assert.ok(tiles(page).every(({ detail, badge }) => detail && badge), 'every item has a line and a price');
+  assert.equal(tile(view(), 'kestrel-armor')!.detail, 'Kestrel · 25% more health', 'an upgrade names its aircraft');
+  tile(view(), 'shop-gunner')!.run!();
+  assert.deepEqual(rows(), [pages,
+    ['Tools · at every station that has a clip for them', ['designator', 'seeker', 'glide']],
+    ['Upgrades · at every station', ['pipper', 'stabiliser', 'laser-range', 'glide-range']],
+  ]);
+  const gunner = view();
+  assert.ok(gunner.sections.slice(1).every((section) => section.tiles.every(({ detail, badge }) => detail && badge)), 'every item has a line and a price');
   assert.deepEqual([tile(page, 'bulwark')!.badge, tile(page, 'bulwark')!.selected, tile(page, 'bulwark')!.run], ['Owned', true, undefined]);
-  assert.equal(tile(page, 'glide')!.run, undefined, 'out of reach at 210 credits');
-  tile(page, 'seeker')!.run!();
+  assert.equal(tile(gunner, 'glide')!.run, undefined, 'out of reach at 210 credits');
+  tile(gunner, 'seeker')!.run!();
   assert.deepEqual(sent.at(-1), { type: 'purchase', item: 'seeker' });
 });
 

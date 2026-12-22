@@ -35,6 +35,8 @@ export interface StrikeEvent {
    * player saw. Clients time the tracer from it against the aircraft as they draw it.
    */
   fired?: number;
+  /** Blast radius in metres, for an explosion sized by its weapon: rockets, Heavy bombs and Explosive rounds. */
+  blast?: number;
   /** World-space speed in m/s, including the firing aircraft's motion. */
   speed?: number;
 }
@@ -49,10 +51,10 @@ export interface GlidePose {
   turnRate: number;
 }
 
-/** A missile in flight: a laser missile steering for its designator's dot, or a Seeker flying to its locked target. */
+/** A missile in flight: a laser missile steering for its designator's dot, a Seeker flying to its locked target, or a pilot's rocket. */
 export interface MissileFlight {
   id: number;
-  kind: 'laser' | 'seeker';
+  kind: 'laser' | 'seeker' | 'rocket';
   aircraftId: string;
   position: Vec3;
   /** Unit direction of flight. */

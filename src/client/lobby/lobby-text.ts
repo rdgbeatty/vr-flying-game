@@ -1,9 +1,9 @@
-import { aircraftDefinitions } from '../../shared/aircraft.ts';
+import { aircraftDefinitions, type Archetype } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
 import { mission, missionsBefore, type Activity } from '../../shared/missions/catalog.ts';
 import { missionPlace, places, type Branch, type PlaceId } from '../../shared/missions/places.ts';
 import { aircraftItems, missionOpen, ownsAircraft, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
-import { clearedMissions, items, type Item, type ItemKind, type Profile } from '../../shared/progression.ts';
+import { clearedMissions, items, type Item, type ItemKind, type ItemSeat, type Profile } from '../../shared/progression.ts';
 import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession, Earnings } from '../session.ts';
@@ -180,12 +180,25 @@ export function suggestionText(session: ClientSession): string | undefined {
   return `Your crewmate suggests ${planSummary(missionRequest(session, suggestion.plan.mission)!)}${shared}`;
 }
 
-/** The Hangar shop's groups: who owns each kind of item, and when it applies (ADR 64). */
-export const shopSections = [
-  { heading: 'Aircraft · either player can bring one', kinds: ['aircraft'] },
-  { heading: 'Pilot · yours when you fly', kinds: ['weapon'] },
-  { heading: 'Gunner · yours when you take the gun', kinds: ['tool', 'upgrade'] },
-] as const satisfies readonly { heading: string; kinds: readonly ItemKind[] }[];
+/** The Hangar shop's pages: who owns each kind of item, and when it applies (ADR 64). */
+export const shopPages = [
+  { id: 'aircraft', label: 'Aircraft', detail: 'Either player can bring one', groups: [
+    { heading: 'Aircraft · either player can bring one', seat: 'crew', kinds: ['aircraft'] },
+  ] },
+  { id: 'pilot', label: 'Pilot', detail: 'Yours when you fly', groups: [
+    { heading: 'Weapons · for the aircraft you fly', seat: 'pilot', kinds: ['weapon'] },
+    { heading: 'Upgrades · each for one aircraft, whenever you fly it', seat: 'pilot', kinds: ['upgrade'] },
+  ] },
+  { id: 'gunner', label: 'Gunner', detail: 'Yours when you take the gun', groups: [
+    { heading: 'Tools · at every station that has a clip for them', seat: 'gunner', kinds: ['tool'] },
+    { heading: 'Upgrades · at every station', seat: 'gunner', kinds: ['upgrade'] },
+  ] },
+] as const satisfies readonly { id: string; label: string; detail: string;
+  groups: readonly { heading: string; seat: ItemSeat; kinds: readonly ItemKind[] }[] }[];
+export type ShopPage = typeof shopPages[number]['id'];
+
+/** An aircraft's name in one word: Kestrel, Portside, Lantern. */
+const shortName = (archetype: Archetype) => aircraftDefinitions[archetype].name.split(' ')[0];
 
 export interface ShopItem {
   readonly id: Item;
@@ -198,10 +211,13 @@ export interface ShopItem {
   readonly affordable: boolean;
 }
 
-/** The items of these kinds, in Hangar order, as this player's shop shows them. */
-export function shopItems({ profile, online }: ClientSession, kinds: readonly ItemKind[]): ShopItem[] {
-  return (Object.keys(items) as Item[]).filter((id) => kinds.includes(items[id].kind)).map((id) => {
-    const { name, line, cost } = items[id];
+/** A seat's items of these kinds, in Hangar order, as this player's shop shows them. */
+export function shopItems({ profile, online }: ClientSession, seat: ItemSeat, kinds: readonly ItemKind[]): ShopItem[] {
+  return (Object.keys(items) as Item[]).filter((id) => items[id].seat === seat && kinds.includes(items[id].kind)).map((id) => {
+    const item = items[id];
+    const { name, cost } = item;
+    // A pilot upgrade names the aircraft it is for, by the first word players know it by.
+    const line = 'aircraft' in item ? `${shortName(item.aircraft)} · ${item.line}` : item.line;
     const owned = Boolean(profile?.owned.includes(id));
     return { id, name, line, owned, tag: owned ? 'Owned' : `${cost} credits`,
       affordable: online && Boolean(profile) && !owned && profile!.balance >= cost };

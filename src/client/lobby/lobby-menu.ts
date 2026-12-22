@@ -15,7 +15,7 @@ import {
   branchHeading, canEndMission, crewReady, crewItemsSeen, earningsSummary, gameDirectoryStatus, gameFull,
   gameLabel, missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, placeDetail, placeLocked,
   planTitle, roomTitle, selectedMission,
-  sharedSummary, statusText, shopItems, shopSections, suggestionText, walletText,
+  sharedSummary, statusText, shopItems, shopPages, type ShopPage, suggestionText, walletText,
 } from './lobby-text.ts';
 
 // One menu model for both lobbies. The desktop page draws it as buttons and the VR lobby as a spatial panel, so
@@ -106,6 +106,8 @@ export class LobbyMenu {
   page: LobbyPage = 'home';
   /** The place open on the Mission page, or undefined for the list of places. */
   place: PlaceId | undefined;
+  /** The Hangar shop's open page. */
+  shop: ShopPage = 'aircraft';
   typedCode = '';
 
   private readonly session: ClientSession;
@@ -234,15 +236,25 @@ export class LobbyMenu {
     };
   }
 
+  private openShop(page: ShopPage) {
+    this.shop = page;
+    this.actions.changed();
+  }
+
   private hangarView(status: string): MenuView {
     const { session } = this;
-    const sections: MenuSection[] = session.profile ? shopSections.map(({ heading, kinds }) => ({
+    const { groups } = shopPages.find(({ id }) => id === this.shop)!;
+    const sections: MenuSection[] = session.profile ? [{
+      tiles: shopPages.map(({ id, label, detail }): MenuTile => ({
+        id: `shop-${id}`, label, detail, size: 'tile', selected: id === this.shop, run: () => this.openShop(id),
+      })),
+    }, ...groups.map(({ heading, seat, kinds }) => ({
       heading,
-      tiles: shopItems(session, kinds).map(({ id, name, line, tag, owned, affordable }): MenuTile => ({
+      tiles: shopItems(session, seat, kinds).map(({ id, name, line, tag, owned, affordable }): MenuTile => ({
         id, label: name, size: 'tile', selected: owned, badge: tag, detail: line,
         run: affordable ? () => session.purchase(id) : undefined,
       })),
-    })) : [{ tiles: [{ id: 'create-profile', label: 'Create flight profile', size: 'tile', primary: true,
+    }))] : [{ tiles: [{ id: 'create-profile', label: 'Create flight profile', size: 'tile', primary: true,
       detail: 'Saves your credits and what you buy', run: session.online ? () => session.openProfile() : undefined }] }];
     return {
       title: 'Hangar shop', detail: status || walletText(session.profile), notes: [], back: () => this.open('home'), sections,

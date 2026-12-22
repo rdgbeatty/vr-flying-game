@@ -16,6 +16,11 @@ export function createService(weapons?: WeaponReadout, crew?: CrewReadout) {
     crewCapacity: crew && { ...crew.ammo } };
 }
 
+/** Sets what a full service restores after the aircraft is refitted for a new pilot. */
+export function refitService(service: ReturnType<typeof createService>, weapons: WeaponReadout | undefined) {
+  service.pilotCapacity = weapons && { gun: weapons.gun, bomb: weapons.bomb };
+}
+
 const roundsThisTick = (capacity: number, tick: number) =>
   Math.floor(capacity * tick / serviceTicks) - Math.floor(capacity * (tick - 1) / serviceTicks);
 

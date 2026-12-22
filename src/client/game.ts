@@ -7,7 +7,7 @@ import { maps } from '../shared/maps.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import type { GlidePose, StrikeSnapshot } from '../shared/strike.ts';
-import { gunRange, type HandheldTool } from '../shared/weapons.ts';
+import { firesRockets, gunRange, type HandheldTool } from '../shared/weapons.ts';
 import {
   aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition, type Station,
 } from '../shared/aircraft.ts';
@@ -819,6 +819,10 @@ class FlightGame {
     if (gun) {
       this.sight.pilot(aircraft, velocity, gun.position, terrain, this.world.camera,
         flight.weapons?.gun === 0 ? undefined : targets);
+      const mounts = definition.weaponMounts!;
+      if (firesRockets(mounts) && !seat.payloadLocked && flight.weapons?.bomb !== 0) {
+        this.sight.rocket(aircraft, mounts.bomb.position, terrain, targets);
+      }
     } else if (turret) {
       const crew = flight.crew;
       const ammo = crew?.weapon === 'turret' || crew?.weapon === 'burst' ? this.preview.sightAmmo(crew.weapon, crew.ammo[crew.weapon]) : undefined;

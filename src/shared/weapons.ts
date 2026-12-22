@@ -3,7 +3,7 @@ import { radians, type Vec3 } from './flight-math.ts';
 
 // Weapon systems. Aircraft mount them at stations; missions decide how much ammunition each mount starts with.
 
-export type WeaponKind = 'gun' | 'bomb' | 'turret' | 'burst' | 'guided' | 'laser' | 'seeker';
+export type WeaponKind = 'gun' | 'bomb' | 'rocket' | 'turret' | 'burst' | 'guided' | 'laser' | 'seeker';
 
 export interface WeaponDefinition {
   label: string;
@@ -20,6 +20,8 @@ export const weapons = {
   // The Swift's gun: 10 rounds a second for the standard gun's 10.7 s of fire (ADR 63).
   repeater: { label: 'Repeater', kind: 'gun', cooldown: 3, ammo: 107, damage: 12 },
   'arcade-bomb': { label: 'Bomb', kind: 'bomb', cooldown: 38, ammo: 4, damage: 100 },
+  // Each rocket of a pair. A pair kills an AA gun or armored vehicle (48 health); a bunker (72) takes two (ADR 64).
+  rocket: { label: 'Rockets', kind: 'rocket', cooldown: 24, ammo: 8, damage: 40 },
   'nose-turret': { label: 'Turret', kind: 'turret', cooldown: 5, ammo: 90, damage: 18 },
   'side-turret': { label: 'Turret', kind: 'turret', cooldown: 4, ammo: 100, damage: 15 },
   'burst-cannon': { label: 'Burst cannon', kind: 'burst', cooldown: 28, ammo: 7, damage: 84 },
@@ -127,6 +129,13 @@ const reaches: readonly GunnerReach[] = [standardReach, { ...standardReach, lase
 export const gunnerReach = (longLaser: boolean, longGlide: boolean) => reaches[Number(longLaser) + 2 * Number(longGlide)];
 
 /**
+ * The Kestrel's rockets ([ADR 64](../../docs/adr/64-progression-and-economy.md)). Each pull of the release trigger
+ * fires a pair straight along the nose, one from each pod `spread` metres either side of the mount. They burst on the
+ * first thing they strike and catch targets within `radius`, or are lost after `reach` metres.
+ */
+export const rocketFlight = { reach: 600, speed: 240, radius: 6, spread: 1.55, pair: 2 };
+
+/**
  * The Seeker's fire-and-forget missile ([ADR 63](../../docs/adr/63-gunner-tools.md)). Held on a target within the
  * auto-lock's cone and reach for `lockTicks`, the tube locks; the missile then flies to the locked target on its
  * own, launching from below the fuselage, and is lost after `seconds`. Its blast catches targets
@@ -139,8 +148,17 @@ export const seekerFlight = {
 
 // Pilot stations fire a fixed gun and drop bombs.
 
+/** The pilot's two weapons. The `bomb` slot holds what the release trigger drops or launches: bombs, or the Kestrel's rockets. */
 export type Weapon = 'gun' | 'bomb';
-export interface PilotMount { id: WeaponId; position: Vec3; cooldown: number; ammo: number; damage: number }
+export interface PilotMount {
+  id: WeaponId; position: Vec3; cooldown: number; ammo: number; damage: number;
+  /** Blast radius in metres, where it differs from the weapon's own: Heavy bombs and Explosive rounds set it. */
+  radius?: number;
+}
+export const firesRockets = (mounts: PilotMounts | undefined) => mounts?.bomb.id === 'rocket';
+/** The blast radius of what this mount drops or fires. A plain gun round has none. */
+export const blastRadius = ({ id, radius }: PilotMount) =>
+  radius ?? (id === 'rocket' ? rocketFlight.radius : id === 'arcade-bomb' ? bombRadius : 0);
 export type PilotMounts = Record<Weapon, PilotMount>;
 
 /** Mounts a fixed gun and a bomb at aircraft-local positions. */

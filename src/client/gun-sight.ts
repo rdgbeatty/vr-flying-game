@@ -49,6 +49,14 @@ export class GunSight {
   private readonly center: Vec3 = [0, 0, 0];
   private readonly nearest: Vec3 = [0, 0, 0];
   private readonly flight: Vec3 = [0, 0, 0];
+  /**
+   * The rocket pipper: a square where a pair fired now would strike, green when it would hurt a target and faint past
+   * the rockets' reach ([ADR 64](../../docs/adr/64-progression-and-economy.md)).
+   */
+  readonly rockets: Mesh;
+  private readonly rocketMaterial = new MeshBasicMaterial({
+    color: ready, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
+  });
   readonly origin = new Vector3();
   private readonly direction = new Vector3();
   private readonly eye = new Vector3();
@@ -86,11 +94,19 @@ export class GunSight {
     this.lead.visible = false;
     world.createTransformEntity(this.root);
     world.createTransformEntity(this.lead);
+    // A square frame around the gun's ring, a little larger, so both read when they overlap.
+    this.rockets = new Mesh(new RingGeometry(0.062, 0.070, 4, 1, Math.PI / 4), this.rocketMaterial);
+    this.rockets.name = 'Rocket pipper';
+    this.rockets.renderOrder = 1000;
+    this.rockets.frustumCulled = false;
+    this.rockets.visible = false;
+    world.createTransformEntity(this.rockets);
   }
 
   hide() {
     this.root.visible = false;
     this.lead.visible = false;
+    this.rockets.visible = false;
     this.onTarget = false;
   }
 
@@ -111,6 +127,23 @@ export class GunSight {
     this.label.mesh.visible = false;
     this.count.mesh.visible = false;
     this.lead.visible = false;
+    this.rockets.visible = false;
+  }
+
+  /** The Kestrel pilot's rocket pipper, beside the gun sight `pilot` has just placed. `mount` lies between the pods. */
+  rocket(aircraft: Object3D, mount: Vec3, terrain: Terrain, targets: readonly GunTarget[] | undefined) {
+    const { direction, from, aim, point, rockets, eye } = this;
+    direction.set(mount[0], mount[1], mount[2]).applyQuaternion(aircraft.quaternion).add(aircraft.position);
+    from[0] = direction.x; from[1] = direction.y; from[2] = direction.z;
+    direction.set(0, 0, -1).applyQuaternion(aircraft.quaternion);
+    aim[0] = direction.x; aim[1] = direction.y; aim[2] = direction.z;
+    const impact = this.prediction.rocket(from, aim, terrain, targets ?? noTargets, point);
+    rockets.visible = true;
+    rockets.position.set(point[0], point[1], point[2]);
+    rockets.quaternion.copy(this.facing);
+    rockets.scale.setScalar(Math.max(0.01, eye.distanceTo(rockets.position) / referenceDistance));
+    this.rocketMaterial.color.setHex(impact === 'target' ? cueReady : ready);
+    this.rocketMaterial.opacity = impact === 'range' ? 0.35 : 1;
   }
 
   /**
@@ -142,7 +175,7 @@ export class GunSight {
       label.mesh.visible = true;
       label.show(Math.hypot(point[0] - origin.x, point[1] - origin.y, point[2] - origin.z), this.ringColor);
     } else label.mesh.visible = false;
-    this.lead.visible = false;
+    this.lead.visible = this.rockets.visible = false;
     if (pipper && ammo && targets) this.placeLead(velocity, targets);
   }
 

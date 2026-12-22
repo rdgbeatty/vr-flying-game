@@ -1,5 +1,6 @@
 import { aircraftDefinitions, type AircraftDefinition, type Station } from '../shared/aircraft.ts';
-import { crewWeaponLabels, weapons } from '../shared/weapons.ts';
+import { fittedAircraft } from '../shared/upgrades.ts';
+import { crewWeaponLabels, firesRockets, weapons } from '../shared/weapons.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import { armorUp, outerTargets } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
@@ -83,9 +84,12 @@ export function crewArsenal(flight: AircraftSnapshot, gunner: SeatCapabilities |
   if (!gunner) {
     // The pilot's own bombs and their cooldown come first: the crew pilot drops them (ADR 62).
     const { weapons } = flight;
-    const bombs = weapons && aircraftDefinitions[flight.archetype].weaponMounts?.bomb ? ` · Bomb ${weapons.bomb ?? '∞'}` : '';
+    const mounts = aircraftDefinitions[flight.archetype].weaponMounts;
+    const rockets = firesRockets(mounts);
+    const bombs = weapons && mounts ? ` · ${rockets ? 'Rockets' : 'Bomb'} ${weapons.bomb ?? '∞'}` : '';
     const hold = flight.rotaryHold ? flight.rotaryHold === 'hover' ? 'Hover hold' : 'Alt hold' : '';
-    const state = bombs && weapons!.bombReadyAt > tick ? 'Bomb cooling' : bombs && dropReady ? 'Drop now' :
+    const state = bombs && weapons!.bombReadyAt > tick ? (rockets ? 'Reloading' : 'Bomb cooling') :
+      bombs && dropReady ? (rockets ? 'Fire now' : 'Drop now') :
       hold || (flight.headingHold ? 'Hold on' : guided ? lock : 'Ready');
     return `Gun ${weapons?.gun ?? 0}${bombs} · ${state}`;
   }
@@ -115,7 +119,7 @@ export const stationTitle = (definition: AircraftDefinition, station: Station, s
 export const holdLabel = (seat: SeatCapabilities, flight?: AircraftSnapshot) =>
   seat.rotaryPilot ? 'Hover / altitude hold' : flight?.route ? 'Route Assist' : 'Heading Hold';
 
-export const dropLabel = (seat: SeatCapabilities) => seat.payloadPilot ? 'Drop payload' : 'Drop bomb';
+export const dropLabel = (seat: SeatCapabilities) => seat.payloadPilot ? 'Drop payload' : seat.rockets ? 'Fire rockets' : 'Drop bomb';
 
 /** Shows the strike panel to anyone with a weapon or a crew role. */
 export const showsStrikePanel = (seat: SeatCapabilities) =>
@@ -131,18 +135,18 @@ const holdAndFire = ' In VR, hold the stick and squeeze trigger.';
  */
 export function pilotHealth(flight: AircraftSnapshot) {
   if (flight.health === undefined) return '';
-  const health = flight.health / aircraftDefinitions[flight.archetype].health;
+  const health = flight.health / fittedAircraft(flight.archetype, flight.fit).health;
   const cue = flight.respawnAt !== undefined ? ' · Respawning' : flight.health === 0 ? ' · Aircraft lost' :
     health < criticalHealth ? ' · Critical' : '';
   return `Health ${Math.round(health * 100)}%${cue}`;
 }
 
 export const healthAlarm = (flight: AircraftSnapshot) => flight.health !== undefined &&
-  flight.health < criticalHealth * aircraftDefinitions[flight.archetype].health;
+  flight.health < criticalHealth * fittedAircraft(flight.archetype, flight.fit).health;
 
 export function aircraftStatus(flight: AircraftSnapshot, direction: string) {
   if (flight.health === undefined) return '';
-  const health = flight.health / aircraftDefinitions[flight.archetype].health;
+  const health = flight.health / fittedAircraft(flight.archetype, flight.fit).health;
   const cue = flight.respawnAt !== undefined ? 'Respawning' : flight.health === 0 ? 'Aircraft lost' :
     flight.boundary === 'returning' ? 'Assisted Crew turning back' :
     flight.boundary === 'warning' ? 'Leaving flight area' :
@@ -181,9 +185,10 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
     if (seat.armedAircraft && !seat.payloadLocked) {
       // Crew pilots have no BOMB switch on the console (ADR 29); their triggers and A/X still drop (ADR 62).
       const bombSwitch = !seat.crewPilot || seat.payloadPilot ? ', or the guarded BOMB switch' : '';
-      lines.push(`Trigger on the held ${seat.rotaryPilot ? 'collective' : 'throttle'} ${seat.payloadPilot ? 'drops the payload' : 'drops a bomb'}. ` +
+      lines.push(`Trigger on the held ${seat.rotaryPilot ? 'collective' : 'throttle'} ${seat.payloadPilot ? 'drops the payload' : seat.rockets ? 'fires a pair of rockets' : 'drops a bomb'}. ` +
         `So does A or X on the stick hand${bombSwitch}.`);
-      if (!seat.payloadPilot) lines.push('Bombs keep your speed as they fall. Dive at the target to see the ring; green means on target.');
+      if (seat.rockets) lines.push('Rockets fly straight along the nose for 600 m. Put the square on the target; green means on target.');
+      else if (!seat.payloadPilot) lines.push('Bombs keep your speed as they fall. Dive at the target to see the ring; green means on target.');
     }
     if (seat.crewPilot || seat.rotaryPilot) {
       lines.push(`A or X on the other hand: ${holdLabel(seat, flight)}, the HOLD switch.`);
@@ -218,7 +223,7 @@ function pilotMissionHint(seat: SeatCapabilities, flight?: AircraftSnapshot, str
     const view = faces && faces !== 'forward' ? ` Give the gunner a clear view to ${faces}.` : '';
     return ` H toggles Route Assist.${view} Steer to take over. T restarts (host).`;
   }
-  const bomb = !seat.armedAircraft || seat.payloadLocked ? '' : seat.crewPilot ? ' B drops a bomb.' : ' B or BOMB drops a bomb.';
+  const bomb = !seat.armedAircraft || seat.payloadLocked ? '' : seat.rockets ? ' B fires a pair of rockets.' : seat.crewPilot ? ' B drops a bomb.' : ' B or BOMB drops a bomb.';
   if (seat.crewPilot) return ` Space fires · H toggles Heading Hold · T restarts (host).${holdAndFire}${bomb}`;
   if (strike) return ` Space fires guns · T restarts (host).${holdAndFire}${bomb}`;
   return '';
@@ -236,7 +241,7 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
     if (seat.rotaryPilot) {
       return (flight?.health === undefined ? rotaryKeys : rotaryKeys.replace(' · R reset', '')) +
         (seat.armedAircraft ? ' Space fires the fixed guns. In VR, squeeze trigger while grabbing the cyclic.' : '') +
-        (seat.armedAircraft && !seat.payloadLocked ? ' B drops a bomb.' : '');
+        (seat.armedAircraft && !seat.payloadLocked ? ` B ${seat.rockets ? 'fires a pair of rockets' : 'drops a bomb'}.` : '');
     }
     return (flight?.health === undefined ? fixedWingKeys : fixedWingKeys.replace(' · R reset', '')) +
       pilotMissionHint(seat, flight, strike);

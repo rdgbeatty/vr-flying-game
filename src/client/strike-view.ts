@@ -3,7 +3,7 @@ import {
   Object3D, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
   Vector3, type World,
 } from '@iwsdk/core';
-import { aircraftDefinitions } from '../shared/aircraft.ts';
+import { fittedAircraft } from '../shared/upgrades.ts';
 import { clamp, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import type { MomentKind } from './mission-moments.ts';
 import { SIM_HZ } from '../shared/flight.ts';
@@ -15,9 +15,9 @@ import { armorUp } from '../shared/missions/outer-island.ts';
 import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
-import { bombHeight, bombLanding, bombRadius, laserFlight, seekerFlight } from '../shared/weapons.ts';
+import { blastRadius, bombHeight, bombLanding, bombRadius, firesRockets, laserFlight, rocketFlight, seekerFlight } from '../shared/weapons.ts';
 import { EventCursor, TracerPlayback } from './tracer-playback.ts';
-import type { GunTarget } from './gun-aim.ts';
+import { GunAim, type GunTarget } from './gun-aim.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 
 const forward = new Vector3(0, 0, -1);
@@ -32,6 +32,8 @@ import { distanceLabel, type MapWaypoint } from './map-model.ts';
 const targetSlots = Math.max(...Object.values(missions).filter(m => m.objective !== 'scripted').map(({ targets }) => targets.length));
 const tracer = new CylinderGeometry(0.15, 0.15, 1, 5);
 const burst = new IcosahedronGeometry(1, 1);
+/** An impact's flash, in metres. A weapon with its own blast radius scales from it. */
+const standardBurst = 13;
 const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
 const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
@@ -104,7 +106,7 @@ function createEffect() {
   const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
   mesh.name = 'Strike effect';
   mesh.visible = false;
-  return { mesh, own: false, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, id: 0,
+  return { mesh, own: false, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, blast: 0, id: 0,
     origin: new Vector3(), end: new Vector3(), direction: new Vector3(), playback: new TracerPlayback() };
 }
 
@@ -263,9 +265,10 @@ export class StrikeView {
     new Mesh(burst, new MeshBasicMaterial({ color: 0xffbc68, toneMapped: false })));
   /**
    * Missiles in flight (ADR 63): a laser missile's pale body or a Seeker's olive one, each with a hot exhaust, drawn
-   * larger than life to read at range. A crew can have a laser missile and three Seekers up at once.
+   * larger than life to read at range. A crew can have a laser missile and three Seekers up at once, beside the
+   * Kestrel's three pairs of rockets (ADR 64).
    */
-  private readonly missiles = Array.from({ length: 8 }, () => {
+  private readonly missiles = Array.from({ length: 16 }, () => {
     const root = new Group();
     root.name = 'Missile';
     const body = new MeshBasicMaterial({ color: 0xe9ece4, toneMapped: false });
@@ -319,6 +322,8 @@ export class StrikeView {
   hitUntil = 0;
   dropReady = false;
   private readonly bombRelease: Vec3 = [0, 0, 0];
+  private readonly rocketAim = new GunAim();
+  private readonly rocketHeading: Vec3 = [0, 0, 0];
   private readonly bombImpact: Vec3 = [0, 0, 0];
 
   constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group, parked: Group) {
@@ -437,7 +442,7 @@ export class StrikeView {
     this.tick = tick;
     this.movePeriod = clamp(now - this.arrivedAt, 33, 140);
     this.arrivedAt = now;
-    const critical = flight && flight.health && flight.health < criticalHealth * aircraftDefinitions[flight.archetype].health;
+    const critical = flight && flight.health && flight.health < criticalHealth * fittedAircraft(flight.archetype, flight.fit).health;
     if (critical && now >= this.warningAt) {
       this.audio.play('critical');
       this.warningAt = now + 2000;
@@ -504,7 +509,16 @@ export class StrikeView {
       target.diamond.scale.x = spec.kind === 'bunker' ? 7.14 : 4.2;
     }
     this.receiveGunTargets(snapshot, definition, previous, ticks);
-    const bombMount = flight && aircraftDefinitions[flight.archetype].weaponMounts?.bomb;
+    const mounts = flight && fittedAircraft(flight.archetype, flight.fit).weaponMounts;
+    const bombMount = firesRockets(mounts) ? undefined : mounts?.bomb;
+    if (flight?.weapons && firesRockets(mounts) && !observer && !snapshot.complete && flight.weapons.bomb !== 0 &&
+      flight.weapons.bombReadyAt <= tick) {
+      // The sight draws the rockets' pipper every frame; this is the same cast for the plate and the panel.
+      const from = rotateVector(flight.orientation, ...mounts!.bomb.position, this.bombRelease);
+      for (let axis = 0; axis < 3; axis++) from[axis] += flight.position[axis];
+      this.dropReady = this.rocketAim.rocket(from, rotateVector(flight.orientation, 0, 0, -1, this.rocketHeading), terrain,
+        this.gunTargets, this.bombImpact) === 'target';
+    }
     if (!air && !snapshot.defense && bombMount && !observer && !snapshot.complete && flight?.weapons &&
       flight.weapons.bomb !== 0 && flight.weapons.bombReadyAt <= tick) {
       const offset = rotateVector(flight.orientation, ...bombMount.position);
@@ -520,7 +534,7 @@ export class StrikeView {
         const [x, , z] = position ?? spec?.position ?? [Infinity, 0, Infinity];
         const velocity = this.gunTargets[index]?.velocity;
         return Math.hypot(x + (velocity?.[0] ?? 0) * seconds - point[0], z + (velocity?.[2] ?? 0) * seconds - point[2]) <=
-          bombRadius;
+          blastRadius(bombMount);
       });
       this.dropCue.visible = true;
       this.dropCue.position.set(point[0], point[1] + 0.28, point[2]);
@@ -591,6 +605,7 @@ export class StrikeView {
       const enemyTracer = event.kind === 'asset-fire';
       effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
       effect.until = now + effect.duration;
+      effect.blast = event.blast ?? 0;
       const { mesh } = effect;
       mesh.visible = true;
       mesh.position.set(...event.position);
@@ -608,7 +623,7 @@ export class StrikeView {
       } else {
         mesh.geometry = burst;
         mesh.quaternion.identity();
-        mesh.material.color.setHex(event.kind === 'hit' ? cueReady : event.kind === 'aa-fire' ? 0xffe9ac : 0xff9b50);
+        mesh.material.color.setHex(event.kind === 'hit' && !event.blast ? cueReady : event.kind === 'aa-fire' ? 0xffe9ac : 0xff9b50);
       }
     }
   }
@@ -689,10 +704,11 @@ export class StrikeView {
       const flight = this.snapshot.missiles?.[i];
       missile.visible = Boolean(flight);
       if (!flight) continue;
-      const seeker = flight.kind === 'seeker';
-      body.color.setHex(seeker ? 0x9aa67f : 0xe9ece4);
+      const { kind } = flight;
+      body.color.setHex(kind === 'seeker' ? 0x9aa67f : kind === 'rocket' ? 0xc9b98f : 0xe9ece4);
+      missile.scale.setScalar(kind === 'rocket' ? 1.5 : 1);
       // Fly on from the snapshot along the missile's heading until the next one arrives.
-      const ahead = (seeker ? seekerFlight.speed : laserFlight.speed) * (tick - this.tick) / SIM_HZ;
+      const ahead = (kind === 'seeker' ? seekerFlight : kind === 'rocket' ? rocketFlight : laserFlight).speed * (tick - this.tick) / SIM_HZ;
       const direction = this.missileDirection.set(...flight.heading);
       missile.position.set(...flight.position).addScaledVector(direction, ahead);
       missile.quaternion.setFromUnitVectors(forward, direction);
@@ -723,8 +739,9 @@ export class StrikeView {
       } else if (now >= effect.until) effect.mesh.visible = false;
       else {
         const progress = 1 - (effect.until - now) / effect.duration;
-        const size = effect.kind === 'aa-fire' ? 3.5 : effect.kind === 'flak-burst' || effect.kind === 'aircraft-hit' ? 6 :
-          effect.kind === 'hit' ? 2.6 : 13;
+        const size = effect.blast ? (effect.blast <= standardBurst ? effect.blast : standardBurst * effect.blast / bombRadius) :
+          effect.kind === 'aa-fire' ? 3.5 : effect.kind === 'flak-burst' || effect.kind === 'aircraft-hit' ? 6 :
+          effect.kind === 'hit' ? 2.6 : standardBurst;
         effect.mesh.scale.setScalar(size * Math.sin(progress * Math.PI));
       }
     }

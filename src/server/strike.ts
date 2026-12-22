@@ -15,10 +15,10 @@ import { laserTerrainDistance, laserWorld, type LaserRay } from '../shared/laser
 import {
   airMarkerHeight, type GlidePose, type MissileFlight, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout,
 } from '../shared/strike.ts';
-import { targetHitDistance, targetHitVolume } from '../shared/target-hit-volume.ts';
+import { targetBlastDistance, targetHitDistance, targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import {
-  bombLanding, bombRadius, glideFlight, gunRange, laserFlight, seekerFlight, shotFlight, standardReach, type CrewMounts,
+  blastRadius, bombLanding, bombRadius, glideFlight, gunRange, laserFlight, rocketFlight, seekerFlight, shotFlight, standardReach, type CrewMounts,
   type CrewReadout, type CrewWeapon, type GunnerReach, type PilotMounts,
   type Weapon,
 } from '../shared/weapons.ts';
@@ -41,10 +41,12 @@ import { RangeObjective, TargetsObjective } from './objectives/targets.ts';
 const acquireLock = Math.cos(radians(8));
 const releaseLock = Math.cos(radians(12));
 
-type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; stats?: RunShot };
+type Drop = StrikeSnapshot['drops'][number] & { aircraftId: string; damage: number; radius: number; stats?: RunShot };
 type Projectile = {
   id: number; from: Vec3; direction: Vec3; speed: number; distance: number; traveled: number; blocked: boolean;
   aircraftId: string; damage: number; effect: 'gun' | 'burst'; station?: 'observer'; stats?: RunShot;
+  /** Explosive rounds burst this wide. */
+  radius: number;
 };
 type Glide = {
   pose: GlidePose; ray: { from: Vec3; heading: Vec3 }; damage: number; expires: number; steersUntil: number; steering: AimCommand; stats?: RunShot;
@@ -263,19 +265,39 @@ export class StrikeRange {
     const payload = Boolean(this.objective.release);
     if (payload && (kind !== 'bomb' || !this.objective.release!(pose.position))) return;
     const mount = mounts[kind];
-    if (weapons[kind] !== null) weapons[kind]--;
     weapons[ready] = tick + mount.cooldown;
+    if (mount.id === 'rocket') {
+      const pair = Math.min(rocketFlight.pair, weapons[kind] ?? rocketFlight.pair);
+      if (weapons[kind] !== null) weapons[kind] -= pair;
+      this.fireRockets(aircraftId, pose, mount, pair, tick);
+      return;
+    }
+    if (weapons[kind] !== null) weapons[kind]--;
 
     const from = mountPosition(pose, mount.position);
     const heading = rotateVector(pose.orientation, 0, 0, -1);
     if (kind === 'gun') {
-      this.fireGun(aircraftId, from, heading, pose, mount.damage, tick, 'gun', undefined, mount.id);
+      this.fireGun(aircraftId, from, heading, pose, mount.damage, tick, 'gun', undefined, mount.id, blastRadius(mount));
     } else {
       const id = this.event(tick, 'drop', aircraftId, from);
       const landing = payload ? { to: [...this.objective.payloadTarget!] as Vec3, ticks: 35 } :
         bombLanding(from, pose.velocity, this.terrain);
       this.drops.push({
-        id, from, to: landing.to, start: tick, impact: tick + landing.ticks, aircraftId, damage: mount.damage, stats: this.stats?.fire(aircraftId, 'pilot', mount.id, id, from, false), ...(payload ? { style: 'payload' as const } : {}),
+        id, from, to: landing.to, start: tick, impact: tick + landing.ticks, aircraftId, damage: mount.damage,
+        radius: blastRadius(mount), stats: this.stats?.fire(aircraftId, 'pilot', mount.id, id, from, false), ...(payload ? { style: 'payload' as const } : {}),
+      });
+    }
+  }
+
+  /** A pair of rockets leaves the pods together, each along the nose. */
+  private fireRockets(aircraftId: string, pose: ShotPose, { id: weapon, position, damage }: PilotMounts['bomb'], count: number, tick: number) {
+    for (let i = 0; i < count; i++) {
+      const from = mountPosition(pose, [position[0] + (i ? -1 : 1) * rocketFlight.spread, position[1], position[2]]);
+      const id = this.event(tick, 'drop', aircraftId, [...from]);
+      this.missiles.set(id, {
+        id, kind: 'rocket', aircraftId, position: from, heading: rotateVector(pose.orientation, 0, 0, -1), damage,
+        expires: tick + rocketFlight.reach / rocketFlight.speed * SIM_HZ,
+        stats: this.stats?.fire(aircraftId, 'pilot', weapon, id, [...from], false),
       });
     }
   }
@@ -287,7 +309,7 @@ export class StrikeRange {
     const id = this.event(this.tick, 'incoming', lead.id, from);
     this.stats?.event('threat', { aircraft: lead.id, source: 'enemy-fire', targetPosition: from });
     this.drops.push({ id, from, to: [...lead.pose.position], start: this.tick, impact: this.tick + 20, aircraftId: lead.id,
-      damage, style: 'enemy' });
+      damage, radius: 0, style: 'enemy' });
   }
 
   private aimRay(pose: ShotPose, mount: AimMount, aim: AimCommand) {
@@ -322,9 +344,11 @@ export class StrikeRange {
     if (mounts[weapon]?.kind !== 'guided') crew.designation = null;
   }
 
-  /** Cancels the gunner's guided missiles in flight, as an aircraft reset or a gunner leaving does. */
+  /** Cancels the gunner's guided missiles in flight, as an aircraft reset or a gunner leaving does. Rockets fly on. */
   cancelCrewShots(aircraftId: string) {
-    for (const [id, missile] of this.missiles) if (missile.aircraftId === aircraftId) this.missiles.delete(id);
+    for (const [id, missile] of this.missiles) {
+      if (missile.aircraftId === aircraftId && missile.kind !== 'rocket') this.missiles.delete(id);
+    }
   }
 
   cancelGlide(aircraftId: string) { this.glides.delete(aircraftId); }
@@ -501,7 +525,7 @@ export class StrikeRange {
 
   /** Fires a round aimed along `aim` from the aircraft `pose`, whose velocity it carries. */
   private fireGun(aircraftId: string, from: Vec3, aim: Vec3, pose: ShotPose, damage: number, tick: number,
-    effect: Projectile['effect'], station?: 'observer', weapon: WeaponId = 'fixed-gun') {
+    effect: Projectile['effect'], station?: 'observer', weapon: WeaponId = 'fixed-gun', radius = 0) {
     const range = gunRange[station ?? 'pilot'];
     const direction: Vec3 = [0, 0, 0];
     const speed = shotFlight(aim[0], aim[1], aim[2], pose.velocity, direction);
@@ -509,7 +533,7 @@ export class StrikeRange {
     const blocked = this.terrain.segmentBlocked(from, end, end);
     const distance = blocked ? Math.hypot(end[0]-from[0], end[1]-from[1], end[2]-from[2]) : range;
     const id = this.event(tick, effect, aircraftId, from, end, station, undefined, pose.tick ?? tick, speed);
-    this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction, speed, distance, traveled: 0, blocked,
+    this.projectiles.push({ id, aircraftId, damage, effect, station, from, direction, speed, distance, traveled: 0, blocked, radius,
       stats: this.stats?.fire(aircraftId, station ?? 'pilot', weapon, id, from, true) });
   }
 
@@ -521,6 +545,19 @@ export class StrikeRange {
     const { kind, health } = target.definition;
     const shielded = kind === 'bunker' || kind === 'armored';
     return shielded && armorUp(target.health, health) ? Math.max(1, Math.round(shot.damage * outerArmor)) : shot.damage;
+  }
+
+  /** Whether a burst at `point` reaches a target's hull. */
+  private inBlast(target: Target, point: Vec3, radius: number) {
+    return targetBlastDistance(targetHitVolume(target.definition, this.airTargets), target.position, point) <= radius;
+  }
+
+  /** An explosive round hurts what stands within its burst, besides the target it struck. */
+  private burstRound(shot: Projectile, point: Vec3, struck: Target | undefined, tick: number) {
+    for (const target of this.targets) {
+      if (target === struck || !target.health || target.active === false || !this.inBlast(target, point, shot.radius)) continue;
+      this.damage(target, this.projectileDamage(target, shot), shot.aircraftId, tick, shot.station, undefined, shot.id, shot.stats);
+    }
   }
 
   private stepProjectiles(tick: number) {
@@ -538,11 +575,14 @@ export class StrikeRange {
         }
       }
       if (hit) {
-        this.damage(hit, this.projectileDamage(hit, shot), shot.aircraftId, tick, shot.station,
-          alongShot(shot.from, shot.direction, distance), shot.id, shot.stats);
+        const point = alongShot(shot.from, shot.direction, distance);
+        this.damage(hit, this.projectileDamage(hit, shot), shot.aircraftId, tick, shot.station, point, shot.id, shot.stats, shot.radius);
+        if (shot.radius) this.burstRound(shot, point, hit, tick);
       }
       if (!hit && shot.blocked && end >= shot.distance) {
-        this.event(tick, 'impact', shot.aircraftId, alongShot(shot.from, shot.direction, end), undefined, shot.station, shot.id);
+        const point = alongShot(shot.from, shot.direction, end);
+        this.event(tick, 'impact', shot.aircraftId, point, undefined, shot.station, shot.id, undefined, undefined, shot.radius);
+        if (shot.radius) this.burstRound(shot, point, undefined, tick);
       }
       if (hit || end >= shot.distance) this.projectiles.splice(i, 1);
       else {
@@ -610,7 +650,7 @@ export class StrikeRange {
 
   /**
    * Laser missiles turn toward their designator's dot, if it is still held, and fly on straight if not. Seekers
-   * turn toward their target while it lives.
+   * turn toward their target while it lives. Rockets fly straight.
    */
   private stepMissiles(tick: number) {
     for (const [id, missile] of this.missiles) {
@@ -619,10 +659,10 @@ export class StrikeRange {
         continue;
       }
       const { position, heading, target } = missile;
-      const flight = missile.kind === 'seeker' ? seekerFlight : laserFlight;
-      const turn = flight.turnRate * STEP;
-      const distance = flight.speed * STEP;
-      const goal = missile.kind === 'laser' ? this.designatorSpot(missile.aircraftId) :
+      const { turnRate, speed } = missile.kind === 'rocket' ? unguided : missile.kind === 'seeker' ? seekerFlight : laserFlight;
+      const turn = turnRate * STEP;
+      const distance = speed * STEP;
+      const goal = missile.kind === 'rocket' ? undefined : missile.kind === 'laser' ? this.designatorSpot(missile.aircraftId) :
         target?.health && target.active !== false ? this.aimPoint(target) : undefined;
       if (goal) steerToward(heading, goal[0] - position[0], goal[1] - position[1], goal[2] - position[2], turn);
       for (let axis = 0; axis < 3; axis++) this.end[axis] = position[axis] + heading[axis] * distance;
@@ -647,14 +687,17 @@ export class StrikeRange {
   private impactMissile(missile: Missile, point: Vec3, struck: Target | undefined, tick: number) {
     const { aircraftId, id } = missile;
     this.missiles.delete(id);
-    this.event(tick, 'impact', aircraftId, point, undefined, 'observer', id);
-    const radius = missile.kind === 'seeker' ? seekerFlight.radius : laserFlight.radius;
+    const rocket = missile.kind === 'rocket';
+    const station = rocket ? undefined : 'observer';
+    const radius = rocket ? rocketFlight.radius : missile.kind === 'seeker' ? seekerFlight.radius : laserFlight.radius;
+    this.event(tick, 'impact', aircraftId, point, undefined, station, id, undefined, undefined, rocket ? radius : 0);
     for (const target of this.targets) {
       if (!target.health || target.active === false) continue;
       const [x, y, z] = target.position;
       const air = this.airTargets || target.definition.kind === 'air';
-      if (target === struck || Math.hypot(x - point[0], y + (air ? 0 : 2) - point[1], z - point[2]) <= radius) {
-        this.damage(target, missileDamage(missile, target), aircraftId, tick, 'observer', undefined, id, missile.stats);
+      if (target === struck || (rocket ? this.inBlast(target, point, radius) :
+        Math.hypot(x - point[0], y + (air ? 0 : 2) - point[1], z - point[2]) <= radius)) {
+        this.damage(target, missileDamage(missile, target), aircraftId, tick, station, undefined, id, missile.stats);
       }
     }
     if (missile.stats) this.stats?.impact(missile.stats, point);
@@ -691,20 +734,20 @@ export class StrikeRange {
   }
 
   private event(tick: number, kind: StrikeEvent['kind'], aircraftId: string, position: Vec3, end?: Vec3, station?: 'observer', shot?: number,
-    fired?: number, speed?: number) {
+    fired?: number, speed?: number, blast = 0) {
     const id = ++this.nextId;
     this.events.push({ id, tick, kind, aircraftId, position, ...(station ? { station } : {}), ...(end ? { end } : {}), ...(shot ? { shot } : {}),
-      ...(fired !== undefined ? { fired, speed } : {}) });
+      ...(fired !== undefined ? { fired, speed } : {}), ...(blast ? { blast } : {}) });
     return id;
   }
 
   private damage(target: Target, amount: number, aircraftId: string, tick: number, station?: 'observer',
-    point = this.aimPoint(target), shot?: number, stats?: RunShot) {
+    point = this.aimPoint(target), shot?: number, stats?: RunShot, blast = 0) {
     if (!target.health || target.active === false || this.finished) return;
     target.health = Math.max(0, target.health - amount);
     if (stats) this.stats?.hit(stats, point);
     if (target.health) {
-      this.event(tick, 'hit', aircraftId, point, undefined, station, shot);
+      this.event(tick, 'hit', aircraftId, point, undefined, station, shot, undefined, undefined, blast);
       return;
     }
     if (stats && this.stats) {
@@ -767,11 +810,12 @@ export class StrikeRange {
         this.event(tick, 'impact', drop.aircraftId, drop.to);
         continue;
       }
-      this.event(tick, 'impact', drop.aircraftId, drop.to);
+      this.event(tick, 'impact', drop.aircraftId, drop.to, undefined, undefined, undefined, undefined, undefined,
+        drop.radius === bombRadius ? 0 : drop.radius);
       for (const target of this.targets) {
         if (target.definition.kind === 'air') continue;
         const [x, , z] = target.position;
-        if (Math.hypot(x - drop.to[0], z - drop.to[2]) <= bombRadius) {
+        if (Math.hypot(x - drop.to[0], z - drop.to[2]) <= drop.radius) {
           this.damage(target, drop.damage, drop.aircraftId, tick, undefined, undefined, undefined, drop.stats);
         }
       }
@@ -799,7 +843,7 @@ export class StrikeRange {
       ...objective,
       ...(this.antiAir ? { aircraftLosses: this.aircraftLosses } : {}),
       ...(flak?.length ? { flak: flak.map(({ from, to, start, impact }) => ({ from, to, start, impact })) } : {}),
-      drops: this.drops.map(({ aircraftId, damage, stats, ...drop }) => drop), events: this.events.slice(),
+      drops: this.drops.map(({ aircraftId, damage, radius, stats, ...drop }) => drop), events: this.events.slice(),
       ...(this.glides.size ? { glides: [...this.glides.values()].map(({ pose }) =>
         ({ ...pose, position: [...pose.position] as Vec3 })) } : {}),
       ...(this.missiles.size ? { missiles: [...this.missiles.values()].map(({ id, kind, aircraftId, position, heading }) =>
@@ -808,9 +852,18 @@ export class StrikeRange {
   }
 }
 
-/** A Seeker is soft against armor and bunkers, so they stay the laser missile's and glide bomb's job (ADR 63). */
+/** A rocket's flight, in the terms of the guided missiles. */
+const unguided = { turnRate: 0, speed: rocketFlight.speed };
+
+/**
+ * A Seeker is soft against armor and bunkers, so they stay the laser missile's and glide bomb's job (ADR 63). A
+ * bunker's armor halves rockets as it does gun rounds, so it takes two pairs (ADR 64).
+ */
 function missileDamage(missile: Missile, target: Target) {
-  const kind = target.definition.kind;
+  const { kind, health } = target.definition;
+  if (missile.kind === 'rocket') {
+    return kind === 'bunker' && armorUp(target.health, health) ? Math.round(missile.damage * outerArmor) : missile.damage;
+  }
   return missile.kind === 'seeker' && (kind === 'armored' || kind === 'bunker')
     ? Math.max(1, Math.round(missile.damage * seekerFlight.soft)) : missile.damage;
 }

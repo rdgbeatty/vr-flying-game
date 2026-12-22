@@ -4,6 +4,7 @@ import {
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
+import { rocketFlight } from '../shared/weapons.ts';
 import { pilotGun } from './geometry.ts';
 import {
   bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
@@ -50,6 +51,24 @@ helicopter.add(tailBoom);
 // The pilot's chin gun, below the gunner's nose turret.
 pilotGun(helicopter, aircraftDefinitions.helicopter.weaponMounts.gun.position, 0.85,
   { scale: [0.13, 0.11, 0.40], material: charcoal });
+// Stub wings with a rocket pod under each tip, where the pilot's rockets leave from (ADR 64). They keep to the
+// airframe's own colours, so they merge into its draw calls.
+const stores = new Kit();
+const { position: launch } = aircraftDefinitions.helicopter.weaponMounts.bomb;
+const podLength = 1.5;
+stores.add(slab(rocketFlight.spread * 2, 0.62, 0.09, 0.03, 0.012), olive, [0, launch[1] + 0.27, launch[2] + 0.85], [Math.PI / 2, 0, 0]);
+for (const side of [-1, 1]) {
+  const x = side * rocketFlight.spread;
+  stores.add(new CylinderGeometry(0.19, 0.19, podLength, 12).rotateX(Math.PI / 2), charcoal, [x, launch[1], launch[2] + podLength / 2]);
+  stores.add(new CylinderGeometry(0.19, 0.08, 0.28, 12).rotateX(Math.PI / 2), charcoal, [x, launch[1], launch[2] + podLength + 0.14]);
+  // Four tube mouths in the front face, a hand's breadth ahead of it.
+  for (let tube = 0; tube < 4; tube++) {
+    const angle = Math.PI / 4 + tube * Math.PI / 2;
+    stores.add(new CylinderGeometry(0.06, 0.06, 0.05, 8).rotateX(Math.PI / 2), olive,
+      [x + Math.cos(angle) * 0.095, launch[1] + Math.sin(angle) * 0.095, launch[2] - 0.01]);
+  }
+}
+stores.build(helicopter);
 for (const side of [-1, 1]) {
   const x = side * 0.92;
   helicopter.add(tube('Landing skid', [[x, -1.14, 1.30], [x, -1.14, -1.64], [x, -0.94, -2.06]], 0.083, charcoal));
