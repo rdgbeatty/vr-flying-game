@@ -1,9 +1,10 @@
+import type { aaTuning } from './theater/damage.ts';
 import type { TheaterData, UnitKind } from './theater/types.ts';
 import { practiceTheater } from './theater/practice.ts';
-import { closeSupport } from './theater/close-support.ts';
-import { searchTheater } from './theater/search.ts';
-import { northFieldRaid, theaterStrike } from './theater/theater-strike.ts';
-import { valleyRun } from './theater/valley-run.ts';
+import { closeSupport, veteranCloseSupport } from './theater/close-support.ts';
+import { searchTheater, veteranSearch } from './theater/search.ts';
+import { northFieldRaid, theaterStrike, veteranNorthFieldRaid, veteranTheaterStrike } from './theater/theater-strike.ts';
+import { valleyRun, veteranValleyRun } from './theater/valley-run.ts';
 import { aircraftCapabilities, aircraftDefinitions, type Archetype } from '../aircraft.ts';
 import type { Vec3 } from '../flight-math.ts';
 import type { MapId } from '../maps.ts';
@@ -11,10 +12,10 @@ import { formatTime, type ChallengeRule, type RewardBucket } from '../rewards.ts
 import { weapons, type WeaponId } from '../weapons.ts';
 import { defenseApproach, defenseDrones } from './defense.ts';
 import { escortApproach, escortRoute, islandEscortTheater } from './escort.ts';
-import { coastEscortTheater } from './theater/coast-escort.ts';
-import { interdictionTheater } from './theater/interdiction.ts';
-import { interceptTheater } from './theater/intercept.ts';
-import { supplyRunTheater } from './theater/supply-run.ts';
+import { coastEscortTheater, veteranCoastEscort } from './theater/coast-escort.ts';
+import { interdictionTheater, veteranInterdiction } from './theater/interdiction.ts';
+import { interceptTheater, veteranIntercept } from './theater/intercept.ts';
+import { supplyRunTheater, veteranSupplyRun } from './theater/supply-run.ts';
 import { outerTargets } from './outer-island.ts';
 import { crewApproach, rangeApproach, rangeMarkerHeight, rangeTargets } from './range.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.ts';
@@ -33,7 +34,7 @@ export interface MissionTarget {
   points: number;
   kind?: UnitKind;
   /** Drawn as this model instead of the kind's. Only the bomber changes the hit volume. */
-  model?: 'bomber' | 'parked';
+  model?: 'bomber' | 'parked' | 'heavy-flak' | 'mobile-flak' | 'armored-truck' | 'hardened-bunker';
 }
 
 /** Starting rounds for a pilot weapon: a full mount, none, unlimited, or an exact count. */
@@ -67,6 +68,10 @@ export interface MissionDefinition<Id extends string = Activity> {
   followsLead?: true;
   /** The mission's rule: AA marks a theater mission, with lives and AA fire; `drones` and `armor` name the rest. */
   intensity?: 'drones' | 'armor' | 'aa';
+  /** The mission's AA fire and lives. Standard by default. */
+  aa?: keyof typeof aaTuning;
+  /** The harder version of this Standard mission, which `after` names. It sits beside it on the place page (ADR 64). */
+  veteran?: Id;
   /** Repeats waves for score and never completes. */
   endless?: true;
 }
@@ -81,8 +86,8 @@ const clear = (credits: number): RewardBucket => ({ kind: 'clear', credits });
 const objective = (amounts: Record<string, number>): RewardBucket => ({ kind: 'objective', amounts });
 /** Interim theater rewards (task 9.10 reviews them): a full Theater strike pays about three times the Outer Island strike. */
 /** Search pays for real vehicles only; decoys are hidden too but pay nothing. */
-const searchKills: RewardBucket = { kind: 'kills',
-  perTarget: Object.fromEntries(searchTheater.units.filter(unit => unit.group.endsWith('-real')).map(unit => [unit.id, 25])) };
+const realVehicles = (data: TheaterData, credits: number): RewardBucket => ({ kind: 'kills',
+  perTarget: Object.fromEntries(data.units.filter(unit => unit.group.endsWith('-real')).map(unit => [unit.id, credits])) });
 const theater = (data: TheaterData) => ({ map: 'hollow-coast' as const, objective: 'scripted' as const, theater: data,
   targets: data.units, markerHeight: 5, loadout: { gun: 'full' as const, bomb: 'full' as const }, maxAircraft: 2,
   needs: { weapon: true as const }, intensity: 'aa' as const });
@@ -203,7 +208,7 @@ export const missions = {
   },
   search: {
     label: 'Search', after: 'theater-strike',
-    rewards: [searchKills, objective({ town: 50, needles: 50, run: 50 }), clear(80),
+    rewards: [realVehicles(searchTheater, 25), objective({ town: 50, needles: 50, run: 50 }), clear(80),
       destroyAll('aa', 'Every AA gun', 'town-aa', 'needles-aa', 'run-aa'), noLosses, ...under(780)],
     ...theater(searchTheater),
     spawn: { position: [-300, 300, 2800], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-250, 150, 2300] },
@@ -245,6 +250,71 @@ export const missions = {
     spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },
     maxAircraft: 2, needs: { rotary: true }, needsPilot: true, intensity: 'aa',
   },
+  // Veteran missions (ADR 64): Hollow Coast again, once its Standard mission is complete, with the enemies of
+  // `theater/places.ts`. Their pay is set so that 85–90% of all the credits in the game buys everything in the shop.
+  'veteran-theater-strike': {
+    label: 'Veteran Theater strike', after: 'theater-strike', veteran: 'theater-strike', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ depot: 35, table: 40, yards: 15 }), clear(20),
+      bonus('yards', 'Millbridge yards too', 'yards'), noLosses, ...under(780)],
+    ...theater(veteranTheaterStrike),
+    spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
+  },
+  'veteran-north-field-raid': {
+    label: 'Veteran North Field raid', after: 'north-field-raid', veteran: 'north-field-raid', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ airfield: 60, needles: 20 }), clear(25),
+      destroyAll('all', 'Every target and gun'), noLosses, ...under(780)],
+    ...theater(veteranNorthFieldRaid),
+    spawn: { position: [-3500, 450, -600], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-3500, 300, -500] },
+  },
+  'veteran-valley-run': {
+    label: 'Veteran Valley run', after: 'valley-run', veteran: 'valley-run', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ unseen: 30, posts: 20, relay: 35, home: 10 }), clear(20),
+      bonus('ghost', 'Unseen, with every post', 'unseen', 'posts'), challenge('no-service', 'No stop to rearm', { kind: 'service' }), noLosses],
+    ...theater(veteranValleyRun),
+    spawn: { position: [-4200, 160, 4300], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-4110, 60, 3500] },
+  },
+  'veteran-close-support': {
+    label: 'Veteran Close air support', after: 'close-support', veteran: 'close-support', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ waves: 50, fort: 25, guns: 20 }), clear(20),
+      keep('fort', 'Fort above 80%', 0.8), destroyAll('guns', 'Every AA gun', 'guns'), noLosses],
+    ...theater(veteranCloseSupport),
+    spawn: { position: [-600, 320, 3500], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-600, 130, 2950] },
+  },
+  'veteran-search': {
+    label: 'Veteran Search', after: 'search', veteran: 'search', aa: 'veteran',
+    rewards: [realVehicles(veteranSearch, 2), objective({ town: 25, needles: 30, run: 30 }), clear(25),
+      destroyAll('aa', 'Every AA gun', 'town-aa', 'needles-aa', 'run-aa'), noLosses, ...under(840)],
+    ...theater(veteranSearch),
+    spawn: { position: [-300, 300, 2800], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-250, 150, 2300] },
+  },
+  'veteran-coast-escort': {
+    label: 'Veteran Coast escort', after: 'coast-escort', veteran: 'coast-escort', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ rescued: 75 }), clear(30),
+      keep('convoy', 'Convoy above 75%', 0.75), destroyAll('guns', 'Every AA gun', 'guns'), noLosses],
+    ...theater(veteranCoastEscort), needs: {}, needsPilot: true,
+    spawn: { position: [-4175, 180, 3820], rotaryPosition: [-4110, 65, 3310], heading: 0, spacing: [45, 0, 0] },
+  },
+  'veteran-interdiction': {
+    label: 'Veteran Convoy interdiction', after: 'interdiction', veteran: 'interdiction', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ stopped: 75 }), clear(30),
+      destroyAll('aa', 'Every AA gun', 'aa'), noLosses, ...under(750)],
+    ...theater(veteranInterdiction), needs: {}, needsPilot: true,
+    spawn: { position: [1750, 230, 2450], heading: 0, spacing: [45, 0, 0] },
+  },
+  'veteran-intercept': {
+    label: 'Veteran Intercept', after: 'intercept', veteran: 'intercept', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ 'wave-1': 20, 'wave-2': 20, 'wave-3': 20, 'wave-4': 20 }), clear(25),
+      keep('field', 'Gull Field untouched', 1), destroyAll('guns', 'Every AA gun', 'guns'), noLosses],
+    ...theater(veteranIntercept), needs: {}, needsPilot: true, loadout: { gun: 'full', bomb: 'none' },
+    spawn: { position: [-4200, 95, 3300], heading: 0, spacing: [45, 0, 0] },
+  },
+  'veteran-supply-run': {
+    label: 'Veteran Supply run', after: 'supply-run', veteran: 'supply-run', aa: 'veteran',
+    rewards: [kills(2, 10), objective({ ridge: 10, gorge: 25, watch: 25, gull: 10, millbridge: 25 }), clear(25),
+      destroyAll('aa', 'Every AA gun'), noLosses, ...under(840)],
+    ...theater(veteranSupplyRun), needs: { rotary: true }, needsPilot: true,
+    spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },
+  },
   'runtime-practice': {
     label: 'Theater runtime practice', practice: true, rewards: [],
     map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
@@ -256,6 +326,9 @@ export type Activity = keyof typeof missions;
 export const activities: readonly Activity[] = Object.keys(missions) as Activity[];
 
 export const mission = (id: Activity): MissionDefinition => missions[id];
+
+/** The Standard mission this one is or is a Veteran version of, for rules they share such as the valley run's rim. */
+export const standardMission = (id: Activity): Activity => mission(id).veteran ?? id;
 
 /** Every mission that must be completed to open this one. */
 export function missionsBefore(id: Activity): readonly Activity[] {

@@ -23,17 +23,17 @@ import {
   type Weapon,
 } from '../shared/weapons.ts';
 import { practiceScript, type MissionScript } from './mission-runtime/script.ts';
-import { closeSupportScript } from './mission-runtime/scripts/close-support.ts';
+import { closeSupportScript, veteranCloseSupportScript } from './mission-runtime/scripts/close-support.ts';
 import { searchScript } from './mission-runtime/scripts/search.ts';
-import { northFieldRaidScript, theaterStrikeScript } from './mission-runtime/scripts/theater-strike.ts';
+import { northFieldRaidScript, theaterStrikeScript, veteranNorthFieldRaidScript, veteranTheaterStrikeScript } from './mission-runtime/scripts/theater-strike.ts';
 import { valleyRunScript } from './mission-runtime/scripts/valley-run.ts';
 import { AntiAir, type AATarget } from './mission-runtime/anti-air.ts';
 import { DefenseObjective } from './objectives/defense.ts';
 import { islandEscortScript } from './mission-runtime/scripts/escort.ts';
-import { coastEscortScript } from './mission-runtime/scripts/coast-escort.ts';
+import { coastEscortScript, veteranCoastEscortScript } from './mission-runtime/scripts/coast-escort.ts';
 import { interdictionScript } from './mission-runtime/scripts/interdiction.ts';
-import { interceptScript } from './mission-runtime/scripts/intercept.ts';
-import { supplyRunScript } from './mission-runtime/scripts/supply-run.ts';
+import { interceptScript, veteranInterceptScript } from './mission-runtime/scripts/intercept.ts';
+import { supplyRunScript, veteranSupplyRunScript } from './mission-runtime/scripts/supply-run.ts';
 import type { Objective, ObjectiveHost, Target } from './objectives/objective.ts';
 import { ScriptedObjective, type HealthCursor } from './objectives/scripted.ts';
 import { RangeObjective, TargetsObjective } from './objectives/targets.ts';
@@ -98,6 +98,11 @@ const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = {
   interdiction: interdictionScript,
   intercept: interceptScript,
   'supply-run': supplyRunScript,
+  // Veteran missions (ADR 64). Valley run, Search and interdiction keep their Standard rules over their own data.
+  'veteran-theater-strike': veteranTheaterStrikeScript, 'veteran-north-field-raid': veteranNorthFieldRaidScript,
+  'veteran-valley-run': valleyRunScript, 'veteran-close-support': veteranCloseSupportScript, 'veteran-search': searchScript,
+  'veteran-coast-escort': veteranCoastEscortScript, 'veteran-interdiction': interdictionScript,
+  'veteran-intercept': veteranInterceptScript, 'veteran-supply-run': veteranSupplyRunScript,
 };
 
 function createObjective(activity: StrikeActivity, definition: MissionDefinition, host: ObjectiveHost,
@@ -159,8 +164,9 @@ export class StrikeRange {
     this.activity = activity;
     this.run = run;
     this.definition = mission(activity);
-    this.lossLimit = aaTuning.standard.lossLimit;
-    if (this.definition.intensity === 'aa') this.antiAir = new AntiAir(terrain, aaTuning.standard,
+    const tuning = aaTuning[this.definition.aa ?? 'standard'];
+    this.lossLimit = tuning.lossLimit;
+    if (this.definition.intensity === 'aa') this.antiAir = new AntiAir(terrain, tuning,
       (tick, kind, aircraft, position, end, damage) => {
         this.event(tick, kind, aircraft, position, end);
         if (kind === 'aa-fire') this.stats?.event('threat', { aircraft, source: 'flak', targetPosition: position });
@@ -746,6 +752,8 @@ export class StrikeRange {
   private damage(target: Target, amount: number, aircraftId: string, tick: number, station?: 'observer',
     point = this.aimPoint(target), shot?: number, stats?: RunShot, blast = 0) {
     if (!target.health || target.active === false || this.finished) return;
+    // A hardened bunker loses at most half its health to one hit, so any bomb or missile needs a second (ADR 64).
+    if (target.definition.model === 'hardened-bunker') amount = Math.min(amount, target.definition.health / 2);
     target.health = Math.max(0, target.health - amount);
     if (stats) this.stats?.hit(stats, point);
     if (target.health) {

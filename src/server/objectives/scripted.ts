@@ -13,6 +13,8 @@ export interface HealthCursor { run?: number; health: number[] }
 const sightHeight = 2.5;
 /** Faster than this, a grounded aircraft is still rolling and has not landed. */
 const landedSpeed = 3;
+/** Ticks a mobile AA vehicle needs to set up after it stops, before it can fire. */
+const setUpTicks = 45;
 
 interface AssetState {
   readonly definition: Asset;
@@ -239,8 +241,11 @@ export class ScriptedObjective implements Objective, MissionApi {
         if (!target.health) continue;
         const unit = this.data.units[i];
         const { kind } = unit.behavior;
-        if (kind === 'aa') this.host.fireAA?.(target, step.tick);
-        else if (kind !== 'hold') this.progressByUnit[i] = this.motions[i](this.tick - group.spawned, target.position);
+        const [x, , z] = target.position;
+        if (kind !== 'aa' && kind !== 'hold') this.progressByUnit[i] = this.motions[i](this.tick - group.spawned, target.position);
+        if (kind === 'mobile' && (target.position[0] !== x || target.position[2] !== z)) target.nextShot = step.tick + setUpTicks;
+        // The muzzle flash gives a hidden gun away.
+        if ((kind === 'aa' || kind === 'mobile') && this.host.fireAA?.(target, step.tick) && unit.hidden) this.reveal(i);
         if (unit.attack) this.attack(target, unit.attack);
         if (unit.droneFire && this.lead && step.tick >= target.nextShot) {
           const [x, y, z] = this.lead.position;

@@ -4,21 +4,23 @@ import { approachSpawn } from '../src/server/aircraft-recovery.ts';
 import type { CrewAircraft, ObjectiveHost, Target } from '../src/server/objectives/objective.ts';
 import { ScriptedObjective } from '../src/server/objectives/scripted.ts';
 import type { MissionScript } from '../src/server/mission-runtime/script.ts';
-import { closeSupportScript } from '../src/server/mission-runtime/scripts/close-support.ts';
-import { coastEscortScript } from '../src/server/mission-runtime/scripts/coast-escort.ts';
-import { interceptScript } from '../src/server/mission-runtime/scripts/intercept.ts';
+import { closeSupportScript, veteranCloseSupportScript } from '../src/server/mission-runtime/scripts/close-support.ts';
+import { coastEscortScript, veteranCoastEscortScript } from '../src/server/mission-runtime/scripts/coast-escort.ts';
+import { interceptScript, veteranInterceptScript } from '../src/server/mission-runtime/scripts/intercept.ts';
 import { interdictionScript } from '../src/server/mission-runtime/scripts/interdiction.ts';
 import { searchScript } from '../src/server/mission-runtime/scripts/search.ts';
-import { supplyRunScript } from '../src/server/mission-runtime/scripts/supply-run.ts';
-import { northFieldRaidScript, strikeScript, theaterStrikeScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
+import { supplyRunScript, veteranSupplyRunScript } from '../src/server/mission-runtime/scripts/supply-run.ts';
+import {
+  northFieldRaidScript, strikeScript, theaterStrikeScript, veteranNorthFieldRaidScript, veteranTheaterStrikeScript,
+} from '../src/server/mission-runtime/scripts/theater-strike.ts';
 import { valleyRunScript } from '../src/server/mission-runtime/scripts/valley-run.ts';
 import { aircraftDefinitions, type Archetype } from '../src/shared/aircraft.ts';
 import { SIM_HZ } from '../src/shared/flight.ts';
 import type { Vec3 } from '../src/shared/flight-math.ts';
 import type { FlightState } from '../src/shared/flight-state.ts';
 import { maps } from '../src/shared/maps.ts';
-import { mission, type Activity } from '../src/shared/missions/catalog.ts';
-import { aaRangeMetres } from '../src/shared/missions/theater/damage.ts';
+import { mission, standardMission, type Activity } from '../src/shared/missions/catalog.ts';
+import { flakGun } from '../src/shared/missions/theater/damage.ts';
 import { interdictionColumns, interdictionLeadCount } from '../src/shared/missions/theater/interdiction.ts';
 import { playtestLayout, strikeMission, type StrikeMission } from '../src/shared/missions/theater/theater-strike.ts';
 import type { TheaterData, UnitKind } from '../src/shared/missions/theater/types.ts';
@@ -94,7 +96,7 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
   const definition = mission(id);
   const run = harness(data, script);
   // At cruise speed.
-  const archetype = timedIn[id]!;
+  const archetype = timedIn[standardMission(id)]!;
   const config = aircraftDefinitions[archetype];
   const rotary = config.model === 'rotary-wing';
   const spawn = { id: 'blue', archetype,
@@ -116,12 +118,12 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
       position[2] += (to[2] - position[2]) / distance * speed;
     }
     const ground = heightAt(position[0], position[2]);
-    position[1] = id === 'valley-run' && run.stage().startsWith('run') ? Math.min(ground + 150, slotRim(position[0], position[2]) - 30) :
+    position[1] = standardMission(id) === 'valley-run' && run.stage().startsWith('run') ? Math.min(ground + 150, slotRim(position[0], position[2]) - 30) :
       ground + 150;
     return distance;
   };
-  const gunNear = () => data.units.some((unit, i) => unit.behavior.kind === 'aa' && run.objective.unitAlive(i) &&
-    distanceTo(run.targets[i].position) < aaRangeMetres);
+  const gunNear = () => data.units.some((unit, i) => run.objective.unitAlive(i) &&
+    distanceTo(run.targets[i].position) < (flakGun(unit)?.range ?? 0));
   for (let tick = 0; tick < 60 * 60 * SIM_HZ && !run.result.complete && !run.objective.failed && !options.until?.(run); tick++) {
     landed = false;
     if (lost > 0) {
@@ -155,7 +157,7 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
           position[0] = respawn.position[0];
           position[2] = respawn.position[2];
           lost = 5 * SIM_HZ;
-        } else if ((dwell += 1 / SIM_HZ) >= killSeconds[data.units[target].kind] * crew.station) {
+        } else if ((dwell += 1 / SIM_HZ) >= killSeconds[data.units[target].kind] * (data.units[target].model === 'hardened-bunker' ? 1.5 : 1) * crew.station) {
           dwell = 0;
           load -= data.units[target].health;
           run.targets[target].health = 0;
@@ -208,7 +210,7 @@ function searchSweep() {
 }
 
 /** What the playtest crew engages in each mission, and how. Guns and bonus sites count: they shot everything. */
-const missions: [Activity, MissionScript, Options][] = [
+const standard: [Activity, MissionScript, Options][] = [
   ['theater-strike', theaterStrikeScript, { losses: 1 }],
   ['north-field-raid', northFieldRaidScript, { losses: 1 }],
   ['valley-run', valleyRunScript, { wanted: (run, i) => {
@@ -228,8 +230,22 @@ const missions: [Activity, MissionScript, Options][] = [
   ['supply-run', supplyRunScript, { landSeconds: 40, wanted: () => false }],
 ];
 
+/** Each Veteran mission (ADR 64) as its Standard one is flown. Its crew has bought the upgrades but loses the aircraft as often. */
+const veteranScripts: Partial<Record<Activity, MissionScript>> = {
+  'theater-strike': veteranTheaterStrikeScript, 'north-field-raid': veteranNorthFieldRaidScript,
+  'close-support': veteranCloseSupportScript, 'coast-escort': veteranCoastEscortScript, intercept: veteranInterceptScript,
+  'supply-run': veteranSupplyRunScript,
+};
+const veteran = standard.map(([id, script, options]): [Activity, MissionScript, Options] => [`veteran-${id}` as Activity, veteranScripts[id] ?? script,
+  id === 'search' ? { ...options, explore: searchSweep() } :
+  // The roadside guns are a challenge, and leaving the convoy to hunt them all loses it.
+  id === 'coast-escort' ? { wanted: (run, i) => groupOf(run.data, i) !== 'guns' } :
+  // The crew has to silence the gun above the bench before it can land there.
+  id === 'supply-run' ? { ...options, losses: 1, wanted: (run, i) => run.data.units[i].model === 'heavy-flak' } : options]);
+const missions = [...standard, ...veteran];
+
 /** The Valley run is a Swift's dash up the Slot, so it runs a minute short of the owner's 10. */
-const shortest: Partial<Record<Activity, number>> = { 'valley-run': 8.5 };
+const shortest: Partial<Record<Activity, number>> = { 'valley-run': 8.5, 'veteran-valley-run': 8.5 };
 
 for (const [id, script, options] of missions) {
   test(`the playtest crew completes ${id} in 10 to 15 minutes`, t => {

@@ -40,6 +40,17 @@ The glare shield strip, the gunner's display and the turret sight count the targ
 - **Intercept.** Stop four waves of bombers and escort drones before the bombers reach Gull Field. Each bomber that gets through damages the airfield.
 - **Supply run.** Fly a helicopter from Pad Seven to Gorge bench, East Millbridge field, Watch Hill, Gull Field and Ridge Strip. Settle on the ground for five continuous seconds at each site and finish all five within 18 minutes.
 
+### Veteran missions
+
+Completing a Hollow Coast mission opens its **Veteran** version, beside it on the Mission page. The goal is the same, but the layout changes, the flak fires faster and hits harder, and you meet new enemies. The mission still ends on the third loss. [ADR 64](../adr/64-progression-and-economy.md)
+
+- **Heavy flak** reaches 1,100 m and has its own, larger ring on the map. The **Laser range** upgrade outranges it. Otherwise use the terrain to get close.
+- **Mobile flak** drives along a road, parks and then fires. Hit it while it drives.
+- **Hidden flak** is not on the map until it first fires.
+- **Armored trucks** take one laser missile. A **hardened bunker** takes two bombs or missiles.
+
+To see them without flak on all sides, fly **Theater runtime practice** to the proving ground beside the runway.
+
 ## Strike Squadron
 
 Start a practice game, choose **Strike mission** and a **Trainer**, and have the second player join in their own trainer. The guest selects **Ready** and the host launches. Each aircraft starts lined up with a row of two range robots. Destroy all four for a shared score of 500 points. Gold diamonds mark live targets, bars show their health, and a green sight flash confirms your hits. The bomb's landing ring turns green when a live target is in its game blast zone.

@@ -14,7 +14,7 @@
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 Swift's repeater live (protocol 29) |
-| [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Interviewed 21 December; briefs [10.9.1–10.9.6](#1091-one-difficulty) done (protocol 38), [10.9.7](#1097-new-enemies) and [10.9.8](#1098-veteran-missions) open |
+| [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Interviewed 21 December; briefs [10.9.1–10.9.8](#1091-one-difficulty) done (protocol 39) |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Live (protocol 30) |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
@@ -819,6 +819,15 @@ These are unlocks, so the progression interview prices and gates them:
   - The server benchmarks report step time and the worst snapshot size.
   - IWER screenshots show each model, and draw calls are reported.
 
+**Done, 21 December** (protocol 39, with 10.9.8).
+
+- **In the code.** The guns are `flakGuns` in `src/shared/missions/theater/damage.ts`. The presets that missions use, such as `heavyFlak` and `mobileFlak(route, stops)`, are in `places.ts`. A mobile gun has the new `mobile` behaviour.
+- **To see them.** In `runtime-practice`, fly to the proving ground beside the runway. All five stand there.
+- **Checks.** `tests/veteran.test.ts` covers range, movement, reveal and health.
+- **Server cost.** `Room.step` takes 0.05 ms at the 95th percentile in `runtime-practice`, and the largest snapshot is 6.7 KB.
+- **Draw calls.** 162–168 in the emulated headset, with every practice unit in view.
+- **Screenshots.** In [phase-10-evidence](phase-10-evidence/): `enemies-*`.
+
 ### 10.9.8 Veteran missions
 
 **Agent.** Claude, creative. **After** 10.9.7, and ideally 10.9.4 so the standoff upgrades exist. **Owner decisions.** Veteran missions are separate missions that open after the Standard clear, with changed layouts and new enemies. They pay for skipped items and all the upgrades. 85–90% completion buys everything.
@@ -837,6 +846,27 @@ These are unlocks, so the progression interview prices and gates them:
   - Mission and pacing tests pass.
   - The browser regression launches one Veteran mission.
   - IWER screenshots show the new sites.
+
+**Done, 21 December** (protocol 39). All nine Hollow Coast missions have a Veteran version.
+
+| Veteran mission | Crew model | What changes |
+| --- | --- | --- |
+| Theater strike | 10.6 min | Armored trucks in the Gorge, a hardened bunker and heavy flak on the Table |
+| North Field raid | 10.1 min | Hardened fuel on the apron, heavy flak north of the runway |
+| Valley run | 9.4 min | Armored relay, heavy flak on the mesa above the Slot, a gun hidden on the canyon floor |
+| Close air support | 12.6 min | Armored trucks in every group, heavy flak behind Hook Gully |
+| Search | 14.5 min | One vehicle in five is real, heavy flak north of the Needles |
+| Coast escort | 13.4 min | Ambushes in another order with armored leads, guns along the road |
+| Convoy interdiction | 11.6 min | Armored leads, faster columns, heavy flak by the covered bridge |
+| Intercept | 12.3 min | Four tougher bombers to a wave, guns around Kite Pass |
+| Supply run | 14.4 min | Another order of stops, heavy flak that reaches the Gorge bench |
+
+- **Valley run** has the same 8.5-minute floor as its Standard mission in the pacing test.
+- **Pay.** Everything in the shop costs 85.5% of all the credits in the game.
+- **Checks.** 376 Node tests and the five browser scenarios pass. The new `veteran` scenario launches Veteran North Field raid.
+- **Server cost.** With every group live at once, `Room.step` takes at most 0.03 ms at the 95th percentile, and the largest snapshot is 4.2 KB.
+- **Draw calls.** 156–188 at the new sites in the emulated headset.
+- **Screenshots.** In [phase-10-evidence](phase-10-evidence/): `veteran-*`.
 
 ## 10.10 Theater mission length and pacing
 

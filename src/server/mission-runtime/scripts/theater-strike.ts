@@ -1,4 +1,4 @@
-import { northFieldRaid, strikeStage, theaterStrike, type StrikeMission } from '../../../shared/missions/theater/theater-strike.ts';
+import { northFieldRaid, strikeStage, theaterStrike, veteranNorthFieldRaid, veteranTheaterStrike, type StrikeMission } from '../../../shared/missions/theater/theater-strike.ts';
 import type { MissionScript } from '../script.ts';
 
 const primaryPoints = 50, secondaryPoints = 25;
@@ -28,3 +28,5 @@ export function strikeScript(data: StrikeMission): MissionScript {
 
 export const theaterStrikeScript = strikeScript(theaterStrike);
 export const northFieldRaidScript = strikeScript(northFieldRaid);
+export const veteranTheaterStrikeScript = strikeScript(veteranTheaterStrike);
+export const veteranNorthFieldRaidScript = strikeScript(veteranNorthFieldRaid);

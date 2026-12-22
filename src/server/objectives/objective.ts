@@ -36,7 +36,8 @@ export interface ObjectiveHost {
   complete(): void;
   /** Fires an enemy shot at the lead aircraft. */
   fireAtLead(from: Vec3, damage: number): void;
-  fireAA?(target: Target, tick: number): void;
+  /** Fires an AA gun if it is ready and has a target. True when it fired. */
+  fireAA?(target: Target, tick: number): boolean | void;
   /** Shows an enemy shot at a friendly asset. The objective has already applied the damage. */
   assetFire?(from: Vec3, to: Vec3): void;
   clearDrops(): void;

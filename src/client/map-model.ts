@@ -1,7 +1,7 @@
 import type { Orientation, Vec3 } from '../shared/flight-math.ts';
 import { maps, type MapDefinition, type MapId, type ServicePoint } from '../shared/maps.ts';
 import { mission, type MissionDefinition } from '../shared/missions/catalog.ts';
-import { aaRangeMetres } from '../shared/missions/theater/damage.ts';
+import { flakGun } from '../shared/missions/theater/damage.ts';
 import type { SiteObjective, TheaterData, Unit, UnitKind } from '../shared/missions/theater/types.ts';
 import type { Snapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
@@ -54,7 +54,7 @@ export function chartLayers(id: MapId): ChartLayers {
 }
 
 export function aaRange(unit: Unit): number | undefined {
-  return unit.behavior.kind === 'aa' ? aaRangeMetres : undefined;
+  return flakGun(unit)?.range;
 }
 
 export interface MapPoint { x: number; z: number }
@@ -300,7 +300,8 @@ export class MapModel {
     }
     // A column on a route is a convoy, drawn at its leading live vehicle.
     for (const id of groups) {
-      const lead = data.units.findIndex((unit, index) => unit.group === id && unit.kind === 'vehicle' &&
+      const lead = data.units.findIndex((unit, index) => unit.group === id &&
+        (unit.kind === 'vehicle' || unit.model === 'armored-truck') &&
         unit.behavior.kind === 'route' && targets[index].health > 0);
       const position = lead >= 0 ? targets[lead].position : undefined;
       if (position) snapshot.convoys.push({ x: position[0], z: position[2], friendly: false });

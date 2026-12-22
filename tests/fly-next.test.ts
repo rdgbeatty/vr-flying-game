@@ -4,6 +4,7 @@ import { flyingRoom } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
 import { SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { arcadeMissions, fromMission, nextMission } from '../src/shared/missions/plan.ts';
+import { mission } from '../src/shared/missions/catalog.ts';
 import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
 import type { Profile } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type Snapshot } from '../src/shared/protocol.ts';
@@ -28,6 +29,9 @@ test('Fly next offers the mission a completion opens, then the next one at the s
   assert.equal(nextMission('north-field-raid', ['starter', 'strike', 'theater-strike']), 'valley-run',
     'nothing waits on North Field, so the next uncompleted Hollow Coast mission');
   assert.equal(nextMission('valley-run', ['starter', 'strike', 'theater-strike', 'north-field-raid']), 'close-support');
+  const standard = arcadeMissions.filter((id) => !mission(id).veteran);
+  assert.equal(nextMission('intercept', standard), 'veteran-intercept', 'Veteran missions once every Standard one is done');
+  assert.equal(nextMission('veteran-intercept', standard), 'veteran-theater-strike');
   assert.equal(nextMission('intercept', arcadeMissions.filter((id) => id !== 'intercept')), undefined, 'nothing left to fly');
 });
 

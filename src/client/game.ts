@@ -2,7 +2,7 @@ import { createSystem, Quaternion, Vector3, type Group, type World } from '@iwsd
 import type { Archetype } from '../shared/aircraft.ts';
 import { ROOM_CODE, type AircraftSnapshot, type Snapshot } from '../shared/protocol.ts';
 import type { CrewPose } from '../shared/crew-pose.ts';
-import { mission } from '../shared/missions/catalog.ts';
+import { mission, standardMission } from '../shared/missions/catalog.ts';
 import { maps } from '../shared/maps.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
@@ -969,7 +969,7 @@ class FlightGame {
     const heading = Math.atan2(-2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
     this.range.labelWaypoint(this.mapContents?.waypoint, craft.position.x, craft.position.z);
     // The valley run's rim band, while the crew runs the Slot.
-    const stage = snapshot.strike?.activity === 'valley-run' ? snapshot.strike.theater?.stage : undefined;
+    const stage = snapshot.strike && standardMission(snapshot.strike.activity) === 'valley-run' ? snapshot.strike.theater?.stage : undefined;
     this.cockpit.rimBand.update(Boolean(capabilities.flies && this.cockpit.root.visible && stage?.startsWith('run')),
       craft.position.x, craft.position.y, craft.position.z);
     if (this.xr.active) return;

@@ -34,7 +34,10 @@ export type Branch = BranchKind & { missions: Activity[] };
  * that opens more missions of its own starts its own branch row.
  */
 export function placeBranches(place: PlaceId, list: readonly Activity[]): Branch[] {
-  const here = list.filter((id) => missionPlace(id) === place);
+  // A Veteran mission sits right after its Standard one, in whichever row that is (ADR 64).
+  const all = list.filter((id) => missionPlace(id) === place);
+  const here = all.filter((id) => !mission(id).veteran);
+  const withVeterans = (ids: Activity[]) => ids.flatMap((id) => [id, ...all.filter((other) => mission(other).veteran === id)]);
   const parent = (id: Activity) => missionsBefore(id).find((before) => here.includes(before));
   const children = (id: Activity) => here.filter((child) => parent(child) === id);
   const subtree = (id: Activity): Activity[] => [id, ...children(id).flatMap(subtree)];
@@ -50,5 +53,5 @@ export function placeBranches(place: PlaceId, list: readonly Activity[]): Branch
     for (const head of heads) branches.push({ kind: 'branch', head, missions: subtree(head) });
   }
   if (practice.length) branches.push({ kind: 'practice', missions: practice });
-  return branches;
+  return branches.map((branch) => ({ ...branch, missions: withVeterans(branch.missions) }));
 }

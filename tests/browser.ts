@@ -20,7 +20,8 @@ import { plan, type Preset } from './rooms.ts';
 
 const { values: { scenario } } = parseArgs({ options: { scenario: { type: 'string' } } });
 // The scenarios are independent, so they can also run side by side against one server.
-const scenarios = { 'separate-aircraft': separateAircraft, 'seat-swap': seatSwapScenario, missions: missionScenarios, arcade: arcadeScenario };
+const scenarios = { 'separate-aircraft': separateAircraft, 'seat-swap': seatSwapScenario, missions: missionScenarios, arcade: arcadeScenario,
+  veteran: veteranScenario };
 if (scenario !== undefined && !Object.hasOwn(scenarios, scenario)) {
   throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario with one of ${Object.keys(scenarios).join(', ')}.`);
 }
@@ -103,8 +104,8 @@ function trace(page: Page) {
     atTick: (tick: number) => history.get(tick) };
 }
 
-async function until<T>(description: string, sample: () => T | undefined | false): Promise<T> {
-  const expires = Date.now() + 8000;
+async function until<T>(description: string, sample: () => T | undefined | false, ms = 8000): Promise<T> {
+  const expires = Date.now() + ms;
   do {
     const value = sample();
     if (value) return value;
@@ -975,6 +976,35 @@ async function seatSwapScenario() {
   await leave(a);
   await leave(b);
   console.log('Co-op seat swap: gunner requests, pilot accepts, both clients change roles in the same aircraft');
+}
+
+/** One Veteran mission from the place page, with its new kinds of gun seen the same by both pilots (ADR 64). */
+async function veteranScenario() {
+  await create('separate', 'veteran-north-field-raid');
+  await a.getByText('Veteran North Field raid', { exact: false }).first().waitFor();
+  await launch(a, b);
+  await Promise.all([a.locator('#strike-status').waitFor(), b.locator('#strike-status').waitFor()]);
+  const seen = await until('The Veteran groups should arrive', () => {
+    const snapshot = bTrace.latest();
+    return snapshot?.strike?.theater?.groups.includes('airfield-aa') ? snapshot : undefined;
+  });
+  assert.equal(seen.strike?.activity, 'veteran-north-field-raid');
+  const { units } = mission('veteran-north-field-raid').theater!;
+  const mobile = units.findIndex(({ model }) => model === 'mobile-flak');
+  const hidden = units.flatMap((unit, index) => unit.hidden ? [index] : []);
+  assert.ok(hidden.length && !hidden.some((index) => seen.strike?.theater?.revealed?.includes(index)), 'hidden guns start off the map');
+  const place = (snapshot?: Snapshot) => snapshot?.strike?.theater?.positions?.find(([index]) => index === mobile)?.slice(1);
+  const start = place(seen);
+  assert.ok(start, 'the mobile gun has a position');
+  const moved = await until('The mobile gun should drive to its next stop', () => {
+    const snapshot = bTrace.latest(), at = place(snapshot);
+    return at && Math.hypot(at[0] - start[0], at[2] - start[2]) > 20 ? snapshot : undefined;
+  }, 30_000);
+  const same = await until('Both pilots should see the same mission', () => aTrace.atTick(moved.tick));
+  assert.deepEqual(same.strike, moved.strike);
+  await leave(a);
+  await leave(b);
+  console.log('Veteran: North Field raid launches from the place page, with hidden guns off the map and a moving gun both pilots see');
 }
 
 try {

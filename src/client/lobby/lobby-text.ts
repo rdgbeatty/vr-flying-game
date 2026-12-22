@@ -48,9 +48,31 @@ function missionNotes(id: Activity): readonly string[] {
     case 'intercept': return ['Intercept four waves of bombers. The escort drones are optional. Keep Gull Field standing.'];
     case 'supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.',
       'Hold each landing for five seconds. The batteries are optional.'];
+    case 'veteran-theater-strike': return ['Clear the armored trucks in the Gorge and the Table bunkers. The Millbridge yards and the guns are optional.',
+      'Heavy flak on the Table reaches 1,100 m.', bunkerNote, ...veteranNotes];
+    case 'veteran-north-field-raid': return ['Clear the North Field apron. The Needles battery and the guns are optional.',
+      'Heavy flak north of the runway reaches 1,100 m.', bunkerNote, ...veteranNotes];
+    case 'veteran-valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay drives off, and heavy flak on the mesa can reach you.',
+      'Land at Ridge Strip to finish.', bunkerNote, ...veteranNotes];
+    case 'veteran-close-support': return ['Armored trucks lead each group. The fort falls when its health runs out.',
+      'Heavy flak behind Hook Gully reaches 1,100 m.', ...veteranNotes];
+    case 'veteran-search': return ['One vehicle in five is real. Each is marked once you are within 600 m with a clear view.',
+      'Heavy flak north of the Needles reaches 1,100 m.', ...veteranNotes];
+    case 'veteran-coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.',
+      'Heavy flak over the plain reaches 1,100 m.', ...veteranNotes];
+    case 'veteran-interdiction': return ['Stop the lead three or any eight vehicles in each column. The lead three are armored.',
+      'Heavy flak by the covered bridge reaches 1,100 m.', ...veteranNotes];
+    case 'veteran-intercept': return ['Intercept four waves of four bombers. One whole wave loses Gull Field.',
+      'Heavy flak beside Kite Pass reaches 1,100 m.', ...veteranNotes];
+    case 'veteran-supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.',
+      'Heavy flak above the Gorge reaches the bench: deal with it before you land.', ...veteranNotes];
     default: return [];
   }
 }
+
+/** What is different about every Veteran mission (ADR 64). */
+const veteranNotes = ['Some guns move, and some stay off the map until they fire.'];
+const bunkerNote = 'A hardened bunker takes two bombs or missiles.';
 
 const goals: Record<Activity, string> = {
   'runtime-practice': 'Enter the range, destroy the relay and follow the convoy',
@@ -74,6 +96,15 @@ const goals: Record<Activity, string> = {
   interdiction: 'Stop both columns before they reach North Field',
   intercept: 'Intercept the bomber waves before they reach Gull Field',
   'supply-run': 'Land at five sites to deliver supplies',
+  'veteran-theater-strike': 'Strike the Gorge trucks and the Table under heavy flak',
+  'veteran-north-field-raid': 'Raid North Field under heavy flak',
+  'veteran-valley-run': 'Run the Slot with heavy flak above the rim',
+  'veteran-close-support': 'Hold Fort Lowen against armored columns',
+  'veteran-search': 'Find the one real vehicle in five',
+  'veteran-coast-escort': 'Escort the convoy past roadside guns',
+  'veteran-interdiction': 'Stop two armored columns under heavy flak',
+  'veteran-intercept': 'Stop bigger bomber waves over enemy guns',
+  'veteran-supply-run': 'Clear the guns, then land at five sites',
 };
 
 /** The mission's goal in one short line, for its tile. */
@@ -273,7 +304,7 @@ export function missionProgress(profile: Profile | undefined, id: Activity): str
   const list = challenges(definition.rewards);
   const done = list.filter((entry) => challengeDone(profile, id, entry)).length;
   const count = list.length ? ` · ${done}/${list.length} challenges` : '';
-  if (best !== undefined) return `${list.some(({ rule }) => rule.kind === 'time') ? formatTime(best) : 'Completed'}${count}`;
+  if (best !== undefined) return `${list.some(({ rule }) => rule.kind === 'time') ? formatTime(best) : 'Done'}${count}`;
   if (!definition.rewards.length) return undefined;
   return missionOpen(id, clearedMissions(profile)) ? `New${count}` : `Complete ${missionNames(missionsBefore(id))} to open`;
 }

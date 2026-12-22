@@ -921,8 +921,9 @@ test('places group every mission, and Hollow Coast opens after Island strike and
   assert.deepEqual(activities.filter((id) => !placeBranches(missionPlace(id), activities).some(({ missions }) =>
     missions.includes(id))), [], 'every mission is on its place\'s page');
   assert.deepEqual(placeBranches('hollow-coast', arcadeMissions).map((branch) => [branch.kind, branch.missions]), [
-    ['after', ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']],
-    ['after', ['supply-run']],
+    ['after', ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']
+      .flatMap((id) => [id, `veteran-${id}`])],
+    ['after', ['supply-run', 'veteran-supply-run']],
   ]);
   assert.deepEqual(placeBranches('islands', activities).at(-1), { kind: 'practice', missions: ['flight', 'range', 'runtime-practice'] });
 
@@ -932,12 +933,14 @@ test('places group every mission, and Hollow Coast opens after Island strike and
   room.setProfile('host', 'p', { balance: 0, owned: [], cleared });
   const { menu, view, sent } = lobby(room, 'host', [], 'desktop', cleared);
   menu.open('mission');
-  assert.equal(tile(view(), 'place-hollow-coast')!.detail, '1 of 9 completed', 'a place named after its map says so once');
+  assert.equal(tile(view(), 'place-hollow-coast')!.detail, '1 of 18 completed', 'a place named after its map says so once');
   tile(view(), 'place-hollow-coast')!.run!();
   const page = view();
   assert.deepEqual(page.sections.map(({ heading }) => heading),
     ['After Island strike and Crew training', 'After Low-level strike and Crew training']);
   assert.equal(tile(page, 'valley-run')!.badge, 'New · 0/3 challenges');
+  assert.equal(tile(page, 'veteran-theater-strike')!.badge, 'New · 0/3 challenges', 'a Veteran mission opens after its Standard one');
+  assert.equal(tile(page, 'veteran-valley-run')!.detail, 'Complete Valley run to open');
   assert.equal(tile(page, 'supply-run')!.detail, 'Complete Low-level strike and Crew training to open');
   tile(page, 'theater-strike')!.run!();
   const plan = sent.at(-1);
@@ -1048,7 +1051,7 @@ test('the map lists what each practice stage shows, and the waypoint advances wi
   const ingress = fly(outside);
   assert.equal(ingress.objective, 'Fly through the range entrance');
   assert.deepEqual(ingress.waypoint, { label: 'Range entrance', x: -63, y: 43, z: 8 });
-  assert.equal(ingress.units.length, data.units.length, 'every spawned unit is listed');
+  assert.equal(ingress.units.length, data.units.filter(({ group }) => group !== 'proving').length, 'every spawned unit is listed');
   assert.equal(ingress.units.filter((unit) => unit.kind === 'air').length, 10);
   assert.deepEqual(ingress.sites.map(({ id, label, destroyed }) => [id, label, destroyed]), [['range', 'Relay', false]]);
   assert.deepEqual(ingress.convoys.map(({ friendly }) => friendly), [false], 'the column is an enemy convoy');
@@ -1064,7 +1067,7 @@ test('the map lists what each practice stage shows, and the waypoint advances wi
   const convoy = fly(outside);
   assert.equal(convoy.objective, 'Watch the column advance toward the bend');
   assert.deepEqual(convoy.waypoint, { label: 'Road bend', x: -155, y: 0, z: -220 });
-  assert.equal(convoy.units.length, data.units.length - 10, 'the despawned patrol leaves the map');
+  assert.equal(convoy.units.length, data.units.filter(({ group }) => group !== 'proving' && group !== 'patrol').length, 'the despawned patrol leaves the map');
   assert.equal(convoy.units.filter((unit) => !unit.alive).length, 2, 'the relay and the bonus target stay as wrecks');
   assert.equal(convoy.sites[0].destroyed, false, 'the depot still stands');
 

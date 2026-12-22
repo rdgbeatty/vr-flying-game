@@ -31,9 +31,31 @@ export function path(points: readonly Vec3[], speed: number, offset: number, air
   };
 }
 
+/** Shuttles between stops along a ground route, waiting `hold` seconds at each. Starts parked at the first. */
+function shuttle(points: readonly Vec3[], speed: number, stops: readonly number[], hold: number): Motion {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += Math.hypot(points[i][0] - points[i - 1][0], points[i][2] - points[i - 1][2]);
+  // One metre along the route per unit of age.
+  const along = path(points, 1 / STEP, 0, false);
+  const places = [...stops, ...stops.slice(1, -1).reverse()].map(stop => stop * length);
+  const legs = places.map((from, i) => {
+    const to = places[(i + 1) % places.length];
+    return { from, to, seconds: hold + Math.abs(to - from) / speed };
+  });
+  const cycle = legs.reduce((sum, leg) => sum + leg.seconds, 0);
+  return (age, out) => {
+    let seconds = age * STEP % cycle;
+    let leg = 0;
+    while (leg < legs.length - 1 && seconds >= legs[leg].seconds) seconds -= legs[leg++].seconds;
+    const { from, to } = legs[leg];
+    return along(from + Math.sign(to - from) * Math.min(Math.abs(to - from), Math.max(0, seconds - hold) * speed), out);
+  };
+}
+
 export const behaviors: Registry = {
   hold: () => () => 0,
   aa: () => () => 0,
+  mobile: ({ route, speed, stops, hold }, _unit, data) => shuttle(data.routes[route], speed, stops, hold),
   route: ({ route, speed, offset }, unit, data) => path(data.routes[route], speed, offset, unit.kind === 'air'),
   approach: ({ destination, speed }, unit) => path([unit.position, destination], speed, 0, unit.kind === 'air'),
   orbit: ({ center, radius, speed, phase }) => (age, out) => {

@@ -58,17 +58,23 @@ export function* holdFor(condition: () => boolean, ticks: number): Generator<voi
 /** Server-only timeline for the shared practice range. */
 export const practiceScript: MissionScript = function* (api) {
   for (const group of ['depot', 'column', 'patrol', 'relay', 'bonus', 'aa']) api.spawn(group);
+  // The Veteran enemies join once the crew flies through their corner of the range, at any stage.
+  let proving = false;
+  const when = (condition: () => boolean) => until(() => {
+    if (!proving && api.inZone('proving')) { proving = true; api.spawn('proving'); }
+    return condition();
+  });
   api.stage('ingress');
-  yield* until(() => api.inZone('entrance') || api.inZone('abort'));
+  yield* when(() => api.inZone('entrance') || api.inZone('abort'));
   if (api.inZone('abort')) { api.fail(); return; }
   api.stage('strike');
-  yield* until(() => api.groupDestroyed('relay'));
+  yield* when(() => api.groupDestroyed('relay'));
   if (api.groupDestroyed('bonus')) api.achieve('bonus');
   api.achieve('relay');
   api.score(25);
   api.despawn('patrol');
   api.stage('convoy');
-  yield* until(() => api.progress('column') >= 0.3 || api.groupDestroyed('column'));
+  yield* when(() => api.progress('column') >= 0.3 || api.groupDestroyed('column'));
   if (api.groupDestroyed('column')) { api.fail(); return; }
   yield* waitTicks(3);
   api.achieve('convoy');

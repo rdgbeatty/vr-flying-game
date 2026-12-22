@@ -49,11 +49,14 @@ export const missionOpen = (id: Activity, cleared: readonly Activity[]) =>
 /**
  * What **Fly next** offers after completing `id` ([ADR 65](../../../docs/adr/65-mission-pacing.md)): the first mission it
  * opens that the crew has not completed, or else the first open, uncompleted mission at the same place, in tree order.
+ * Veteran missions wait until no Standard one is left to offer there.
  */
 export function nextMission(id: Activity, cleared: readonly Activity[]): Activity | undefined {
   const done = [...cleared, id];
   const open = arcadeMissions.filter((other) => !done.includes(other) && missionOpen(other, done));
-  return open.find((other) => missionsBefore(other).includes(id)) ?? open.find((other) => missionPlace(other) === missionPlace(id));
+  const offer = (list: readonly Activity[]) =>
+    list.find((other) => missionsBefore(other).includes(id)) ?? list.find((other) => missionPlace(other) === missionPlace(id));
+  return offer(open.filter((other) => !mission(other).veteran)) ?? offer(open);
 }
 
 /** An aircraft with a pilot seat and a gunner seat. */

@@ -191,7 +191,7 @@ test('the tile counts challenges, the briefing lists them, and the debrief says 
   assert.equal(missionProgress(profile, 'starter'), '1:12 · 2/3 challenges');
   assert.equal(missionProgress(profile, 'strike'), 'New · 0/3 challenges');
   assert.equal(missionProgress(profile, 'theater-strike'), 'Complete Island strike and Crew training to open');
-  assert.equal(missionProgress({ ...profile, cleared: { escort: 200 } }, 'escort'), 'Completed · 0/3 challenges', 'the convoy sets the time');
+  assert.equal(missionProgress({ ...profile, cleared: { escort: 200 } }, 'escort'), 'Done · 0/3 challenges', 'the convoy sets the time');
   assert.equal(challengeBrief(profile, 'starter'), 'Challenges, 20 credits each · ✓ Under 1:30 · Under 0:45 · ✓ No crash or reset');
   assert.equal(challengeBrief(profile, 'endless'), undefined);
 

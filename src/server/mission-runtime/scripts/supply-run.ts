@@ -1,8 +1,8 @@
-import { deliveryTicks, supplyDeadline, supplyRunTheater, supplyStops } from '../../../shared/missions/theater/supply-run.ts';
+import { deliveryTicks, supplyDeadline, supplyRunTheater, supplyStops, veteranSupplyStops } from '../../../shared/missions/theater/supply-run.ts';
 import { holdFor, type MissionScript } from '../script.ts';
 
-export const supplyRunScript: MissionScript = function* (api) {
-  for (const stop of supplyStops) {
+const deliveries = (stops: readonly string[]): MissionScript => function* (api) {
+  for (const stop of stops) {
     api.stage(stop);
     if (stop in supplyRunTheater.groups) api.spawn(stop);
     const landing = holdFor(() => api.landedIn(stop), deliveryTicks);
@@ -11,3 +11,6 @@ export const supplyRunScript: MissionScript = function* (api) {
     api.achieve(stop);
   }
 };
+
+export const supplyRunScript = deliveries(supplyStops);
+export const veteranSupplyRunScript = deliveries(veteranSupplyStops);

@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../flight-math.ts';
 import { maps } from '../../maps.ts';
 import { hollowCoastRoads } from '../../terrain/hollow-coast-sites.ts';
+import { armoredTruck, clear, heavyFlak, hiddenFlak, mobileFlak } from './places.ts';
 import type { TheaterData, Unit, Waypoint } from './types.ts';
 
 const terrain = maps['hollow-coast'].terrain;
@@ -31,21 +32,39 @@ const routes: TheaterData['routes'] = {
   gully: [...gully, ...toCamp.slice(64)],
   gorge: [...valley.slice(109, 144).reverse(), ferris.position],
 };
-const sites = Object.fromEntries(coastAmbushes.map(({ id }, index) => [id, {
-  label: ['Coastal plain patrol', 'Pass Road patrol', 'Hook Gully patrol', 'Gorge patrol'][index], position: routes[id][0],
-}]));
-const units: Unit[] = coastAmbushes.flatMap(({ id }, group) =>
+const labels = { east: 'Coastal plain patrol', pass: 'Pass Road patrol', gully: 'Hook Gully patrol', gorge: 'Gorge patrol' };
+const speeds = { east: 18, pass: 23, gully: 20, gorge: 19 };
+const sites = Object.fromEntries(coastAmbushes.map(({ id }) => [id, { label: labels[id], position: routes[id][0] }]));
+const attack = { asset: 'convoy', range: 150, damage: 2, interval: 90 };
+const patrol = (id: keyof typeof speeds, index: number) => ({ id: id + '-' + (index + 1), group: id, position: routes[id][0], points: 50,
+  behavior: { kind: 'route', route: id, speed: speeds[id], offset: -index * 12 } as const, attack });
+const units: Unit[] = coastAmbushes.flatMap(({ id }) =>
   // Three vehicles each: with four, a crew like the playtest's lost the convoy to the last ambush (ADR 65).
-  Array.from({ length: 3 }, (_, index): Unit => ({
-    id: id + '-' + (index + 1), group: id, kind: 'vehicle', position: routes[id][0], health: 38, points: 50,
-    behavior: { kind: 'route', route: id, speed: [18, 23, 20, 19][group], offset: -index * 12 },
-    attack: { asset: 'convoy', range: 150, damage: 2, interval: 90 },
-  })));
+  Array.from({ length: 3 }, (_, index): Unit => ({ ...patrol(id, index), kind: 'vehicle', health: 38 })));
 
-export const coastEscortTheater: TheaterData = {
-  units, routes, sites,
+/**
+ * Veteran (ADR 64): the ambushes come in another order, each led by an armored truck. Guns wait along the road from the
+ * start: heavy flak over the plain, one that drives the Gully Track, and one hidden above the Gorge road.
+ */
+export const veteranAmbushes = [
+  { id: 'pass', progress: 0.3 },
+  { id: 'east', progress: 0.42 },
+  { id: 'gorge', progress: 0.72 },
+  { id: 'gully', progress: 0.76 },
+] as const;
+const gunRoad = [...gully].reverse();
+const veteranUnits: Unit[] = [
+  ...veteranAmbushes.flatMap(({ id }) => Array.from({ length: 3 }, (_, index): Unit => ({ ...patrol(id, index),
+    ...(index ? { kind: 'vehicle', health: 38 } : { kind: 'armored', ...armoredTruck, points: 50 }) }))),
+  { id: 'guns-1', group: 'guns', kind: 'armored', position: clear(-1900, 1650), ...heavyFlak },
+  { id: 'guns-2', group: 'guns', kind: 'armored', position: gunRoad[0], health: 48, ...mobileFlak('gun-road', [0, 0.4, 0.8]) },
+  { id: 'guns-3', group: 'guns', kind: 'armored', position: clear(500, 60), health: 48, points: 15, ...hiddenFlak },
+];
+
+const escort = (units: Unit[], routes: TheaterData['routes'], guns: TheaterData['sites']): TheaterData => ({
+  units, routes, sites: { ...sites, ...guns },
   siteObjectives: Object.fromEntries(coastAmbushes.map(({ id }) => [id, { groups: [id], noun: 'attack vehicles' }])),
-  groups: Object.fromEntries(coastAmbushes.map(({ id }) => [id, { site: id }])),
+  groups: Object.fromEntries([...Object.keys(sites), ...Object.keys(guns)].map(id => [id, { site: id }])),
   airfields: { gull }, zones: {},
   assets: { convoy: { label: 'Convoy', position: convoy[0], health: 100, route: { route: 'convoy', speed: 10 } } },
   stages: {
@@ -53,4 +72,8 @@ export const coastEscortTheater: TheaterData = {
     secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris], trackSites: sites },
   },
   objectives: { rescued: 'primary' },
-};
+});
+
+export const coastEscortTheater = escort(units, routes, {});
+export const veteranCoastEscort = escort(veteranUnits, { ...routes, 'gun-road': gunRoad },
+  { guns: { label: 'Roadside guns', position: [-1900, 0, 1650] } });

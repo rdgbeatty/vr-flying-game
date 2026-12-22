@@ -11,9 +11,13 @@ import type { StrikeActivity } from '../src/shared/strike.ts';
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { presets } from './rooms.ts';
 import {
-  activities, mission, missionAccepts, missionBlocker, missions, missionsBefore, spawnPoints, startingRounds, type Activity,
+  activities, mission, missionAccepts, missionBlocker, missions, missionsBefore, spawnPoints, standardMission, startingRounds, type Activity,
 } from '../src/shared/missions/catalog.ts';
 import { weapons } from '../src/shared/weapons.ts';
+
+/** The Standard Hollow Coast missions, in the picker's order. Each has a Veteran version after them all (ADR 64). */
+const coast: Activity[] = ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction',
+  'intercept', 'supply-run'];
 
 test('missions state requirements, not aircraft', () => {
   for (const id of ['crew', 'defense', 'endless'] as const) {
@@ -70,8 +74,7 @@ test('aircraft carry no mission data', () => {
 test('missions open along the tree, and practice missions stay out of Arcade', () => {
   assert.deepEqual(arcadeMissions,
     ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless',
-      'theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept',
-      'supply-run']);
+      ...coast, ...coast.map((id) => `veteran-${id}`)]);
   const open = (cleared: Activity[]) => arcadeMissions.filter((id) => missionOpen(id, cleared));
   assert.deepEqual(open([]), ['starter']);
   assert.deepEqual(open(['starter']), ['starter', 'strike', 'crew']);
@@ -81,8 +84,7 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
   assert.deepEqual(open(['starter', 'strike', 'crew']),
     ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'theater-strike']);
   assert.equal(missionOpen('theater-strike', ['starter', 'strike', 'theater-strike']), true, 'a completed mission stays open');
-  assert.deepEqual(open(['starter', 'strike', 'crew', 'theater-strike']).slice(-8),
-    ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction', 'intercept']);
+  assert.deepEqual(open(['starter', 'strike', 'crew', 'theater-strike']).slice(-9), [...coast.slice(0, -1), 'veteran-theater-strike']);
   assert.equal(missionOpen('supply-run', ['rotor-strike']), false);
   assert.equal(missionOpen('supply-run', ['rotor-strike', 'crew']), true);
   assert.deepEqual(open(['starter', 'crew', 'defense']),
@@ -97,7 +99,7 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
     const { rewards } = mission(id);
     assert.ok(missionsBefore(id).every((before) => arcadeMissions.includes(before)), `${id} opens from Arcade missions`);
     if (arcadeMissions.includes(id)) {
-      assert.equal(missionBlocker(id, 'trainer'), id === 'supply-run' ? 'needs a helicopter' : undefined, id);
+      assert.equal(missionBlocker(id, 'trainer'), standardMission(id) === 'supply-run' ? 'needs a helicopter' : undefined, id);
       assert.ok(rewards.length, `${id} is scored`);
     }
   }
@@ -105,8 +107,7 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
 
 test('the catalog keeps mission picker order and accepts the same wire IDs', () => {
   assert.deepEqual(activities, ['flight', 'range', 'coast-flight', 'starter', 'strike', 'rotor-strike', 'outer-strike',
-    'crew', 'escort', 'defense', 'endless', 'theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search',
-    'coast-escort', 'interdiction', 'intercept', 'supply-run', 'runtime-practice']);
+    'crew', 'escort', 'defense', 'endless', ...coast, ...coast.map((id) => `veteran-${id}`), 'runtime-practice']);
   for (const id of activities) {
     const message = { v, type: 'plan', plan: fromMission(id) } satisfies ClientMessage;
     assert.deepEqual(readClientMessage(JSON.stringify(message)), message);

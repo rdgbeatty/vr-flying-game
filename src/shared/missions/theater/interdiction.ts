@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../flight-math.ts';
 import { maps } from '../../maps.ts';
 import { hollowCoastBridges, hollowCoastRoads } from '../../terrain/hollow-coast-sites.ts';
+import { armoredTruck, clear, heavyFlak, hiddenFlak, mobileFlak } from './places.ts';
 import type { StageTally, TheaterData, Unit, Waypoint } from './types.ts';
 
 const terrain = maps['hollow-coast'].terrain;
@@ -30,11 +31,28 @@ for (const [x, z] of [[1170, -3860], [-550, -4180], [-3830, -3380], [-2150, -445
     health: 42, points: 60, behavior: { kind: 'aa' } });
 }
 
+/**
+ * Veteran (ADR 64): the lead three of each column are armored trucks, and the columns drive faster. Heavy flak covers the
+ * covered bridge, a gun works the road past North Field, and two hide where the road passes the Needles and the river.
+ */
+const veteranColumn = (group: typeof interdictionColumns[number], count: number, leadHealth: number, truckHealth: number) =>
+  column(group, count, leadHealth, truckHealth).map((unit, index): Unit => ({ ...unit,
+    ...(index < interdictionLeadCount ? { kind: 'armored', model: armoredTruck.model } : {}),
+    behavior: { kind: 'route', route: 'north', speed: 14, offset: -index * 35 } }));
+const gunRoad = bypass.slice(0, 7).map(([x, z]) => ground(x, z));
+const veteranUnits: Unit[] = [
+  ...veteranColumn('column', 18, 215, 85), ...veteranColumn('reserve', 12, 100, 45),
+  { id: 'battery-1', group: 'aa', kind: 'armored', position: clear(1250, -4350), ...heavyFlak, points: 60 },
+  { id: 'battery-2', group: 'aa', kind: 'armored', position: gunRoad[0], health: 48, ...mobileFlak('gun-road', [0, 0.5, 1]), points: 60 },
+  { id: 'battery-3', group: 'aa', kind: 'armored', position: clear(-3830, -3250), health: 48, points: 60, ...hiddenFlak },
+  { id: 'battery-4', group: 'aa', kind: 'armored', position: clear(-350, -3700), health: 48, points: 60, ...hiddenFlak },
+];
+
 const tally = (group: typeof interdictionColumns[number]): StageTally =>
   ({ group, lead: interdictionLeadCount, any: interdictionKillCount });
 
-export const interdictionTheater: TheaterData = {
-  units, routes: { north: northRoad }, sites: { relay, destination }, zones: {}, airfields: {},
+const interdiction = (units: Unit[], routes: TheaterData['routes']): TheaterData => ({
+  units, routes, sites: { relay, destination }, zones: {}, airfields: {},
   groups: { column: { site: 'relay' }, reserve: { site: 'relay' }, aa: { site: 'destination' } },
   siteObjectives: { relay: { groups: interdictionColumns, achieved: 'stopped' } },
   stages: {
@@ -52,4 +70,7 @@ export const interdictionTheater: TheaterData = {
       tally: tally('reserve'), waypoints: [needles, destination] },
   },
   objectives: { stopped: 'primary' },
-};
+});
+
+export const interdictionTheater = interdiction(units, { north: northRoad });
+export const veteranInterdiction = interdiction(veteranUnits, { north: northRoad, 'gun-road': gunRoad });

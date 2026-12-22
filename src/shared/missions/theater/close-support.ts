@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../flight-math.ts';
-import { clear, road, UnitList } from './places.ts';
+import { armoredTruck, clear, heavyFlak, hiddenFlak, lightFlak, mobileFlak, road, UnitList } from './places.ts';
 import type { AssetAttack, SiteObjective, TheaterData, Waypoint } from './types.ts';
 
 // Close air support (task 9.8): Fort Lowen, at the valley mouth south of Millbridge, has health. Enemy groups advance on
@@ -17,12 +17,14 @@ const routes: Record<string, Vec3[]> = {
   pass: [...road('Pass Road', [-3500, 300], [-3700, 1500]), [-2600, 0, 2000], [-1500, 0, 2350], gates.pass],
 };
 export const supportRoutes = routes;
+const gunRoad = road('Gully Track', [1100, 359], [410, 1130]);
 
 const vehicleAttack: AssetAttack = { asset: 'fort', range: 150, damage: 2, interval: 60 };
 const armorAttack: AssetAttack = { asset: 'fort', range: 150, damage: 4, interval: 60 };
 
 /** Wave contents: [route, vehicles, armored] per group. */
-export const supportWaves: readonly (readonly [route: string, vehicles: number, armored: number])[][] = [
+export type SupportWaves = readonly (readonly [route: string, vehicles: number, armored: number])[][];
+export const supportWaves: SupportWaves = [
   // Five waves of 46 vehicles until 10.10, the last on three roads at once. A crew like the playtest's ran dry and lost
   // the fort, so four smaller waves now fit about one load (ADR 65).
   [['valley', 4, 0]],
@@ -30,52 +32,73 @@ export const supportWaves: readonly (readonly [route: string, vehicles: number, 
   [['pass', 4, 0]],
   [['valley', 3, 1], ['pass', 3, 0]],
 ];
+/** Veteran (ADR 64): armor leads every group, and the pass opens first. */
+export const veteranSupportWaves: SupportWaves = [
+  [['pass', 2, 1]],
+  [['valley', 2, 2]],
+  [['gully', 2, 2]],
+  [['pass', 2, 1], ['valley', 2, 1]],
+];
 export const waveGroup = (wave: number, route: string) => `w${wave + 1}-${route}`;
-
-const list = new UnitList();
-const sites: Record<string, string> = {};
-supportWaves.forEach((groups, wave) => {
-  for (const [route, vehicles, armored] of groups) {
-    const id = waveGroup(wave, route);
-    sites[id] = route;
-    for (let i = 0; i < vehicles + armored; i++) {
-      const heavy = i < armored;
-      list.add(id, heavy ? 'armored' : 'vehicle', routes[route][0], { attack: heavy ? armorAttack : vehicleAttack,
-        behavior: { kind: 'route', route, speed: heavy ? 8 : 10, offset: -i * 14 } });
-    }
-  }
-});
-// Guns on the ridges either side of the valley, covering the approaches.
-for (const [x, z] of [[620, 1000], [-1500, 1500]] as const) list.add('guns', 'armored', clear(x, z), { behavior: { kind: 'aa' } });
-sites.guns = 'guns';
 
 const routeSite = (label: string, point: Vec3): Waypoint => ({ label, position: [point[0], 0, point[2]] });
 const roads = { valley: 'Valley Road', gully: 'Hook Gully', pass: 'Pass Road' };
 const roadWaypoints = Object.fromEntries(Object.entries(roads).map(([route, label]) =>
   [route, routeSite(label, routes[route][Math.floor(routes[route].length / 2)])]));
-const siteObjectives: Record<string, SiteObjective> = Object.fromEntries(Object.keys(roads).map(route =>
-  [route, { groups: Object.keys(sites).filter(group => sites[group] === route), noun: 'attack vehicles' }]));
-siteObjectives.guns = { groups: ['guns'], noun: 'guns', achieved: 'guns', secondary: true };
 
-export const closeSupport: TheaterData = {
-  units: list.units,
-  groups: list.groups(sites),
-  sites: {
-    ...Object.fromEntries(Object.entries(roads).map(([route, label]) => [route, routeSite(label, routes[route][0])])),
-    guns: { label: 'Ridge guns', position: [620, 0, 1000] },
-  },
-  siteObjectives,
-  routes,
-  zones: { fort: { center: fortWaypoint.position, radius: 600 } },
-  airfields: {},
-  stages: {
-    ingress: { text: 'Fly to Fort Lowen', waypoints: [fortWaypoint] },
-    ...Object.fromEntries(supportWaves.map((groups, wave) => [`wave-${wave + 1}`, {
-      text: `Wave ${wave + 1}/${supportWaves.length}`,
-      waypoints: groups.map(([route]) => roadWaypoints[route]),
-      trackSites: roadWaypoints,
-    }])),
-  },
-  objectives: { waves: 'primary', fort: 'secondary', guns: 'secondary' },
-  assets: { fort: { label: 'Fort Lowen', health: 400, position: fort } },
-};
+function support(waves: SupportWaves, veteran: boolean): TheaterData {
+  const list = new UnitList();
+  const sites: Record<string, string> = {};
+  waves.forEach((groups, wave) => {
+    for (const [route, vehicles, armored] of groups) {
+      const id = waveGroup(wave, route);
+      sites[id] = route;
+      for (let i = 0; i < vehicles + armored; i++) {
+        const heavy = i < armored;
+        list.add(id, heavy ? 'armored' : 'vehicle', routes[route][0], { ...(heavy && veteran ? armoredTruck : {}),
+          attack: heavy ? armorAttack : vehicleAttack,
+          behavior: { kind: 'route', route, speed: heavy ? 8 : 10, offset: -i * 14 } });
+      }
+    }
+  });
+  if (veteran) {
+    // Heavy flak behind Hook Gully covers the approaches, a gun hides on the west ridge and one drives the Gully Track.
+    list.add('guns', 'armored', clear(1250, 700), heavyFlak);
+    list.add('guns', 'armored', clear(-1500, 1500), hiddenFlak);
+    list.add('guns', 'armored', gunRoad[0], mobileFlak('gun-road', [0, 0.5, 1]));
+  } else {
+    // Guns on the ridges either side of the valley, covering the approaches.
+    for (const [x, z] of [[620, 1000], [-1500, 1500]] as const) list.add('guns', 'armored', clear(x, z), lightFlak);
+  }
+  sites.guns = 'guns';
+
+  const siteObjectives: Record<string, SiteObjective> = Object.fromEntries(Object.keys(roads).map(route =>
+    [route, { groups: Object.keys(sites).filter(group => sites[group] === route), noun: 'attack vehicles' }]));
+  siteObjectives.guns = { groups: ['guns'], noun: 'guns', achieved: 'guns', secondary: true };
+
+  return {
+    units: list.units,
+    groups: list.groups(sites),
+    sites: {
+      ...Object.fromEntries(Object.entries(roads).map(([route, label]) => [route, routeSite(label, routes[route][0])])),
+      guns: { label: 'Ridge guns', position: veteran ? [1250, 0, 700] : [620, 0, 1000] },
+    },
+    siteObjectives,
+    routes: veteran ? { ...routes, 'gun-road': gunRoad } : routes,
+    zones: { fort: { center: fortWaypoint.position, radius: 600 } },
+    airfields: {},
+    stages: {
+      ingress: { text: 'Fly to Fort Lowen', waypoints: [fortWaypoint] },
+      ...Object.fromEntries(waves.map((groups, wave) => [`wave-${wave + 1}`, {
+        text: `Wave ${wave + 1}/${waves.length}`,
+        waypoints: groups.map(([route]) => roadWaypoints[route]),
+        trackSites: roadWaypoints,
+      }])),
+    },
+    objectives: { waves: 'primary', fort: 'secondary', guns: 'secondary' },
+    assets: { fort: { label: 'Fort Lowen', health: 400, position: fort } },
+  };
+}
+
+export const closeSupport = support(supportWaves, false);
+export const veteranCloseSupport = support(veteranSupportWaves, true);

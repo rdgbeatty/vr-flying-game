@@ -1,5 +1,6 @@
 import type { Vec3 } from '../../flight-math.ts';
 import type { MissionTarget } from '../catalog.ts';
+import type { FlakGun } from './damage.ts';
 
 export type UnitKind = 'unarmored' | 'armored' | 'bunker' | 'vehicle' | 'air';
 export type GroundHeight = (x: number, z: number) => number;
@@ -12,7 +13,7 @@ export interface Unit extends MissionTarget {
   droneFire?: true;
   /** Fires at a friendly asset while alive, spawned, within range and with a clear line of sight. */
   attack?: AssetAttack;
-  /** Drawn like any unit but left off the map and sights until the script reveals it. */
+  /** Drawn like any unit but left off the map and sights until the script reveals it or, for an AA gun, until it fires. */
   hidden?: true;
 }
 
@@ -39,7 +40,12 @@ export interface Asset {
 
 export interface BehaviorOptions {
   hold: { kind: 'hold' };
-  aa: { kind: 'aa' };
+  aa: { kind: 'aa'; gun?: FlakGun };
+  /**
+   * An AA vehicle that drives up and down `route` between firing positions. `stops` are fractions of the route, in
+   * order. It waits `hold` seconds at each, and fires only while stopped.
+   */
+  mobile: { kind: 'mobile'; route: string; speed: number; stops: readonly number[]; hold: number; gun?: FlakGun };
   route: { kind: 'route'; route: string; speed: number; offset: number };
   orbit: { kind: 'orbit'; center: Vec3; radius: number; speed: number; phase: number };
   approach: { kind: 'approach'; destination: Vec3; speed: number };

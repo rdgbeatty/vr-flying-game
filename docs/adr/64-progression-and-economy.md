@@ -81,6 +81,18 @@
   - **Challenges are checked at the moment the mission completes.** Targets destroyed afterwards do not count.
   - **The briefing lists the challenges too,** with a tick on those you have done, so you know them before you launch.
   - **A saved profile lists its challenges in a table of its own.** The profile version stays at 3, so no profile is erased. Time bonuses paid under their old names can be earned again as challenges.
+- **New enemies** ([10.9.7](../phase-10-plan.md#1097-new-enemies)):
+  - **Heavy flak reaches 1,100 m and light flak still reaches 700 m.** Heavy flak fires half as often, but its shells fly at 300 m/s instead of 165 m/s and hurt 1.5 times as much. It takes 60 damage.
+  - **Mobile AA drives for a while, then parks for 16 seconds.** It needs 1.5 seconds to set up before it fires, so a crew that sees it stop has a moment to act.
+  - **Hidden AA appears on the map, with its ring, at its first shot,** and stays there until the mission restarts.
+  - **An armored truck takes 60 damage,** which is one laser missile.
+  - **A hardened bunker loses at most half its health to any one hit.** Two of any bomb or missile destroy it, and no upgrade makes it one.
+- **Veteran missions** ([10.9.8](../phase-10-plan.md#1098-veteran-missions)):
+  - **All nine Hollow Coast missions have a Veteran version,** next to its Standard one on the place page.
+  - **Each keeps its Standard mission's goal** and changes the layout, the guns and the targets.
+  - **No Veteran gun can reach a friendly field, a friendly pad or a starting point.** A test checks this against the terrain.
+  - **They pay less than Standard missions,** about 170 to 200 credits each with every challenge. Standard already pays most of the shop's price, so more would break the owner's 85–90% curve. Everything now costs 85.5% of all the credits in the game.
+  - **Fly next offers every open Standard mission first.**
 - **Rollout.**
   - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
   - The shop, the gunner's kit and the profile erase ship together.

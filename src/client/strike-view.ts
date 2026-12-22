@@ -12,7 +12,7 @@ import { targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import { mission, missions, type MissionDefinition, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
-import { criticalHealth } from '../shared/missions/theater/damage.ts';
+import { criticalHealth, flakGuns } from '../shared/missions/theater/damage.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { blastRadius, bombHeight, bombLanding, bombRadius, firesRockets, laserFlight, rocketFlight, seekerFlight } from '../shared/weapons.ts';
@@ -242,7 +242,7 @@ class StrikeAudio {
 }
 
 export async function createStrikeView(world: World) {
-  const [targets, truck, drones, armored, bunkers, bomber, parked] = await Promise.all([
+  const [targets, truck, drones, armored, bunkers, bomber, parked, enemies] = await Promise.all([
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('rangeTarget'))),
     world.assets.instantiate<Group>('convoyTruck'),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('defenseDrone'))),
@@ -250,8 +250,9 @@ export async function createStrikeView(world: World) {
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('bunkerTarget'))),
     world.assets.instantiate<Group>('bomber'),
     world.assets.instantiate<Group>('parkedAircraft'),
+    Promise.all((['heavyFlak', 'mobileFlak', 'armoredTruck', 'hardenedBunker'] as const).map((id) => world.assets.instantiate<Group>(id))),
   ]);
-  return new StrikeView(world, targets, truck, drones, armored, bunkers, bomber, parked);
+  return new StrikeView(world, targets, truck, drones, armored, bunkers, bomber, parked, enemies);
 }
 
 export class StrikeView {
@@ -326,9 +327,11 @@ export class StrikeView {
   private readonly rocketHeading: Vec3 = [0, 0, 0];
   private readonly bombImpact: Vec3 = [0, 0, 0];
 
-  constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group, parked: Group) {
+  constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group, parked: Group,
+    [heavy, mobile, armoredTruck, hardened]: Group[]) {
     this.prototypes = { unarmored: models[0].clone(), armored: armoredModels[0].clone(), bunker: bunkerModels[0].clone(),
-      vehicle: truck.clone(), air: drones[0].clone(), bomber, parked };
+      vehicle: truck.clone(), air: drones[0].clone(), bomber, parked, 'heavy-flak': heavy, 'mobile-flak': mobile, 'armored-truck': armoredTruck,
+      'hardened-bunker': hardened };
     this.root.name = 'Strike training range';
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
@@ -590,7 +593,7 @@ export class StrikeView {
         if (own) this.hitUntil = now + 480;
       }
       if (flight && (own || event.kind === 'impact' || event.kind === 'destroyed' || event.kind === 'hull' || event.kind === 'incoming' ||
-        flak && event.kind !== 'aircraft-hit' && this.end.set(...flight.position).distanceToSquared(this.direction.set(...event.position)) < 700 ** 2 ||
+        flak && event.kind !== 'aircraft-hit' && this.end.set(...flight.position).distanceToSquared(this.direction.set(...event.position)) < flakGuns.heavy.range ** 2 ||
         event.kind === 'aircraft-hit' && event.aircraftId === flight.id)) this.audio.play(event.kind);
       if (event.kind === 'drop' || event.kind === 'incoming' || event.kind === 'hull') continue;
       // A burst at our own hit point would fill the cockpit view; the direction cue, tone and health readout cover it.

@@ -1,5 +1,5 @@
 import type { Vec3 } from '../../flight-math.ts';
-import { around, clear, UnitList } from './places.ts';
+import { armoredTruck, around, clear, hardenedBunker, heavyFlak, hiddenFlak, mobileFlak, road, UnitList } from './places.ts';
 import type { SiteObjective, TheaterData, Waypoint } from './types.ts';
 
 // Hollow Coast strikes. Task 9.8 put five sites in one Theater strike; the 10.10 interview split it in two so a crew
@@ -77,6 +77,47 @@ function addSite(list: UnitList, id: StrikeSite, count: number) {
   }
 }
 
+/** AA vehicles of the Veteran strikes drive these. */
+const veteranRoads: Partial<Record<StrikeSite, Record<string, Vec3[]>>> = {
+  depot: { 'gorge-road': road('Valley Road', [149, -1048], [351, -2363]) },
+  airfield: { 'field-road': road('North Road bypass', [-1337, -4089], [-2460, -3750]) },
+};
+
+/**
+ * The same ground for the Veteran strikes (ADR 64), dug in and rearranged. Armored trucks and hardened bunkers replace
+ * the soft stores, one site on each strike has heavy flak, and mobile and hidden guns cover the rest.
+ */
+function addVeteranSite(list: UnitList, id: StrikeSite, count: number) {
+  if (id === 'depot') {
+    for (let i = 0; i < count; i++) {
+      list.add('depot', 'armored', clear(395 + (i % 2 ? 24 : -24), -1700 + (i - (count - 1) / 2) * 42), armoredTruck);
+    }
+    list.add('depot-aa', 'armored', clear(850, -1640), hiddenFlak);
+    list.add('depot-aa', 'armored', veteranRoads.depot!['gorge-road'][0], mobileFlak('gorge-road', [0.1, 0.45, 0.9]));
+  } else if (id === 'table') {
+    // The heavy guns on the Table reach every approach to it, but the Gorge walls hide the depot from them.
+    around(1500, -3000, 330, count, 0.9).forEach(([x, z], i) => list.add('table', 'bunker', clear(x, z, 14), i === 1 ? hardenedBunker : {}));
+    list.add('table-aa', 'armored', clear(1500, -3000), heavyFlak);
+  } else if (id === 'airfield') {
+    for (let i = 0; i < count; i++) {
+      const hardened = i % 3 === 1;
+      list.add('airfield', hardened ? 'bunker' : 'unarmored', clear(-1900 + (i % 2 ? -95 : 95), -4150 + (i - (count - 1) / 2) * 80, hardened ? 14 : 8),
+        hardened ? hardenedBunker : { model: 'parked' });
+    }
+    list.add('airfield-aa', 'armored', clear(-1900, -4620), heavyFlak);
+    list.add('airfield-aa', 'armored', clear(-1520, -4300), hiddenFlak);
+    list.add('airfield-aa', 'armored', veteranRoads.airfield!['field-road'][0], mobileFlak('field-road', [0, 0.5, 1]));
+  } else if (id === 'needles') {
+    for (const [x, z] of around(-4300, -2950, 420, count, 1.2)) list.add('needles', 'armored', clear(x, z), armoredTruck);
+    list.add('needles-aa', 'armored', clear(-4450, -3150), hiddenFlak);
+    list.add('needles-aa', 'armored', clear(-4120, -2700), hiddenFlak);
+  } else {
+    for (let i = 0; i < count; i++) {
+      list.add('yards', 'armored', yardLoop[0], { ...armoredTruck, behavior: { kind: 'route', route: 'yard-loop', speed: 8, offset: -i * 20 } });
+    }
+  }
+}
+
 /** A strike's data with the sites it fights over: the primaries in waypoint order, then the optional bonus sites. */
 export interface StrikeMission extends TheaterData {
   primaries: readonly StrikeSite[];
@@ -87,10 +128,10 @@ export function strikeStage(left: readonly string[]) { return 'strike-' + left.j
 
 /** Builds a strike from its sites. One stage per set of primaries still standing, so the waypoints lead to what is left. */
 export function strikeMission(primaries: readonly StrikeSite[], secondaries: readonly StrikeSite[],
-  layout: StrikeLayout = strikeLayout): StrikeMission {
+  layout: StrikeLayout = strikeLayout, veteran = false): StrikeMission {
   const list = new UnitList();
   const sites = [...primaries, ...secondaries];
-  for (const id of sites) addSite(list, id, layout[id]);
+  for (const id of sites) (veteran ? addVeteranSite : addSite)(list, id, layout[id]);
   const stages: TheaterData['stages'] = {};
   for (let mask = 1; mask < 1 << primaries.length; mask++) {
     const left = primaries.filter((_, i) => mask & (1 << i));
@@ -106,8 +147,10 @@ export function strikeMission(primaries: readonly StrikeSite[], secondaries: rea
     units: list.units,
     groups: list.groups(Object.fromEntries(sites.flatMap(id => [[id, id], [`${id}-aa`, id]]))),
     sites: Object.fromEntries(sites.map(id => [id, strikeSites[id]])),
-    siteObjectives: Object.fromEntries(sites.map(id => [id, siteObjectives[id]])),
-    routes: sites.includes('yards') ? { 'yard-loop': yardLoop } : {},
+    siteObjectives: Object.fromEntries(sites.map(id => [id,
+      veteran && id === 'depot' ? { ...siteObjectives.depot, noun: 'armored trucks' } : siteObjectives[id]])),
+    routes: { ...(sites.includes('yards') ? { 'yard-loop': yardLoop } : {}),
+      ...(veteran ? Object.assign({}, ...sites.map(id => veteranRoads[id])) as Record<string, Vec3[]> : {}) },
     zones: {},
     airfields: {},
     stages,
@@ -117,3 +160,7 @@ export function strikeMission(primaries: readonly StrikeSite[], secondaries: rea
 
 export const theaterStrike = strikeMission(['depot', 'table'], ['yards']);
 export const northFieldRaid = strikeMission(['airfield'], ['needles']);
+
+const veteranLayout: StrikeLayout = { depot: 4, table: 3, airfield: 5, needles: 3, yards: 2 };
+export const veteranTheaterStrike = strikeMission(['depot', 'table'], ['yards'], veteranLayout, true);
+export const veteranNorthFieldRaid = strikeMission(['airfield'], ['needles'], veteranLayout, true);

@@ -47,6 +47,19 @@ export function road(name: string, from: Point, to: Point): Vec3[] {
   return slice.map(([x, z]) => [x, 0, z]);
 }
 
+/** Options for the Veteran missions' enemies ([ADR 64](../../../../docs/adr/64-progression-and-economy.md)). */
+export const heavyFlak = { model: 'heavy-flak', health: 60, points: 20, behavior: { kind: 'aa', gun: 'heavy' } } as const;
+/** An AA gun with no marker or map ring until it first fires. */
+export const hiddenFlak = { hidden: true, behavior: { kind: 'aa' } } as const;
+export const lightFlak = { behavior: { kind: 'aa' } } as const;
+/** An AA vehicle that shuttles between `stops`, given as fractions of the route. */
+export const mobileFlak = (route: string, stops: readonly number[], speed = 14, hold = 16) =>
+  ({ model: 'mobile-flak', points: 15, behavior: { kind: 'mobile', route, speed, stops, hold } }) as const;
+/** An `armored` unit: gunfire is halved until half its health is gone, and one laser missile still stops it. */
+export const armoredTruck = { model: 'armored-truck', health: 60, points: 12 } as const;
+/** A `bunker` that takes two hits from any bomb or missile (`StrikeRange.damage`). */
+export const hardenedBunker = { model: 'hardened-bunker', health: 120, points: 20 } as const;
+
 /** Collects one mission's units in catalog order. */
 export class UnitList {
   readonly units: Unit[] = [];

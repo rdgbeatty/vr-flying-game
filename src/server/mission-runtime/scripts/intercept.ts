@@ -1,15 +1,17 @@
 import { SIM_HZ } from '../../../shared/flight.ts';
-import { bomberDamage, bomberGroups, interceptWaves } from '../../../shared/missions/theater/intercept.ts';
+import { bomberDamage, bomberGroups, interceptTheater, interceptWaves, veteranIntercept } from '../../../shared/missions/theater/intercept.ts';
+import type { TheaterData } from '../../../shared/missions/theater/types.ts';
 import { until, type MissionScript } from '../script.ts';
 
 const waveSpacing = 200 * SIM_HZ;
 
-export const interceptScript: MissionScript = function* (api) {
+const raidScript = (data: TheaterData): MissionScript => function* (api) {
+  if ('guns' in data.groups) api.spawn('guns');
   for (const [index, wave] of interceptWaves.entries()) {
     yield* until(() => api.tick >= index * waveSpacing);
     api.stage(wave);
     api.spawn(wave);
-    const bombers = bomberGroups(wave);
+    const bombers = bomberGroups(data, wave);
     for (const bomber of bombers) api.spawn(bomber);
     yield* until(() => {
       let remaining = false;
@@ -28,3 +30,6 @@ export const interceptScript: MissionScript = function* (api) {
     api.achieve(wave);
   }
 };
+
+export const interceptScript = raidScript(interceptTheater);
+export const veteranInterceptScript = raidScript(veteranIntercept);
