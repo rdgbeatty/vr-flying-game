@@ -68,6 +68,8 @@ export interface Profile {
   owned: Item[];
   /** Missions this profile has completed, with its best time in seconds. */
   cleared: Partial<Record<Activity, number>>;
+  /** Challenges this profile has completed, e.g. `starter/no-crash`. Left out when there are none. */
+  challenges?: readonly string[];
 }
 
 /** The missions a profile has completed. */

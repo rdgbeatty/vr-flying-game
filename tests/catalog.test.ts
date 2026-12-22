@@ -114,17 +114,20 @@ test('the catalog keeps mission picker order and accepts the same wire IDs', () 
   assert.equal(readClientMessage(JSON.stringify({ v, type: 'plan', plan: { mission: 'constructor', aircraft: ['trainer'] } })), null);
 });
 
-test('reward buckets pay kills up to the target count, each time threshold, and a first clear', () => {
+test('reward buckets pay kills up to the target count, each challenge met, and a first clear', () => {
   const { rewards } = missions.strike;
   assert.deepEqual(killPayout('strike', rewards, 1, 4), { id: 'strike/kills/1', kind: 'kills', credits: 10 });
   assert.equal(killPayout('strike', rewards, 5, 4), undefined, 'kills beyond every target pay nothing');
   assert.equal(killPayout('endless', missions.endless.rewards, 24, 4)?.credits, 5);
   assert.equal(killPayout('endless', missions.endless.rewards, 25, 4), undefined);
-  assert.deepEqual(completionPayouts('strike', rewards, 100).map(({ id, credits }) => [id, credits]),
-    [['strike/time/150', 20], ['strike/clear', 60]]);
-  assert.deepEqual(completionPayouts('strike', rewards, 80).map(({ id }) => id), ['strike/time/150', 'strike/time/90', 'strike/clear']);
-  assert.deepEqual(completionPayouts('strike', rewards, 150).map(({ id }) => id), ['strike/clear'], 'a threshold is strict');
-  assert.deepEqual(completionPayouts('endless', missions.endless.rewards, 30), [{ id: 'endless/clear', kind: 'clear', credits: 0 }],
+  const ids = (seconds: number, losses = 1) => completionPayouts('strike', rewards, { seconds, losses, serviced: false,
+    objectives: new Set(), destroyed: new Set(), protectedShare: 1 }, missions.strike.targets).map(({ id, credits }) => [id, credits]);
+  assert.deepEqual(ids(100), [['strike/clear', 60], ['strike/challenge/time-150', 20]]);
+  assert.deepEqual(ids(80, 0), [['strike/clear', 60], ['strike/challenge/time-150', 20], ['strike/challenge/time-90', 20],
+    ['strike/challenge/no-crash', 20]]);
+  assert.deepEqual(ids(150), [['strike/clear', 60]], 'a time is strict');
+  assert.deepEqual(completionPayouts('endless', missions.endless.rewards, { seconds: 30, losses: 0, serviced: false,
+    objectives: new Set(), destroyed: new Set(), protectedShare: 1 }, []), [{ id: 'endless/clear', kind: 'clear', credits: 0 }],
     'a completion is recorded even without a clear bonus');
 });
 

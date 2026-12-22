@@ -106,6 +106,8 @@ type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'ai
  * one keeps the player's last lag: firing from the current pose instead puts the shot metres ahead of the gun.
  */
 const viewLag = (tick: number, view: number | undefined, previous: number) => view === undefined ? previous : tick + 1 - view;
+/** A landing counts as a service stop after a second of repairs. A mission that ends on a runway finishes before then. */
+const serviceCounts = SIM_HZ;
 /** Time for both crew views to fade out before a line-up moves the aircraft. */
 const LINE_UP_TICKS = Math.round(0.3 * SIM_HZ);
 
@@ -158,14 +160,18 @@ export class Room {
   private strike?: StrikeRange;
   /** Each launch and retry is a new run, starting at 0. */
   private run = -1;
-  /** Targets destroyed and the tick the current run began, for the kills and time reward buckets. */
+  /** What the current run has done so far, for its rewards: kills, and the facts its challenges check (rewards.ts). */
   private kills = 0;
   private runStart = 0;
+  private losses = 0;
+  private serviced = false;
+  private readonly achieved = new Set<string>();
+  private readonly destroyed = new Set<string>();
   private readonly archive?: RunArchive;
   private stats?: RunStats;
   lastRun?: RunSummary;
   private readonly award?: (run: number, award: Award) => void;
-  private readonly earnings = new Map<string, RunEarnings>();
+  private readonly earnings = new Map<string, { earnings: RunEarnings; challenges: string[] }>();
   tick = 0;
   emptySince: number | null = null;
 
@@ -285,6 +291,7 @@ export class Room {
       scored ? {
         kill: (target) => this.payKill(target),
         objective: (id) => {
+          this.achieved.add(id);
           const payout = objectivePayout(plan.mission, this.definition.rewards, id);
           if (payout) this.pay([payout]);
         },
@@ -378,28 +385,36 @@ export class Room {
     this.earnings.clear();
     this.kills = 0;
     this.runStart = this.tick;
+    this.losses = 0;
+    this.serviced = false;
+    this.achieved.clear();
+    this.destroyed.clear();
   }
 
   /** Pays every seated player. Payout ids are per mission, so prefixing the profile makes each one once-only. */
   private pay(payouts: readonly Payout[], cleared?: Award['cleared']) {
     for (const player of this.players.values()) {
       if (!player.profileId || !player.seat) continue;
-      for (const { id, kind, credits } of payouts) {
+      for (const { id, kind, credits, challenge } of payouts) {
         this.award?.(this.run, { id: `${player.profileId}/${id}`, profile: player.profileId, kind, credits,
-          ...(cleared && kind === 'clear' ? { cleared } : {}) });
+          ...(cleared && kind === 'clear' ? { cleared } : {}), ...(challenge ? { challenge } : {}) });
       }
     }
   }
 
   /** A run's nth kill pays only when no earlier run of this profile reached n kills. */
   private payKill(target: string) {
+    this.destroyed.add(target);
     const payout = killPayout(this.plan.mission, this.definition.rewards, ++this.kills, this.definition.targets.length, target);
     if (payout) this.pay([payout]);
   }
 
   private payCompletion() {
     const seconds = Math.round((this.tick - this.runStart) * STEP * 10) / 10;
-    this.pay(completionPayouts(this.plan.mission, this.definition.rewards, seconds), { mission: this.plan.mission, seconds });
+    const { rewards, targets } = this.definition;
+    const { losses, serviced, achieved: objectives, destroyed } = this;
+    const run = { seconds, losses, serviced, objectives, destroyed, protectedShare: this.strike!.protectedShare };
+    this.pay(completionPayouts(this.plan.mission, rewards, run, targets), { mission: this.plan.mission, seconds });
   }
 
   /** Whether this pilot may drop the aircraft's bombs or fire its rockets. The Bombing sortie supplies its own payload. */
@@ -514,15 +529,16 @@ export class Room {
   }
 
   /** A saved award that paid. The debrief adds it to the player's earnings for this run. */
-  recordAward(run: number, { profile, kind, credits }: Award) {
+  recordAward(run: number, { profile, kind, credits, challenge }: Award) {
     if (run !== this.strike?.run) return;
-    const earnings = this.earnings.get(profile) ?? emptyEarnings();
-    earnings[kind] += credits;
-    this.earnings.set(profile, earnings);
+    const paid = this.earnings.get(profile) ?? { earnings: emptyEarnings(), challenges: [] as string[] };
+    paid.earnings[kind] += credits;
+    if (challenge) paid.challenges.push(challenge);
+    this.earnings.set(profile, paid);
   }
 
   debrief(profile: string) {
-    return { run: this.strike?.run ?? 0, earnings: this.earnings.get(profile) ?? emptyEarnings() };
+    return { run: this.strike?.run ?? 0, ...(this.earnings.get(profile) ?? { earnings: emptyEarnings(), challenges: [] }) };
   }
 
   leave(id: string, now: number) {
@@ -863,6 +879,7 @@ export class Room {
           this.retry(now);
           break;
         }
+        this.losses++;
         this.reset(aircraft);
         break;
       case 'line-up':
@@ -977,6 +994,7 @@ export class Room {
   private loseAircraft(aircraft: Aircraft, cause: NonNullable<AircraftSnapshot['lossCause']>) {
     if (cause === 'crash') this.stats?.damage(aircraft.spawn.id, aircraft.health, 'crash', aircraft.state.position);
     this.stats?.loss(aircraft, cause === 'crash' ? 'crash' : undefined);
+    this.losses++;
     aircraft.health = 0;
     aircraft.lossCause = cause;
     aircraft.boundary = undefined;
@@ -989,6 +1007,11 @@ export class Room {
     if (!this.strike!.succeeded) this.strike!.aircraftLost();
     if (this.strike!.failed) this.phase = 'debrief';
     else aircraft.respawnAt = this.tick + 5 * SIM_HZ;
+  }
+
+  private stepService(aircraft: Aircraft, points: Parameters<typeof stepService>[1]) {
+    stepService(aircraft, points, this.stats);
+    if (aircraft.service.ticks > serviceCounts) this.serviced = true;
   }
 
   step(now: number) {
@@ -1033,7 +1056,7 @@ export class Room {
       if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || !this.flightRuns)) {
         if (aircraft.crew) aircraft.crew.designation = null;
         this.stats?.trackGap(aircraft);
-        stepService(aircraft, availableService, this.stats);
+        this.stepService(aircraft, availableService);
         continue;
       }
       const pilot = aircraft.pilot.occupant ? this.players.get(aircraft.pilot.occupant) : undefined;
@@ -1090,11 +1113,12 @@ export class Room {
         const cause = crashed ? 'crash' : 'boundary';
         this.stats?.damage(aircraft.spawn.id, aircraft.health, cause, state.position);
         this.stats?.loss(aircraft, cause);
+        this.losses++;
         if (aircraft === followed) this.strike?.leadLost();
         this.reset(aircraft);
         continue;
       }
-      stepService(aircraft, availableService, this.stats);
+      this.stepService(aircraft, availableService);
       aircraft.history.record(this.tick, state);
       // Guns fire along the line each player saw: their client draws the aircraft a little in the past.
       if (pilot?.flight?.weapons?.gun && aircraft.weapons && config.weaponMounts) {

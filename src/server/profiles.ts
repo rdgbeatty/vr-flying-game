@@ -10,6 +10,8 @@ export interface Award {
   credits: number;
   /** A completed run: records the mission as completed and keeps the best time, whether or not the award pays. */
   cleared?: { mission: Activity; seconds: number };
+  /** The challenge this pays for, kept in the profile's list. */
+  challenge?: string;
 }
 
 interface ProfileDatabase {
@@ -34,10 +36,13 @@ export class Profiles {
     db.transaction(() => {
       db.exec('CREATE TABLE IF NOT EXISTS profile_schema (version INTEGER NOT NULL)');
       const [row] = db.exec('SELECT version FROM profile_schema');
+      // Added within version 3, so a profile from before it keeps everything it has.
+      db.exec('CREATE TABLE IF NOT EXISTS challenges (profile TEXT NOT NULL, challenge TEXT NOT NULL, PRIMARY KEY (profile, challenge))');
       if (Number(row?.version) === SCHEMA) return;
       for (const table of ['profiles', 'sortie_awards', 'awards', 'cleared']) db.exec(`DROP TABLE IF EXISTS ${table}`);
       db.exec('CREATE TABLE profiles (id TEXT PRIMARY KEY, balance INTEGER NOT NULL DEFAULT 0, owned TEXT NOT NULL DEFAULT \'[]\')');
       db.exec('CREATE TABLE awards (id TEXT PRIMARY KEY)');
+      db.exec('DELETE FROM challenges');
       db.exec('CREATE TABLE cleared (profile TEXT NOT NULL, mission TEXT NOT NULL, best REAL NOT NULL, PRIMARY KEY (profile, mission))');
       db.exec('DELETE FROM profile_schema');
       db.exec('INSERT INTO profile_schema (version) VALUES (?)', SCHEMA);
@@ -57,10 +62,12 @@ export class Profiles {
     for (const { mission, best } of this.db.exec('SELECT mission, best FROM cleared WHERE profile = ?', id)) {
       if (activities.some((entry) => entry === mission)) cleared[mission as Activity] = Number(best);
     }
+    const challenges = this.db.exec('SELECT challenge FROM challenges WHERE profile = ?', id).map((entry) => String(entry.challenge));
     return {
       balance: Number(row.balance),
       owned: owned.filter((value): value is Item => typeof value === 'string' && Object.hasOwn(items, value)),
       cleared,
+      ...(challenges.length ? { challenges } : {}),
     };
   }
 
@@ -83,12 +90,13 @@ export class Profiles {
     const paid: Award[] = [];
     return this.db.transaction(() => {
       for (const award of batch) {
-        const { id, profile, credits, cleared } = award;
+        const { id, profile, credits, cleared, challenge } = award;
         if (cleared) {
           this.db.exec('INSERT INTO cleared (profile, mission, best) VALUES (?, ?, ?) ' +
             'ON CONFLICT (profile, mission) DO UPDATE SET best = MIN(best, excluded.best)', profile, cleared.mission, cleared.seconds);
           changed.add(profile);
         }
+        if (challenge) this.db.exec('INSERT OR IGNORE INTO challenges VALUES (?, ?)', profile, challenge);
         if (!this.db.exec('INSERT OR IGNORE INTO awards VALUES (?) RETURNING id', id).length) continue;
         paid.push(award);
         if (!credits) continue;

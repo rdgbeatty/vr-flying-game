@@ -176,6 +176,12 @@ export class ScriptedObjective implements Objective, MissionApi {
     return asset;
   }
 
+  get protectedShare() {
+    let share = 1;
+    for (const { health, definition } of this.assets.values()) share = Math.min(share, health / definition.health);
+    return share;
+  }
+
   assetHealth(id: string) { return this.asset(id).health; }
   assetProgress(id: string) { return this.asset(id).progress; }
 

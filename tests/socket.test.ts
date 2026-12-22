@@ -250,9 +250,9 @@ if (workerSocket) {
       await delay(60);
     }
     for (const client of [pilot, wingman]) {
-      // Two kills, both time thresholds and the first clear.
-      await client.wait('profile', (message) => message.profile.balance === 100 && message.profile.cleared.starter !== undefined);
-      await client.wait('earnings', ({ earnings }) => earnings.kills === 20 && earnings.time === 40 && earnings.clear === 40);
+      // Two kills, the three challenges and the first clear.
+      await client.wait('profile', (message) => message.profile.balance === 120 && message.profile.challenges?.length === 3 && message.profile.cleared.starter !== undefined);
+      await client.wait('earnings', ({ earnings }) => earnings.kills === 20 && earnings.challenge === 60 && earnings.clear === 40);
       client.send('leave');
       await client.wait('left');
     }

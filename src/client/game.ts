@@ -20,7 +20,7 @@ import { FlightPanel } from './flight-panel.ts';
 import { FlightOutcome } from './flight-outcome.ts';
 import { flightOutcomeText } from './flight-outcome-text.ts';
 import { announceTicks, missionMoment, MomentBanner } from './mission-moments.ts';
-import { earningsSummary } from './lobby/lobby-text.ts';
+import { challengeLines, earningsSummary } from './lobby/lobby-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
 import { ShotPreview } from './shot-preview.ts';
@@ -609,7 +609,7 @@ class FlightGame {
     const next = seat.capabilities.host && snapshot?.next ? mission(snapshot.next).label : undefined;
     const earned = notice?.kind === 'complete' ? earningsSummary(snapshot, this.session.earnings) : undefined;
     this.outcome.show(notice, this.xr.active, canRetry, notice && notice.kind !== 'respawn' ? debriefStats : undefined, next,
-      earned);
+      earned, notice?.kind === 'complete' ? challengeLines(snapshot, this.session.profile, this.session.earnings) : undefined);
   }
 
   private changeSeat(now: number) {

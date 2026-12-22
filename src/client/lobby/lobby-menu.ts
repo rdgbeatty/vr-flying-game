@@ -12,7 +12,7 @@ import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession } from '../session.ts';
 import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
-  branchHeading, canEndMission, crewReady, crewItemsSeen, earningsSummary, gameDirectoryStatus, gameFull,
+  branchHeading, canEndMission, challengeBrief, challengeLines, crewReady, crewItemsSeen, earningsSummary, gameDirectoryStatus, gameFull,
   gameLabel, missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, placeDetail, placeLocked,
   planTitle, roomTitle, selectedMission,
   sharedSummary, statusText, shopItems, shopPages, type ShopPage, suggestionText, walletText,
@@ -307,7 +307,8 @@ export class LobbyMenu {
     if (snapshot.phase !== 'briefing') return this.flightView(snapshot, status, title, extras);
     const previous = session.lastRun;
     if (previous) this.addCopyStats(extras, previous);
-    const notes = [...missionBrief(snapshot.plan), sharedSummary(session), suggestionText(session), snapshot.issue,
+    const notes = [...missionBrief(snapshot.plan),
+      snapshot.mode === 'arcade' ? challengeBrief(session.profile, snapshot.plan.mission) : undefined, sharedSummary(session), suggestionText(session), snapshot.issue,
       ...(previous ? runSummaryLines(previous) : [])]
       .filter((line): line is string => Boolean(line));
     return {
@@ -412,7 +413,8 @@ export class LobbyMenu {
     return {
       title, detail: status || `${phaseNames[snapshot.phase]} · ${seats.length ? 'Take a seat to rejoin the flight.' :
         'Waiting for the host to return to the briefing.'}`,
-      notes: [...(earnings ? [earnings] : []), ...(stats ? runSummaryLines(stats) : [])], sections: [{ tiles: seats }, { tiles: host }, { tiles: extras }],
+      notes: [...(earnings ? [earnings] : []),
+        ...(snapshot.phase === 'debrief' ? challengeLines(snapshot, session.profile, session.earnings) : []), ...(stats ? runSummaryLines(stats) : [])], sections: [{ tiles: seats }, { tiles: host }, { tiles: extras }],
     };
   }
 

@@ -108,6 +108,8 @@ export class DefenseObjective implements Objective {
     this.sortie = new DefenseSortie(endless);
   }
 
+  get protectedShare() { return this.sortie.state.hull / 100; }
+
   get failed() { return this.sortie.failed; }
   get wave() { return this.sortie.state.wave; }
 

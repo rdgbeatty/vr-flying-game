@@ -28,6 +28,7 @@ export class FlightOutcome {
   private readonly next = element<HTMLButtonElement>('outcome-next');
   private nextLabel?: string;
   private earned?: string;
+  private challenges = '';
   private readonly menu = element<HTMLButtonElement>('outcome-menu');
   private readonly panel = new ImmersiveMenu('Flight outcome', {
     width: 0.72, pixels: [1024, 600], overlay: true, renderOrder: 910, detailSize: 33,
@@ -59,17 +60,18 @@ export class FlightOutcome {
 
   /**
    * `next` names the mission **Fly next** launches, for the host after a completed mission, and `earned` is the run's
-   * credits line ([ADR 65](../../docs/adr/65-mission-pacing.md)).
+   * credits line ([ADR 65](../../docs/adr/65-mission-pacing.md)). `challenges` lists the mission's challenges, one line each.
    */
   show(notice: FlightOutcomeNotice | undefined, immersive: boolean, canRetry = false, summary?: RunSummary, next?: string,
-    earned?: string) {
+    earned?: string, challenges: readonly string[] = []) {
     const before = this.notice;
     if (!before && !notice) return;
     const newNotice = before?.kind !== notice?.kind || before?.title !== notice?.title;
     const changed = newNotice || before?.detail !== notice?.detail || canRetry !== this.canRetry || summary !== this.summary ||
-      next !== this.nextLabel || earned !== this.earned;
+      next !== this.nextLabel || earned !== this.earned || challenges.join() !== this.challenges;
     this.nextLabel = next;
     this.earned = earned;
+    this.challenges = challenges.join();
     this.summary = summary;
     this.notice = notice;
     this.canRetry = canRetry;
@@ -85,7 +87,7 @@ export class FlightOutcome {
       this.title.textContent = notice.title;
       this.detail.textContent = notice.detail;
       // The desktop flight panel already shows the credits, so only the headset's panel adds them.
-      const lines = summary ? runSummaryLines(summary) : [];
+      const lines = [...challenges, ...(summary ? runSummaryLines(summary) : [])];
       this.stats.replaceChildren(...lines.map(text => {
         const item = document.createElement('li');
         item.textContent = text;

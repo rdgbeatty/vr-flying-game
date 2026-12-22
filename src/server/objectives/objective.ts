@@ -65,6 +65,8 @@ export interface Objective {
   readonly failed: boolean;
   /** The current wave of an air-defense mission. */
   readonly wave: number;
+  /** Health left of what the crew defends, 0 to 1. Missions that defend nothing leave it out. */
+  readonly protectedShare?: number;
   restart(): void;
   /** Sets up a target before the first run and on each restart. */
   prepare?(target: Target): void;

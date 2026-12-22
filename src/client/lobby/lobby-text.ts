@@ -4,7 +4,7 @@ import { mission, missionsBefore, type Activity } from '../../shared/missions/ca
 import { missionPlace, places, type Branch, type PlaceId } from '../../shared/missions/places.ts';
 import { aircraftItems, missionOpen, ownsAircraft, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
 import { clearedMissions, items, type Item, type ItemKind, type ItemSeat, type Profile } from '../../shared/progression.ts';
-import { emptyEarnings, formatTime, rewardKinds, rewardNames } from '../../shared/rewards.ts';
+import { challengeKey, challenges, emptyEarnings, formatTime, rewardKinds, rewardNames, type ChallengeBucket } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession, Earnings } from '../session.ts';
 
@@ -238,18 +238,44 @@ export function earningsSummary(snapshot: Snapshot | undefined, earnings: Earnin
   return [outcome, ...lines].join(' · ');
 }
 
+const challengeDone = (profile: Profile | undefined, id: Activity, { id: name }: ChallengeBucket) =>
+  Boolean(profile?.challenges?.includes(challengeKey(id, name)));
+
+/** The mission's challenges for the briefing, with a tick on those this player has done. */
+export function challengeBrief(profile: Profile | undefined, id: Activity) {
+  const list = challenges(mission(id).rewards);
+  if (!list.length) return undefined;
+  return `Challenges, ${list[0].credits} credits each · ${list.map((entry) =>
+    `${challengeDone(profile, id, entry) ? '✓ ' : ''}${entry.label}`).join(' · ')}`;
+}
+
+/** The debrief's challenges, one line each, with what this run paid. Empty outside a scored arcade run. */
+export function challengeLines(snapshot: Snapshot | undefined, profile: Profile | undefined, earnings: Earnings | undefined): string[] {
+  if (snapshot?.mode !== 'arcade' || !snapshot.strike) return [];
+  const { mission: id } = snapshot.plan;
+  const paid = earnings?.room === snapshot.code && earnings.run === snapshot.strike.run ? earnings.challenges : [];
+  return challenges(mission(id).rewards).map((entry) => {
+    if (paid.includes(challengeKey(id, entry.id))) return `✓ ${entry.label} · +${entry.credits} credits`;
+    return challengeDone(profile, id, entry) ? `✓ ${entry.label} · done in an earlier run` : `○ ${entry.label} · worth ${entry.credits} credits`;
+  });
+}
+
 const missionNames = (ids: readonly Activity[]) => ids.map((id) => mission(id).label).join(' and ');
 
 /**
- * A mission's progress for its tile: the best time once completed, New when open, or what opens it. Missions
+ * A mission's progress for its tile: the best time once completed, New when open, or what opens it, with the challenges
+ * done out of the total. Missions
  * without scoring show nothing.
  */
 export function missionProgress(profile: Profile | undefined, id: Activity): string | undefined {
   const definition = mission(id);
   const best = profile?.cleared[id];
-  if (best !== undefined) return definition.rewards.some((bucket) => bucket.kind === 'time') ? `Completed · best ${formatTime(best)}` : 'Completed';
+  const list = challenges(definition.rewards);
+  const done = list.filter((entry) => challengeDone(profile, id, entry)).length;
+  const count = list.length ? ` · ${done}/${list.length} challenges` : '';
+  if (best !== undefined) return `${list.some(({ rule }) => rule.kind === 'time') ? formatTime(best) : 'Completed'}${count}`;
   if (!definition.rewards.length) return undefined;
-  return missionOpen(id, clearedMissions(profile)) ? 'New' : `Complete ${missionNames(missionsBefore(id))} to open`;
+  return missionOpen(id, clearedMissions(profile)) ? `New${count}` : `Complete ${missionNames(missionsBefore(id))} to open`;
 }
 
 /** A row heading on a place's page (ADR 66). */

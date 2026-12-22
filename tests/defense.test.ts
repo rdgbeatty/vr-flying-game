@@ -116,9 +116,10 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
   const clears = awards.filter(({ kind }) => kind === 'clear');
   assert.deepEqual(clears.map(({ profile, credits }) => [profile, credits]), [['pilot', 80], ['gunner', 80]]);
   assert.ok(clears.every(({ cleared }) => cleared?.mission === 'defense' && cleared.seconds > 0));
-  const seconds = clears[0].cleared!.seconds;
-  assert.deepEqual(awards.filter(({ kind }) => kind === 'time').map(({ id }) => id),
-    ['pilot', 'gunner'].flatMap((profile) => [60, 40].filter((limit) => seconds < limit).map((limit) => `${profile}/defense/time/${limit}`)));
+  const hull = strike().defense!.hull;
+  const met = [...(clears[0].cleared!.seconds < 60 ? ['time-60'] : []), 'drones', ...(hull >= 70 ? ['hull'] : [])];
+  assert.deepEqual(awards.filter(({ kind }) => kind === 'challenge').map(({ id }) => id),
+    ['pilot', 'gunner'].flatMap((profile) => met.map((id) => `${profile}/defense/challenge/${id}`)));
   assert.equal(room.phase, 'debrief');
   step(150);
   assert.equal(strike().score, 850);

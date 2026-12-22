@@ -14,7 +14,7 @@
 | [10.6 Line up after service](#106-line-up-after-service) | Interview, then code · Claude | 10.2 | 61 | Live |
 | [10.7 Pilot bombing](#107-pilot-bombing) | Interview, then code · Claude | — | 62 | Live |
 | [10.8 Gunner weapons as tools](#108-gunner-weapons-as-tools) | Interview and creative · Claude | — | 63 | 10.8.1 range readouts done; 10.8.2 Seeker live (protocol 27); 10.8.3 glide stick live (protocol 28); 10.8.4 designator live in the Bulwark, Kestrel and Portside; 10.8.5 Swift's repeater live (protocol 29) |
-| [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Interviewed 21 December; briefs [10.9.1–10.9.8](#1091-one-difficulty) open |
+| [10.9 Progression and economy](#109-progression-and-economy) | Interview and creative · Claude | 10.1 playtest data, 10.8 | 64 | Interviewed 21 December; briefs [10.9.1–10.9.6](#1091-one-difficulty) done (protocol 38), [10.9.7](#1097-new-enemies) and [10.9.8](#1098-veteran-missions) open |
 | [10.10 Theater mission length and pacing](#1010-theater-mission-length-and-pacing) | Interview and creative · Claude | 10.1 playtest data, 10.5 | 65 | Live (protocol 30) |
 | [10.11 Mission page by place](#1011-mission-page-by-place) | Creative · Claude | — | 66 | Live |
 | [10.12 Enemy airfield look](#1012-enemy-airfield-look) | Creative · Claude | — | 67 | Live |
@@ -772,6 +772,33 @@ These are unlocks, so the progression interview prices and gates them:
 - **Done when.**
   - Reward and room tests cover each rule.
   - Desktop and IWER screenshots show the tile and the debrief.
+
+**Done, 21 December,** by Claude. Protocol 38: the profile lists its challenges, and the earnings message lists those the run paid for.
+- **Rules.** `ChallengeRule` in `src/shared/rewards.ts` has six kinds: a time, no losses, no service, bonus objectives, targets, and the health of what the crew defends. The room keeps the run's facts itself, because the run stats are recorded only where an archive exists.
+- **The list.**
+
+| Mission | Challenges |
+| --- | --- |
+| Training strike | Under 1:30, Under 0:45, No crash or reset |
+| Island strike | Under 2:30, Under 1:30, No crash or reset |
+| Low-level strike | Under 3:00, Under 1:50, No crash or reset |
+| Outer Island strike | Under 3:00, Under 2:00, No crash or reset |
+| Crew training | Under 2:30, Under 1:30, No crash or reset |
+| Convoy escort | Every scout, Convoy above 75%, No crash or reset |
+| Bombing sortie | Under 1:00, Every drone, Bomber above 70% |
+| Theater strike | Millbridge yards too, No aircraft lost, Under 12:00 |
+| North Field raid | Every target and gun, No aircraft lost, Under 12:00 |
+| Valley run | Unseen, with every post, No stop to rearm, Under 11:00 |
+| Close air support | Fort above 80%, Both AA guns, No aircraft lost |
+| Search | Every AA gun, No aircraft lost, Under 13:00 |
+| Hollow Coast convoy escort | Convoy above 75%, No aircraft lost, Under 14:00 |
+| Convoy interdiction | Every AA gun, No aircraft lost, Under 12:30 |
+| Intercept | Gull Field untouched, Every escort drone, Under 12:10 |
+| Supply run | Every AA gun, No aircraft lost, Under 14:00 |
+
+- **Display.** Tiles read "1:12 · 2/3 challenges". The debrief has a line for each challenge: what it paid, done in an earlier run, or what it is still worth. It shows in the desktop dialog, the cockpit panel and the lobby.
+- **Checks.** `tests/challenges.test.ts` covers each rule, how the room tracks each fact, saving, and the texts. The socket test earns three over the network. Typecheck, 359 Node tests and the four browser scenarios pass, and the curve test is unchanged by challenges.
+- **Screenshots.** In [phase-10-evidence](phase-10-evidence/): `challenges-tiles-desktop`, `challenges-coast-tiles-desktop`, `challenges-briefing-desktop`, `challenges-debrief-desktop`, `challenges-debrief-lobby`, `challenges-tiles-iwer`, `challenges-briefing-iwer` and `challenges-debrief-iwer`.
 
 ### 10.9.7 New enemies
 

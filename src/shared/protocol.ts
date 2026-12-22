@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 37;
+export const PROTOCOL_VERSION = 38;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -225,7 +225,8 @@ export type ServerMessage =
   { type: 'progress-error'; message: string } |
   /** No profile has this code. */
   { type: 'profile-missing'; code: string } |
-  { type: 'earnings'; room: string; run: number; earnings: RunEarnings } |
+  /** `challenges` lists those this run paid for (`Profile.challenges`). */
+  { type: 'earnings'; room: string; run: number; earnings: RunEarnings; challenges: readonly string[] } |
   Snapshot;
 
 const validSequence = (value: unknown): value is number =>

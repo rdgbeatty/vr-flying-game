@@ -234,6 +234,8 @@ export class StrikeRange {
   get failed() { return !this.complete && (this.objective.failed || this.aircraftLosses >= this.lossLimit); }
   get failedOnLosses() { return this.aircraftLosses >= this.lossLimit; }
   get wave() { return this.objective.wave; }
+  /** Health left of what the crew defends, 0 to 1. */
+  get protectedShare() { return this.objective.protectedShare ?? 1; }
 
   aircraftLost() {
     this.aircraftLosses++;

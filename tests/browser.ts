@@ -764,7 +764,7 @@ async function arcadeScenario() {
   await Promise.all([a.keyboard.down('Space'), b.keyboard.down('Space')]);
   await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Both profiles should finish the two-target strike');
   // Two kills, a time bonus for each threshold beaten, and the first clear.
-  const firstPay = /^Mission complete · Kills \+20 · Time \+\d+ · First clear \+40$/;
+  const firstPay = /^Mission complete · Kills \+20 · Challenges \+\d+ · First clear \+40$/;
   for (const page of pages) {
     await page.getByText(firstPay).filter({ visible: true }).waitFor();
     await page.keyboard.up('Space');
@@ -799,7 +799,7 @@ async function arcadeScenario() {
   await tile(a, 'mission').click();
   await tile(a, 'place-islands').getByText('Starter Island and Outer Island · 1 of 8 completed').waitFor();
   await tile(a, 'place-islands').click();
-  await tile(a, 'starter').getByText(/^Completed · best \d:\d\d$/).waitFor();
+  await tile(a, 'starter').getByText(/^\d:\d\d · [123]\/3 challenges$/).waitFor();
   await a.locator('#lobby-back').click();
   await button(a, 'Done').click();
   await until('The guest should bring their own trainer, not borrow the host\'s Swift', () =>
@@ -825,7 +825,7 @@ async function arcadeScenario() {
     'Both trainers should clear the Island strike', strikeTargets, 400);
   for (const page of pages) {
     await page.keyboard.up('Space');
-    await page.getByText(/^Mission complete · Kills \+40 · Time \+\d+ · First clear \+60$/).filter({ visible: true }).waitFor();
+    await page.getByText(/^Mission complete · Kills \+40 · Challenges \+\d+ · First clear \+60$/).filter({ visible: true }).waitFor();
   }
   // ADR 65: the host flies the mission the Island strike opened, with the same trainers and seats.
   const flyNext = button(a, 'Fly next: Low-level strike');
@@ -848,7 +848,7 @@ async function arcadeScenario() {
   await aimTrainers([() => 0, () => 1], () => Boolean(bTrace.latest()?.strike?.complete), 'Both trainers should replay Training strike');
   for (const page of pages) {
     await page.keyboard.up('Space');
-    await page.getByText('Mission complete · Kills +0 · Time +0 · First clear +0', { exact: true }).filter({ visible: true }).waitFor();
+    await page.getByText('Mission complete · Kills +0 · Challenges +0 · First clear +0', { exact: true }).filter({ visible: true }).waitFor();
     await returnToMenu(page);
   }
   console.log('Arcade progression: first clear, aircraft purchases, Island strike opened and cleared, Fly next to the Low-level strike, and a replay pays nothing twice');

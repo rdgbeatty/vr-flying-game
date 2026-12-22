@@ -71,6 +71,16 @@
   - **The pods are always on the Kestrel,** whether or not its pilot owns Rockets.
   - **Prices** are 150 credits for Rockets, and 100 to 250 for each upgrade. The cheapest are Armor plate for the Trainer and the Bulwark. The dearest is Explosive rounds.
   - **The Hangar shop has three pages:** Aircraft, Pilot and Gunner. Twelve pilot upgrades made one page too long. Each names its aircraft first.
+- **Challenges** ([10.9.6](../phase-10-plan.md#1096-challenges)):
+  - **Each challenge pays 20 credits,** as each time bonus did. The whole crew meets one together, and every seated player is paid.
+  - **The Islands keep both of their times and add "No crash or reset".** The exceptions are Convoy escort, which has no time to beat, and the Bombing sortie, which keeps one time and adds every drone and the bomber's health.
+  - **Hollow Coast missions keep only the faster time,** and swap the slower one for something the mission is about: a bonus site, every AA gun, the health of what you defend, or no aircraft lost. Close air support has no time to beat.
+  - **Endless defense has none,** because it never completes.
+  - **A manual reset counts as a loss,** or it would be a way around one.
+  - **A stop to rearm counts after one second of service.** Valley run ends with a landing at Ridge Strip, which finishes the mission sooner than that.
+  - **Challenges are checked at the moment the mission completes.** Targets destroyed afterwards do not count.
+  - **The briefing lists the challenges too,** with a tick on those you have done, so you know them before you launch.
+  - **A saved profile lists its challenges in a table of its own.** The profile version stays at 3, so no profile is erased. Time bonuses paid under their old names can be earned again as challenges.
 - **Rollout.**
   - One difficulty, the new Hollow Coast gate and the Suited removal ship first.
   - The shop, the gunner's kit and the profile erase ship together.

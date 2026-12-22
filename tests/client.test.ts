@@ -406,11 +406,11 @@ test('lobby labels match between desktop and VR', () => {
   const arcade = new Room(code, { mode: 'arcade' });
   arcade.begin();
   assert.equal(earningsSummary(snapshot, undefined), undefined);
-  assert.equal(earningsSummary(arcade.snapshot(), { type: 'earnings', room: code, run: 0, earnings: { kills: 20, time: 0, clear: 0, objective: 0 } }),
-    'Saved rewards · Kills +20 · Time +0 · First clear +0');
+  assert.equal(earningsSummary(arcade.snapshot(), { type: 'earnings', room: code, run: 0, earnings: { kills: 20, challenge: 0, clear: 0, objective: 0 }, challenges: [] }),
+    'Saved rewards · Kills +20 · Challenges +0 · First clear +0');
   const escort = new Room(code, { mode: 'arcade', plan: fromMission('escort') });
   escort.begin();
-  assert.equal(earningsSummary(escort.snapshot(), undefined), 'Saved rewards · Kills +0 · First clear +0', 'only the mission\'s buckets');
+  assert.equal(earningsSummary(escort.snapshot(), undefined), 'Saved rewards · Kills +0 · Challenges +0 · First clear +0', 'only the mission\'s buckets');
 });
 
 test('home offers start and join as large tiles and hangar and settings as small ones', () => {
@@ -738,8 +738,8 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
     ['Crew training branch', ['crew', 'escort', 'defense', 'endless']],
   ], 'missions in tree order, one row per branch');
   assert.equal(tile(page, 'starter')!.selected, true);
-  assert.equal(tile(page, 'starter')!.badge, 'Completed · best 0:50');
-  assert.equal(tile(page, 'crew')!.badge, 'New');
+  assert.equal(tile(page, 'starter')!.badge, '0:50 · 0/3 challenges');
+  assert.equal(tile(page, 'crew')!.badge, 'New · 0/3 challenges');
   assert.equal(tile(page, 'crew')!.size, 'quarter');
   assert.equal(tile(page, 'crew')!.detail, 'Clear the range\'s tougher targets');
   assert.equal(tile(page, 'escort')!.run, undefined);
@@ -937,7 +937,7 @@ test('places group every mission, and Hollow Coast opens after Island strike and
   const page = view();
   assert.deepEqual(page.sections.map(({ heading }) => heading),
     ['After Island strike and Crew training', 'After Low-level strike and Crew training']);
-  assert.equal(tile(page, 'valley-run')!.badge, 'New');
+  assert.equal(tile(page, 'valley-run')!.badge, 'New · 0/3 challenges');
   assert.equal(tile(page, 'supply-run')!.detail, 'Complete Low-level strike and Crew training to open');
   tile(page, 'theater-strike')!.run!();
   const plan = sent.at(-1);

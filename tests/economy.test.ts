@@ -8,7 +8,7 @@ import { items, type Item, type ItemKind } from '../src/shared/progression.ts';
 // A brief that adds an item or changes pay must keep this passing. When Veteran missions exist (10.9.8), this also
 // checks that everything together costs 85–90% of all the credits the game pays.
 
-/** What a crew earns from one pass at a mission: the first clear, its objectives and two thirds of the kills. */
+/** What a crew earns from one pass at a mission: the first clear, its objectives and two thirds of the kills. No challenges. */
 function typicalPay(id: Activity) {
   const { rewards, targets } = mission(id);
   let credits = 0;
@@ -27,8 +27,7 @@ const total = (amounts: readonly number[]) => amounts.reduce((sum, amount) => su
 const earned = (count: number) => total(arcadeMissions.slice(0, count).map(typicalPay));
 const costs = (...kinds: ItemKind[]) => (Object.keys(items) as Item[]).filter((id) => kinds.includes(items[id].kind)).map((id) => items[id].cost);
 
-/** Until 10.9.4 and 10.9.5 add upgrades, the curve leaves room for three at the price they are planned to start at. */
-const upgrades = [...costs('upgrade'), 150, 150, 150].slice(0, Math.max(3, costs('upgrade').length)).sort((a, b) => a - b);
+const upgrades = costs('upgrade').sort((a, b) => a - b);
 
 test('the price curve fits what the Standard missions pay', (t) => {
   const early = earned(2), late = earned(Math.ceil(arcadeMissions.length * 0.75)), clear = earned(arcadeMissions.length);
