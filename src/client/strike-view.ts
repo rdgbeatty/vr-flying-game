@@ -185,6 +185,27 @@ class StrikeAudio {
     }
   }
 
+  /** A heavy fitting locking home: a low thump under a short metal knock. Folding away is lighter. */
+  clunk(heavy: boolean) {
+    const context = this.context;
+    if (context?.state !== 'running') return;
+    const start = context.currentTime;
+    for (const [type, from, to, volume, length] of [['triangle', heavy ? 92 : 128, 38, heavy ? 0.26 : 0.12, heavy ? 0.20 : 0.11],
+      ['square', heavy ? 410 : 540, 170, heavy ? 0.035 : 0.022, 0.045]] as const) {
+      const sound = context.createOscillator();
+      const level = context.createGain();
+      sound.type = type;
+      sound.frequency.setValueAtTime(from, start);
+      sound.frequency.exponentialRampToValueAtTime(to, start + length);
+      level.gain.setValueAtTime(volume, start);
+      level.gain.exponentialRampToValueAtTime(0.001, start + length);
+      sound.connect(level).connect(context.destination);
+      sound.onended = () => { sound.disconnect(); level.disconnect(); };
+      sound.start();
+      sound.stop(start + length);
+    }
+  }
+
   private growlTone?: OscillatorNode;
   private growlGain?: GainNode;
   private growlDepth?: GainNode;
@@ -678,6 +699,11 @@ export class StrikeView {
     this.flakFrom = undefined;
     this.flakUntil = this.warningAt = 0;
     this.hitUntil = 0;
+  }
+
+  /** A cockpit fitting locks into place, or folds away. */
+  clunk(heavy: boolean) {
+    this.audio.clunk(heavy);
   }
 
   slewSound(amount: number) {

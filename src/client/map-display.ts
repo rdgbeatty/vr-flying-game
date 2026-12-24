@@ -1,12 +1,12 @@
 import {
-  type Camera, CanvasTexture, Frustum, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, type Quaternion,
-  Sphere, SRGBColorSpace,
+  type Camera, CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, type Quaternion, SRGBColorSpace,
 } from '@iwsdk/core';
 import type { MapId } from '../shared/maps.ts';
 import { mapLineUpButton, mapScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
 import {
   bakeRelief, chartLayers, contentsSignature, openSea, distanceLabel, waypointBearing, type ChartLayers, type MapContents,
 } from './map-model.ts';
+import { ViewCheck } from './view-check.ts';
 
 // The moving map (ADR 38): a canvas drawn a few times a second, shown on a console screen in the cockpit and as a
 // desktop overlay. The terrain is shaded once per map into its own canvas; each redraw only places that image and draws
@@ -137,9 +137,7 @@ export class MapDisplay {
   private drawnFlash = 0;
   /** A redraw has not reached the cockpit screen's texture yet. */
   private uploadPending = false;
-  private readonly frustum = new Frustum();
-  private readonly viewProjection = new Matrix4();
-  private readonly face = new Sphere();
+  private readonly view = new ViewCheck();
   private readonly bearing = { bearing: 0, turn: 0, distance: 0 };
   private readonly own = { x: 0, z: 0 };
   // The current projection: screen = origin + scale × rotate(world − centre).
@@ -200,11 +198,7 @@ export class MapDisplay {
    */
   inView(camera: Camera) {
     if (!this.screen.parent || !this.screen.visible) return false;
-    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.frustum.setFromProjectionMatrix(this.viewProjection);
-    this.screen.getWorldPosition(this.face.center);
-    this.face.radius = VIEW_RADIUS;
-    return this.frustum.intersectsSphere(this.face);
+    return this.view.sees(camera, this.screen, VIEW_RADIUS);
   }
 
   /**

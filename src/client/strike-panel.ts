@@ -35,6 +35,8 @@ export class StrikePanel {
   private second = '';
   private health = '';
   private lit = false;
+  /** The laser scope is down in front of the display's usual place, so it sits between the scope and the yoke. */
+  besideScope = false;
 
   constructor(parent: Group, private readonly instruments: InstrumentPanel) {
     this.root.name = 'Strike instruments';
@@ -102,7 +104,7 @@ export class StrikePanel {
     pilotPresent: boolean, seat: SeatCapabilities, direction: string, debrief: boolean, targetsLeft?: number) {
     const { poweredTurret } = seat;
     const takeControls = flight.autopilot === 'take-controls' && !debrief;
-    if (poweredTurret) this.display.position.set(-0.34, -0.42, -0.81);
+    if (poweredTurret) this.display.position.set(this.besideScope ? -0.13 : -0.34, -0.42, -0.81);
     else this.display.position.set(-0.32, -0.18, -0.78);
     const health = aircraftStatus(flight, direction).toUpperCase();
     const rows = health ? HEIGHT : TWO_ROWS;

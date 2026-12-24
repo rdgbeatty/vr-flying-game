@@ -128,15 +128,15 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
 /**
  * Where a gunner's handheld tools hang in their clips, seat-local ([ADR 63](../../docs/adr/63-gunner-tools.md)). They sit
  * on the free hand's side, the left before mirroring, so that hand leaves the yoke or aim grip for one while the other
- * keeps aiming the turret. In the Bulwark nose the designator is outboard of the left yoke grip and ahead of the crew
- * screen, with the Seeker below it. In the Kestrel the designator hangs ahead of the map and above the Seeker.
+ * keeps aiming the turret. In the Bulwark nose the Seeker is outboard of the left yoke grip, and the laser is a scope
+ * (`laserScopePlace`) rather than a tool. In the Kestrel the designator hangs ahead of the map and above the Seeker.
  * In the Portside it hangs above the window sill, across from the scope and aim grip.
  * The Bulwark's glide stick hangs on the stick hand's side, outboard of the right yoke grip and ahead of the
  * glide monitor, so the hand that leaves the
  * yoke for it is not the one holding the lock. They ride with the seat like the screens.
  */
 const toolClips: Partial<Record<`${Archetype}/${SeatRole}`, Partial<Record<GunnerTool, readonly [number, number, number]>>>> = {
-  'bulwark/observer': { laser: [-0.35, -0.30, -0.30], seeker: [-0.35, -0.50, -0.26], glide: [0.34, -0.42, -0.36] },
+  'bulwark/observer': { seeker: [-0.35, -0.50, -0.26], glide: [0.34, -0.42, -0.36] },
   'helicopter/observer': { laser: [-0.32, -0.315, -0.52], seeker: [-0.30, -0.56, -0.20] },
   'fortress/observer': { laser: [-0.34, -0.24, -0.43] },
 };
@@ -146,6 +146,28 @@ export function toolClip(tool: GunnerTool, archetype: Archetype, role: SeatRole,
   const clip = toolClips[`${archetype}/${role}`]?.[tool];
   if (!clip) return undefined;
   return out.set(mirror ? -clip[0] : clip[0], clip[1], clip[2]);
+}
+
+/** Where a seat's laser scope hangs ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
+export interface ScopePlacement {
+  /** The hinge at the head's top edge, seat-local, and its height folded and down. */
+  readonly x: number;
+  readonly z: number;
+  readonly folded: number;
+  readonly down: number;
+  /** Where the column meets the roof. */
+  readonly roof: number;
+  /** The lens under the nose where the beam starts, in the aircraft's frame. */
+  readonly lens: Vec3;
+}
+
+/** On the free hand's side, clear of the view over the nose, with its handle within reach overhead. */
+const scopeLeft: ScopePlacement = { x: -0.307, z: -0.50, folded: 0.33, down: 0.03, roof: 0.60, lens: [0, -0.70, -2.40] };
+const scopeRight: ScopePlacement = { ...scopeLeft, x: -scopeLeft.x };
+
+/** The laser scope of a station that has one fitted instead of a handheld designator: the Bulwark nose. */
+export function laserScopePlace(archetype: Archetype, role: SeatRole, mirror: boolean) {
+  return archetype === 'bulwark' && role === 'observer' ? mirror ? scopeRight : scopeLeft : undefined;
 }
 
 /** The powered-nose yoke handle for one hand, moved fore or aft by the Reach setting. */

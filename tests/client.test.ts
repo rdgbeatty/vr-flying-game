@@ -67,7 +67,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
     stabiliser: false, pipper: false, reach: standardReach, rockets: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
@@ -76,9 +76,11 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(bulwark.gunner, true);
   assert.equal(bulwark.glideAvailable, true);
   assert.equal(bulwark.designator, true, 'the Bulwark nose carries the laser designator');
+  assert.equal(bulwark.laserScope, true, 'on its pull-down scope');
   assert.equal(bulwark.seeker, true, 'and the Seeker');
   const kestrel = deriveSeat(seated('rotary', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
   assert.deepEqual([kestrel.seeker, kestrel.designator], [true, true]);
+  assert.equal(kestrel.laserScope, false, 'the Kestrel\'s designator is handheld');
   assert.equal(bulwark.poweredTurret, true);
   assert.equal(bulwark.flies, false);
   assert.equal(bulwark.host, false);
@@ -972,7 +974,7 @@ test('flight text describes the seat', () => {
   // The Seeker is on J, since K is the map range (ADR 63), and the VR help card names it, not the retired Pulse.
   assert.match(controlGuide(gunner.capabilities, gunner.flight, crew.strike), / J takes the Seeker:/);
   const help = crewHelp(gunner.capabilities, gunner.flight);
-  assert.ok(help.some((line) => /Seeker's clip/.test(line)) && help.some((line) => /designator's clip/.test(line)));
+  assert.ok(help.some((line) => /Seeker's clip/.test(line)) && help.some((line) => /yellow handle/.test(line)) && !help.some((line) => /designator's clip/.test(line)));
   assert.ok(!help.some((line) => /Pulse/.test(line)));
   const pilot = deriveSeat(crew, 'a', undefined);
   assert.match(controlGuide(pilot.capabilities, pilot.flight, crew.strike), /H toggles Heading Hold.* T restarts .*M opens the large map/);

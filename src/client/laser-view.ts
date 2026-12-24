@@ -198,6 +198,8 @@ export class LaserView extends HandTool {
   private readonly center: Vec3 = [0, 0, 0];
   private readonly spot = new Vector3();
   readonly cast: LaserCast = { distance: 0, struck: false, onTarget: false };
+  /** The gunner's own beam and dot, which their scope's picture leaves out. */
+  readonly beam = this.ownBeam.root;
 
   constructor(world: World, model: Object3D) {
     super(model, 'Crewmate designator', ['Designator lamp 1', 'Designator lamp 2'], designatorLens);
@@ -223,34 +225,54 @@ export class LaserView extends HandTool {
   drawOwn(cockpit: Object3D, aircraft: Object3D, station: Station, position: Vector3, rotation: Quaternion | null,
     pointing: Vector3, terrain: Terrain, targets: readonly GunTarget[], camera: Object3D, reach: number) {
     this.hold(cockpit, aircraft, station, position, rotation, pointing);
+    const cast = this.shine(terrain, targets, camera, reach);
+    this.label.mesh.visible = cast.struck;
+    if (cast.struck) {
+      this.label.mesh.position.copy(this.ownBeam.dot.position);
+      this.label.mesh.quaternion.copy(this.cameraFacing);
+      this.label.mesh.scale.copy(this.ownBeam.dot.scale);
+      this.label.show(cast.distance, laserCue(cast, reach));
+    }
+    return cast;
+  }
+
+  /**
+   * Draws the beam of a laser fitted to the airframe, from `lens` in the world along `direction`, and writes its
+   * seat-local `ray`. There is nothing in the gunner's hand, and the range is on the scope rather than beside the dot.
+   */
+  drawFitted(aircraft: Object3D, station: Station, lens: Vector3, direction: Vector3, terrain: Terrain,
+    targets: readonly GunTarget[], camera: Object3D, reach: number) {
+    this.own.visible = false;
+    this.head.copy(lens);
+    this.direction.copy(direction);
+    this.writeRay(aircraft, station);
+    this.label.mesh.visible = false;
+    return this.shine(terrain, targets, camera, reach);
+  }
+
+  /** Casts from `head` along `direction` and draws the gunner's own beam. */
+  private shine(terrain: Terrain, targets: readonly GunTarget[], camera: Object3D, reach: number) {
     const { head, direction, origin, heading } = this;
     origin[0] = head.x; origin[1] = head.y; origin[2] = head.z;
     heading[0] = direction.x; heading[1] = direction.y; heading[2] = direction.z;
     const cast = castLaser(origin, heading, terrain, targets, this.scratch, this.center, this.cast);
     camera.getWorldPosition(this.eye);
     camera.getWorldQuaternion(this.cameraFacing);
-    const color = laserCue(cast, reach);
-    this.ownBeam.draw(head, direction, cast.distance, cast.struck, color, this.eye, this.cameraFacing);
-    this.label.mesh.visible = cast.struck;
-    if (cast.struck) {
-      this.label.mesh.position.copy(this.ownBeam.dot.position);
-      this.label.mesh.quaternion.copy(this.cameraFacing);
-      this.label.mesh.scale.copy(this.ownBeam.dot.scale);
-      this.label.show(cast.distance, color);
-    }
+    this.ownBeam.draw(head, direction, cast.distance, cast.struck, laserCue(cast, reach), this.eye, this.cameraFacing);
     return cast;
   }
 
   /**
    * The crewmate's designator from the latest snapshot: the model at their lens in the drawn `aircraft`, the beam
-   * to the dot the server found, and no range.
+   * to the dot the server found, and no range. With `fitted` the beam leaves the airframe and nothing is in their hand.
    */
-  drawMate(aircraft: Object3D, station: Station, laser: AircraftSnapshot['laser'], camera: Object3D) {
+  drawMate(aircraft: Object3D, station: Station, laser: AircraftSnapshot['laser'], camera: Object3D, fitted: boolean) {
     if (!laser) {
       this.hideMate();
       return;
     }
     this.holdMate(aircraft, station, laser.ray);
+    this.mate.visible = !fitted;
     const { head } = this;
     camera.getWorldPosition(this.eye);
     camera.getWorldQuaternion(this.cameraFacing);

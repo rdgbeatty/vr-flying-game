@@ -238,6 +238,13 @@ export class CockpitView {
       if (left.held === 'Aim Grip') this.left.position.copy(this.leftGrip.position).applyMatrix4(this.yoke.matrix);
       if (right.held === 'Aim Grip') this.right.position.copy(this.rightGrip.position).applyMatrix4(this.yoke.matrix);
     }
+    if (input.scope) {
+      const { handle, grips } = input.scope;
+      if (left.held === 'Scope Handle') this.left.position.copy(handle);
+      else if (left.held === 'Scope Grip') this.left.position.copy(grips[left.scopeGrip]);
+      if (right.held === 'Scope Handle') this.right.position.copy(handle);
+      else if (right.held === 'Scope Grip') this.right.position.copy(grips[right.scopeGrip]);
+    }
     this.left.material = left.held ? active : knob;
     this.right.material = right.held ? active : lever;
     this.lineUpHovered = this.lineUpOffered && (left.hover === 'line-up' || right.hover === 'line-up');

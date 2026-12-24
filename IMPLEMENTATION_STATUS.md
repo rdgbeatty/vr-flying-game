@@ -8,6 +8,15 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
+- **Laser scope in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md)).** On branch `p10/gunner-stations`, not on the live site yet. Take the Bulwark gunner seat in Crew training, with a pilot who will turn hard.
+  - **Reach and weight.** Is the yellow handle easy to find and reach, seated? Does the haul feel heavy and end with a satisfying lock? Do you ever pull it by accident, or hit a real wall or chair?
+  - **Launch.** Is there a hitch in the first second after launch? The scope draws one picture then to get ready. In software rendering the longest freeze was 266–681 ms with it and 244–327 ms without, too noisy to tell.
+  - **Picture.** Is it smooth and sharp enough to pick out a truck at 400 m? Fly two minutes with the scope down, then again with `?scope=off` in the address, and compare the `headset-timing` events. Do this on a Quest 2 as well.
+  - **Steering.** Can you put the dot on a truck in two or three seconds, and follow a moving one?
+  - **Hands off.** Let go and shoot the turret while the pilot weaves and rolls hard. Does the beam stay put for both of you, or does the pilot see it shake?
+  - **Limit.** Is LIMIT clear when the pilot turns too far, and does the beam come back where you left it?
+  - **Stick on left.** Repeat the haul with the setting on.
+
 - **Pitch and stall recovery ([ADR 77](docs/adr/77-progressive-pitch-support.md)).** In [practice](https://flight.ryanbeatty.net/?practice), fly the Swift with **Direct fly-by-wire** on, then compare Assist and plain Direct. [Measured tradeoffs](docs/flight-handling-investigation.md#implementation-results)
   - **Climb and power.** Pull into a climb at cruise power for two seconds and center. Let the climb round off, then add full power. Does the Swift accelerate along the shallower path until you pull again? Repeat with a tiny aft correction before adding power.
   - **Stall.** Start high with room to descend. At idle, slow into a glide and pull through warning to a stall. Ease off. Can you tell when the wing unloads? Check for a second stall, excessive height loss or a persistent dive.

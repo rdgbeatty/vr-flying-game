@@ -1,4 +1,4 @@
-import { InputComponent, Quaternion, Vector3, type World } from '@iwsdk/core';
+import { InputComponent, Quaternion, Vector3, type StatefulGamepad, type World } from '@iwsdk/core';
 import { clamp, deadZone, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
@@ -7,6 +7,7 @@ import { gunnerTools, type GunnerTool } from '../shared/weapons.ts';
 import type { CockpitAction, SeatControls, SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
+import type { ScopeControls } from './scope-haul.ts';
 import { stickSteering } from './stick-tilt.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
@@ -15,15 +16,25 @@ const thumbstickDeadZone = 0.14;
 /** Powered turret slew rates at full yoke, in radians per second. */
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
-type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker' | 'Glide Stick';
+type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker' | 'Glide Stick' | 'Scope Handle' | 'Scope Grip';
 /** The control a hand takes from each tool's clip. */
 const toolControls = { laser: 'Designator', seeker: 'Seeker', glide: 'Glide Stick' } as const satisfies Record<GunnerTool, Control>;
 const heldTool = (control: Control | CockpitAction | null): GunnerTool | null =>
   control === 'Designator' ? 'laser' : control === 'Seeker' ? 'seeker' : control === 'Glide Stick' ? 'glide' : null;
 /** The desktop key that takes each tool and puts it back. */
 const toolKeys = { KeyL: 'laser', KeyJ: 'seeker' } as const satisfies Record<string, GunnerTool>;
-/** How near a hand must be to a tool's clip to take it, in metres. */
+/** How near a hand must be to a tool's clip, or the laser scope's handle or grips, to take it, in metres. */
 const clipRadius = 0.10;
+/** How far a grip is pushed for full deflection, in metres, on the yoke and the laser scope. */
+const fullPush = 0.075;
+
+function pulse(pad: StatefulGamepad | undefined, strength: number, ms: number) {
+  const gamepad = pad?.gamepad as Gamepad & { hapticActuators?: { pulse(intensity: number, ms: number): Promise<boolean> }[] } | undefined;
+  const actuator = gamepad?.hapticActuators?.[0];
+  if (actuator) void actuator.pulse(strength, ms).catch(() => {});
+}
+
+const onScope = ({ held }: Hand) => held === 'Scope Handle' || held === 'Scope Grip';
 
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
@@ -46,13 +57,15 @@ interface Hand {
   triggerDown: boolean;
   thumbX: number;
   thumbY: number;
+  /** The laser scope grip this hand is at or holding. */
+  scopeGrip: 'left' | 'right';
 }
 
 function makeHand(): Hand {
   return {
     pose: new Vector3(), origin: new Vector3(), aimAtGrab: { yaw: 0, pitch: 0 },
     held: null, hover: null, tracked: false, armed: false, stickReady: false, squeeze: false,
-    trigger: false, triggerDown: false, thumbX: 0, thumbY: 0,
+    trigger: false, triggerDown: false, thumbX: 0, thumbY: 0, scopeGrip: 'left',
   };
 }
 
@@ -102,6 +115,13 @@ export class CockpitInput {
   toolHand: 'left' | 'right' | null = null;
   /** The held tool's grip position and pointing rotation in the seat's frame, as hand poses are. */
   readonly toolPose = { position: new Vector3(), rotation: new Quaternion() };
+  /**
+   * The laser scope of a seat that has one, set by the game ([ADR 85](../../docs/adr/85-gunner-stations.md)). In VR a hand
+   * hauls it down by its handle and pushes it back up, and either hand steers it by its grips. The guns stay on the
+   * yoke, so the beam can hold its spot while the gunner shoots.
+   */
+  scope: ScopeControls | null = null;
+  private scopeOwners = 0;
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
@@ -211,6 +231,12 @@ export class CockpitInput {
 
   private hasControl() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
 
+  /** Puts back the tool in hand, as the laser scope locks down: the gunner has one fitting out at a time. */
+  dropTool() {
+    if (this.toolHand) this.hands[this.toolHand].held = null;
+    this.tool = this.toolHand = null;
+  }
+
   /** Turns the gunner's aim without letting go of the lever: a held grip keeps its place from the new aim. */
   setAim(yaw: number, pitch: number) {
     for (const side of SIDES) {
@@ -256,6 +282,11 @@ export class CockpitInput {
     this.slew = 0;
     this.tool = stickHand ? 'glide' : null;
     this.toolHand = stickHand;
+    this.scopeOwners = 0;
+    if (this.scope) {
+      this.scope.haul.release();
+      this.scope.steer.yaw = this.scope.steer.pitch = 0;
+    }
     for (const side of SIDES) if (side !== stickHand) this.loseHand(this.hands[side]);
     this.neutral();
     this.glide.yaw = this.glide.pitch = 0;
@@ -421,6 +452,7 @@ export class CockpitInput {
         hand.hover = toolControls[tool];
         nearer = toClip;
       }
+      if (this.scope && !hand.held) hand.hover = this.reachScope(hand, this.scope, nearer) ?? hand.hover;
       let switchNear: SwitchAction | undefined;
       let nearest = Infinity;
       for (const { action, point } of this.switchPoints) {
@@ -444,9 +476,9 @@ export class CockpitInput {
         hand.held = toolControls[clipped];
         this.tool = clipped;
         this.toolHand = side;
-        const actuator = (pad.gamepad as Gamepad & { hapticActuators?: { pulse(intensity: number, ms: number): Promise<boolean> }[] })
-          .hapticActuators?.[0];
-        if (actuator) void actuator.pulse(0.3, 45).catch(() => {});
+        // One fitting out at a time: taking a tool sends the laser scope home.
+        this.scope?.haul.send(false);
+        pulse(pad, 0.3, 45);
       }
       if (hand.armed && squeeze && !hand.squeeze && hand.hover === control &&
         (!seat.windowGun || other.held !== 'Aim Grip')) {
@@ -455,9 +487,13 @@ export class CockpitInput {
         if (seat.windowGun) this.windowGrab.copy(hand.pose);
         hand.aimAtGrab.yaw = this.aim.yaw;
         hand.aimAtGrab.pitch = this.aim.pitch;
-        const actuator = (pad.gamepad as Gamepad & { hapticActuators?: { pulse(intensity: number, ms: number): Promise<boolean> }[] })
-          .hapticActuators?.[0];
-        if (actuator) void actuator.pulse(0.18, 35).catch(() => {});
+        pulse(pad, 0.18, 35);
+      }
+      if (this.scope && hand.armed && squeeze && !hand.squeeze && !hand.held &&
+        (hand.hover === 'Scope Handle' || hand.hover === 'Scope Grip')) {
+        hand.held = hand.hover;
+        if (hand.held === 'Scope Handle') this.scope.haul.grab(hand.pose.y);
+        pulse(pad, 0.3, 45);
       }
       hand.squeeze = squeeze;
       if (hand.armed && (pad.getButtonDown(InputComponent.B_Button) || pad.getButtonDown(InputComponent.Y_Button))) {
@@ -479,6 +515,9 @@ export class CockpitInput {
         }
         // The glide stick launches the selected glide bomb at the turret's lock; the others launch their own missile.
         if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action(holding === 'glide' ? 'launch' : holding);
+      } else if (hand.held === 'Scope Grip') {
+        // The guns' trigger is on the yoke, so this one launches at the beam's dot.
+        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action('laser');
       } else if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
@@ -514,6 +553,7 @@ export class CockpitInput {
       if (seat.gunChoice && hand.armed &&
         (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('cycle');
     }
+    if (this.scope) this.updateScope(world, this.scope, sensitivity);
     if (seat.poweredTurret && !this.flyingGlide) this.updatePoweredYoke(dt, seat.gunner, seat.gunChoice, mirror, sensitivity, mount);
     if (pilot) {
       const stick = this.hands[stickSide];
@@ -525,6 +565,53 @@ export class CockpitInput {
       this.flight.yaw = clamp(other.thumbX * sensitivity);
       if (other.held !== 'Throttle') this.flight.throttle = clamp(this.flight.throttle - other.thumbY * dt * 0.36, 0, 1);
     }
+  }
+
+  /** Offers the scope's handle, or a grip while it is down, to a free hand nearer it than to anything else. */
+  private reachScope(hand: Hand, { haul, handle, grips }: ScopeControls, nearest: number): Control | null {
+    let near: Control | null = null;
+    let nearer = Math.min(nearest, clipRadius ** 2);
+    const toHandle = hand.pose.distanceToSquared(handle);
+    if (toHandle < nearer) {
+      near = 'Scope Handle';
+      nearer = toHandle;
+    }
+    if (haul.open) for (const side of SIDES) {
+      const toGrip = hand.pose.distanceToSquared(grips[side]);
+      if (toGrip >= nearer) continue;
+      near = 'Scope Grip';
+      hand.scopeGrip = side;
+      nearer = toGrip;
+    }
+    return near;
+  }
+
+  /** Moves the scope with the hand on its handle, and steers it by how far the hands on its grips have pushed. */
+  private updateScope(world: World, { haul, steer }: ScopeControls, sensitivity: number) {
+    const { left, right } = this.hands;
+    const side = left.held === 'Scope Handle' ? 'left' : right.held === 'Scope Handle' ? 'right' : undefined;
+    if (side) {
+      const hand = this.hands[side];
+      haul.pull(hand.pose.y);
+      if (!haul.hauling) {
+        // It has caught, and goes home by itself.
+        hand.held = null;
+        pulse(world.input.xr.gamepads[side], 1, 90);
+      }
+    } else haul.release();
+    if (!haul.open) for (const each of SIDES) if (this.hands[each].held === 'Scope Grip') this.hands[each].held = null;
+    const leftHeld = left.held === 'Scope Grip', rightHeld = right.held === 'Scope Grip';
+    const owners = Number(leftHeld) + 2 * Number(rightHeld);
+    if (owners !== this.scopeOwners) {
+      if (leftHeld) left.origin.copy(left.pose);
+      if (rightHeld) right.origin.copy(right.pose);
+      this.scopeOwners = owners;
+    }
+    const count = Math.max(1, Number(leftHeld) + Number(rightHeld));
+    const lateral = (leftHeld ? left.pose.x - left.origin.x : 0) + (rightHeld ? right.pose.x - right.origin.x : 0);
+    const vertical = (leftHeld ? left.pose.y - left.origin.y : 0) + (rightHeld ? right.pose.y - right.origin.y : 0);
+    steer.yaw = clamp(deadZone(lateral / count * sensitivity / fullPush, 0.13));
+    steer.pitch = clamp(deadZone(vertical / count * sensitivity / fullPush, 0.13));
   }
 
   private updatePoweredYoke(dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number, mount: AimMount | undefined) {
@@ -541,16 +628,17 @@ export class CockpitInput {
     const preferred = this.hands[mirror ? 'left' : 'right'];
     const fallback = this.hands[mirror ? 'right' : 'left'];
     const stick = preferred.tracked ? preferred : fallback;
-    let yaw = stick.thumbX;
-    let pitch = -stick.thumbY;
+    const steering = onScope(stick);
+    let yaw = steering ? 0 : stick.thumbX;
+    let pitch = steering ? 0 : -stick.thumbY;
     if (owners) {
       // Both hands push the grips the same way: sideways to traverse, up or back to elevate.
       const count = Number(leftHeld) + Number(rightHeld);
       const lateral = (leftHeld ? left.pose.x - left.origin.x : 0) + (rightHeld ? right.pose.x - right.origin.x : 0);
       const vertical = (leftHeld ? left.pose.y - left.origin.y : 0) + (rightHeld ? right.pose.y - right.origin.y : 0);
       const depth = (leftHeld ? left.pose.z - left.origin.z : 0) + (rightHeld ? right.pose.z - right.origin.z : 0);
-      yaw = deadZone(lateral / count * sensitivity / 0.075, 0.13);
-      pitch = deadZone((vertical + depth * 0.65) / count * sensitivity / 0.075, 0.13);
+      yaw = deadZone(lateral / count * sensitivity / fullPush, 0.13);
+      pitch = deadZone((vertical + depth * 0.65) / count * sensitivity / fullPush, 0.13);
     } else {
       yaw *= sensitivity;
       pitch *= sensitivity;
@@ -577,10 +665,10 @@ export class CockpitInput {
     }
     // A grip transition or tracking loss must not turn an already-held trigger into a shot.
     if (!left.trigger && !right.trigger) this.yokeSafe = true;
-    // The hand holding a tool launches with its trigger, never the guns.
-    const leftFire = left.armed && heldTool(left.held) === null &&
+    // A hand holding a tool or the scope launches with its trigger, never the guns.
+    const leftFire = left.armed && heldTool(left.held) === null && !onScope(left) &&
       (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
-    const rightFire = right.armed && heldTool(right.held) === null &&
+    const rightFire = right.armed && heldTool(right.held) === null && !onScope(right) &&
       (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
     if (!gunner || !this.yokeSafe) return;
     this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);

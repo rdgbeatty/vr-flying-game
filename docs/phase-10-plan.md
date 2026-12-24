@@ -23,6 +23,7 @@
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | next free | Open |
+| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope built on `p10/gunner-stations`, not merged; headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -1181,6 +1182,40 @@ if (knots > 155 || throttle < 1) {
 
 **Done when.** The ADR records the design. Then either the Islands missions and the curve test are updated, or briefs are added to this plan.
 
+## 10.16 Gunner stations
+
+**Agent.** Claude. **Design.** [ADR 85](adr/85-gunner-stations.md). **After** 10.8.
+
+**Why.** The handheld tools feel like infantry gear, "a pistol shape and being attached to nothing". Fittings that belong to the aircraft replace them, heavy to arm and light to fire.
+
+**Order.** The laser scope goes to a headset playtest before the next fitting starts, because all three share its haul and its catch.
+
+### 10.16.1 Laser scope in the Bulwark
+
+**Built**, on the branch. Pull the yellow handle down, steer with a grip, fire with its trigger, let go and the beam stays. The playtest decides the reach, the haul's weight, the steering rate, and whether the live picture is smooth enough on a Quest 2.
+
+### 10.16.2 Seeker lid
+
+A lid on the Bulwark yoke, folded flat between the hands. [Design sheet](phase-10-evidence/gunner-station-design-seeker-lid.jpg)
+- A yellow handle lifts it, and it opens like a laptop. It uses the scope's haul code with a shorter travel.
+- Three square windows show side-on missile silhouettes, which turn to dashes when fired. A bar fills as the lock builds.
+- Three small lamps on the hinge show the missiles while the lid is shut.
+- The turret's aim points the Seeker, and the yoke's trigger fires it. The guns are quiet while the lid is open.
+- Opening the lid sends the scope up, and hauling the scope shuts the lid.
+- **Check first:** the room builds the Seeker's lock from a seat-local ray, so the client can send the turret's line as that ray without a protocol change.
+
+### 10.16.3 Glide station
+
+The console on the right of the Bulwark nose replaces the glide stick in its clip. [Design sheet](phase-10-evidence/gunner-station-design-glide.jpg)
+- Lamps for the bombs left, a big ARM lever, a stick fixed to the console, and its trigger to launch.
+- A RIDE/SCREEN switch left of the stick replaces the **Cockpit monitor** setting.
+- Letting go of the stick returns the gunner to the seat, and the bomb flies straight. Taking it again returns to the bomb.
+- **Check first:** the room reads `stick: true` as the bomb being selected, and B/Y still detonates.
+
+### 10.16.4 The other stations
+
+The Kestrel and the Portside get the fittings that suit their cabins once the Bulwark's have been flown. The handheld designator and Seeker go then.
+
 ## Parallel runs and ports
 
 Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Install dependencies with `npm ci --onnxruntime-node-install-cuda=skip`.
@@ -1202,6 +1237,7 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Insta
 | 10.13 | `p10/frame-time` | 8483 | 8213 |
 | 10.14 | `p10/handling` | 8484 | 8214 |
 | 10.15 | `p10/islands` | 8485 | 8215 |
+| 10.16 | `p10/gunner-stations` | 8487 | 8217–8219 |
 | 10.9 Codex briefs | `p10/progression-<name>` | 8486 | 8216 |
 | Release | `main` | 8443 | 8081 |
 

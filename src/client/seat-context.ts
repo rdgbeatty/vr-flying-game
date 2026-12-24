@@ -39,6 +39,8 @@ export interface SeatCapabilities {
   readonly gunChoice: boolean;
   /** A gunner who has the laser designator, at a station that carries its missiles ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
   readonly designator: boolean;
+  /** That designator is the Bulwark nose's pull-down scope rather than a handheld one ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
+  readonly laserScope: boolean;
   /** A gunner who has the Seeker, at a station that carries it ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
   readonly seeker: boolean;
   /** The observer seat of a powered turret slewed with the two-handed yoke: the Bulwark nose or the Lantern ball. */
@@ -79,7 +81,7 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, rockets: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
   stabiliser: false, pipper: false, reach: standardReach, host: false,
 });
 
@@ -129,6 +131,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       glideAvailable: gunner && Boolean(definition.crewMounts?.glide) && owns('glide'),
       gunChoice: gunner && Boolean(definition.crewMounts?.burst),
       designator: gunner && Boolean(definition.crewMounts?.laser) && owns('designator'),
+      laserScope: gunner && definition.gunner?.station === 'powered-nose' && Boolean(definition.crewMounts?.laser) && owns('designator'),
       seeker: gunner && Boolean(definition.crewMounts?.seeker) && owns('seeker'),
       poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),
       windowGun: gunner && definition.gunner?.station === 'port-window',

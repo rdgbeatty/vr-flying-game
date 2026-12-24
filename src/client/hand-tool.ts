@@ -10,7 +10,7 @@ import { mergeByMaterial } from '../scene-assets/cabin.ts';
 
 const minus = new Vector3(0, 0, -1);
 const vertical = new Vector3(0, 1, 0);
-const lampOff = 0x2b2e27;
+export const lampOff = 0x2b2e27;
 export const lampReady = 0x7dff8a;
 export const lampWaiting = 0xffb35c;
 
@@ -103,7 +103,12 @@ export class HandTool {
       head.copy(position).applyMatrix4(cockpit.matrixWorld);
       direction.copy(pointing);
     }
-    // Seat-local against the airframe, as the crew poses are, so riding the turret does not skew it.
+    this.writeRay(aircraft, station);
+  }
+
+  /** Writes `head` and `direction` as the seat-local `ray`: against the airframe, as the crew poses are, so riding the turret does not skew it. */
+  protected writeRay(aircraft: Object3D, station: Station) {
+    const { head, direction } = this;
     this.seatOrigin.set(...station.eye).applyQuaternion(aircraft.quaternion).add(aircraft.position);
     this.seatInverse.setFromAxisAngle(vertical, station.heading).premultiply(aircraft.quaternion).invert();
     this.local.copy(head).sub(this.seatOrigin).applyQuaternion(this.seatInverse);
