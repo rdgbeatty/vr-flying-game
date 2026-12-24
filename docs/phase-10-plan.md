@@ -23,7 +23,7 @@
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | next free | Open |
-| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope built on `p10/gunner-stations`, not merged; headset check open |
+| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark; headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -1192,7 +1192,7 @@ if (knots > 155 || throttle < 1) {
 
 ### 10.16.1 Laser scope in the Bulwark
 
-**Built**, on the branch. Pull the yellow handle down, steer with a grip, fire with its trigger, let go and the beam stays. The playtest decides the reach, the haul's weight, the steering rate, and whether the live picture is smooth enough on a Quest 2.
+**Live.** Pull the yellow handle down, steer with a grip, fire with its trigger, let go and the beam stays. The playtest decides the reach, the haul's weight, the steering rate, and whether the live picture is smooth enough on a Quest 2.
 
 ### 10.16.2 Seeker lid
 

@@ -8,7 +8,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
-- **Laser scope in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md)).** On branch `p10/gunner-stations`, not on the live site yet. Take the Bulwark gunner seat in Crew training, with a pilot who will turn hard.
+- **Laser scope in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md)).** Take the Bulwark gunner seat in Crew training, with a pilot who will turn hard.
   - **Reach and weight.** Is the yellow handle easy to find and reach, seated? Does the haul feel heavy and end with a satisfying lock? Do you ever pull it by accident, or hit a real wall or chair?
   - **Launch.** Is there a hitch in the first second after launch? The scope draws one picture then to get ready. In software rendering the longest freeze was 266–681 ms with it and 244–327 ms without, too noisy to tell.
   - **Picture.** Is it smooth and sharp enough to pick out a truck at 400 m? Fly two minutes with the scope down, then again with `?scope=off` in the address, and compare the `headset-timing` events. Do this on a Quest 2 as well.
