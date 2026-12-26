@@ -33,6 +33,12 @@ The Hangar shop sells the gunner four upgrades, which work at every station that
 
 Once Glide is airborne, centre the stick or mouse to hold its heading and pitch. The lock box follows the sight as a target cue. **Glide bomb view** defaults to **Ride the bomb**. In VR, choose **Cockpit monitor** in the crew screen's Comfort tab, the VR lobby's Settings, or the desktop **Controls and comfort** panel before entering VR. The monitor is low on the stick-hand side in the Bulwark. B/Y in VR and Y/Triangle on gamepad return to recentering after the flight ends.
 
+## Audio
+
+Find **Game volume** and **Engine & wind** under **Settings** in the lobby, **Comfort** on the crew screen or **Controls and comfort** on desktop. This browser remembers both choices. **Game volume** affects everything. **Engine & wind** starts at **Balanced**. Choose **Quiet** or **Off** to leave more room for conversation. **Off** silences the hangar, engines, airflow and runway rumble. You can still hear touchdown, switches, weapons and alerts.
+
+Listen for a short caution as a stall approaches and a longer repeating horn during the stall. Two low pulses warn of critical damage. A quick radio click marks the start of a release window. The Seeker's pulsing growl steadies when it locks. A chime marks an objective kill, a double chime marks a cleared site and a short orchestral cue marks mission completion.
+
 ## Cockpit instruments
 
 Scan left to right for airspeed, attitude with heading, and altitude in feet. The rotary-wing speed dial shows metres per second. The small strip above the dials shows the current mode and pilot power, and gives priority to stall and runway cues. The throttle rises through a gate in the console under your free hand. Set into that console are the **ASSIST** and, in crewed aircraft and the Kestrel, **HOLD** toggles; aft of them is the crew screen, with Mission, Comfort, Help and Performance tabs. Touch its tiles, or hold a controller at it and use the thumbstick, A and B as in the VR lobby. The guarded **BOMB** switch is on the stick-side console. **Stick on left** mirrors the layout. Gunners have the crew screen and their aiming grip or yoke ([ADR 29](../adr/29-control-panels.md)).

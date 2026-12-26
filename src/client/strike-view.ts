@@ -12,7 +12,6 @@ import { targetHitVolume } from '../shared/target-hit-volume.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import { mission, missions, type MissionDefinition, type MissionTarget } from '../shared/missions/catalog.ts';
 import { armorUp } from '../shared/missions/outer-island.ts';
-import { criticalHealth, flakGuns } from '../shared/missions/theater/damage.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot } from '../shared/strike.ts';
 import { blastRadius, bombHeight, bombLanding, bombRadius, firesRockets, laserFlight, rocketFlight, seekerFlight } from '../shared/weapons.ts';
@@ -110,158 +109,7 @@ function createEffect() {
     origin: new Vector3(), end: new Vector3(), direction: new Vector3(), playback: new TracerPlayback() };
 }
 
-/** Notes in hertz: a fourth up for a kill, a major arpeggio for a site, and an arpeggio to the octave for the mission. */
 const blastMs = 2400;
-const fanfareNotes: Record<MomentKind, readonly number[]> = {
-  kill: [660, 880], bonus: [740, 988], site: [523, 659, 784], complete: [523, 659, 784, 1047],
-};
-
-class StrikeAudio {
-  private context?: AudioContext;
-  private motor?: OscillatorNode;
-  private motorGain?: GainNode;
-  private motorLevel = 0;
-
-  constructor() {
-    const enable = () => {
-      if (typeof AudioContext === 'undefined') return;
-      this.context ??= new AudioContext();
-      if (this.context.state === 'suspended') void this.context.resume().catch(() => {});
-    };
-    window.addEventListener('pointerdown', enable);
-    window.addEventListener('keydown', enable);
-  }
-
-  play(kind: StrikeEvent['kind'] | 'lock' | 'unlock' | 'critical') {
-    const context = this.context;
-    if (context?.state !== 'running') return;
-    const sound = context.createOscillator();
-    const level = context.createGain();
-    const start = context.currentTime;
-    const gun = kind === 'gun';
-    const heavy = kind === 'aa-fire' || kind === 'flak-burst' || kind === 'aircraft-hit';
-    const length = kind === 'critical' ? 0.32 : heavy || kind === 'incoming' || kind === 'hull' ? 0.18 :
-      kind === 'burst' ? 0.23 : gun ? 0.075 : kind === 'impact' ? 0.25 : 0.13;
-    const pitch = kind === 'critical' ? 690 : kind === 'aa-fire' ? 115 : kind === 'flak-burst' ? 83 : kind === 'aircraft-hit' ? 58 :
-      kind === 'lock' ? 760 : kind === 'unlock' ? 460 : kind === 'incoming' ? 285 : kind === 'hull' ? 62 : kind === 'burst' ? 86 : kind === 'gun' ? 130 : kind === 'impact' ? 105 :
-      kind === 'hit' ? 726 : kind === 'destroyed' ? 550 : 320;
-    sound.type = kind === 'hull' || kind === 'burst' ? 'square' : heavy || gun || kind === 'impact' || kind === 'critical' ? 'triangle' : 'sine';
-    sound.frequency.setValueAtTime(pitch, start);
-    sound.frequency.exponentialRampToValueAtTime(kind === 'lock' ? 1040 : kind === 'destroyed' ? 820 : pitch * 0.52, start + length);
-    level.gain.setValueAtTime(kind === 'hit' ? 0.045 : 0.085, start);
-    level.gain.exponentialRampToValueAtTime(0.001, start + length);
-    sound.connect(level).connect(context.destination);
-    sound.onended = () => { sound.disconnect(); level.disconnect(); };
-    sound.start();
-    sound.stop(start + length);
-  }
-
-  /**
-   * A rising chime for an objective kill, a three-note fanfare for a site and a longer one for the mission
-   * ([ADR 65](../../docs/adr/65-mission-pacing.md)). Built from oscillators only when a moment happens.
-   */
-  fanfare(kind: MomentKind) {
-    const context = this.context;
-    if (context?.state !== 'running') return;
-    const notes = kind === 'complete' ? fanfareNotes.complete : kind === 'site' ? fanfareNotes.site :
-      kind === 'bonus' ? fanfareNotes.bonus : fanfareNotes.kill;
-    const step = kind === 'kill' || kind === 'bonus' ? 0.07 : 0.13;
-    const start = context.currentTime;
-    for (let i = 0; i < notes.length; i++) {
-      const sound = context.createOscillator();
-      const level = context.createGain();
-      const at = start + i * step;
-      const last = i === notes.length - 1;
-      const length = last ? (kind === 'complete' ? 0.9 : kind === 'site' ? 0.55 : 0.22) : step * 1.4;
-      sound.type = kind === 'kill' || kind === 'bonus' ? 'sine' : 'triangle';
-      sound.frequency.setValueAtTime(notes[i], at);
-      level.gain.setValueAtTime(0.0001, start);
-      level.gain.setValueAtTime(kind === 'kill' || kind === 'bonus' ? 0.06 : 0.09, at);
-      level.gain.exponentialRampToValueAtTime(0.001, at + length);
-      sound.connect(level).connect(context.destination);
-      sound.onended = () => { sound.disconnect(); level.disconnect(); };
-      sound.start(at);
-      sound.stop(at + length);
-    }
-  }
-
-  /** A heavy fitting locking home: a low thump under a short metal knock. Folding away is lighter. */
-  clunk(heavy: boolean) {
-    const context = this.context;
-    if (context?.state !== 'running') return;
-    const start = context.currentTime;
-    for (const [type, from, to, volume, length] of [['triangle', heavy ? 92 : 128, 38, heavy ? 0.26 : 0.12, heavy ? 0.20 : 0.11],
-      ['square', heavy ? 410 : 540, 170, heavy ? 0.035 : 0.022, 0.045]] as const) {
-      const sound = context.createOscillator();
-      const level = context.createGain();
-      sound.type = type;
-      sound.frequency.setValueAtTime(from, start);
-      sound.frequency.exponentialRampToValueAtTime(to, start + length);
-      level.gain.setValueAtTime(volume, start);
-      level.gain.exponentialRampToValueAtTime(0.001, start + length);
-      sound.connect(level).connect(context.destination);
-      sound.onended = () => { sound.disconnect(); level.disconnect(); };
-      sound.start();
-      sound.stop(start + length);
-    }
-  }
-
-  private growlTone?: OscillatorNode;
-  private growlGain?: GainNode;
-  private growlDepth?: GainNode;
-  private growlLevel = -1;
-
-  /**
-   * The Seeker's tone ([ADR 63](../../docs/adr/63-gunner-tools.md)): silent with nothing held on a target, a buzzing
-   * growl that rises in pitch as `progress` runs from 0 to 1 while it holds one, then a steady higher tone once locked.
-   */
-  growl(state: 'off' | 'tone' | 'locked', progress: number) {
-    const context = this.context;
-    if (context?.state !== 'running') return;
-    const level = state === 'off' ? -1 : state === 'locked' ? 2 : Math.floor(clamp(progress, 0, 1) * 12) / 12;
-    if (level === this.growlLevel) return;
-    this.growlLevel = level;
-    if (!this.growlTone) {
-      this.growlTone = context.createOscillator();
-      this.growlTone.type = 'square';
-      this.growlGain = context.createGain();
-      this.growlGain.gain.value = 0;
-      // A low square wave beats the tone's volume, which makes the growl.
-      const buzz = context.createOscillator();
-      buzz.type = 'square';
-      buzz.frequency.value = 22;
-      this.growlDepth = context.createGain();
-      this.growlDepth.gain.value = 0;
-      buzz.connect(this.growlDepth).connect(this.growlGain.gain);
-      this.growlTone.connect(this.growlGain).connect(context.destination);
-      this.growlTone.start();
-      buzz.start();
-    }
-    const now = context.currentTime;
-    this.growlTone.frequency.setTargetAtTime(state === 'locked' ? 1050 : 420 + Math.max(0, level) * 380, now, 0.03);
-    this.growlGain!.gain.setTargetAtTime(state === 'off' ? 0 : 0.022, now, 0.02);
-    this.growlDepth!.gain.setTargetAtTime(state === 'tone' ? 0.018 : 0, now, 0.02);
-  }
-
-  moveTurret(amount: number) {
-    const context = this.context;
-    if (context?.state !== 'running') return;
-    const level = Math.floor(clamp(amount, 0, 1) * 8) / 8;
-    if (level === this.motorLevel) return;
-    this.motorLevel = level;
-    if (!this.motor) {
-      this.motor = context.createOscillator();
-      this.motorGain = context.createGain();
-      this.motor.type = 'triangle';
-      this.motorGain.gain.value = 0;
-      this.motor.connect(this.motorGain).connect(context.destination);
-      this.motor.start();
-    }
-    this.motor.frequency.setTargetAtTime(48 + level * 24, context.currentTime, 0.035);
-    this.motorGain!.gain.setTargetAtTime(level * 0.025, context.currentTime, 0.06);
-  }
-}
-
 export async function createStrikeView(world: World) {
   const [targets, truck, drones, armored, bunkers, bomber, parked, enemies] = await Promise.all([
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('rangeTarget'))),
@@ -326,19 +174,15 @@ export class StrikeView {
   private movePeriod = 50;
   private readonly direction = new Vector3();
   private readonly end = new Vector3();
-  private readonly audio = new StrikeAudio();
   private snapshot?: StrikeSnapshot;
   private tick = 0;
   private arrivedAt = 0;
   private readonly cursor = new EventCursor();
   shotRevision = 0;
   onShot?: (event: StrikeEvent) => void;
-  private heardLock: string | null = null;
-  private growlTarget?: string;
-  private growlSince = 0;
   private readonly seekerTone: SpriteMaterial;
   private readonly seekerLocked: SpriteMaterial;
-  private warningAt = 0;
+  onEvent?: (event: StrikeEvent, snapshot: StrikeSnapshot, flight: AircraftSnapshot, own: boolean) => void;
   flakFrom?: Vec3;
   flakUntil = 0;
   hitUntil = 0;
@@ -440,15 +284,6 @@ export class StrikeView {
     this.root.visible = Boolean(snapshot);
     this.dropCue.visible = false;
     this.dropReady = false;
-    const audibleLock = snapshot && observer ? designation ?? null : null;
-    if (this.heardLock !== audibleLock && observer && snapshot) this.audio.play(audibleLock ? 'lock' : 'unlock');
-    this.heardLock = audibleLock;
-    // The gunner hears the Seeker they hold: a growl that rises over the second it takes to lock.
-    const seeker = snapshot && observer ? flight?.seeker : undefined;
-    if (seeker?.target !== this.growlTarget) this.growlSince = now;
-    this.growlTarget = seeker?.target;
-    this.audio.growl(seeker?.locked ? 'locked' : seeker?.target ? 'tone' : 'off',
-      (now - this.growlSince) / (seekerFlight.lockTicks / SIM_HZ * 1000));
     if (!snapshot) {
       this.theater?.dispose();
       this.theater = undefined;
@@ -466,11 +301,6 @@ export class StrikeView {
     this.tick = tick;
     this.movePeriod = clamp(now - this.arrivedAt, 33, 140);
     this.arrivedAt = now;
-    const critical = flight && flight.health && flight.health < criticalHealth * fittedAircraft(flight.archetype, flight.fit).health;
-    if (critical && now >= this.warningAt) {
-      this.audio.play('critical');
-      this.warningAt = now + 2000;
-    } else if (!critical) this.warningAt = 0;
     const definition = mission(snapshot.activity);
     const terrain = maps[definition.map].terrain;
     const air = definition.markerHeight === undefined;
@@ -567,7 +397,7 @@ export class StrikeView {
       this.dropCue.scale.setScalar(Math.max(1, range / 160));
       this.dropCue.material.color.setHex(this.dropReady ? cueReady : cueGold);
     }
-    this.receiveEvents(snapshot.events, tick, now, flight, observer);
+    this.receiveEvents(snapshot, tick, now, flight, observer);
   }
 
   private receiveGunTargets(snapshot: StrikeSnapshot, definition: MissionDefinition, previous: StrikeSnapshot | undefined,
@@ -594,9 +424,9 @@ export class StrikeView {
     this.gunTargets.length = snapshot.targets.length;
   }
 
-  private receiveEvents(events: readonly StrikeEvent[], tick: number, now: number, flight: AircraftSnapshot | undefined,
+  private receiveEvents(snapshot: StrikeSnapshot, tick: number, now: number, flight: AircraftSnapshot | undefined,
     observer: boolean) {
-    for (const event of events) {
+    for (const event of snapshot.events) {
       if (!this.cursor.accept(event, tick)) continue;
       if (event.shot) {
         const tracer = this.effects[event.shot % this.effects.length];
@@ -605,7 +435,6 @@ export class StrikeView {
         }
       }
       const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
-      const flak = event.kind === 'aa-fire' || event.kind === 'flak-burst' || event.kind === 'aircraft-hit';
       if (event.aircraftId === flight?.id && (event.kind === 'aa-fire' || event.kind === 'aircraft-hit')) {
         this.flakFrom = event.kind === 'aa-fire' ? event.position : event.end;
         this.flakUntil = now + 1750;
@@ -613,9 +442,7 @@ export class StrikeView {
       if (event.kind === 'hit' || event.kind === 'destroyed') {
         if (own) this.hitUntil = now + 480;
       }
-      if (flight && (own || event.kind === 'impact' || event.kind === 'destroyed' || event.kind === 'hull' || event.kind === 'incoming' ||
-        flak && event.kind !== 'aircraft-hit' && this.end.set(...flight.position).distanceToSquared(this.direction.set(...event.position)) < flakGuns.heavy.range ** 2 ||
-        event.kind === 'aircraft-hit' && event.aircraftId === flight.id)) this.audio.play(event.kind);
+      if (flight) this.onEvent?.(event, snapshot, flight, own);
       if (event.kind === 'drop' || event.kind === 'incoming' || event.kind === 'hull') continue;
       // A burst at our own hit point would fill the cockpit view; the direction cue, tone and health readout cover it.
       if (event.kind === 'aircraft-hit' && event.aircraftId === flight?.id) continue;
@@ -664,10 +491,8 @@ export class StrikeView {
     this.waypointMarker.position.y = this.waypointLabel.sprite.position.y = Math.max(height, 30);
   }
 
-  /** Names the active waypoint and its distance from the aircraft at `x`, `z`; redrawn only when the text changes. */
-  /** Sounds a mission moment and, for a site or the mission, lights a fireball where the last target fell. */
+  /** For a site or the mission, light a fireball where the last target fell. */
   celebrate(kind: MomentKind, position: Vec3 | undefined, now: number) {
-    this.audio.fanfare(kind);
     if ((kind !== 'site' && kind !== 'complete') || !position) return;
     this.blast.position.set(position[0], position[1] + 6, position[2]);
     this.blastAt = now;
@@ -697,17 +522,8 @@ export class StrikeView {
     for (const missile of this.missiles) missile.root.visible = false;
     this.flak.count = 0;
     this.flakFrom = undefined;
-    this.flakUntil = this.warningAt = 0;
+    this.flakUntil = 0;
     this.hitUntil = 0;
-  }
-
-  /** A cockpit fitting locks into place, or folds away. */
-  clunk(heavy: boolean) {
-    this.audio.clunk(heavy);
-  }
-
-  slewSound(amount: number) {
-    this.audio.moveTurret(amount);
   }
 
   /**

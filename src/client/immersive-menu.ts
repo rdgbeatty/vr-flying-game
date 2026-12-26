@@ -66,6 +66,7 @@ const colors = {
  * Either thumbstick can move the focus, A or X selects it, and B or Y goes back.
  */
 export class ImmersiveMenu {
+  onPress?: () => void;
   readonly root = new Group();
   private readonly canvas = document.createElement('canvas');
   private readonly ink = this.canvas.getContext('2d')!;
@@ -224,8 +225,11 @@ export class ImmersiveMenu {
     if (this.buttonsReady && (select || back)) {
       this.buttonsReady = false;
       if (!pointed) {
-        if (back) this.view.back?.();
-        else this.placed.find(({ tile }) => tile.id === this.focus)?.tile.run?.();
+        const run = back ? this.view.back : this.placed.find(({ tile }) => tile.id === this.focus)?.tile.run;
+        if (run) {
+          this.onPress?.();
+          run();
+        }
       }
     }
   }
@@ -310,6 +314,7 @@ export class ImmersiveMenu {
 
   private press(u: number, v: number) {
     if (this.backRect && inRect(this.backRect, u, v)) {
+      this.onPress?.();
       this.view.back?.();
       return true;
     }
@@ -317,6 +322,7 @@ export class ImmersiveMenu {
     if (this.nextRect && inRect(this.nextRect, u, v)) return this.turn(1);
     const hit = this.hit(u, v);
     if (!hit?.tile.run) return false;
+    this.onPress?.();
     hit.tile.run();
     return true;
   }
@@ -330,6 +336,7 @@ export class ImmersiveMenu {
   private turn(step: number) {
     const page = this.page + step;
     if (page < 0 || page >= this.pages) return false;
+    this.onPress?.();
     this.page = page;
     this.focus = this.placed.find((entry) => entry.page === page)?.tile.id ?? this.focus;
     this.dirty = true;

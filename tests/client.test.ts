@@ -571,7 +571,7 @@ test('the crew screen gives a host pilot the aircraft and mission choices, and c
   assert.deepEqual(host.taken, ['assist', 'restart'], 'a press after the lapse asks again');
 
   const comfort = host.page('comfort');
-  assert.deepEqual(tiles(comfort).map(({ id }) => id), ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'large-hud', 'fly-by-wire']);
+  assert.deepEqual(tiles(comfort).map(({ id }) => id), ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'large-hud', 'fly-by-wire']);
   tile(comfort, 'mirror')!.run!();
   assert.equal(host.settings.value.mirror, true);
   assert.equal(tile(host.menu.view(), 'mirror')!.detail, 'On');
@@ -623,7 +623,7 @@ test('the crew screen gives gunners their turret comfort, the lesson and the sea
   assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['lobby', 'switch-seat']);
   const comfort = guest.page('comfort');
   assert.deepEqual(tiles(comfort).map(({ id }) => id),
-    ['recenter', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach', 'glide-view']);
+    ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach', 'glide-view']);
   assert.equal(tile(comfort, 'glide-view')!.detail, 'Ride the bomb');
   tile(comfort, 'glide-view')!.run!();
   assert.equal(guest.settings.value.glideView, 'monitor');
@@ -648,7 +648,7 @@ test('the crew screen gives gunners their turret comfort, the lesson and the sea
 
   const port = crew(seated('fortress', 'escort', { a: 'blue/observer' }), 'a');
   assert.ok(port.page('help').notes.some((line) => /ZOOM/.test(line)));
-  assert.deepEqual(tiles(port.page('comfort')).map(({ id }) => id), ['recenter', 'mirror', 'sensitivity', 'seatHeight'],
+  assert.deepEqual(tiles(port.page('comfort')).map(({ id }) => id), ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight'],
     'the turret rows stay off a window gunner\'s screen');
   assert.deepEqual(tiles(port.page('help')), [], 'the lesson is for powered turrets');
 });

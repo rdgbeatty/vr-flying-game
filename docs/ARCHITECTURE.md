@@ -37,7 +37,8 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `crew-figure.ts` | `CrewFigure`: the crewmate seated in a shared cabin, from snapshot poses (`shared/crew-pose.ts`) or posed at the controls ([ADR 28](adr/28-crewmate-figures.md)). |
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
-| `visuals.ts`, `strike-view.ts`, `objective-views.ts`, `gun-sight.ts` | Aircraft, targets, effects and audio in the world, plus the convoy and bomber-gate cues and the impact-point gun sight. `StrikeView.receiveEvents()` handles event-driven effects, warnings and sounds. |
+| `visuals.ts`, `strike-view.ts`, `objective-views.ts`, `gun-sight.ts` | Aircraft, targets and effects in the world, plus the convoy and bomber-gate cues and the impact-point gun sight. `StrikeView.receiveEvents()` filters out old events before dispatching effects and audio. |
+| `audio/` | `flight-audio.ts` interprets flight state and strike events. `mixer.ts` loads the WAVs, smooths loop changes, pans nearby sources and dips the background under alerts ([ADR 86](adr/86-cockpit-audio.md)). |
 | `map-model.ts`, `map-display.ts` | The moving map ([ADR 38](adr/38-cockpit-map.md)): what each snapshot puts on it (pure), and the canvas drawn for the console screen and the desktop overlay. `MapContents.targetsLeft` feeds the cockpit's count. In VR the screen redraws only while in view and changed ([ADR 68](adr/68-pilot-seat-frame-time.md)). |
 | `mission-moments.ts` | Kill, site and completion moments between two snapshots (pure), and the head-fixed banner that shows them ([ADR 65](adr/65-mission-pacing.md)). |
 | `connection.ts` | WebSocket with ping, timeout and reconnect. |

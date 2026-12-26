@@ -14,7 +14,7 @@ export type ImmersiveLobbyActions = Required<Pick<LobbyMenuActions, 'copyInvite'
 export class ImmersiveLobby {
   readonly menu: LobbyMenu;
   private dirty = true;
-  private readonly panel = new ImmersiveMenu('Immersive flight lobby', {
+  readonly panel = new ImmersiveMenu('Immersive flight lobby', {
     width: 0.64, pixels: [1024, 768], controllerLaser: true,
     hint: 'Point + trigger  ·  Stick + A/X  ·  B/Y: Back',
   });

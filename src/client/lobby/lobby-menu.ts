@@ -10,7 +10,7 @@ import { missionPlace, placeBranches, placeIds, places, type PlaceId } from '../
 import { items } from '../../shared/progression.ts';
 import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
 import type { ClientSession } from '../session.ts';
-import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
+import { comfortDetail, comfortRows, comfortStep, soundRows, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
   branchHeading, canEndMission, challengeBrief, challengeLines, crewReady, crewItemsSeen, earningsSummary, gameDirectoryStatus, gameFull,
   gameLabel, missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, placeDetail, placeLocked,
@@ -273,14 +273,13 @@ export class LobbyMenu {
     ];
     const sections: MenuSection[] = [{ heading: 'Game', tiles: general }];
     const notes: string[] = [];
+    const controls = (vr ? comfortRows : soundRows).map((row): MenuTile => ({
+      id: row.id, label: row.label, detail: comfortDetail(row, settings.value), size: 'tile',
+      run: () => settings.update(comfortStep(row, settings.value)),
+    }));
+    sections.push({ heading: vr ? 'Comfort' : 'Audio', tiles: controls });
     if (vr) {
-      const value = settings.value;
-      const comfort: MenuTile[] = [
-        { id: 'recenter', label: 'Recenter view', size: 'tile', run: this.actions.recenter },
-        ...comfortRows.map((row): MenuTile => ({ id: row.id, label: row.label, detail: comfortDetail(row, value), size: 'tile',
-          run: () => settings.update(comfortStep(row, settings.value)) })),
-      ];
-      sections.push({ heading: 'Comfort', tiles: comfort });
+      controls.unshift({ id: 'recenter', label: 'Recenter view', size: 'tile', run: this.actions.recenter });
       notes.push('Pilot · grip the stick, squeeze trigger to fire', 'Gunner · aim with the amber grips, squeeze trigger to fire',
         'In flight · the crew screen low beside your free hand has Return to lobby');
     }

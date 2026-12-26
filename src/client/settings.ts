@@ -29,6 +29,8 @@ export class Store<T extends object> {
 }
 
 export interface CockpitSettings {
+  volume: number;
+  ambience: number;
   /** Stick on the left hand and throttle on the right. */
   mirror: boolean;
   sensitivity: number;
@@ -53,6 +55,7 @@ export interface CockpitSettings {
 }
 
 export const defaultCockpitSettings: CockpitSettings = {
+  volume: 1, ambience: 0.65,
   mirror: false, sensitivity: 1, seatHeight: 0, largeHud: false, vrResolution: 0.82, vrRefresh: 72,
   fixedFoveation: false, rideTurret: true, levelHorizon: true, yokeReach: 0, glideView: 'ride', flyByWire: false,
 };
@@ -106,7 +109,26 @@ export type ComfortRow = {
 
 const toggle = (on: string, off: string) => [{ value: true, label: on }, { value: false, label: off }] as const;
 
+export const soundRows = [
+  { key: 'volume', id: 'volume', label: 'Game volume', desktop: 'Game volume', scope: 'any',
+    choices: [100, 75, 50, 25, 0].map(percent => ({ value: percent / 100, label: percent ? `${percent}%` : 'Muted' })) },
+  { key: 'ambience', id: 'ambience', label: 'Engine & wind', desktop: 'Engine & wind', scope: 'any',
+    choices: [{ value: 0.65, label: 'Balanced' }, { value: 0.3, label: 'Quiet' }, { value: 0, label: 'Off' },
+      { value: 1, label: 'Full' }] },
+] as const satisfies readonly ComfortRow[];
+
+/** A muted game stays muted on the next visit, including during the first menu press. */
+export function savedCockpitSettings(storage: Pick<Storage, 'getItem'>): CockpitSettings {
+  const settings = { ...defaultCockpitSettings };
+  for (const row of soundRows) {
+    const saved = storage.getItem(`flight-${row.key}`);
+    if (saved !== null && row.choices.some(choice => String(choice.value) === saved)) settings[row.key] = Number(saved);
+  }
+  return settings;
+}
+
 export const comfortRows: readonly ComfortRow[] = [
+  ...soundRows,
   { key: 'mirror', id: 'mirror', label: 'Stick on left', desktop: 'Stick on left', scope: 'any', choices: toggle('On', 'Off') },
   { key: 'sensitivity', id: 'sensitivity', label: sliders.sensitivity.label, desktop: sliders.sensitivity.label, scope: 'any' },
   { key: 'seatHeight', id: 'seatHeight', label: sliders.seatHeight.label, desktop: sliders.seatHeight.label, scope: 'any' },

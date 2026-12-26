@@ -7,7 +7,7 @@ import { siteProgress, targetsLeft } from './map-model.ts';
 import { fitText } from './panel-surface.ts';
 
 // Mission moments ([ADR 65](../../docs/adr/65-mission-pacing.md)): a young crewmate needs to feel progress. Each
-// objective kill gets a chime and a banner with the targets left, a site that falls gets a fanfare, a banner and a
+// objective kill gets a chime and a banner with the targets left, a site that falls gets a double chime, a banner and a
 // fireball, and a completed mission is announced for a few seconds before the debrief opens.
 
 /** How long the completion banner counts down before the debrief opens. */

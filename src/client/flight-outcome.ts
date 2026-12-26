@@ -30,7 +30,7 @@ export class FlightOutcome {
   private earned?: string;
   private challenges = '';
   private readonly menu = element<HTMLButtonElement>('outcome-menu');
-  private readonly panel = new ImmersiveMenu('Flight outcome', {
+  readonly panel = new ImmersiveMenu('Flight outcome', {
     width: 0.72, pixels: [1024, 600], overlay: true, renderOrder: 910, detailSize: 33,
     hint: 'Touch a button  ·  Stick to move, A or X to select',
   });

@@ -45,7 +45,9 @@ import { PlayerRig } from './player-rig.ts';
 import { pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
 import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
-import { defaultCockpitSettings, defaultLobbyOptions, Store } from './settings.ts';
+import { defaultLobbyOptions, savedCockpitSettings, soundRows, Store } from './settings.ts';
+import { AudioMixer } from './audio/mixer.ts';
+import { FlightAudio } from './audio/flight-audio.ts';
 import { createStrikeView, type StrikeView } from './strike-view.ts';
 import { renderThumbnails } from './thumbnails.ts';
 import { createAircraftViews, viewKey } from './visuals.ts';
@@ -103,7 +105,9 @@ const savedProfile = {
  * player rig, and sends flight or aim input to the server. Each concern lives in its own module.
  */
 class FlightGame {
-  private readonly settings = new Store(defaultCockpitSettings);
+  private readonly settings = new Store(savedCockpitSettings(localStorage));
+  private readonly mixer = new AudioMixer(this.settings.value);
+  private readonly audio = new FlightAudio(this.mixer);
   private readonly options = new Store(defaultLobbyOptions);
   private readonly connection: FlightConnection;
   private readonly session: ClientSession;
@@ -188,6 +192,7 @@ class FlightGame {
     this.scope.pictureOff = new URL(location.href).searchParams.get('scope') === 'off';
     world.createTransformEntity(this.preview.mesh);
     range.onShot = (event) => this.preview.confirm(event);
+    range.onEvent = this.audio.event.bind(this.audio);
     this.lessonMenu.root.position.set(0, -0.06, -0.84);
     this.lessonMenu.root.scale.setScalar(0.72);
     cockpit.root.add(this.lessonMenu.root);
@@ -247,7 +252,10 @@ class FlightGame {
         this.syncLesson();
         this.render();
       },
-      hidden: () => this.suspend(),
+      hidden: () => {
+        this.mixer.setVisible(false);
+        this.suspend();
+      },
       checked: () => this.render(),
     });
     const refresh = () => this.render();
@@ -273,6 +281,16 @@ class FlightGame {
       dismissLesson: () => this.dismissLesson(),
     });
     this.crewScreen = new CrewScreen(this.session, this.controls, this.settings, crewActions, this.xr.timing);
+    const press = () => this.mixer.play('click', 0.23);
+    for (const menu of [this.crewScreen.panel, this.immersiveLobby.panel, this.lessonMenu, this.outcome.panel]) menu.onPress = press;
+    const desktopPress = (event: MouseEvent) => {
+      if (event.target instanceof Element && event.target.closest('button:enabled, summary')) press();
+    };
+    window.addEventListener('click', desktopPress, true);
+    world.addCleanup(() => {
+      window.removeEventListener('click', desktopPress, true);
+      this.mixer.dispose();
+    });
     this.crewScreen.root.visible = true;
     cockpit.screen = this.crewScreen.root;
     cockpit.mapScreen = this.map.screen;
@@ -285,6 +303,11 @@ class FlightGame {
     this.input.switchPoints = cockpit.switchPoints;
     this.options.subscribe(refresh);
     this.settings.subscribe((changed) => {
+      for (const { key } of soundRows) if (changed.has(key)) {
+        this.mixer.settings(this.settings.value);
+        localStorage.setItem(`flight-${key}`, String(this.settings.value[key]));
+        this.desktopLobby.render();
+      }
       if (changed.has('mirror') || changed.has('yokeReach')) this.suspend();
       this.input.noseReach = this.settings.value.yokeReach;
       this.immersiveLobby.invalidate();
@@ -292,8 +315,14 @@ class FlightGame {
     });
 
     window.addEventListener('blur', () => { if (!this.xr.active) this.suspend(); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.suspend(); });
-    window.addEventListener('pagehide', () => this.suspend());
+    document.addEventListener('visibilitychange', () => {
+      this.mixer.setVisible(this.xr.visible);
+      if (document.hidden) this.suspend();
+    });
+    window.addEventListener('pagehide', () => {
+      this.mixer.setVisible(false);
+      this.suspend();
+    });
     this.render();
     this.connection.connect();
   }
@@ -312,7 +341,7 @@ class FlightGame {
     this.input.resetTransient();
     this.burstPressed = this.sentGun = false;
     this.preview.clear();
-    this.range.slewSound(0);
+    this.mixer.loop('servo', 0);
   }
 
   setThumbnails(images: Map<Archetype, HTMLCanvasElement>) {
@@ -399,6 +428,7 @@ class FlightGame {
     const { seat, flight, station, definition, capabilities } = this.session.seat;
     if (!seat || this.outcome.active || this.lessonStep !== undefined) return;
     this.cockpit.flash(action);
+    this.mixer.play('click', 0.3, 0.84);
     switch (action) {
       case 'lobby': return this.returnToLobby();
       case 'switch-seat': return this.switchSeat();
@@ -515,6 +545,7 @@ class FlightGame {
     this.glideView.receive(undefined, 0, 0);
     this.glideView.clear();
     this.range.receive(undefined, 0, 0);
+    this.audio.rest(true);
     this.scenery.show(undefined);
     this.desktopLobby.afterRoomCleared();
     this.cockpit.root.visible = false;
@@ -554,10 +585,19 @@ class FlightGame {
       this.panel.render();
     }
     this.localGlide = glide;
+    const right = this.world.camera.matrixWorld.elements;
+    this.audio.rightX = right[0];
+    this.audio.rightY = right[1];
+    this.audio.rightZ = right[2];
+    if (this.outcome.active && snapshot.strike?.complete) this.audio.rest(false);
+    else this.audio.receive(snapshot, this.session.seat, before, now,
+      Boolean(glide) && (!this.xr.active || this.settings.value.glideView === 'ride'));
     this.glideView.receive(snapshot.strike, snapshot.tick, now);
     this.receiveMoment(previous, flight !== undefined && flight !== null, now);
+    const wasReady = this.range.dropReady;
     this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, flight?.crew?.designation, Boolean(glide),
       this.mapContents?.waypoint);
+    if (!wasReady && this.range.dropReady && dropAvailable(this.controls)) this.audio.releaseWindow(now);
     // Hide aircraft from an earlier plan or run.
     for (const [key, view] of this.views) {
       if (view.root.visible && !snapshot.aircraft.some((craft) => viewKey(craft) === key)) view.clear();
@@ -603,6 +643,7 @@ class FlightGame {
     const moment = missionMoment(previous?.strike, strike);
     if (moment) {
       this.banner.show(moment, now);
+      this.audio.moment(moment.kind);
       this.range.celebrate(moment.kind, moment.position, now);
     }
     if (strike.complete && this.completed?.run === strike.run) {
@@ -617,7 +658,10 @@ class FlightGame {
     const notice = snapshot && seat.flight && !this.returningToLobby ?
       flightOutcomeText(snapshot, seat.flight, strike?.run === this.dismissedOutcomeRun, debriefStats?.outcome, announcedAt) :
       undefined;
-    if (notice && !this.outcome.active) this.suspend();
+    if (notice && !this.outcome.active) {
+      this.suspend();
+      if (notice.kind === 'failed') this.mixer.play('radio', 0.38, 0.61, 0, 0.44);
+    }
     if (notice?.kind === 'complete') this.banner.hide();
     const canRetry = (notice?.kind === 'failed' || notice?.kind === 'ended') && seat.capabilities.host && !snapshot?.issue;
     const next = seat.capabilities.host && snapshot?.next ? mission(snapshot.next).label : undefined;
@@ -661,6 +705,7 @@ class FlightGame {
   }
 
   private updateFrame(dt: number, now: number) {
+    this.mixer.setVisible(this.xr.visible);
     this.connection.service(now);
     if (this.handoff.update(now, this.xr.active)) {
       this.session.setNotice('Seat change timed out. Try again.');
@@ -731,8 +776,13 @@ class FlightGame {
       this.rig.position.copy(glideRide.eye);
       this.rig.orientation.copy(glideRide.mesh.quaternion);
     }
+    const { left, right } = this.input.hands;
+    const heldLeft = left.held, heldRight = right.held;
     if (immersive) this.rig.updateXR(this.input, dt, active, definition.aimMount, Boolean(glideRide));
     else this.rig.updateDesktop(this.input, dt, active, station, definition.aimMount, Boolean(glideRide));
+    if (active && (left.held && left.held !== heldLeft || right.held && right.held !== heldRight)) {
+      this.mixer.play('switch', 0.22, 1.13, left.held !== heldLeft ? -0.24 : 0.24);
+    }
     if (this.lessonMenu.root.visible) this.lessonMenu.update(this.world, this.xr.visible);
     if (immersive && this.outcome.active) this.outcome.update(this.xr.visible);
     this.banner.update(now);
@@ -752,6 +802,9 @@ class FlightGame {
     }
     // Send a newly held trigger on the preview frame. A crew launch may already have sent it.
     if (this.inputActive && (now >= this.sendAt || this.input.gun && !this.sentGun)) {
+      if (this.input.gun && !this.sentGun && (pilot ? flight.weapons?.gun === 0 : flight.crew?.ammo.turret === 0)) {
+        this.mixer.play('switch', 0.37, 0.72);
+      }
       // A VR player's head and hands go to a crewmate who can see them, but not while riding a bomb.
       const pose = immersive && !glideRide && mate?.tracked ? this.rig.sampleCrewPose(craft.root, station, this.input.hands) : undefined;
       this.sendInput(now, pilot, flight.generation, Boolean(flight.weapons), capabilities.gunner, this.shownTick(flight), pose);
@@ -761,7 +814,8 @@ class FlightGame {
       const { aim } = this.input;
       const atStop = (!mount.continuous && Math.abs(aim.yaw) >= 0.98) || Math.abs(aim.pitch) >= 0.98;
       this.cockpit.pointTurret(craft.root, mount, yaw, pitch, riding, fireBlocked(mount, yaw, pitch), atStop);
-      this.range.slewSound(active ? this.input.slew : 0);
+      const slew = active ? Math.round(this.input.slew * 12) / 12 : 0;
+      this.mixer.loop('servo', slew * 0.18, 0.74 + slew * 0.47);
     }
     this.placeSight(craft.root, craft.velocity, definition, capabilities, flight, yaw, pitch, seated && !glideRide);
     if (stabilised) {
@@ -979,7 +1033,8 @@ class FlightGame {
     if (!immersive) scope.haul.send(input.tool === 'laser');
     const sight = this.sight.root.visible ? this.sight.root.position : undefined;
     const change = scope.move(dt, this.cockpit.root, aircraft, place, sight, this.pointing);
-    if (change) this.range.clunk(change === 'down');
+    if (change === 'down') this.mixer.play('latch', 0.49, 0.77);
+    else if (change) this.mixer.play('switch', 0.37, 0.8);
     if (change === 'down' && immersive) input.dropTool();
     scope.showHands(this.handAt('Scope Handle'), this.handAt('Scope Grip', 'left'), this.handAt('Scope Grip', 'right'));
     if (scope.haul.open) {

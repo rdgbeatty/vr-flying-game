@@ -17,7 +17,7 @@ const REFRESH_MS = 250;
  */
 export class CrewScreen {
   readonly menu: CrewMenu;
-  private readonly panel = new ImmersiveMenu('Crew screen', {
+  readonly panel = new ImmersiveMenu('Crew screen', {
     width: crewScreenSize.width, pixels: crewScreenSize.pixels, nearOnly: true, hint: 'Touch a tile  ·  At the screen: stick, A, B',
   });
   private dirty = true;
