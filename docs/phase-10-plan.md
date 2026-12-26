@@ -22,7 +22,7 @@
 | [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72, 73, 75 | Done; throttle-led trim and Assist flight-path hold (ADR 73); Direct fly-by-wire setting and damper fix (ADR 75); headset check open |
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
-| [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [89](adr/89-islands-training.md) | Live 26 December, headset check open |
+| [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
 | [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark; headset check open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 
@@ -1154,7 +1154,7 @@ if (knots > 155 || throttle < 1) {
 
 **Why.** From the 10.9 interview: "I think some of the Island missions need to be rethought … The idea is that the Island should be the tutorial / Training, and right now I'm not sure it fits that mark. The player should be comfortable with the game mechanics and what targets look [like] before moving on."
 
-**Live, 26 December.** The owner read a report, approved its redesign, and added a flak lesson. [ADR 89](adr/89-islands-training.md) records the design.
+**Live, 26 December.** The owner read a report, approved its redesign, and added a flak lesson. [ADR 90](adr/90-islands-training.md) records the design.
 
 - Six lessons in order: First strike, Line up and kick, Time on target, First bombs, First flak, and Bomb, gun or rearm. Hollow Coast opens after the last.
 - Convoy escort is longer, comes in three waves, and has its own enemy gun trucks.

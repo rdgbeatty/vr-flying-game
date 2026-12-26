@@ -280,7 +280,7 @@ export class Room {
   }
 
   /**
-   * The pilots who can afford the weapon this mission teaches and have yet to buy it (ADR 89). They hold the launch. A
+   * The pilots who can afford the weapon this mission teaches and have yet to buy it (ADR 90). They hold the launch. A
    * pilot who can't afford it borrows a load, and a replay keeps whatever the first attempt flew with.
    */
   private buyers(): string[] {

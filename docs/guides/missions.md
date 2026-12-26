@@ -17,7 +17,7 @@ Add `?practice` to the URL, for example `http://localhost:8443/?practice`, to sh
 
 ## The Islands
 
-Six short lessons on Starter Island, each with one new skill. The strip on the glare shield shows a tip that changes with what you are doing. [ADR 89](../adr/89-islands-training.md)
+Six short lessons on Starter Island, each with one new skill. The strip on the glare shield shows a tip that changes with what you are doing. [ADR 90](../adr/90-islands-training.md)
 
 1. **First strike.** Six trucks in a line. Put the nose on the first, fire, and ease up to walk along the line.
 2. **Line up and kick.** A loose cluster of eight. Turn toward it early, level the wings, then move the nose from truck to truck with the rudder: the thumbstick on your throttle hand, or **Q** and **E**.
@@ -79,7 +79,7 @@ On headsets, try one pilot on the gun while the other drops a bomb. Compare the 
 
 ## Attack Crew
 
-Start a practice game and choose **Crew training** with the **Bulwark**. It is archived from Arcade ([ADR 89](../adr/89-islands-training.md)). Take **Pilot** and **Gunner**, ready up, and launch. Both players share a 500-point objective across four range robots.
+Start a practice game and choose **Crew training** with the **Bulwark**. It is archived from Arcade ([ADR 90](../adr/90-islands-training.md)). Take **Pilot** and **Gunner**, ready up, and launch. Both players share a 500-point objective across four range robots.
 
 | Action | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ On headsets, check that the gunner begins facing out the left side and can turn 
 
 ## Bomber Defense
 
-Both missions here are archived from Arcade ([ADR 89](../adr/89-islands-training.md)) and remain in practice games. In a practice briefing, choose **Bombing sortie** and the **Lantern Bomber**. Take **Pilot** and **Gunner**. The host can launch after both players select **Ready**.
+Both missions here are archived from Arcade ([ADR 90](../adr/90-islands-training.md)) and remain in practice games. In a practice briefing, choose **Bombing sortie** and the **Lantern Bomber**. Take **Pilot** and **Gunner**. The host can launch after both players select **Ready**.
 
 - **Pilot.** Fly through the checkpoint, follow the cyan marker to the payload gate, then release when it turns green and the panel says **Drop payload now**. Use **B**, the desktop **Drop payload** button, **A/X** on the stick controller, or the cockpit **Bomb** switch. After the payload arrives, fly through the exit gate. Heading Hold remains available.
 - **Gunner.** The gunner rides a ball turret under the fuselage, aft of the wing. It turns all the way round and from 10° above level to straight down, starting toward the tail. On desktop, aim with the mouse and fire with Space. In VR, use the same two-handed yoke as the Bulwark nose and squeeze a trigger to fire; your seat turns with the ball and the horizon stays level when the bomber banks. Ahead of the wing, near level, the belly, nacelles and propellers are in the way: the sight ring and panel lamp turn amber and the guns stop. Use **G** on desktop or **A/X** in VR to alternate the rapid-fire turret and the burst cannon.

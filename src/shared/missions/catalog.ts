@@ -48,13 +48,13 @@ export interface MissionDefinition<Id extends string = Activity> {
   practice?: true;
   /** Arcade opens this mission once the crew has completed `after`, or all of a list. Without it, it is open from the start. */
   after?: Id | readonly [Id, ...Id[]];
-  /** What opened this mission before ADR 89. A crew that had completed all of these keeps it open. */
+  /** What opened this mission before ADR 90. A crew that had completed all of these keeps it open. */
   formerly?: readonly [Id, ...Id[]];
-  /** One of the Islands' training missions, flown in catalog order (ADR 89). They share a row on the place page. */
+  /** One of the Islands' training missions, flown in catalog order (ADR 90). They share a row on the place page. */
   lesson?: true;
   /**
    * The weapon this mission teaches. A pilot who can afford it buys it before the launch, and one who can't flies with
-   * a borrowed load (ADR 89).
+   * a borrowed load (ADR 90).
    */
   teaches?: Item;
   /** Arcade reward buckets. Without any, the mission is unscored. */
@@ -114,7 +114,7 @@ const destroyAll = (id: string, label: string, ...groups: string[]) =>
 const bonus = (id: string, label: string, ...ids: string[]) => challenge(id, label, { kind: 'objectives', ids });
 const keep = (id: string, label: string, share: number) => challenge(id, label, { kind: 'protected', share });
 
-/** A training mission on Starter Island (ADR 89). */
+/** A training mission on Starter Island (ADR 90). */
 const lesson = (data: TheaterData, position: Vec3) => ({ map: 'island' as const, objective: 'scripted' as const, lesson: true as const,
   theater: data, targets: data.units, markerHeight: 5, loadout: { gun: 'full' as const, bomb: 'full' as const },
   spawn: { position, heading: 0, spacing: [36, 0, 0] as Vec3 }, maxAircraft: 2, needs: { weapon: true as const } });
@@ -142,11 +142,11 @@ export const missions = {
     spawn: { position: [-4200, 160, 4300], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-4110, 60, 3500] },
     maxAircraft: 2, needs: {},
   },
-  // The Islands' training, in order (ADR 89). Each one opens the next, and the last opens Hollow Coast.
+  // The Islands' training, in order (ADR 90). Each one opens the next, and the last opens Hollow Coast.
   'first-strike': {
     label: 'First strike', rewards: [kills(5), clear(30), ...under(90), noCrash],
-    // The lead's place in the formation is dead in line with the trucks.
-    ...lesson(firstStrike, [-45, 43, 55]), ...endlessGun,
+    // The lead's place in the formation is dead in line with the trucks, five seconds out of gun range.
+    ...lesson(firstStrike, [-45, 70, 380]), ...endlessGun,
   },
   'line-up': {
     label: 'Line up and kick', after: 'first-strike', rewards: [kills(5), clear(30), ...under(120), noCrash],
@@ -331,7 +331,7 @@ export const missions = {
     ...theater(veteranSupplyRun), needs: { rotary: true }, needsPilot: true,
     spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },
   },
-  // Archived by ADR 89: out of Arcade, and kept as practice missions for the combat tests.
+  // Archived by ADR 90: out of Arcade, and kept as practice missions for the combat tests.
   strike: {
     label: 'Island strike', practice: true, rewards: [],
     map: 'island', objective: 'targets', targets: rangeTargets, markerHeight: rangeMarkerHeight,

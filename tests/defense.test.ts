@@ -110,7 +110,7 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
   assert.equal(strike().defense!.wave, 2);
   assert.equal(strike().complete, true);
   assert.equal(strike().score, 850);
-  // Archived (ADR 89), so it records the clear and pays nothing.
+  // Archived (ADR 90), so it records the clear and pays nothing.
   assert.ok(awards.every(({ credits }) => credits === 0));
   assert.equal(room.phase, 'debrief');
   step(150);

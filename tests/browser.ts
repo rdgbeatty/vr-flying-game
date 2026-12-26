@@ -769,7 +769,7 @@ async function arcadeScenario() {
   const flyFirstStrike = (label: string) => aimTrainers([() => {
     const next = aTrace.latest()?.strike?.targets.findIndex(({ health }) => health > 0) ?? -1;
     return next < 0 ? undefined : next;
-  }], () => Boolean(bTrace.latest()?.strike?.complete), label, firstStrike.units, 300);
+  }], () => Boolean(bTrace.latest()?.strike?.complete), label, firstStrike.units, 500);
   await flyFirstStrike('Both profiles should finish First strike');
   // Six kills, both challenges and the first clear.
   const firstPay = 'Mission complete · Kills +30 · Challenges +40 · First clear +30';

@@ -15,7 +15,7 @@ import {
 } from '../src/shared/missions/catalog.ts';
 import { weapons } from '../src/shared/weapons.ts';
 
-/** The Islands' training, in order (ADR 89). */
+/** The Islands' training, in order (ADR 90). */
 const lessons: Activity[] = ['first-strike', 'line-up', 'time-on-target', 'first-bombs', 'first-flak', 'bomb-or-rearm'];
 /** The Standard Hollow Coast missions, in the picker's order. Each has a Veteran version after them all (ADR 64). */
 const coast: Activity[] = ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction',
@@ -80,7 +80,7 @@ test('missions open along the tree, and practice missions stay out of Arcade', (
   }
   assert.deepEqual(open(lessons.slice(0, 3)).slice(4), ['outer-strike', 'rotor-strike'], 'the third lesson opens the other two strikes');
   assert.deepEqual(open(lessons), [...lessons, 'escort', 'outer-strike', 'rotor-strike', 'theater-strike'],
-    'the last lesson opens the convoy and Hollow Coast (ADR 89)');
+    'the last lesson opens the convoy and Hollow Coast (ADR 90)');
   assert.equal(missionOpen('theater-strike', ['theater-strike']), true, 'a completed mission stays open');
   assert.deepEqual(open([...lessons, 'theater-strike']).slice(-9), [...coast.slice(0, -1), 'veteran-theater-strike']);
   assert.equal(missionOpen('supply-run', ['rotor-strike']), false);

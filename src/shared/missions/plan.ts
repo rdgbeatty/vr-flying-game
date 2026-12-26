@@ -53,7 +53,7 @@ export function missionOpen(id: Activity, cleared: readonly Activity[]) {
  * What **Fly next** offers after completing `id` ([ADR 65](../../../docs/adr/65-mission-pacing.md)): the first mission it
  * opens that the crew has not completed, or else the first open, uncompleted mission at the same place, in tree order.
  * Veteran missions wait until no Standard one is left to offer there. With nothing left on the Islands that the crew's
- * aircraft can fly, it moves on to Hollow Coast (ADR 89).
+ * aircraft can fly, it moves on to Hollow Coast (ADR 90).
  */
 export function nextMission(id: Activity, cleared: readonly Activity[], owned: readonly Item[] = []): Activity | undefined {
   const done = [...cleared, id];

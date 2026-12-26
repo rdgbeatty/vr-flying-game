@@ -18,7 +18,7 @@ export const missionPlace = (id: Activity): PlaceId =>
 
 /**
  * One row of a place's page. `lessons` are the Islands' training in order, and `more` is everything else there
- * (ADR 89). Elsewhere, `start` missions open from the beginning; `after` missions open from missions in
+ * (ADR 90). Elsewhere, `start` missions open from the beginning; `after` missions open from missions in
  * another place; a `branch` is a mission and everything it opens here.
  */
 export type BranchKind =

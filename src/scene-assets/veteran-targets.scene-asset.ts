@@ -2,7 +2,7 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh } from '@iwsdk/core';
 import { box } from './geometry.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
-// The enemies' vehicles and the Veteran missions' targets (ADR 64, ADR 89). TheaterView bakes each into one unlit, vertex-coloured draw, so neighbouring
+// The enemies' vehicles and the Veteran missions' targets (ADR 64, ADR 90). TheaterView bakes each into one unlit, vertex-coloured draw, so neighbouring
 // parts take clearly different colours. Vehicles face −z. Each fits its kind's hit volume (`target-hit-volume.ts`)
 // apart from raised barrels. Charcoal and red are the enemy colours, as on North Field.
 

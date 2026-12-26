@@ -15,7 +15,7 @@ import { airstrip } from '../src/shared/runway.ts';
 import { bombRadius } from '../src/shared/weapons.ts';
 import { flyingRoom } from './rooms.ts';
 
-// The Islands' training ([ADR 89](../docs/adr/89-islands-training.md)).
+// The Islands' training ([ADR 90](../docs/adr/90-islands-training.md)).
 
 const lessons = arcadeMissions.filter((id) => mission(id).lesson);
 const island = maps.island.terrain;

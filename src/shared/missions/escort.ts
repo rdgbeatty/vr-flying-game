@@ -2,7 +2,7 @@ import { SIM_HZ } from '../flight.ts';
 import type { TheaterData, Unit } from './theater/types.ts';
 import type { Vec3 } from '../flight-math.ts';
 
-// Convoy escort on Starter Island ([ADR 89](../../../docs/adr/89-islands-training.md)): the haulers drive up the west
+// Convoy escort on Starter Island ([ADR 90](../../../docs/adr/90-islands-training.md)): the haulers drive up the west
 // side, round the north end of the runway and down to the hangars, and three waves of gun trucks cut them off.
 
 export const escortApproach: Vec3 = [-110, 62, 480];

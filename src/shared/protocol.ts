@@ -202,7 +202,7 @@ export interface Snapshot {
   suggestion?: { by: string; plan: FlightPlan };
   /** In briefing, why this crew cannot launch the plan, such as the player who unlocked it having left. */
   issue?: string;
-  /** In an Arcade briefing, the players who must buy the weapon the mission teaches before the launch (ADR 89). */
+  /** In an Arcade briefing, the players who must buy the weapon the mission teaches before the launch (ADR 90). */
   buyers?: string[];
   /** In an Arcade briefing, the aircraft someone in the crew has unlocked, so the host can choose a crewmate's two-seater. */
   crewAircraft?: Archetype[];

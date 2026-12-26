@@ -3,7 +3,7 @@ import { airstrip } from '../runway.ts';
 import { lightFlak } from './theater/places.ts';
 import type { Stage, TheaterData, Unit, Waypoint } from './theater/types.ts';
 
-// The Islands' training ([ADR 89](../../../docs/adr/89-islands-training.md)): six short missions on Starter Island, flown
+// The Islands' training ([ADR 90](../../../docs/adr/90-islands-training.md)): six short missions on Starter Island, flown
 // in order, that each add one skill. `server/mission-runtime/scripts/lessons.ts` chooses the stage, and so the tip.
 // A tip fits the glare shield at full size: 32 characters.
 

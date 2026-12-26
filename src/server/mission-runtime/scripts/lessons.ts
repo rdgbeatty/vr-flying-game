@@ -5,8 +5,8 @@ import type { MissionApi, MissionScript } from '../script.ts';
 
 /** A tip changes once the crew has needed the new one for this long, so it never flickers. */
 const settleTicks = 20;
-/** Within this angle of the nose, a truck counts as ahead. */
-const ahead = Math.cos(35 * Math.PI / 180);
+/** Within this angle of the nose, a truck counts as ahead: close enough to be lined up on. */
+const ahead = Math.cos(20 * Math.PI / 180);
 
 /** What a lesson's tips depend on. */
 interface Flying {
@@ -69,7 +69,7 @@ const gunRun = 340, bombRun = 420;
 const afterBombs = ({ attacking: near, roundsLeft }: Flying) => !roundsLeft ? 'empty' : near(gunRun) ? 'guns' : 'choice';
 
 export const lessonScripts = {
-  'first-strike': lessonScript(firstStrike, ({ attacking: near, kills }) => near(500) ? kills ? 'walk' : 'aim' : 'again'),
+  'first-strike': lessonScript(firstStrike, ({ attacking: near, kills }) => !kills ? 'aim' : near(500) ? 'walk' : 'again'),
   'line-up': lessonScript(lineUp, ({ attacking: near }) => near(gunRun) ? 'kick' : 'turn'),
   'time-on-target': lessonScript(timeOnTarget, ({ attacking: near, armorLeft }) => !armorLeft ? 'sweep' : near(gunRun) ? 'hold' : 'turn'),
   'first-bombs': lessonScript(firstBombs, (flying) => !flying.bombsLeft ? afterBombs(flying) : flying.attacking(bombRun) ? 'drop' : 'dive'),

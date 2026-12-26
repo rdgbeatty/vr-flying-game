@@ -1,4 +1,4 @@
-# ADR 89 — The Islands as training
+# ADR 90 — The Islands as training
 
 **Owner decision, 25 and 26 December.** After the first one, the Islands missions were "virtually the same" and lost the point of training. The owner read a [report](https://claude.ai/artifact/8dVGa4CeG258GAoGKqb8if) (private), approved its redesign, and added a flak lesson of their own.
 

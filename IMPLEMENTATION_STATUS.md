@@ -8,7 +8,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
-- **The Islands as training ([ADR 89](docs/adr/89-islands-training.md)).** Fly the six lessons in order from a new profile, in the Trainer.
+- **The Islands as training ([ADR 90](docs/adr/90-islands-training.md)).** Fly the six lessons in order from a new profile, in the Trainer.
   - **Tips.** Do you notice the tip on the glare shield, and does it change at the right moment? Does it ever nag?
   - **Rudder.** In Line up and kick, does the tip get you to kick the nose from truck to truck? Is one kick about one truck?
   - **Bombs.** Is it clear that you must buy Bombs before First bombs, and where? Does one bomb feel like it splats a whole group?

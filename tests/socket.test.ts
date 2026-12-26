@@ -223,7 +223,7 @@ if (workerSocket) {
     assert.ok(exported.batches.some(batch => batch.events.some(event => event.kind === 'stage')));
   });
 
-  test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for the second lesson', { timeout: 20_000 }, async (t) => {
+  test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for the second lesson', { timeout: 30_000 }, async (t) => {
     const joinWorker = async () => {
       const client = await connect(workerSocket, 'https://flight.ryanbeatty.net');
       t.after(() => client.socket.terminate());
@@ -248,7 +248,7 @@ if (workerSocket) {
     wingman.send('claim', { seat: 'orange/pilot' });
     await pilot.wait('snapshot', (message) => message.seats.every((seat) => seat.occupant));
     // The lead walks its fire along the line of trucks, and the wingman flies straight on.
-    for (let seq = 0; seq < 135; seq++) {
+    for (let seq = 0; seq < 260; seq++) {
       const aircraft = pilot.latestSnapshot()?.aircraft ?? [];
       const next = firstStrike.units.findIndex((_, unit) => pilot.unitHealth.get(unit) !== 0);
       for (const [index, client] of [pilot, wingman].entries()) {

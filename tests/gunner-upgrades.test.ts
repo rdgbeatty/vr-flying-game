@@ -135,7 +135,7 @@ const targetPoint = (index: number): Vec3 => {
 
 /** An Arcade Bulwark crew holding still `distance` metres south of a target on the island, with the gunner's items. */
 function standoff(distance: number, gunnerOwns: Item[], pilotOwns: Item[] = []) {
-  // Crew training is archived (ADR 89), so the room begins it without the briefing's checks.
+  // Crew training is archived (ADR 90), so the room begins it without the briefing's checks.
   const room = new Room('ABCDE12345', { mode: 'arcade', plan: { mission: 'crew', aircraft: ['bulwark'] } });
   room.join('pilot');
   room.join('gunner');

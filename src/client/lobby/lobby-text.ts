@@ -41,10 +41,10 @@ function missionNotes(id: Activity): readonly string[] {
       `Then move the nose from truck to truck with the rudder: ${rudderControls}.`];
     case 'time-on-target': return ['The grey trucks are armored and take six hits. Hold the guns on one of them for the whole pass.',
       'One hit still stops the others.'];
-    case 'first-bombs': return ['One bomb takes a whole group. Dive at it, put the ring on the middle and drop.',
-      `To drop: ${bombControls}.`, 'You carry one bomb more than you need.'];
+    case 'first-bombs': return ['One bomb takes a whole group, and one is spare. Dive at a group, put the ring on the middle and drop.',
+      `To drop: ${bombControls}.`];
     case 'first-flak': return ['One flak gun guards two groups of trucks, and the map shows its reach. The gun is optional.',
-      'Flak aims where you are heading. Keep turning, and never fly straight at it for long.', 'You get a new aircraft each time you are shot down.'];
+      'Flak aims where you are heading, so keep turning. You get a new aircraft each time you are shot down.'];
     case 'bomb-or-rearm': return ['Seven groups, and a bomb each for the first four. Gun down the rest, or rearm.',
       'To rearm, land on the runway and stop. A full load takes ten seconds.'];
     case 'escort': return ['Gun trucks attack in three waves. A waypoint marks each wave as it sets out.',
@@ -206,7 +206,7 @@ export function missionRequest(session: ClientSession, choice: Activity): Flight
   return withMission(plan, choice, mode, ownItems(session), crewItemsSeen(session));
 }
 
-/** What a pilot must buy before the launch (ADR 89). */
+/** What a pilot must buy before the launch (ADR 90). */
 export function purchaseText({ snapshot, playerId }: ClientSession): string | undefined {
   const { teaches } = mission(snapshot!.plan.mission);
   if (!snapshot?.buyers || !teaches) return undefined;

@@ -176,7 +176,7 @@ export function siteProgress(data: TheaterData, strike: StrikeSnapshot) {
   return sites;
 }
 
-/** What the pilot uses for the actions a stage's tip names (ADR 89). */
+/** What the pilot uses for the actions a stage's tip names (ADR 90). */
 export interface ControlNames { rudder: string; bomb: string }
 const keyboard: ControlNames = { rudder: 'Q and E', bomb: 'press B' };
 /** In VR the free hand holds the throttle: the left, or the right with **Stick on left**. */
