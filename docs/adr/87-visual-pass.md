@@ -21,3 +21,18 @@
 - **Pictures inside the game.** The laser scope, the glide monitor and the lobby tiles draw the world into textures. [`picture-target.ts`](../../src/client/picture-target.ts) makes Three.js write those in display colours too, so they match the view outside.
 - **A slow load never strands the pilot.** A try at a picture that takes 30 seconds counts as stalled and starts again. A flight waits up to 12 seconds for Hollow Coast's painted ground once the terrain is built, then flies over plain ground until it comes. The crew map's chart is drawn a few milliseconds a frame, because drawing it at once stopped a desktop for 1.1 seconds. A page that froze keeps its connection, and so its seat.
 - **A launch does no heavy work.** While the crew is in the briefing, [`flight-prep.ts`](../../src/client/flight-prep.ts) dresses the planned cockpit, shades the hulls' corners and compiles every shader, one step a frame. At launch these had frozen the first frame for about 0.5 seconds in a software renderer and halved the frame rate for six seconds.
+
+## Measured on a Quest 3
+
+On 26 December the live build held 72 fps from the Bulwark's pilot seat over Millbridge, with foveation off and the graphics chip at 456 MHz. A frame may take 13.9 ms. Each change was measured twice, in opposite orders, and the pairs agreed within 0.1 ms.
+
+| View | Graphics time |
+| --- | --- |
+| Everything, soft shadows, flying straight | 6.6 ms |
+| The same in a turn, when the shadow is drawn again every frame | 7.2 ms |
+| Hard shadows | 6.3 ms |
+| No shadows | 6.3 ms |
+| No woods | 5.6 ms |
+| No cockpit or aircraft | 5.2 ms |
+
+The same seat took 3.0 to 3.7 ms before this work. [Window measurements](../quest-evidence/visual-pass.csv), from `npm run quest:probe -- --suite look`. Combat and a Quest 2 are not measured yet.

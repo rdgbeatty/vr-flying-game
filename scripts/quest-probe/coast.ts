@@ -11,6 +11,7 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   session.code = snapshot.code;
   session.receive(snapshot);
   const terrain = scenery['terrain']!;
+  const light = game['light'], craft = [...game['views'].values()].find((entry) => entry.root.visible)!;
   const woods = scenery['coast'].getObjectByName('Woods')!;
   const faces = cockpit.root.getObjectByName('Instrument faces')!;
   const instruments = cockpit['instruments'];
@@ -77,11 +78,13 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
     }
     // Stationary replay would otherwise skip every due map redraw.
     map['dirty'] = mode !== 'static-map' && !mode.endsWith('-static');
+    // A turning aircraft draws its shadow again every frame.
+    if (mode === 'moving-shadow') light.shadow['stale'] = true;
     update(dt);
     const hidden = mode === 'no-near' ? near : mode === 'no-far' ? far : undefined;
     if (hidden) for (const mesh of hidden) mesh.visible = false;
     if (mode === 'no-panel') cockpit['shell'].visible = false;
-    if (mode === 'no-cockpit') cockpit.root.visible = false;
+    if (mode === 'no-cockpit' || mode === 'no-seat') cockpit.root.visible = false;
   };
   let start = 0;
   function switchTo(next: string) {
@@ -96,6 +99,9 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
     plates?.select(next);
     displays?.select(next);
     mode = next;
+    // The cabin belongs to the aircraft, so `no-seat` hides that too.
+    craft.root.visible = mode !== 'no-seat';
+    light.edge = mode === 'hard-shadow' ? 'hard' : mode === 'no-shadow' ? 'off' : 'soft';
     world.renderer.xr.setFoveation(mode.endsWith('foveated') ? 1 : 0);
     terrain.distances = mode === 'coarse' || mode === 'slot-far' || mode === 'forest-far' ? coarse : mode.endsWith('-mid') ? medium : distances;
     woods.visible = mode !== 'no-woods' && mode !== 'forest-bare';

@@ -9,7 +9,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 ### Phase 10 headset playtest
 
 - **Visual pass ([ADR 87](docs/adr/87-visual-pass.md)).** Start in the Bulwark, then fly each other aircraft for a minute.
-  - **Frame rate.** In the Bulwark pilot seat over Hollow Coast, does it hold 72 Hz? Set **Cockpit shadows** to Hard, then Off, and see if it changes. Do the same on a Quest 2, where shadows start off.
+  - **Frame rate.** A Quest 3 held 72 Hz in level flight, at 6.6 to 7.2 ms a frame ([measurements](docs/adr/87-visual-pass.md#measured-on-a-quest-3)). Does it stay smooth in combat, with guns and explosions? On a Quest 2, where shadows start off, does it hold 72 Hz at all?
   - **Seats.** The Bulwark's two seats moved. Can you see over the nose and through the footwell window without leaning? Do the yoke, throttle and stick sit where your hands expect them?
   - **Shadows.** Do the shadow edges look steady while you turn, or do they crawl?
   - **Gloves.** Do they close on the stick and throttle, and point the right way with your hands free?

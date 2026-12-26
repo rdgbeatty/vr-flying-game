@@ -19,6 +19,7 @@ const { values } = parseArgs({ options: {
 } });
 const repeat = (...tests: string[]) => ['full', ...tests, 'full', ...tests.reverse(), 'full'];
 const suites: Record<string, string[]> = {
+  look: repeat('moving-shadow', 'hard-shadow', 'no-shadow', 'no-woods', 'no-seat'),
   plates: repeat('combat-turn', 'combat-turn-gun', 'combat-turn-label', 'combat-turn-hold', 'combat-turn-read-gun-only', 'combat-turn-read'),
   matrix: repeat('both', 'both-scan', 'slot-scan', 'combat', 'combat-turn', 'combat-scan'),
   combined: repeat('delayed', 'frequent', 'both', 'digits', 'both-scan', 'digits-scan'),
