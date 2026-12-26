@@ -1,7 +1,7 @@
 import {
-  CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, SphereGeometry, type BufferGeometry,
-  type Material,
+  CapsuleGeometry, CylinderGeometry, Group, Mesh, SphereGeometry, type BufferGeometry, type Material,
 } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // A crewmate seen from the other seat: a helmet with a dark visor and no face, a flight suit with a harness, and
 // gloves. Coordinates are seat-local, with the seat's eye at the origin and the seat facing -Z, and the body fits
@@ -14,11 +14,11 @@ import {
 //   `Crew upper arm L/R`, `Crew forearm L/R`: unit length along +Z from the joint, stretched between joints.
 //   `Crew glove L/R`: origin at the controller grip, follows the hand pose.
 
-const suit = new MeshLambertMaterial({ color: 0x5d6a4e });
-const harness = new MeshLambertMaterial({ color: 0x2c2d29 });
-const helmetShell = new MeshLambertMaterial({ color: 0xd8d4c6 });
-const visor = new MeshLambertMaterial({ color: 0x1b2730, emissive: 0x0a1a24 });
-const leather = new MeshLambertMaterial({ color: 0x3b2c20 });
+const suit = new PaintMaterial({ color: 0x5d6a4e });
+const harness = new PaintMaterial({ color: 0x2c2d29 });
+const helmetShell = new PaintMaterial({ color: 0xd8d4c6 });
+const visor = new PaintMaterial({ color: 0x1b2730, emissive: 0x0a1a24 });
+const leather = new PaintMaterial({ color: 0x3b2c20 });
 
 /** The hip joint and each shoulder, seat-local, before the torso leans. */
 export const crewHip = [0, -0.58, 0.20] as const;

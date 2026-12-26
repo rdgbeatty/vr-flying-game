@@ -1,10 +1,12 @@
 import { Vector3, type Object3D, type World } from '@iwsdk/core';
 import { maps, type MapId } from '../shared/maps.ts';
-import { woodsCell } from '../scene-assets/hollow-coast.scene-asset.ts';
+import { createSky, paintSky } from '../look/sky.ts';
+import { CoastWoods } from './coast-woods.ts';
+import { loadCoast, loadSkyPicture } from './look-files.ts';
 import { MapLoadingView } from './map-loading.ts';
 import { createHollowCoastTerrain, type TerrainView } from './terrain-view.ts';
 
-/** Hollow Coast is drawn without fog (owner decision 18), so the far plane covers the expanded flight area. */
+/** Hollow Coast has only light haze (ADR 87), so the far plane covers the expanded flight area. */
 const { area, ceiling } = maps['hollow-coast'].bounds;
 export const hollowCoastFar = Math.hypot(area.east - area.west, area.south - area.north, ceiling) + 750;
 /**
@@ -13,8 +15,6 @@ export const hollowCoastFar = Math.hypot(area.east - area.west, area.south - are
  * close to the eye.
  */
 export const hollowCoastNear = 0.08;
-/** Trees draw only in cells whose centre is this near the eye: the scenery draw distance. */
-const woodsDistance = 3200;
 /** Time each frame may spend building terrain tiles in the briefing, before the flight needs them. */
 const buildSliceMs = 4;
 /** Behind the loading room, which costs almost nothing to draw, a frame can spend most of its time building. */
@@ -27,7 +27,8 @@ const uploadFrames = 3;
  *
  * Hollow Coast loads in the background during the briefing, which keeps Starter Island around the VR lobby, because
  * the lobby stands inside the Hollow Coast range. If the flight starts first, a loading room covers the view until the
- * tiles are built, the shaders compiled and the first meshes uploaded, so no frame stalls for seconds in the headset.
+ * tiles are built, the painted maps and trees loaded, the shaders compiled and the first meshes uploaded, so no frame
+ * stalls for seconds in the headset. The one sky covers every map.
  */
 export class MapScenery {
   private readonly world: World;
@@ -39,7 +40,9 @@ export class MapScenery {
   private readonly eye = new Vector3();
   private readonly loading: MapLoadingView;
   private terrain: TerrainView | undefined;
-  private readonly woods: { mesh: Object3D; x: number; z: number }[] = [];
+  private readonly woods = new CoastWoods();
+  /** Hollow Coast's painted maps and trees: not asked for, on their way, or here (or given up on). */
+  private files: 'no' | 'loading' | 'here' = 'no';
   private map: MapId | undefined;
   /** The map drawn now, which is the planned map except for Hollow Coast before it is ready to fly. */
   private shown: MapId | undefined | null = null;
@@ -59,10 +62,11 @@ export class MapScenery {
     outer.visible = coast.visible = false;
     world.createTransformEntity(outer);
     world.createTransformEntity(coast);
-    for (const mesh of coast.getObjectByName('Woods')?.children ?? []) {
-      const [x, z] = mesh.name.slice('Woods '.length).split(',').map((cell) => (Number(cell) + 0.5) * woodsCell);
-      this.woods.push({ mesh, x, z });
-    }
+    coast.add(this.woods.root);
+    const sky = createSky();
+    world.createTransformEntity(sky);
+    loadSkyPicture().then((picture) => paintSky(sky, picture))
+      .catch((error: unknown) => console.warn('Sky picture unavailable', error));
   }
 
   /** The planned mission's map, or undefined for the lobby's Starter Island. Hollow Coast starts loading. */
@@ -73,12 +77,18 @@ export class MapScenery {
       this.terrain.root.visible = false;
       this.world.createTransformEntity(this.terrain.root);
     }
+    if (map === 'hollow-coast' && this.files === 'no') {
+      this.files = 'loading';
+      loadCoast(this.world.renderer).then((trees) => this.woods.plant(trees))
+        .catch((error: unknown) => console.warn('Hollow Coast is flying without its painted ground', error))
+        .then(() => { this.files = 'here'; });
+    }
     // Hollow Coast appears only in flight, once loaded; `update` reveals it.
     this.display(map === 'hollow-coast' ? undefined : map);
     if (!map) this.loading.clear();
   }
 
-  private get ready() { return Boolean(this.terrain?.built && this.compiled === 'yes' && this.uploading === 0); }
+  private get ready() { return Boolean(this.terrain?.built && this.files === 'here' && this.compiled === 'yes' && this.uploading === 0); }
 
   private display(map: MapId | undefined) {
     if (map === this.shown) return;
@@ -115,7 +125,7 @@ export class MapScenery {
     }
     const eye = this.world.camera.getWorldPosition(this.eye);
     terrain.update(eye);
-    for (const { mesh, x, z } of this.woods) mesh.visible = Math.hypot(x - eye.x, z - eye.z) < woodsDistance;
+    this.woods.update(eye);
   }
 
   /** Launch with Hollow Coast not yet on screen: build, compile, then draw it behind the loading room before revealing. */
@@ -126,9 +136,9 @@ export class MapScenery {
       return;
     }
     this.loading.show('Loading Hollow Coast');
-    this.loading.progress(terrain.progress * 0.9 + (this.compiled === 'yes' ? 0.05 : 0) +
+    this.loading.progress(terrain.progress * 0.7 + (this.files === 'here' ? 0.2 : 0) + (this.compiled === 'yes' ? 0.05 : 0) +
       (this.compiled === 'yes' ? 0.05 * (uploadFrames - this.uploading) / uploadFrames : 0));
-    if (!terrain.built) return;
+    if (!terrain.built || this.files !== 'here') return;
     if (this.compiled === 'no') {
       // Compile without drawing: the meshes stay hidden until their programs are ready.
       this.compiled = 'running';

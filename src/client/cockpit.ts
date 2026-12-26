@@ -1,6 +1,6 @@
 import {
-  CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, type Object3D, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, type World,
+  CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Object3D, Quaternion,
+  SphereGeometry, SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { clamp } from '../shared/flight-math.ts';
@@ -20,12 +20,13 @@ import { poseTurretGimbal } from './turret-pose.ts';
 import { RimBand } from './rim-band.ts';
 import { enemyFieldApproach, hudAlert, type AirfieldWarning } from './flight-text.ts';
 import { HudAlert } from './hud-alert.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const paint = (color: number) => new MeshLambertMaterial({ color });
+const paint = (color: number) => new PaintMaterial({ color });
 const knob = paint(0x4eaaa9);
 const lever = paint(0xd29355);
-const highlight = new MeshLambertMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
-const active = new MeshLambertMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
+const highlight = new PaintMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
+const active = new PaintMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
 const rubber = paint(0x283235);
 const steel = paint(0x8b9997);
 const handGeometry = new SphereGeometry(0.037, 12, 8);
@@ -74,7 +75,7 @@ function placardMaterial() {
 
 const leverHeight = 0.16;
 
-function leverControl(parent: Group, name: string, location: Vector3, color: MeshLambertMaterial, crossbar = false) {
+function leverControl(parent: Group, name: string, location: Vector3, color: PaintMaterial, crossbar = false) {
   const assembly = new Group();
   assembly.name = name;
   assembly.position.copy(location);

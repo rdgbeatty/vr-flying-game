@@ -1,6 +1,5 @@
 import {
-  type BufferGeometry,
-  CanvasTexture, CircleGeometry, Color, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera,
+  type BufferGeometry, CanvasTexture, CircleGeometry, Color, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera,
   PlaneGeometry, Quaternion, ShaderMaterial, Vector3, WebGLRenderTarget, type World,
 } from '@iwsdk/core';
 import type { Station } from '../shared/aircraft.ts';
@@ -15,6 +14,7 @@ import { beyondReach, laserCue, RangeLabel, type LaserView } from './laser-view.
 import { ScopeAim } from './scope-aim.ts';
 import { ScopeHaul, type ScopeControls } from './scope-haul.ts';
 import { ViewCheck } from './view-check.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // The Bulwark nose gunner's laser scope ([ADR 85](../../docs/adr/85-gunner-stations.md)). It folds against the roof until
 // the gunner hauls it down; then its beam is on, and its glass shows what the beam sees. `ScopeHaul` moves it,
@@ -30,8 +30,8 @@ const viewFor = (distance: number, struck: boolean) =>
 /** The folded head's tilt: nearly flat under the roof, with the LASER plate's lower edge turned to the gunner. */
 const foldedTilt = -1.2;
 const forward = new Vector3(0, 0, -1);
-const highlight = new MeshLambertMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
-const active = new MeshLambertMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
+const highlight = new PaintMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
+const active = new PaintMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
 
 function limitLabel() {
   const canvas = document.createElement('canvas');

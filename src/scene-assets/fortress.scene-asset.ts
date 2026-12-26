@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Object3D, Shape, SphereGeometry,
+  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Object3D, Shape, SphereGeometry,
 } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
@@ -7,12 +7,13 @@ import {
   bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, inView, Kit, ribs,
   slab, tube, type Eye,
 } from './cabin.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const slate = new MeshLambertMaterial({ color: 0x496c76 });
-const dark = new MeshLambertMaterial({ color: 0x29363a });
-const teal = new MeshLambertMaterial({ color: 0x78c2c2 });
-const cream = new MeshLambertMaterial({ color: 0xe0c48f });
-const gunMetal = new MeshLambertMaterial({ color: 0x3b4446 });
+const slate = new PaintMaterial({ color: 0x496c76 });
+const dark = new PaintMaterial({ color: 0x29363a });
+const teal = new PaintMaterial({ color: 0x78c2c2 });
+const cream = new PaintMaterial({ color: 0xe0c48f });
+const gunMetal = new PaintMaterial({ color: 0x3b4446 });
 const sphere = new SphereGeometry(1, 18, 10);
 
 // The fuselage runs from z -6.9 at the nose to 7.3 at the tail, long enough that the gun station sits well aft

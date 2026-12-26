@@ -1,14 +1,15 @@
 import {
-  CapsuleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
-  SphereGeometry, TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
+  CapsuleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D, SphereGeometry,
+  TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
 } from '@iwsdk/core';
 import { box } from './geometry.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const skin = new MeshLambertMaterial({ color: 0x687367 });
-const metal = new MeshLambertMaterial({ color: 0x344741 });
-const steel = new MeshLambertMaterial({ color: 0x4b524a });
-const rubber = new MeshLambertMaterial({ color: 0x242725 });
-const fabric = new MeshLambertMaterial({ color: 0x655b46 });
+const skin = new PaintMaterial({ color: 0x687367 });
+const metal = new PaintMaterial({ color: 0x344741 });
+const steel = new PaintMaterial({ color: 0x4b524a });
+const rubber = new PaintMaterial({ color: 0x242725 });
+const fabric = new PaintMaterial({ color: 0x655b46 });
 const cream = new MeshBasicMaterial({ color: 0xdcd3af });
 const lamp = new MeshBasicMaterial({ color: 0xb5c984 });
 const glazing = new MeshBasicMaterial({
@@ -20,7 +21,7 @@ const lens = new MeshBasicMaterial({
 const sphere = new SphereGeometry(1, 20, 12);
 const halfShell = new SphereGeometry(1, 24, 14, 0, Math.PI * 2, Math.PI * 0.70, Math.PI * 0.30);
 
-function oval(parent: Group, name: string, material: MeshLambertMaterial | MeshBasicMaterial,
+function oval(parent: Group, name: string, material: PaintMaterial | MeshBasicMaterial,
   scale: [number, number, number], x: number, y: number, z: number, geometry = sphere) {
   const part = new Mesh(geometry, material);
   part.name = name;
@@ -70,7 +71,7 @@ const swivel = new Group();
 swivel.name = 'Turret swivel';
 poweredNose.add(swivel);
 // Only the lower half of the collar is solid, so the pilot behind sees over it and through the glazed ball.
-const collarMetal = new MeshLambertMaterial({ color: 0x344741, side: DoubleSide });
+const collarMetal = new PaintMaterial({ color: 0x344741, side: DoubleSide });
 oval(poweredNose, 'Fixed nose collar', collarMetal, [0.94, 0.83, 0.41], 0, 0.02, 0.52,
   new SphereGeometry(1, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
 for (const side of [-1, 1]) {

@@ -1,19 +1,19 @@
 import {
-  CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group,
-  InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Shape,
-  TorusGeometry, TubeGeometry, Vector3,
+  CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, Shape, TorusGeometry,
+  TubeGeometry, Vector3,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { cabinMaterials, type Eye, type Kit } from './cabin.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const material = (color: number) => new MeshLambertMaterial({ color, flatShading: false });
+const material = (color: number) => new PaintMaterial({ color, flatShading: false });
 const padding = material(0x192329);
 const consolePaint = material(0x465759);
 const instrumentPaint = material(0x252e33);
 const trim = material(0x687a78);
 const metal = material(0x919690);
 
-function solid(parent: Group, name: string, shape: Shape, color: MeshLambertMaterial, depth: number, bevel: number) {
+function solid(parent: Group, name: string, shape: Shape, color: PaintMaterial, depth: number, bevel: number) {
   const mesh = new Mesh(new ExtrudeGeometry(shape, {
     depth, bevelEnabled: true, bevelSegments: 2, bevelSize: bevel, bevelThickness: bevel, curveSegments: 8,
   }), color);
@@ -22,7 +22,7 @@ function solid(parent: Group, name: string, shape: Shape, color: MeshLambertMate
   return mesh;
 }
 
-function line(parent: Group, name: string, points: Vec3[], radius: number, color: MeshLambertMaterial, segments = 18) {
+function line(parent: Group, name: string, points: Vec3[], radius: number, color: PaintMaterial, segments = 18) {
   const path = new CatmullRomCurve3(points.map((point) => new Vector3(...point)));
   const mesh = new Mesh(new TubeGeometry(path, segments, radius, 8), color);
   mesh.name = name;

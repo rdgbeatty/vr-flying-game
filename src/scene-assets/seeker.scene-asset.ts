@@ -1,6 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, TorusGeometry } from '@iwsdk/core';
+import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry } from '@iwsdk/core';
 import { box } from './geometry.ts';
 import { stencil } from './stencil.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // The gunner's handheld Seeker ([ADR 63](../../docs/adr/63-gunner-tools.md)): a short launcher tube over a pistol grip,
 // with a seeker dome at the front and a sighting ring standing above it. SEEKER is stencilled on a pale blue saddle on
@@ -8,10 +9,10 @@ import { stencil } from './stencil.ts';
 // the Seeker growls on a target and green once it has locked. The origin is the controller's grip point; the tube
 // points along -Z. `client/seeker-view.ts` draws one in its clip or in the gunner's hand, and one for the crewmate.
 
-const olive = new MeshLambertMaterial({ color: 0x5a6449 });
-const grip = new MeshLambertMaterial({ color: 0x24261f });
-const plate = new MeshLambertMaterial({ color: 0x8fc3dc });
-const ink = new MeshLambertMaterial({ color: 0x1c1d19 });
+const olive = new PaintMaterial({ color: 0x5a6449 });
+const grip = new PaintMaterial({ color: 0x24261f });
+const plate = new PaintMaterial({ color: 0x8fc3dc });
+const ink = new PaintMaterial({ color: 0x1c1d19 });
 const glass = new MeshBasicMaterial({ color: 0x2e6d7e });
 
 /** The centre of the seeker dome at the front of the tube: where the Seeker's ray starts. */

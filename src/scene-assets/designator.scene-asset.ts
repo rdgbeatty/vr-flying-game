@@ -1,6 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial } from '@iwsdk/core';
+import { CylinderGeometry, Group, Mesh, MeshBasicMaterial } from '@iwsdk/core';
 import { box } from './geometry.ts';
 import { stencil } from './stencil.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // The gunner's handheld laser designator ([ADR 63](../../docs/adr/63-gunner-tools.md)): a pistol grip under a
 // boxy body with a red lens at the front, and LASER in raised stencil letters on top so the tool names itself.
@@ -8,10 +9,10 @@ import { stencil } from './stencil.ts';
 // the handle; the beam leaves the lens along -Z.
 // `client/laser-view.ts` draws one in its clip or in the gunner's hand, and one for the crewmate's figure.
 
-const housing = new MeshLambertMaterial({ color: 0x4a5040 });
-const grip = new MeshLambertMaterial({ color: 0x24261f });
-const plate = new MeshLambertMaterial({ color: 0xd9b84a });
-const ink = new MeshLambertMaterial({ color: 0x1c1d19 });
+const housing = new PaintMaterial({ color: 0x4a5040 });
+const grip = new PaintMaterial({ color: 0x24261f });
+const plate = new PaintMaterial({ color: 0xd9b84a });
+const ink = new PaintMaterial({ color: 0x1c1d19 });
 const glass = new MeshBasicMaterial({ color: 0xff3326 });
 
 /** The lens in the model's frame: where the beam starts. */

@@ -1,7 +1,7 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, Uint8BufferAttribute, type Material, type Vector3 } from '@iwsdk/core';
-import { hollowCoastArea, hollowCoastMargin, seaFloor } from '../shared/terrain/hollow-coast.ts';
+import { BufferAttribute, BufferGeometry, Group, Mesh, type Material, type Vector3 } from '@iwsdk/core';
+import { hollowCoastArea, hollowCoastGround, hollowCoastMargin, seaFloor } from '../shared/terrain/hollow-coast.ts';
 import { antiDiagonal, gridSpacing } from '../shared/terrain/index.ts';
-import { hollowCoastGround, hollowCoastGroundMaterial, shadeHollowCoast } from '../scene-assets/hollow-coast-ground.ts';
+import { hollowCoastGroundMaterial } from '../scene-assets/hollow-coast-ground.ts';
 
 /** What a large terrain needs to be drawn in tiles. Heights come from the same function the simulation samples. */
 export interface TerrainTileSource {
@@ -12,8 +12,6 @@ export interface TerrainTileSource {
   /** Raw ground at a vertex, which `height` turns into the drawn height. */
   ground(x: number, z: number): number;
   height(ground: number): number;
-  /** Writes the vertex colour as four bytes. */
-  shade(x: number, z: number, ground: number, nx: number, ny: number, nz: number, out: Uint8Array, offset: number): void;
   /** True where a tile needs no more than its second level, beyond the play area. */
   coarse(x0: number, z0: number, size: number): boolean;
   /** True for open water. A tile whose samples are all open is left to the ocean. */
@@ -185,14 +183,12 @@ export class TerrainView {
     // Tiles sample the simulation's grid (or twice its spacing beyond the play area); blocks sample their own cells.
     const step = tile ? source.spacing << (coarseOnly ? 1 : 0) : size / blockCells;
     const n = size / step, side = n + 3;
-    // Samples with a one-vertex border, for normals at the edges.
-    const ground = new Float32Array(side * side);
+    // Samples with a one-vertex border, which the skirts read.
     const height = new Float32Array(side * side);
     let open = true, minY = Infinity, maxY = -Infinity;
     for (let r = 0; r < side; r++) for (let c = 0; c < side; c++) {
       const g = source.ground(x0 + (c - 1) * step, z0 + (r - 1) * step);
       const i = r * side + c;
-      ground[i] = g;
       height[i] = source.height(g);
       if (r && c && r < side - 1 && c < side - 1) {
         open &&= source.open(g);
@@ -204,12 +200,11 @@ export class TerrainView {
 
     const skirts = this.skirts(x0, z0, size, coarseOnly ? 12 : 1, step === source.spacing ? height : undefined);
     const node: Node = { x0, z0, size, minY, maxY, children: [], split: false, detailed: false };
-    const grid = { ground, height, side, step };
+    const grid = { height, side, step };
     const level = Math.log2(step / source.spacing) + 1;
     if ((tile && !coarseOnly) || size === blockSize) {
       node.fine = this.mesh(x0, z0, n, 1, grid, skirts, level);
-      // The coarser mesh reuses the finer mesh's colours at its own vertices, which are every other one.
-      node.coarse = this.mesh(x0, z0, n >> 1, 2, grid, skirts, level + 1, node.fine.geometry.getAttribute('color').array as Uint8Array);
+      node.coarse = this.mesh(x0, z0, n >> 1, 2, grid, skirts, level + 1);
     } else node.coarse = this.mesh(x0, z0, n, 1, grid, skirts, level);
     return node;
   }
@@ -243,26 +238,15 @@ export class TerrainView {
 
   /** A grid mesh of m cells a side, taking every `stride`th sample, with skirts. */
   private mesh(x0: number, z0: number, m: number, stride: number,
-    { ground, height, side, step }: { ground: Float32Array; height: Float32Array; side: number; step: number },
-    skirts: number[], level: number, fineColors?: Uint8Array) {
+    { height, side, step }: { height: Float32Array; side: number; step: number }, skirts: number[], level: number) {
     const spacing = step * stride, row = m + 1;
     const count = row * row + 4 * row;
     const positions = new Float32Array(count * 3);
-    const colors = new Uint8Array(count * 4);
     for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) {
-      const r = 1 + j * stride, c = 1 + i * stride, at = r * side + c;
-      const left = Math.max(0, c - stride), right = Math.min(side - 1, c + stride);
-      const up = Math.max(0, r - stride), down = Math.min(side - 1, r + stride);
-      const slopeX = (height[r * side + right] - height[r * side + left]) / ((right - left) * step);
-      const slopeZ = (height[down * side + c] - height[up * side + c]) / ((down - up) * step);
-      const length = Math.hypot(slopeX, 1, slopeZ);
       const v = j * row + i;
       positions[v * 3] = i * spacing;
-      positions[v * 3 + 1] = height[at];
+      positions[v * 3 + 1] = height[(1 + j * stride) * side + 1 + i * stride];
       positions[v * 3 + 2] = j * spacing;
-      if (fineColors) colors.set(fineColors.subarray((j * stride * (m * stride + 1) + i * stride) * 4, (j * stride * (m * stride + 1) + i * stride) * 4 + 4), v * 4);
-      else this.source.shade(x0 + i * spacing, z0 + j * spacing, ground[at], -slopeX / length, 1 / length, -slopeZ / length,
-        colors, v * 4);
     }
     // Skirt vertices: north, south, west and east edges, in the order gridIndex expects.
     const edgeVertex = [(k: number) => k, (k: number) => m * row + k, (k: number) => k * row, (k: number) => k * row + m];
@@ -272,12 +256,10 @@ export class TerrainView {
         positions[to * 3] = positions[from * 3];
         positions[to * 3 + 1] = positions[from * 3 + 1] - skirts[e];
         positions[to * 3 + 2] = positions[from * 3 + 2];
-        colors.copyWithin(to * 4, from * 4, from * 4 + 4);
       }
     });
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new Uint8BufferAttribute(colors, 4, true));
     geometry.setIndex(gridIndex(m));
     geometry.computeBoundingSphere();
     const mesh = new Mesh(geometry, this.material);
@@ -294,31 +276,32 @@ export class TerrainView {
 
   /**
    * One mesh for the sea: open-water nodes and a wide frame around the drawn region. Where it lies under a coarser
-   * node's water, both draw the same colour at the same height, so their overlap cannot show.
+   * node's water, both draw the same water at the same height, so their overlap cannot show. The frame's cells widen
+   * towards the horizon, because haze is worked out at their corners.
    */
   private buildOcean() {
     const { source } = this;
     const quads: [number, number, number, number][] = this.openWater.map(([x, z, size]) => [x, z, x + size, z + size]);
-    const reach = source.ocean;
-    quads.push([source.west - reach, source.north - reach, source.east + reach, source.north],
-      [source.west - reach, source.south, source.east + reach, source.south + reach],
-      [source.west - reach, source.north, source.west, source.south],
-      [source.east, source.north, source.east + reach, source.south]);
+    const lines = (from: number, to: number) => {
+      const inside = Array.from({ length: (to - from) / blockSize + 1 }, (_, i) => from + i * blockSize);
+      const beyond = [0.03, 0.08, 0.15, 0.25, 0.4, 0.65, 1].map((share) => share * source.ocean);
+      return [...beyond.map((d) => from - d).reverse(), ...inside, ...beyond.map((d) => to + d)];
+    };
+    const xs = lines(source.west, source.east), zs = lines(source.north, source.south);
+    for (let j = 1; j < zs.length; j++) for (let i = 1; i < xs.length; i++) {
+      const [x0, x1, z0, z1] = [xs[i - 1], xs[i], zs[j - 1], zs[j]];
+      if (x0 >= source.west && x1 <= source.east && z0 >= source.north && z1 <= source.south) continue;
+      quads.push([x0, z0, x1, z1]);
+    }
     const positions = new Float32Array(quads.length * 12);
-    const colors = new Uint8Array(quads.length * 16);
     const indices: number[] = [];
     quads.forEach(([x0, z0, x1, z1], q) => {
       positions.set([x0, 0, z0, x1, 0, z0, x0, 0, z1, x1, 0, z1], q * 12);
-      for (let k = 0; k < 4; k++) {
-        const x = k % 2 ? x1 : x0, z = k < 2 ? z0 : z1;
-        source.shade(x, z, source.ground(x, z), 0, 1, 0, colors, q * 16 + k * 4);
-      }
       const a = q * 4;
       indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     });
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new Uint8BufferAttribute(colors, 4, true));
     geometry.setIndex(indices);
     geometry.computeBoundingSphere();
     const ocean = new Mesh(geometry, this.material);
@@ -336,7 +319,6 @@ export const hollowCoastTiles: TerrainTileSource = {
   spacing: gridSpacing,
   ground: hollowCoastGround,
   height: (ground) => Math.max(0, ground),
-  shade: shadeHollowCoast,
   coarse(x0, z0, size) {
     const { west, east, north, south } = hollowCoastArea;
     return x0 + size <= west || x0 >= east || z0 + size <= north || z0 >= south;

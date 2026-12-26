@@ -1,9 +1,9 @@
 import {
-  CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, SphereGeometry,
-  TorusGeometry,
+  CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Object3D, SphereGeometry, TorusGeometry,
 } from '@iwsdk/core';
 import { box } from './geometry.ts';
 import { stencil } from './stencil.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // The Bulwark nose gunner's laser scope ([ADR 85](../../docs/adr/85-gunner-stations.md)): a periscope head on a column from
 // the roof, with two steering grips and a yellow handle to haul it down by. The origin is the hinge at the head's top
@@ -11,14 +11,14 @@ import { stencil } from './stencil.ts';
 // its back shows; `client/laser-scope.ts` moves the parts. LASER is on the front of the plate for when the scope is
 // down and on its lower edge for when it is folded, and a lamp beside each shows every missile left.
 
-const housing = new MeshLambertMaterial({ color: 0x4a5040 });
-const dark = new MeshLambertMaterial({ color: 0x24261f });
-const steel = new MeshLambertMaterial({ color: 0x8b9490 });
-const brass = new MeshLambertMaterial({ color: 0xa98a48 });
-const yellow = new MeshLambertMaterial({ color: 0xe0b83a });
-const rubber = new MeshLambertMaterial({ color: 0x242725 });
-const label = new MeshLambertMaterial({ color: 0xd9694d });
-const ink = new MeshLambertMaterial({ color: 0x24100c });
+const housing = new PaintMaterial({ color: 0x4a5040 });
+const dark = new PaintMaterial({ color: 0x24261f });
+const steel = new PaintMaterial({ color: 0x8b9490 });
+const brass = new PaintMaterial({ color: 0xa98a48 });
+const yellow = new PaintMaterial({ color: 0xe0b83a });
+const rubber = new PaintMaterial({ color: 0x242725 });
+const label = new PaintMaterial({ color: 0xd9694d });
+const ink = new PaintMaterial({ color: 0x24100c });
 const red = new MeshBasicMaterial({ color: 0xff3326 });
 
 /** The glass, in metres, and its centre from the hinge while the head hangs straight down. */
@@ -26,7 +26,7 @@ export const scopeGlass = 0.098;
 export const scopeCentre = [0, -0.13, 0.07] as const;
 
 const quarter = Math.PI / 2;
-function part(parent: Object3D, geometry: ConstructorParameters<typeof Mesh>[0], material: MeshLambertMaterial | MeshBasicMaterial,
+function part(parent: Object3D, geometry: ConstructorParameters<typeof Mesh>[0], material: PaintMaterial | MeshBasicMaterial,
   position: readonly [number, number, number] = [0, 0, 0], name = '') {
   const mesh = new Mesh(geometry, material);
   mesh.position.set(...position);

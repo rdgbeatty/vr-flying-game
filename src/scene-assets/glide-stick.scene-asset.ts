@@ -1,6 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry } from '@iwsdk/core';
+import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry } from '@iwsdk/core';
 import { box } from './geometry.ts';
 import { stencil } from './stencil.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // The gunner's glide stick ([ADR 63](../../docs/adr/63-gunner-tools.md)): a small control box over a pistol grip, with
 // a thumb-sized joystick standing on the front of its lid. GLIDE is stencilled on an amber plate behind the joystick
@@ -8,11 +9,11 @@ import { stencil } from './stencil.ts';
 // leans the way the gunner steers it. The origin is the controller's grip point and the box faces along -Z.
 // `client/glide-stick-view.ts` draws it in its clip or in the gunner's hand.
 
-const shell = new MeshLambertMaterial({ color: 0x3d4147 });
-const grip = new MeshLambertMaterial({ color: 0x24261f });
-const plate = new MeshLambertMaterial({ color: 0xe0a34a });
-const ink = new MeshLambertMaterial({ color: 0x1c1d19 });
-const knob = new MeshLambertMaterial({ color: 0xc9732e });
+const shell = new PaintMaterial({ color: 0x3d4147 });
+const grip = new PaintMaterial({ color: 0x24261f });
+const plate = new PaintMaterial({ color: 0xe0a34a });
+const ink = new PaintMaterial({ color: 0x1c1d19 });
+const knob = new PaintMaterial({ color: 0xc9732e });
 
 /** The dark colour of an unlit lamp. */
 export const glideStickUnlit = 0x2b2e27;

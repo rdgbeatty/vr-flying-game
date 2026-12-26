@@ -1,8 +1,9 @@
-import { CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, Object3D } from '@iwsdk/core';
+import { CapsuleGeometry, CylinderGeometry, Group, Mesh, Object3D } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const painted = new MeshLambertMaterial({ color: 0x51676f });
-const metal = new MeshLambertMaterial({ color: 0x293b40 });
-const band = new MeshLambertMaterial({ color: 0xe9ae64 });
+const painted = new PaintMaterial({ color: 0x51676f });
+const metal = new PaintMaterial({ color: 0x293b40 });
+const band = new PaintMaterial({ color: 0xe9ae64 });
 
 export const crewTurret = new Group();
 crewTurret.name = 'Crew nose turret';

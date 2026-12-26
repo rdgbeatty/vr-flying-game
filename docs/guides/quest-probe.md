@@ -4,7 +4,7 @@ Use this to run a controlled GPU test on the owner's Quest over USB. The agent c
 
 ## Agent quick start
 
-1. **Check readiness.** If the owner says the headset is ready for this session, proceed. Otherwise share [Owner setup](#owner-setup). The Quest should be awake, standalone and connected by USB, with casting off and **Proximity Sensor** temporarily off. The owner can leave it on the desk and stay nearby for a possible permission prompt.
+1. **Check readiness.** If the owner says the headset is ready for this session, proceed. Otherwise share [Owner setup](#owner-setup). The Quest should be awake, standalone and connected by USB, with casting off and **Proximity Sensor** temporarily off. The owner can leave it on the desk and stay nearby for a possible permission prompt. Before the first launch, read [Launch traps](#launch-traps): most of a session was lost to them on 26 December 2026.
 2. **Use WSL from the repository root.** Use Linux Node 22.12+ on the 22 line and npm 11 with Windows Developer Hub. On a fresh checkout [install dependencies](../../README.md#run-locally-on-desktop) with `ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci`. Leave port 8721 free. The runner handles IWSDK, serving, pairing, launching and logging. Skip the normal build, dev server, deployment and manual browser steps.
 3. **Run the following in order.** With multiple devices use the [serial-specific commands](#usb-and-device-selection) instead. Stop at the first failure and use [Recovery](#recovery).
 
@@ -95,6 +95,43 @@ npm run quest:probe -- --serial "$serial"
 
 The private server lives in `$TMPDIR/flight-quest-*/app` (normally `/tmp/flight-quest-*/app`). The repository's own IWSDK status may show stopped. If needed, identify the current probe directory and run `npx @iwsdk/cli dev status` and `npx @iwsdk/cli runtime targets --raw` **from its app directory**. Look for the selected physical Quest and a fresh, command-ready app page. During measurement `wc -l ../beats.jsonl` should increase roughly once a second and reset between trials.
 
+### Launch traps
+
+These were found on 25 and 26 December 2026 with Quest Browser 158 and a standalone WebXR page, outside this runner. The page used the same broadcast as `launch` in [device.ts](../../scripts/quest-probe/device.ts). The causes marked *likely* fit every attempt that day but were not isolated.
+
+| What you see | Cause | What to do |
+| --- | --- | --- |
+| The page never loads and the log shows no metrics | The headset was asleep. `KEYCODE_WAKEUP` woke it for under 20 seconds. | Have the owner turn **Proximity Sensor** off in Developer Hub first. Confirm with the state check below. |
+| The launch is accepted, but the server gets no connection, even for an ordinary tab | Quest Browser was stuck. Nothing showed in the headset. | Test the USB route first. If it works, ask the owner before you force the browser closed, since they may have tabs open. |
+| The page loads, but VR never starts | *Likely:* the headset had lain still too long. VR started 30 seconds after the last movement, and never after about 100 seconds. | Ask the owner to pick the headset up and put it down, then launch at once. Do not keep retrying. |
+| `The page is not visible`, or timers run about once a second | Each browser restart reopens old windows. Only some can show at once, so the new one was hidden. | Close old test windows and tabs before you launch. |
+| `The requested session requires user activation` | The page asked for VR before the browser offered it. | Wait for `sessiongranted` on `navigator.xr`, call `requestSession` in that handler, and only then build the scene. |
+| An old test page starts, or takes the VR session | Every launch opens a tab. Restored tabs run again when the server is up. | Give each run an ID, and have the server answer old IDs with a page that only calls `window.close()`. |
+| A second page opened from inside VR gets no session | Quest Browser did not pass the session on. | Measure every variant in one page and one session. Mirror the order to cancel drift. |
+
+**Check the state before launching.** Expect `Awake`, `HEADSET_MOUNTED` and a recent `Not idle` line. These use the [ADB and serial variables](#usb-and-device-selection).
+
+```sh
+"$FLIGHT_ADB" -s "$serial" shell "dumpsys power | grep mWakefulness=; dumpsys vrpowermanager | grep -E '^ *State|setActivityMonitorState' | head -4"
+```
+
+**Test the USB route without the browser.** With the server and route up, this should print `HTTP/1.1 200 OK`.
+
+```sh
+"$FLIGHT_ADB" -s "$serial" shell "(printf 'GET / HTTP/1.0\r\n\r\n'; sleep 2) | toybox nc 127.0.0.1 8721 | head -1"
+```
+
+Four habits prevent most of the trouble:
+
+- **Avoid headset screenshots for now.** `screencap` captured the owner's room through the passthrough cameras. Have the test page post a picture of its own canvas instead. If you want to find a screenshot method that leaves the room out, ask the owner first and delete any picture that shows it.
+- **Launch once.** If it fails, find out why before launching again. Repeated launches left the owner with several browser windows full of test tabs.
+- **Save metrics as they arrive**, and clean up on `SIGTERM`. A shell time limit killed one run, which lost its GPU readings and left the USB route open. The headset's own log had already rolled over.
+- **Watch the heat.** Staying awake on the charger took the battery from 30 to 44 °C in about 30 minutes. Have the owner turn Proximity Sensor back on between sessions.
+
+A later run on 26 December followed these steps and worked on its first launch, about 80 seconds after the headset last moved.
+
+Compare GPU times only with their clock. In one run the headset raised its GPU from 456 to 640 MHz to hold 72 fps, so frame rate alone hid a scene that was too heavy.
+
 ## Finish and restore
 
 **Agent** — On success, error or Ctrl+C, let the runner finish. It attempts to exit the test session, stop the log reader, remove its USB route and stop its private server. Confirm `cleanupErrors: []` before the next run. If cleanup failed or the process was killed, address only resources belonging to that probe.
@@ -164,8 +201,8 @@ npm run quest:probe -- --gauges
 
 All three commands replay a server-generated Hollow Coast free-flight snapshot without a network connection in the private copy. The Bulwark pilot is over Millbridge at (−330, 230, 1960) m with the nose pitched down 0.18 radians and the test headset pitched down 0.26 radians. There is no synthetic shader pass. The stationary map is marked dirty so that the usual in-view redraw and upload path runs at flight cadence. This measures steady rendering, excluding terrain loading, combat, network traffic and simulation.
 
-- `--coast` launches twice, reversing the order. Foveation goes from 0 to 1. Near and far remove tiles by grid spacing (16–64 m and 128–256 m respectively), leaving open sea and scenery. The simple shader uses the single-mask blend from before 4b20033 with today's terrain and mask. The map can be absent or frozen. Instrument faces include the annunciator and glare shield. Woods and the entire local cockpit are separate tests. Hiding the cockpit still runs game logic and can reveal more terrain.
-- `--detail` repeats four changes in opposite order in one launch, including the frozen map. Maneuver drives bank and altitude on the gauges alone. No-detail replaces the detail texture sample with neutral values while retaining the current mask and edge blending. Coarse disables 16 and 32 m refinement, keeping ground coverage with 64 m cells. This changes visible quality.
+- `--coast` launches twice, reversing the order. Foveation goes from 0 to 1. Near and far remove tiles by grid spacing (16–64 m and 128–256 m respectively), leaving open sea and scenery. The map can be absent or frozen. Instrument faces include the annunciator and glare shield. Woods and the entire local cockpit are separate tests. Hiding the cockpit still runs game logic and can reveal more terrain.
+- `--detail` repeats three changes in opposite order in one launch, including the frozen map. Maneuver drives bank and altitude on the gauges alone. Coarse disables 16 and 32 m refinement, keeping ground coverage with 64 m cells. This changes visible quality.
 - `--gauges` isolates bank, altitude, map redraws without uploads and both moving instruments with a frozen map. All other conditions keep the usual forced map redraw cadence.
 - Each phase lasts 15 one-second heartbeats. Use `runs[].windows`, or call `flightWindows` from [measure.ts](../../scripts/quest-probe/measure.ts) with the beats, metrics and ordered mode names. Ignore the final completion marker. The first three seconds and the runtime reading crossing that boundary are excluded. Check completion, cleanup, visibility, refresh, buffer, layer foveation readback, uploads per second, power limits, GPU MHz and sample counts. Compare `stale` (sum of the runtime Stale counter) across equal numbers of runtime lines. Use `matchedMs` only across equal clocks with enough samples. Compare repeated changes against the spread of the full-scene controls. The combined launch summary mixes all conditions and cannot score a change.
 

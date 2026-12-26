@@ -1,14 +1,15 @@
 import {
   BoxGeometry, BufferGeometry, CapsuleGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group,
-  type Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, Path, Shape, Vector3,
+  type Material, Matrix4, Mesh, MeshBasicMaterial, Object3D, Path, Shape, Vector3,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { mergeByMaterial } from './cabin.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // Cockpit consoles that carry the crew screen and the flush console switches (ADR 29). Every part is built with its
 // face at the origin and its outward normal along +Z; `assemblePanel` places them in a seat's frame, eye at the origin.
 
-const paint = (color: number) => new MeshLambertMaterial({ color });
+const paint = (color: number) => new PaintMaterial({ color });
 /** Console body and side panels. */
 const housing = paint(0x2b3437);
 /** The lighter panel inserts the switches are set into. */

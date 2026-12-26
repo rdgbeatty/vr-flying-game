@@ -1,6 +1,6 @@
 import {
-  CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  Shape, SphereGeometry, Vector2, type Material, type Vector3,
+  CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, Shape, SphereGeometry, Vector2,
+  type Material, type Vector3,
 } from '@iwsdk/core';
 import { box, pilotGun } from './geometry.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
@@ -10,6 +10,7 @@ import {
   type Eye, type Hull,
 } from './cabin.ts';
 import { fighterCockpit } from './cockpit.scene-asset.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 const blue = new MeshBasicMaterial({ color: 0x1c91c2 });
 const orange = new MeshBasicMaterial({ color: 0xda754e });
@@ -78,11 +79,11 @@ orangePlane.add(orangeCabin);
 
 export const bulwarkPlane = new Group();
 bulwarkPlane.name = 'Bulwark light attack aircraft';
-const olive = new MeshLambertMaterial({ color: 0x657261 });
-const underside = new MeshLambertMaterial({ color: 0x66706d });
-const fittings = new MeshLambertMaterial({ color: 0x343c39 });
-const amber = new MeshLambertMaterial({ color: 0xbc9a5c });
-const cockpitGlass = new MeshLambertMaterial({ color: 0x53716f });
+const olive = new PaintMaterial({ color: 0x657261 });
+const underside = new PaintMaterial({ color: 0x66706d });
+const fittings = new PaintMaterial({ color: 0x343c39 });
+const amber = new PaintMaterial({ color: 0xbc9a5c });
+const cockpitGlass = new PaintMaterial({ color: 0x53716f });
 const rounded = new SphereGeometry(1, 20, 12);
 const bulwarkProfile = [[0, -3.17], [0.70, -3.17], [0.86, -2.55], [0.90, -1.80], [0.94, -0.85], [0.83, 0.45],
   [0.56, 2.15], [0.27, 3.60], [0, 4.12]] as const;

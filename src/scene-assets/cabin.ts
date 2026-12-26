@@ -1,8 +1,10 @@
 import {
-  BackSide, BoxGeometry, BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, DoubleSide, Euler, Float32BufferAttribute, Group, Matrix4,
-  Mesh, MeshLambertMaterial, Quaternion, Shape, ShapeGeometry, TubeGeometry, Vector3, type Material, type Object3D,
+  BackSide, BoxGeometry, BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, DoubleSide, Euler,
+  Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Shape, ShapeGeometry, TubeGeometry, Vector3,
+  type Material, type Object3D,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // Cabins seen from the seat. The exterior's enclosing shell parts (the fuselage and canopies, grouped under
 // `Cabin shell`) are hidden for the local crew and replaced by a `Cabin` group: the same hull surfaces with the
@@ -222,13 +224,13 @@ function geometry(positions: number[], normals: number[]) {
 
 /** Interior materials shared by every cabin. */
 export const cabinMaterials = {
-  lining: new MeshLambertMaterial({ color: 0x7d8b86, side: BackSide }),
-  structure: new MeshLambertMaterial({ color: 0x5d6b69, side: DoubleSide }),
-  frame: new MeshLambertMaterial({ color: 0x2d3739, side: DoubleSide }),
-  floor: new MeshLambertMaterial({ color: 0x252d2e, side: DoubleSide }),
-  upholstery: new MeshLambertMaterial({ color: 0x4d6664 }),
-  stitching: new MeshLambertMaterial({ color: 0x718783 }),
-  metal: new MeshLambertMaterial({ color: 0x919690 }),
+  lining: new PaintMaterial({ color: 0x7d8b86, side: BackSide }),
+  structure: new PaintMaterial({ color: 0x5d6b69, side: DoubleSide }),
+  frame: new PaintMaterial({ color: 0x2d3739, side: DoubleSide }),
+  floor: new PaintMaterial({ color: 0x252d2e, side: DoubleSide }),
+  upholstery: new PaintMaterial({ color: 0x4d6664 }),
+  stitching: new PaintMaterial({ color: 0x718783 }),
+  metal: new PaintMaterial({ color: 0x919690 }),
 };
 const materialNames = new Map<Material, string>([
   [cabinMaterials.structure, 'Cabin structure'], [cabinMaterials.frame, 'Cabin frames'],

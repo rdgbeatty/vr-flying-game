@@ -1,6 +1,6 @@
 import {
   BoxGeometry, Color, CylinderGeometry, DataTexture, ExtrudeGeometry, Group, InstancedMesh, LinearFilter,
-  LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, RGBAFormat, Shape, SRGBColorSpace,
+  LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, Object3D, RGBAFormat, Shape, SRGBColorSpace,
 } from '@iwsdk/core';
 import { maps, outerHelipad } from '../shared/maps.ts';
 import { outerTargets } from '../shared/missions/outer-island.ts';
@@ -10,12 +10,13 @@ import { makeOcean } from './island.scene-asset.ts';
 import { outerLandmasses } from '../shared/terrain/islands.ts';
 import { makeOuterLand } from './outer-island-ground.ts';
 import { makeHelipad } from './helipad.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 const { runway } = maps['outer-island'];
-const concrete = new MeshLambertMaterial({ color: 0x8d9082 });
-const steel = new MeshLambertMaterial({ color: 0x465d60 });
-const roof = new MeshLambertMaterial({ color: 0x9a5540 });
-const cream = new MeshLambertMaterial({ color: 0xe2dbc5 });
+const concrete = new PaintMaterial({ color: 0x8d9082 });
+const steel = new PaintMaterial({ color: 0x465d60 });
+const roof = new PaintMaterial({ color: 0x9a5540 });
+const cream = new PaintMaterial({ color: 0xe2dbc5 });
 const glass = new MeshBasicMaterial({ color: 0xffd48b });
 
 function makeRunway() {
@@ -90,7 +91,7 @@ function makeAirfield() {
 }
 
 function towerSection(parent: Group, x: number, z: number, bottom: number, height: number,
-  base: number, top: number, material: MeshLambertMaterial | MeshBasicMaterial, sides = 10) {
+  base: number, top: number, material: PaintMaterial | MeshBasicMaterial, sides = 10) {
   const mesh = new Mesh(new CylinderGeometry(top, base, height, sides), material);
   mesh.position.set(x, bottom + height / 2, z);
   parent.add(mesh);
@@ -131,7 +132,7 @@ function makePines() {
   ] as const;
   const perGrove = 18;
   const pines = new InstancedMesh(new CylinderGeometry(0, 1, 1, 6),
-    new MeshLambertMaterial({ flatShading: true }), groves.length * perGrove * 2);
+    new PaintMaterial({ flatShading: true }), groves.length * perGrove * 2);
   pines.name = 'Windbreaks and coastal pines';
   const placement = new Object3D();
   const moss = new Color(0x4e673f);

@@ -1,11 +1,10 @@
-import {
-  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Shape,
-} from '@iwsdk/core';
+import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const chassis = new MeshLambertMaterial({ color: 0x343b3b });
-const shell = new MeshLambertMaterial({ color: 0x9c5543 });
-const armor = new MeshLambertMaterial({ color: 0xe19259 });
-const signal = new MeshLambertMaterial({ color: 0xf5c66e, emissive: 0x9d451d });
+const chassis = new PaintMaterial({ color: 0x343b3b });
+const shell = new PaintMaterial({ color: 0x9c5543 });
+const armor = new PaintMaterial({ color: 0xe19259 });
+const signal = new PaintMaterial({ color: 0xf5c66e, emissive: 0x9d451d });
 
 export const rangeTarget = new Group();
 rangeTarget.name = 'Range robot';

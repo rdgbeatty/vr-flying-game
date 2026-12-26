@@ -1,6 +1,5 @@
 import {
-  BoxGeometry, CatmullRomCurve3, CylinderGeometry, Group, Mesh, MeshLambertMaterial, SphereGeometry,
-  TubeGeometry, Vector3,
+  BoxGeometry, CatmullRomCurve3, CylinderGeometry, Group, Mesh, SphereGeometry, TubeGeometry, Vector3,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
@@ -10,14 +9,15 @@ import {
   bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
   type Eye,
 } from './cabin.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const olive = new MeshLambertMaterial({ color: 0x59674e });
-const glass = new MeshLambertMaterial({ color: 0x779ca4 });
-const charcoal = new MeshLambertMaterial({ color: 0x2a3938 });
-const gold = new MeshLambertMaterial({ color: 0xd8ad6b });
+const olive = new PaintMaterial({ color: 0x59674e });
+const glass = new PaintMaterial({ color: 0x779ca4 });
+const charcoal = new PaintMaterial({ color: 0x2a3938 });
+const gold = new PaintMaterial({ color: 0xd8ad6b });
 const fairing = new SphereGeometry(1, 18, 10);
 
-function hull(name: string, color: MeshLambertMaterial, scale: Vec3, at: Vec3) {
+function hull(name: string, color: PaintMaterial, scale: Vec3, at: Vec3) {
   const mesh = new Mesh(fairing, color);
   mesh.name = name;
   mesh.scale.set(...scale);
@@ -25,7 +25,7 @@ function hull(name: string, color: MeshLambertMaterial, scale: Vec3, at: Vec3) {
   return mesh;
 }
 
-function tube(name: string, points: Vec3[], radius: number, color: MeshLambertMaterial) {
+function tube(name: string, points: Vec3[], radius: number, color: PaintMaterial) {
   const path = new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z)));
   const mesh = new Mesh(new TubeGeometry(path, 12, radius, 6), color);
   mesh.name = name;

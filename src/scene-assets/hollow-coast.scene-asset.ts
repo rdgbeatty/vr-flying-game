@@ -1,20 +1,18 @@
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture,
-  Float32BufferAttribute, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial,
-  MeshLambertMaterial, Quaternion, RGBAFormat, SRGBColorSpace, Sprite, SpriteMaterial, Vector3,
+  AdditiveBlending, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DataTexture, Float32BufferAttribute, Group,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, RGBAFormat, Sprite, SpriteMaterial, Vector3,
 } from '@iwsdk/core';
 import type { ServicePoint } from '../shared/maps.ts';
-import type { Obstacle } from '../shared/terrain/index.ts';
 import { hollowCoastGround } from '../shared/terrain/hollow-coast.ts';
-import { coastTrees } from './hollow-coast-planting.ts';
 import {
   airfieldWindsocks, hollowCoastObstacles, hollowCoastServicePoints, padDeck, runwaySurface,
 } from '../shared/terrain/hollow-coast-sites.ts';
-import { terrainNoise, terrainSeed } from '../shared/terrain/shapes.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
+import { pavingMaterial } from '../look/paving-material.ts';
+import { makeStructures } from './hollow-coast-structures.ts';
 
-// Hollow Coast's scenery. Every solid is drawn from its 9.1 obstacle volume: a unit box or cylinder scaled to the
-// volume in an instanced mesh whose `userData.obstacles` lists the obstacle id of each instance. tests/scenery.test.ts
-// checks that each drawn solid matches its volume exactly. The runway and pad edges taper into the paved ground.
+// Hollow Coast's scenery: buildings and rocks, runways and pads, beacons and windsocks. The client adds the woods
+// (`coast-woods.ts`) and the ground. The runway and pad edges taper into the paved ground.
 
 const matrix = new Matrix4();
 const position = new Vector3();
@@ -22,147 +20,10 @@ const scale = new Vector3();
 const identity = new Quaternion();
 const tint = new Color();
 
-/** A unit solid standing on y = 0, with darker roof vertices and optional bands on its sides. */
-function unitSolid(geometry: BufferGeometry, bands?: (y: number, angle: number) => readonly number[]) {
-  geometry.translate(0, 0.5, 0);
-  const positions = geometry.getAttribute('position');
-  const normals = geometry.getAttribute('normal');
-  const colors: number[] = [];
-  for (let i = 0; i < positions.count; i++) {
-    const y = positions.getY(i);
-    if (normals.getY(i) > 0.5) colors.push(0.72, 0.72, 0.72);
-    else colors.push(...bands?.(y, Math.atan2(positions.getX(i), positions.getZ(i))) ?? [1, 1, 1]);
-  }
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  return geometry;
-}
-
-function solids(name: string, geometry: BufferGeometry, material: MeshLambertMaterial, obstacles: readonly Obstacle[],
-  color: (o: Obstacle, i: number) => number) {
-  const mesh = new InstancedMesh(geometry, material, obstacles.length);
-  mesh.name = name;
-  obstacles.forEach((o, i) => {
-    position.set(o.x, o.bottom, o.z);
-    if (o.kind === 'box') scale.set(o.width, o.top - o.bottom, o.length);
-    else scale.set(o.radius, o.top - o.bottom, o.radius);
-    mesh.setMatrixAt(i, matrix.compose(position, identity, scale));
-    mesh.setColorAt(i, tint.setHex(color(o, i)));
-  });
-  mesh.userData.obstacles = obstacles.map(({ id }) => id);
-  mesh.computeBoundingSphere();
-  return mesh;
-}
-
-const solidMaterial = new MeshLambertMaterial({ vertexColors: true });
-solidMaterial.name = 'Hollow Coast solids';
-const rockMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-rockMaterial.name = 'Hollow Coast rock';
-
-// Darken the foot of each structure where its wall meets the ground.
-const boxGeometry = unitSolid(new BoxGeometry(1, 1, 1), y => {
-  const shade = 0.52 + 0.48 * y;
-  return [shade, shade, shade];
-});
-const builtColumn = unitSolid(new CylinderGeometry(1, 1, 1, 16));
-// Rock pillars: strata bands and uneven faces in the vertex colours.
-const rockColumn = unitSolid(new CylinderGeometry(1, 1, 1, 12, 8), (y, angle) => {
-  const shade = 0.78 + 0.16 * Math.sin(y * 31 + Math.sin(angle * 3) * 0.8) + 0.08 * Math.cos(angle * 5);
-  return [shade, shade, shade];
-});
-// Masts: red and white bands, five of each.
-const mastColumn = unitSolid(new CylinderGeometry(1, 1, 1, 8, 10),
-  (y) => Math.floor(y * 10 - 1e-6) % 2 ? [0.95, 0.94, 0.9] : [0.75, 0.12, 0.08]);
-
-/** North Field's hangars and tower wear the enemy's colours, as its parked aircraft do (ADR 67). */
-const enemyHangar = 0x8a3328;
-const enemyTower = 0x4d4643;
-
-const townPalette = [0xd9cfb8, 0xc8b9a0, 0xb8a58a, 0xa86a50, 0x9a9a92, 0xd2c09a, 0xbfa98a, 0x8f7f6f];
-function solidColor(o: Obstacle, i: number) {
-  const id = o.id;
-  if (id.startsWith('millbridge')) return townPalette[Math.floor(terrainSeed(i, 3) * townPalette.length)];
-  if (id.startsWith('north-field-hangar')) return enemyHangar;
-  if (id === 'north-field-tower') return enemyTower;
-  if (id.includes('hangar')) return 0x7f8a84;
-  if (id.includes('tower') && !id.startsWith('water')) return 0xd8d2c0;
-  if (id.endsWith('-beacon')) return 0xe4ded0;
-  if (id.includes('revetment')) return 0x8c7a58;
-  if (id.startsWith('bridge-coast')) return 0x9a968c;
-  if (id.startsWith('bridge')) return 0x8e3b2e;
-  if (id.startsWith('water-tower')) return id.endsWith('tank') ? 0x9fb4b8 : 0x6f7774;
-  if (id === 'lighthouse') return 0xeee8dc;
-  if (id === 'lighthouse-gallery') return 0x3c4448;
-  if (id === 'lighthouse-lantern') return 0xffd27a;
-  if (id.includes('hut')) return 0xa48a68;
-  return 0xb4a58a;
-}
-
-function makeSolids() {
-  const group = new Group();
-  group.name = 'Hollow Coast solids';
-  const columns = hollowCoastObstacles.filter((o) => o.kind === 'cylinder');
-  const needles = columns.filter(({ id }) => id.startsWith('needle'));
-  const masts = columns.filter(({ id }) => id.startsWith('mast'));
-  const built = columns.filter((o) => !needles.includes(o) && !masts.includes(o));
-  group.add(
-    solids('Buildings, hangars and bridges', boxGeometry, solidMaterial, hollowCoastObstacles.filter((o) => o.kind === 'box'),
-      solidColor),
-    solids('The Needles', rockColumn, rockMaterial, needles, (_, i) => terrainSeed(i, 7) > 0.5 ? 0x9b6c4c : 0x8f8070),
-    solids('Radio masts', mastColumn, solidMaterial, masts, () => 0xffffff),
-    solids('Lighthouse and water tower', builtColumn, solidMaterial, built, solidColor),
-  );
-  return group;
-}
-
 // --- Runways and helipads -----------------------------------------------------------------------------------------
-
-function texture(width: number, height: number, paint: (u: number, v: number, col: number, row: number) => number) {
-  const pixels = new Uint8Array(width * height * 4);
-  for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
-    const value = paint((col + 0.5) / width, (row + 0.5) / height, col, row);
-    const offset = (row * width + col) * 4;
-    pixels[offset] = value >> 16;
-    pixels[offset + 1] = (value >> 8) & 255;
-    pixels[offset + 2] = value & 255;
-    pixels[offset + 3] = 255;
-  }
-  const map = new DataTexture(pixels, width, height, RGBAFormat);
-  map.colorSpace = SRGBColorSpace;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.magFilter = LinearFilter;
-  map.generateMipmaps = true;
-  map.anisotropy = 4;
-  map.needsUpdate = true;
-  return map;
-}
-
-/** Asphalt that matches the terrain's painted paving, so the decal and the ground underneath read alike at range. */
-function asphalt(col: number, row: number, base: number) {
-  const tone = Math.round(base + terrainSeed(col, row) * 10 + terrainNoise(col / 18, row / 24) * 12 - 11);
-  return (tone << 16) | (tone << 8) | Math.round(tone * 0.93);
-}
 
 const runways = hollowCoastServicePoints.filter(point => point.kind === 'runway');
 const pads = hollowCoastServicePoints.filter(point => point.kind === 'helipad');
-
-/** Paint on a runway. */
-const marking = 0xd6d2c2;
-/** A friendly runway's green threshold bars, the colour of the map's REARM marks. */
-const friendlyGreen = 0x3fb563;
-
-/**
- * Whether a runway point lies on one of a closed runway's white crosses: one 70 m from each end and one in the middle,
- * each as wide as the runway's paving inside its edge lines, with 3.5 m arms. They match the white X on the map (ADR 58).
- */
-function onCross(x: number, z: number, width: number, length: number) {
-  const halfWidth = width / 2 - 4, halfLength = 24, arm = 1.75;
-  for (const centre of [-length / 2 + 70, 0, length / 2 - 70]) {
-    const dz = z - centre;
-    if (Math.abs(dz) > halfLength || Math.abs(x) > halfWidth) continue;
-    if (Math.abs(Math.abs(x) * halfLength - Math.abs(dz) * halfWidth) / Math.hypot(halfWidth, halfLength) < arm) return true;
-  }
-  return false;
-}
 
 /** Keep the marked surface level. Extend the outermost asphalt down into the ground in the same draw. */
 function pavement(width: number, length: number, rise: number, round: boolean) {
@@ -186,31 +47,16 @@ function pavement(width: number, length: number, rise: number, round: boolean) {
   return geometry;
 }
 
-function runwayDecal({ label, friendly, runway: { x, z, surface, width, length } }: Extract<ServicePoint, { kind: 'runway' }>) {
-  const map = texture(64, 1024, (u, v, col, row) => {
-    const x = Math.abs(u - 0.5) * width, z = Math.abs(v - 0.5) * length, end = length / 2 - z;
-    if (!friendly && onCross((u - 0.5) * width, (v - 0.5) * length, width, length)) return 0xf2efe6;
-    const centerline = x < 0.5 && end > 60 && (z + 9) % 48 < 24;
-    const edge = x > width / 2 - 1.8 && x < width / 2 - 0.9 && end > 4;
-    const threshold = end > 8 && end < 26 && x > 2 && x < width / 2 - 4 && (x - 2) % 3.2 < 1.8;
-    const aiming = end > 120 && end < 150 && x > 5 && x < 9;
-    if (friendly && end > 2 && end < 6 && x < width / 2 - 1.8) return friendlyGreen;
-    if (centerline || edge || threshold || aiming) return marking;
-    // Broken bands of tyre rubber either side of the centreline near the touchdown zones.
-    const rubber = Math.max(0, 1 - Math.abs(x - 2.4) / 2) * Math.max(0, 1 - Math.abs(end - 160) / 115);
-    return asphalt(col, row, 104 - rubber * (12 + 26 * terrainNoise(col, row / 45)));
-  });
-  const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  const mesh = new Mesh(pavement(width, length, runwaySurface, false), material);
+function runwayPaving({ label, friendly, runway: { x, z, surface, width, length } }: Extract<ServicePoint, { kind: 'runway' }>) {
+  const mesh = new Mesh(pavement(width, length, runwaySurface, false), pavingMaterial({ width, length, friendly }));
   mesh.name = `${label} runway`;
   mesh.position.set(x, surface, z);
   return mesh;
 }
 
-/** Put a door and a parking lead-in on the runway side of each hangar. All three fields share one draw. */
+/** A parking lead-in on the runway side of each hangar. All three fields share one draw. */
 function apronDetails() {
-  const vertices: number[] = [], colors: number[] = [];
-  const paint = new Color(0xe0b858), door = new Color(0x495455), rail = new Color(0x929c91);
+  const vertices: number[] = [];
   for (const o of hollowCoastObstacles) {
     if (o.kind !== 'box' || !o.id.includes('-hangar-')) continue;
     const field = runways.find(({ runway }) => Math.abs(runway.x - o.x) < 150 && Math.abs(runway.z - o.z) < runway.length / 2)!;
@@ -219,45 +65,30 @@ function apronDetails() {
     const front = o.x + side * (o.width / 2 + 0.03);
     const ground = surface - runwaySurface;
     const end = Math.abs(x - front) - width / 2 - 2;
-    // Local coordinates run out of the door towards the strip. A vertical rectangle has constant
-    // distance from the door, a painted rectangle has constant height above the apron.
-    const panel = (d0: number, y0: number, d1: number, y1: number, span: number, color: Color) => {
-      const dz = span * (d0 === d1 ? side : -side);
-      for (const k of [0, 1, 2, 2, 1, 3]) {
-        vertices.push(front + side * (k & 1 ? d1 : d0), ground + (k & 1 ? y1 : y0), o.z + (k < 2 ? -dz : dz));
-        colors.push(color.r, color.g, color.b);
-      }
+    // Local coordinates run out of the door towards the strip, at a constant height above the apron.
+    const stripe = (d0: number, d1: number, span: number) => {
+      const dz = span * -side;
+      for (const k of [0, 1, 2, 2, 1, 3]) vertices.push(front + side * (k & 1 ? d1 : d0), ground + 0.04, o.z + (k < 2 ? -dz : dz));
     };
-    const top = o.top - ground - 1.6;
-    panel(0, 0, 0, top, o.length * 0.38, door);
-    for (let y = 2; y < top; y += 2) panel(0.03, y, 0.03, y + 0.14, o.length * 0.38, rail);
-    panel(0.04, 0, 0.04, top, 0.24, rail);
-    panel(4, 0.04, end, 0.04, 0.28, paint);
-    panel(4, 0.04, 4.55, 0.04, 4, paint);
+    stripe(4, end, 0.28);
+    stripe(4, 4.55, 4);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  const mesh = new Mesh(geometry, new MeshBasicMaterial({
-    vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+  geometry.setAttribute('normal', new Float32BufferAttribute(vertices.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  const mesh = new Mesh(geometry, new PaintMaterial({
+    color: 0xe0b858, gloss: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
   }));
-  mesh.name = 'Hangar doors and apron markings';
+  mesh.name = 'Apron markings';
   return mesh;
 }
 
 function helipads() {
-  const map = texture(128, 128, (u, v, col, row) => {
-    const x = (u - 0.5) * 2, z = (v - 0.5) * 2, r = Math.hypot(x, z);
-    // Every Hollow Coast pad is friendly: a green service ring around the white H.
-    const ring = r > 0.74 && r < 0.88;
-    const h = (Math.abs(x) > 0.22 && Math.abs(x) < 0.32 && Math.abs(z) < 0.42) || (Math.abs(x) < 0.32 && Math.abs(z) < 0.05);
-    return ring ? friendlyGreen : h ? 0xe8e2d0 : asphalt(col, row, 118);
-  });
-  const material = new MeshBasicMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   const group = new Group();
   group.name = 'Helipads';
   for (const { x, z, size, label } of pads) {
-    const disc = new Mesh(pavement(size, size, padDeck, true), material);
+    const disc = new Mesh(pavement(size, size, padDeck, true),
+      pavingMaterial({ width: size, length: size, friendly: true, pad: true }));
     disc.name = label;
     disc.position.set(x, hollowCoastGround(x, z) + padDeck, z);
     group.add(disc);
@@ -344,7 +175,7 @@ function makeWindsocks() {
   // The cone's point lies along +x after the turn; its open mouth rides on the pole.
   const sock = painted(new ConeGeometry(1.3, sockLength, 12, 5, true).rotateZ(-Math.PI / 2).translate(sockLength / 2, 9.4, 0),
     ({ x }) => Math.floor(x / (sockLength / 5)) % 2 ? 0xf4f0e6 : 0xff6a14);
-  const mesh = new InstancedMesh(joined([pole, sock]), new MeshLambertMaterial({ vertexColors: true }),
+  const mesh = new InstancedMesh(joined([pole, sock]), new PaintMaterial({ vertexColors: true }),
     Object.keys(airfieldWindsocks).length);
   mesh.name = 'Windsocks';
   Object.values(airfieldWindsocks).forEach(({ x, z }, i) =>
@@ -353,51 +184,6 @@ function makeWindsocks() {
   return mesh;
 }
 
-// --- Trees ----------------------------------------------------------------------------------------------------------
-
-/** Woods on the lower slopes and windbreaks on the plain, for a sense of height and speed when flying low. */
-function makeTrees() {
-  // Trees are grouped in 2 km cells, so the client can draw only the cells near the eye (`woodsCell`). Unlit, with
-  // a darker shade on one side, because the many small faces of lit cones cost more than they show.
-  const cone = new ConeGeometry(1, 1, 5, 2, true).translate(0, 0.5, 0);
-  const sides = cone.getAttribute('position');
-  cone.setAttribute('color', new Float32BufferAttribute(Array.from({ length: sides.count }, (_, i) => {
-    // A wider, sunlit crown above a darker, narrower base.
-    const y = sides.getY(i), radius = y === 0 ? 0.58 : 2;
-    sides.setXYZ(i, radius * sides.getX(i), y === 0.5 ? 0.38 : y, radius * sides.getZ(i));
-    const shade = 0.31 + 1.05 * y + 0.73 * Math.max(0, -0.55 * sides.getX(i) + 0.44 * sides.getZ(i));
-    return [shade, shade, shade];
-  }).flat(), 3));
-  const material = new MeshBasicMaterial({ vertexColors: true });
-  const cells = new Map<string, typeof coastTrees>();
-  for (const spot of coastTrees) {
-    const key = `${Math.floor(spot.x / woodsCell)},${Math.floor(spot.z / woodsCell)}`;
-    const cell = cells.get(key) ?? [];
-    cell.push(spot);
-    cells.set(key, cell);
-  }
-  const woods = new Group();
-  woods.name = 'Woods';
-  const pine = new Color(0x30553c), moss = new Color(0x627737);
-  let i = 0;
-  for (const [key, cell] of cells) {
-    const trees = new InstancedMesh(cone, material, cell.length);
-    trees.name = `Woods ${key}`;
-    cell.forEach(({ x, y, z, height, width }, k) => {
-      position.set(x, y - 1, z);
-      scale.set(width, height, width);
-      trees.setMatrixAt(k, matrix.compose(position, identity, scale));
-      trees.setColorAt(k, tint.lerpColors(pine, moss, terrainSeed(i++, 66)));
-    });
-    trees.computeBoundingSphere();
-    woods.add(trees);
-  }
-  return woods;
-}
-
-/** The side of a cell of trees, in metres. */
-export const woodsCell = 2000;
-
 export const hollowCoast = new Group();
 hollowCoast.name = 'Hollow Coast';
-hollowCoast.add(makeSolids(), ...runways.map(runwayDecal), apronDetails(), helipads(), makeBeacons(), makeWindsocks(), makeTrees());
+hollowCoast.add(makeStructures(), ...runways.map(runwayPaving), apronDetails(), helipads(), makeBeacons(), makeWindsocks());

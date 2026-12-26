@@ -35,8 +35,8 @@ if (coast && values.smoke) throw new Error('Use the default probe for a headset-
 const standard = values.gauges ?
   ['full', 'bank', 'altitude', 'draw-only', 'maneuver-static', 'full', 'maneuver-static', 'draw-only', 'altitude', 'bank', 'full'] :
   values.detail ?
-  ['full', 'static-map', 'maneuver', 'no-detail', 'coarse', 'full', 'coarse', 'no-detail', 'maneuver', 'static-map', 'full'] :
-  ['full', 'foveated', 'no-far', 'no-near', 'simple', 'full', 'no-map', 'static-map', 'no-instruments', 'no-woods', 'no-cockpit', 'full'];
+  ['full', 'static-map', 'maneuver', 'coarse', 'full', 'coarse', 'maneuver', 'static-map', 'full'] :
+  ['full', 'foveated', 'no-far', 'no-near', 'full', 'no-map', 'static-map', 'no-instruments', 'no-woods', 'no-cockpit', 'full'];
 function pilot() {
   const room = new Room('0123456789', { mode: 'sandbox', plan: { mission: 'coast-flight', aircraft: ['bulwark'] } });
   room.begin();

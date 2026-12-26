@@ -1,21 +1,22 @@
-import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, SphereGeometry } from '@iwsdk/core';
+import { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, SphereGeometry } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // An enemy light aircraft parked on North Field's apron (ADR 67). It stands in for the apron's unarmored targets, so it
 // fits inside the ground target's hit volume (`target-hit-volume.ts`): 7.6 m across, 5.8 m long and 2.6 m tall, nose
 // to −z. TheaterView bakes the parts into one vertex-coloured draw, so the colours come from each part's material.
 // Charcoal paint with red wingtips, a red fin and red-and-black roundels: the enemy colours of the map's ENEMY marks.
 
-const paint = new MeshLambertMaterial({ color: 0x3f3b39 });
-const red = new MeshLambertMaterial({ color: 0xb3291f });
-const black = new MeshLambertMaterial({ color: 0x151313 });
-const glass = new MeshLambertMaterial({ color: 0x5f7f86 });
-const tyre = new MeshLambertMaterial({ color: 0x1d1d1d });
+const paint = new PaintMaterial({ color: 0x3f3b39 });
+const red = new PaintMaterial({ color: 0xb3291f });
+const black = new PaintMaterial({ color: 0x151313 });
+const glass = new PaintMaterial({ color: 0x5f7f86 });
+const tyre = new PaintMaterial({ color: 0x1d1d1d });
 
 export const parkedAircraft = new Group();
 parkedAircraft.name = 'Parked enemy aircraft';
 
 function part(name: string, geometry: BoxGeometry | ConeGeometry | CylinderGeometry | SphereGeometry,
-  material: MeshLambertMaterial, position: [number, number, number], scale?: [number, number, number]) {
+  material: PaintMaterial, position: [number, number, number], scale?: [number, number, number]) {
   const mesh = new Mesh(geometry, material);
   mesh.name = name;
   mesh.position.set(...position);

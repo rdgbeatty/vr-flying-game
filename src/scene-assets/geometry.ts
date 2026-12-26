@@ -1,4 +1,5 @@
-import { BoxGeometry, CylinderGeometry, Mesh, MeshLambertMaterial, type Material, Object3D, SphereGeometry } from '@iwsdk/core';
+import { BoxGeometry, CylinderGeometry, Mesh, type Material, Object3D, SphereGeometry } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 export function box<T extends Material>(parent: Object3D, size: [number, number, number], material: T,
   position: [number, number, number], name = '') {
@@ -9,7 +10,7 @@ export function box<T extends Material>(parent: Object3D, size: [number, number,
   return mesh;
 }
 
-const gunMetal = new MeshLambertMaterial({ color: 0x2f3533 });
+const gunMetal = new PaintMaterial({ color: 0x2f3533 });
 const pilotBarrel = new CylinderGeometry(0.032, 0.042, 1, 8).rotateX(Math.PI / 2);
 const gunFairing = new SphereGeometry(1, 14, 8);
 

@@ -33,6 +33,7 @@ import { laserScopePlace, toolClip, type ScopePlacement } from './cockpit-layout
 import type { GunTarget } from './gun-aim.ts';
 import { SeekerView } from './seeker-view.ts';
 import { GlideStickView } from './glide-stick-view.ts';
+import { lookTime } from '../look/water.ts';
 import { MapScenery } from './map-scenery.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
@@ -705,6 +706,8 @@ class FlightGame {
   }
 
   private updateFrame(dt: number, now: number) {
+    // The ripple pattern repeats after 250 seconds.
+    lookTime.value = now / 1000 % 250;
     this.mixer.setVisible(this.xr.visible);
     this.connection.service(now);
     if (this.handoff.update(now, this.xr.active)) {

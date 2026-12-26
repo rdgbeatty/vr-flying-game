@@ -4,32 +4,6 @@ import { displayTest } from './displays.ts';
 import { Mesh, Quaternion, type World } from '@iwsdk/core';
 import type { startGame } from '../../src/client/game.ts';
 import type { Snapshot } from '../../src/shared/protocol.ts';
-import { hollowCoastGroundMaterial, lightScale } from '../../src/scene-assets/hollow-coast-ground.ts';
-
-// Only in the disposable probe app. Keep current terrain, colours and mask encoding
-// while substituting the simple single-mask blend from before 4b20033.
-function simpleMaterial(detailOnly = false) {
-  const source = hollowCoastGroundMaterial();
-  const simple = source.clone();
-  simple.customProgramCacheKey = () => detailOnly ? 'probe-no-detail' : 'probe-single-mask';
-  simple.onBeforeCompile = (shader, renderer) => {
-    source.onBeforeCompile(shader, renderer);
-    if (detailOnly) {
-      const sample = 'texture2D( terrainDetail, vSurface.xy ) - 0.5';
-      if (!shader.fragmentShader.includes(sample)) throw new Error('Check detail shader');
-      shader.fragmentShader = shader.fragmentShader.replace(sample, 'vec4(0.0)');
-      return;
-    }
-    const start = shader.fragmentShader.indexOf('// Signed distances');
-    const end = shader.fragmentShader.indexOf(';', shader.fragmentShader.indexOf('diffuseColor.rgb *= soil'));
-    if (start < 0 || end < start) throw new Error('Check coast shader');
-    shader.fragmentShader = shader.fragmentShader.slice(0, start) + `
-vec2 cover = clamp((0.50196 - texture2D(terrainMask, vTerrainUv).rg) * 24.0 + 0.5, 0.0, 1.0);
-vec3 base = mix(vColor.rgb * vColor.rgb, riverWater, cover.y);
-diffuseColor.rgb *= mix(base, paving, cover.x) * (vColor.a * ${lightScale.toFixed(2)})` + shader.fragmentShader.slice(end);
-  };
-  return simple;
-}
 
 export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGame>>, snapshot: Snapshot, order: string[], clip?: string[]) {
   const session = game['session'], scenery = game['scenery'], cockpit = game['cockpit'], map = game['map'];
@@ -39,7 +13,6 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   const terrain = scenery['terrain']!;
   const woods = scenery['coast'].getObjectByName('Woods')!;
   const faces = cockpit.root.getObjectByName('Instrument faces')!;
-  const full = hollowCoastGroundMaterial(), simple = simpleMaterial(), plain = simpleMaterial(true);
   const instruments = cockpit['instruments'];
   const view = order.some(m => ['turn', 'combat', 'combat-turn', 'forest', 'both'].includes(m)) ? flightView(world, game, order) : undefined;
   const update = game.update.bind(game);
@@ -128,9 +101,6 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
     woods.visible = mode !== 'no-woods' && mode !== 'forest-bare';
     faces.visible = mode !== 'no-instruments';
     map.screen.visible = mode !== 'no-map';
-    for (const mesh of terrain.root.children) {
-      if (mesh instanceof Mesh) mesh.material = mode === 'simple' ? simple : mode === 'no-detail' ? plain : full;
-    }
   }
   return () => {
     if (!scenery['ready'] || !terrain.root.visible) return { index: -1 };

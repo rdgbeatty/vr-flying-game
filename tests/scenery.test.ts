@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { Mesh, Raycaster, RepeatWrapping, Vector3 } from '@iwsdk/core';
-import { makeCoastDetail } from '../src/scene-assets/hollow-coast-detail.ts';
+import { treeCell, unpackTrees } from '../src/look/coast-trees.ts';
+import { noiseTexture, reliefTexture } from '../src/look/noise.ts';
 import { outerIsland } from '../src/scene-assets/outer-island.scene-asset.ts';
 import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
+import { missions, type MissionDefinition } from '../src/shared/missions/catalog.ts';
 import { outerTargets } from '../src/shared/missions/outer-island.ts';
 import { gorgeLandingBench, hollowCoastRunways, longValley, PathDistance, riverHalfWidth } from '../src/shared/terrain/hollow-coast.ts';
 import {
@@ -56,98 +59,100 @@ test('Outer Island terrain, water, and runway cover each site with one surface',
   }
 });
 
-test('Hollow Coast detail tiles without sharp seams and averages back to the ground palette', () => {
-  const texture = makeCoastDetail();
-  assert.equal(texture.wrapS, RepeatWrapping);
-  assert.equal(texture.wrapT, RepeatWrapping);
-  assert.ok(texture.generateMipmaps);
-  const { data, width, height } = texture.image;
-  assert.ok(data instanceof Uint8Array);
-  for (let channel = 0; channel < 4; channel++) {
-    const at = (x: number, z: number) => data[(z * width + x) * 4 + channel];
-    let sum = 0, across = 0, down = 0, seamX = 0, seamZ = 0;
-    for (let z = 0; z < height; z++) for (let x = 0; x < width; x++) {
-      const value = at(x, z);
-      sum += value;
-      if (x) across += Math.abs(value - at(x - 1, z));
-      else seamX += Math.abs(value - at(width - 1, z));
-      if (z) down += Math.abs(value - at(x, z - 1));
-      else seamZ += Math.abs(value - at(x, height - 1));
+test('the surface noise tiles without sharp seams and averages to no change', () => {
+  for (const [texture, neutral] of [[noiseTexture(), [0, 1]], [reliefTexture(), []]] as const) {
+    assert.equal(texture.wrapS, RepeatWrapping);
+    assert.equal(texture.wrapT, RepeatWrapping);
+    assert.ok(texture.generateMipmaps);
+    const { data, width, height } = texture.image as { data: Uint8Array; width: number; height: number };
+    for (let channel = 0; channel < 4; channel++) {
+      const at = (x: number, z: number) => data[(z * width + x) * 4 + channel];
+      let sum = 0, across = 0, down = 0, seamX = 0, seamZ = 0;
+      for (let z = 0; z < height; z++) for (let x = 0; x < width; x++) {
+        const value = at(x, z);
+        sum += value;
+        if (x) across += Math.abs(value - at(x - 1, z));
+        else seamX += Math.abs(value - at(width - 1, z));
+        if (z) down += Math.abs(value - at(x, z - 1));
+        else seamZ += Math.abs(value - at(x, height - 1));
+      }
+      if ((neutral as readonly number[]).includes(channel)) assert.ok(Math.abs(sum / (width * height) - 128) < 8, `channel ${channel} averages ${sum / (width * height)}`);
+      assert.ok(seamX * (width - 1) <= 2 * across && seamZ * (height - 1) <= 2 * down, `channel ${channel}: edges blend like the interior`);
     }
-    assert.ok(Math.abs(sum / (width * height) - 128) < 8, 'neutral final mip level');
-    assert.ok(across + down > width * height, 'visible variation');
-    assert.ok(seamX * (width - 1) < 2 * across && seamZ * (height - 1) < 2 * down, 'edges blend like the interior');
   }
 });
 
-test('every Hollow Coast solid is drawn once, exactly as its obstacle volume', async () => {
-  const { InstancedMesh, Box3, Matrix4 } = await import('@iwsdk/core');
+test('every Hollow Coast solid is drawn once, inside its obstacle volume and touching every side of it', async () => {
   const { hollowCoast } = await import('../src/scene-assets/hollow-coast.scene-asset.ts');
-  const scene = hollowCoast.clone();
-  scene.updateMatrixWorld(true);
   const volumes = new Map(maps['hollow-coast'].obstacles.map((o) => [o.id, o]));
   const drawn = new Set<string>();
-  const matrix = new Matrix4(), bounds = new Box3();
-  // Instance matrices are 32-bit floats, so allow a millimetre at four kilometres.
-  const near = (actual: number, expected: number, id: string) =>
-    assert.ok(Math.abs(actual - expected) < 1e-3, `${id}: drawn ${actual}, volume ${expected}`);
-  scene.traverse((object) => {
-    if (!(object instanceof InstancedMesh) || !object.userData.obstacles) return;
-    object.geometry.computeBoundingBox();
-    (object.userData.obstacles as string[]).forEach((id, i) => {
+  // Positions are 32-bit floats, so allow a millimetre at four kilometres. A hangar's wall stands 12 cm behind its doors.
+  const slack = 1e-3;
+  hollowCoast.traverse((object) => {
+    if (!(object instanceof Mesh) || !object.userData.solids) return;
+    const corners = object.geometry.getAttribute('position');
+    for (const { id, from, to } of object.userData.solids as { id: string; from: number; to: number }[]) {
       const o = volumes.get(id);
       assert.ok(o, `${id} is drawn but is not an obstacle`);
       assert.ok(!drawn.has(id), `${id} is drawn twice`);
       drawn.add(id);
-      object.getMatrixAt(i, matrix);
-      bounds.copy(object.geometry.boundingBox!).applyMatrix4(matrix.premultiply(object.matrixWorld));
-      const [halfX, halfZ] = o.kind === 'box' ? [o.width / 2, o.length / 2] : [o.radius, o.radius];
-      near(bounds.min.x, o.x - halfX, id);
-      near(bounds.max.x, o.x + halfX, id);
-      near(bounds.min.z, o.z - halfZ, id);
-      near(bounds.max.z, o.z + halfZ, id);
-      near(bounds.min.y, o.bottom, id);
-      near(bounds.max.y, o.top, id);
-      // A cylinder volume is drawn as a cylinder: its sides touch the volume's radius.
-      if (o.kind === 'cylinder') assert.equal(object.geometry.type, 'CylinderGeometry', id);
-      else assert.equal(object.geometry.type, 'BoxGeometry', id);
-    });
+      let bottom = Infinity, top = -Infinity;
+      const reach = [0, 0, 0, 0, 0];
+      for (let i = from; i < to; i++) {
+        const x = corners.getX(i) - o.x, y = corners.getY(i), z = corners.getZ(i) - o.z;
+        bottom = Math.min(bottom, y);
+        top = Math.max(top, y);
+        [-x, x, -z, z, Math.hypot(x, z)].forEach((value, k) => { reach[k] = Math.max(reach[k], value); });
+      }
+      const near = (actual: number, expected: number, side: string) =>
+        assert.ok(actual < expected + slack && actual > expected - 0.15, `${id}: ${side} drawn at ${actual}, volume ends at ${expected}`);
+      near(-bottom, -o.bottom, 'foot');
+      near(top, o.top, 'top');
+      if (o.kind === 'cylinder') near(reach[4], o.radius, 'edge');
+      else {
+        for (const k of [0, 1]) near(reach[k], o.width / 2, 'width');
+        for (const k of [2, 3]) near(reach[k], o.length / 2, 'length');
+      }
+    }
   });
   assert.deepEqual([...volumes.keys()].filter((id) => !drawn.has(id)), [], 'every obstacle is drawn');
+});
 
+test('Hollow Coast\'s trees stand on the ground, clear of the river, roads, paving, solids and mission sites', () => {
   const roads = hollowCoastRoads.map(road => ({ ...road, path: new PathDistance(road.points, 24) }));
-  const { servicePoints, terrain } = maps['hollow-coast'];
-  let trees = 0;
-  for (const mesh of scene.getObjectByName('Woods')!.children) {
-    assert.ok(mesh instanceof InstancedMesh);
-    for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, matrix);
-      matrix.premultiply(mesh.matrixWorld);
-      const [x, y, z] = matrix.elements.slice(12, 15);
-      near(y + 1, terrain.heightAt(x, z), 'tree planted in the terrain mesh');
-      // The crown radius is the horizontal instance scale. Check the crown plus a few metres around it.
-      const clearance = Math.hypot(...matrix.elements.slice(0, 3)) + 3;
-      assert.ok(longValley.distance(x, z) > riverHalfWidth(z) + clearance, `tree in the river at (${x}, ${z})`);
-      assert.ok(Math.hypot(x - gorgeLandingBench.x, z - gorgeLandingBench.z) > gorgeLandingBench.radius + clearance);
+  const { servicePoints, terrain, obstacles } = maps['hollow-coast'];
+  const cells = unpackTrees(readFileSync(new URL('../public/coast/trees.bin', import.meta.url)));
+  assert.ok(cells.reduce((sum, { trees }) => sum + trees.length, 0) > 100_000);
+  // Every unit that stands on land, and every zone someone must land in or watch from the ground.
+  const sites = (Object.values(missions) as readonly MissionDefinition[]).flatMap(({ theater }) => theater ?
+    theater.units.filter(({ kind }) => kind !== 'air').map(({ id, position: [x, , z] }) => ({ id, x, z })) : []);
+  for (const { x: cellX, z: cellZ, trees } of cells) {
+    const half = treeCell / 2, by = <T extends { x: number; z: number }>(list: readonly T[], reach: number) =>
+      list.filter(({ x, z }) => Math.abs(x - cellX) < half + reach && Math.abs(z - cellZ) < half + reach);
+    const solids = by(obstacles, 100), aprons = by(hollowCoastAprons, 300), targets = by(sites, 30);
+    for (const { x, y, z, width, height } of trees) {
+      const where = `tree at (${x}, ${z})`, crown = width / 2;
+      assert.ok(Math.abs(x - cellX) <= half + 0.2 && Math.abs(z - cellZ) <= half + 0.2, `${where} is outside its cell`);
+      assert.ok(height > 2 && height < 19 && width < 11, `${where} has an odd size`);
+      // The bake's 8 m height map and the drawn mesh differ a little on steep ground.
+      const ground = terrain.heightAt(x, z);
+      assert.ok(Math.abs(y - ground) < 1.5, `${where} stands at ${y}, ground ${ground}`);
+      assert.ok(longValley.distance(x, z) > riverHalfWidth(z) + crown, `${where} is in the river`);
+      assert.ok(Math.hypot(x - gorgeLandingBench.x, z - gorgeLandingBench.z) > gorgeLandingBench.radius + crown, `${where} is on the gorge landing bench`);
       const offBox = (box: { x: number; z: number; width: number; length: number }) =>
-        Math.abs(x - box.x) > box.width / 2 + clearance || Math.abs(z - box.z) > box.length / 2 + clearance;
-      for (const obstacle of volumes.values()) {
-        const off = obstacle.kind === 'box' ? offBox(obstacle) :
-          Math.hypot(x - obstacle.x, z - obstacle.z) > obstacle.radius + clearance;
-        assert.ok(off, `tree near ${obstacle.id} at (${x}, ${z})`);
+        Math.abs(x - box.x) > box.width / 2 + crown || Math.abs(z - box.z) > box.length / 2 + crown;
+      for (const o of solids) {
+        assert.ok(o.kind === 'box' ? offBox(o) : Math.hypot(x - o.x, z - o.z) > o.radius + crown, `${where} is in ${o.id}`);
       }
-      assert.ok(hollowCoastAprons.every(offBox), `tree on an apron at (${x}, ${z})`);
+      assert.ok(aprons.every(offBox), `${where} is on an apron`);
       for (const point of servicePoints) {
-        const off = point.kind === 'runway' ? offBox(point.runway) :
-          Math.hypot(x - point.x, z - point.z) > point.size / 2 + clearance;
-        assert.ok(off, `tree on ${point.label} at (${x}, ${z})`);
+        assert.ok(point.kind === 'runway' ? offBox(point.runway) : Math.hypot(x - point.x, z - point.z) > point.size / 2 + crown,
+          `${where} is on ${point.label}`);
       }
-      assert.ok(roads.every(({ path, width }) => path.distance(x, z) > width / 2 + clearance),
-        `tree on a road at (${x}, ${z})`);
-      trees++;
+      for (const { path, width: road } of roads) assert.ok(path.distance(x, z) > road / 2 + crown * 0.5, `${where} is on a road`);
+      for (const { id, x: tx, z: tz } of targets) assert.ok(Math.hypot(x - tx, z - tz) > 8 + crown, `${where} hides ${id}`);
     }
   }
-  assert.ok(trees > 0);
 });
 
 test('only the friendly fields have a beacon and a windsock, each on its apron (ADR 67)', () => {

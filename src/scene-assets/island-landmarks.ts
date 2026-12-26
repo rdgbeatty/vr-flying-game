@@ -1,10 +1,11 @@
 import {
-  BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PlaneGeometry,
+  BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry,
+  InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry,
 } from '@iwsdk/core';
 import { airstrip } from '../shared/runway.ts';
 import { terrainSeed } from '../shared/terrain/shapes.ts';
 import { islandElevation } from './island-ground.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 export function makeRunwayDetails(paint: MeshBasicMaterial, bulbMaterial: MeshBasicMaterial) {
   const details = new Group();
@@ -90,11 +91,11 @@ export function makeAirfieldVegetation() {
   const treeCount = groves.length * perGrove;
   const trunks = new InstancedMesh(
     new CylinderGeometry(0.15, 0.23, 1, 5),
-    new MeshLambertMaterial({ color: 0x685842 }),
+    new PaintMaterial({ color: 0x685842 }),
     treeCount,
   );
   const crowns = new InstancedMesh(
-    new IcosahedronGeometry(1), new MeshLambertMaterial({ flatShading: true }), treeCount,
+    new IcosahedronGeometry(1), new PaintMaterial({ flatShading: true }), treeCount,
   );
   const darkLeaves = new Color(0x4f734b);
   const paleLeaves = new Color(0x86945a);

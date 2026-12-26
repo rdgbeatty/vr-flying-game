@@ -1,19 +1,20 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial } from '@iwsdk/core';
+import { BoxGeometry, CylinderGeometry, Group, Mesh } from '@iwsdk/core';
 import { box } from './geometry.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
 // The Veteran missions' enemies (ADR 64). TheaterView bakes each into one unlit, vertex-coloured draw, so neighbouring
 // parts take clearly different colours. Vehicles face −z. Each fits its kind's hit volume (`target-hit-volume.ts`)
 // apart from raised barrels. Charcoal and red are the enemy colours, as on North Field.
 
-const charcoal = new MeshLambertMaterial({ color: 0x3f3b39 });
-const plate = new MeshLambertMaterial({ color: 0x6d6a5e });
-const olive = new MeshLambertMaterial({ color: 0x585c3c });
-const sand = new MeshLambertMaterial({ color: 0xa08d63 });
-const red = new MeshLambertMaterial({ color: 0xc23527 });
-const black = new MeshLambertMaterial({ color: 0x1b1b1b });
-const steel = new MeshLambertMaterial({ color: 0x8c9294 });
-const concrete = new MeshLambertMaterial({ color: 0x8b8880 });
-const shadow = new MeshLambertMaterial({ color: 0x55534e });
+const charcoal = new PaintMaterial({ color: 0x3f3b39 });
+const plate = new PaintMaterial({ color: 0x6d6a5e });
+const olive = new PaintMaterial({ color: 0x585c3c });
+const sand = new PaintMaterial({ color: 0xa08d63 });
+const red = new PaintMaterial({ color: 0xc23527 });
+const black = new PaintMaterial({ color: 0x1b1b1b });
+const steel = new PaintMaterial({ color: 0x8c9294 });
+const concrete = new PaintMaterial({ color: 0x8b8880 });
+const shadow = new PaintMaterial({ color: 0x55534e });
 
 const wheel = new CylinderGeometry(0.95, 0.95, 0.7, 9).rotateZ(Math.PI / 2);
 function wheels(parent: Group, half: number, rows: readonly number[]) {

@@ -1,6 +1,4 @@
-import {
-  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, MeshLambertMaterial, Shape, SphereGeometry,
-} from '@iwsdk/core';
+import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, SphereGeometry } from '@iwsdk/core';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { pilotGun } from './geometry.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
@@ -8,16 +6,17 @@ import {
   bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
   type Eye,
 } from './cabin.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
 
-const paint = new MeshLambertMaterial({ color: 0x626951 });
-const trim = new MeshLambertMaterial({ color: 0xbdb18c });
-const glass = new MeshLambertMaterial({ color: 0x779da4 });
-const dark = new MeshLambertMaterial({ color: 0x3a4242 });
-const amber = new MeshLambertMaterial({ color: 0xc6794a });
-const silver = new MeshLambertMaterial({ color: 0xafada2 });
+const paint = new PaintMaterial({ color: 0x626951 });
+const trim = new PaintMaterial({ color: 0xbdb18c });
+const glass = new PaintMaterial({ color: 0x779da4 });
+const dark = new PaintMaterial({ color: 0x3a4242 });
+const amber = new PaintMaterial({ color: 0xc6794a });
+const silver = new PaintMaterial({ color: 0xafada2 });
 const sphere = new SphereGeometry(1, 16, 10);
 
-function ellipsoid(parent: Group, name: string, surface: MeshLambertMaterial,
+function ellipsoid(parent: Group, name: string, surface: PaintMaterial,
   scale: [number, number, number], position: [number, number, number]) {
   const mesh = new Mesh(sphere, surface);
   mesh.name = name;
