@@ -51,8 +51,8 @@ export class AircraftView {
   /** Wheels that come down to take off and land, and how far up they are, from 0 to 1. */
   private readonly gear?: Object3D;
   private raised = 0;
-  /** Called once, when the aircraft first flies. */
-  appears?: () => void;
+  /** Shades the corners. Called once, in the briefing or when the aircraft first flies. */
+  shade?: () => void;
   private gearAt = 0;
 
   constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
@@ -94,17 +94,28 @@ export class AircraftView {
     }
   }
 
-  /** What stands round a seat inside this aircraft: it shades the cockpit and takes its shade. */
-  cockpitParts() {
+  /** The inside of the cabin. */
+  cabinParts() {
     const parts: Mesh[] = [];
     this.cabin?.traverse((node) => { if (node instanceof Mesh) parts.push(node); });
+    return parts;
+  }
+
+  /** What stands round a seat inside this aircraft, hull included: it casts the shadows. */
+  cockpitParts() {
+    const parts = this.cabinParts();
     for (const child of this.exterior.children) if (child instanceof Mesh && isAirframePaint(child.material)) parts.push(child);
     return parts;
   }
 
+  /** Work this aircraft needs before it flies. */
+  prepare() {
+    this.shade?.();
+    this.shade = undefined;
+  }
+
   receive(state: AircraftSnapshot, tick: number, now: number) {
-    this.appears?.();
-    this.appears = undefined;
+    this.prepare();
     this.playback.receive(state, tick, now, this.playback.latest?.generation === state.generation);
   }
 
@@ -256,7 +267,7 @@ export async function createAircraftViews(world: World, corners: CornerShade) {
     if (!model) return;
     models.delete(key);
     const parts = outside(model), radius = key.startsWith('bomber') ? 12.4 : key.startsWith('fortress') ? 10.6 : 6;
-    corners.add({ parts, shaded: parts, center: [0, 0, 0], radius, pace: 4 });
+    corners.add({ parts, shaded: parts, center: [0, 0, 0], radius, directions: 64, pace: 4 });
   };
   // Any aircraft can fill any crew position, and each position wears its own livery when the type has several.
   const entries = aircraftSlots.flatMap((id, livery) => archetypes.map((archetype) => ({ id, archetype, livery })));
@@ -277,7 +288,7 @@ export async function createAircraftViews(world: World, corners: CornerShade) {
       }
     }
     const view = new AircraftView(world, spawn, exterior, turret);
-    view.appears = () => shade(modelKey(spawn.archetype, spawn.livery));
+    view.shade = () => shade(modelKey(spawn.archetype, spawn.livery));
     return [viewKey(spawn), view] as const;
   }));
   return new Map(views);

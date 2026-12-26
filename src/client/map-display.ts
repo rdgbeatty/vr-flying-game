@@ -4,7 +4,8 @@ import {
 import type { MapId } from '../shared/maps.ts';
 import { mapLineUpButton, mapScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
 import {
-  bakeRelief, chartLayers, contentsSignature, openSea, distanceLabel, waypointBearing, type ChartLayers, type MapContents,
+  blankRelief, chartLayers, contentsSignature, openSea, distanceLabel, shadeRelief, waypointBearing, type ChartLayers,
+  type MapContents, type Relief,
 } from './map-model.ts';
 import { ViewCheck } from './view-check.ts';
 
@@ -56,18 +57,31 @@ interface Chart {
   minX: number;
   minZ: number;
   metresPerPixel: number;
+  /** The drawing still to do. Until it is done the chart shows open sea. */
+  work?: Generator<void, void>;
 }
 const charts = new Map<MapId, Chart>();
 
-/** One chart per map: the relief, then the roads, towns, water, obstacles and a 1 km grid drawn into it once. */
+/** One chart per map, drawn once by its `work`. */
 function chartFor(id: MapId): Chart {
   const cached = charts.get(id);
   if (cached) return cached;
   const layers = chartLayers(id);
-  const relief = bakeRelief(layers);
+  const relief = blankRelief(layers);
   const image = document.createElement('canvas');
   image.width = image.height = relief.size;
+  const { minX, minZ, metresPerPixel } = relief;
+  const chart: Chart = { layers, image, minX, minZ, metresPerPixel, work: drawChart(image, layers, relief) };
+  charts.set(id, chart);
+  return chart;
+}
+
+/** Draws the relief, then the roads, towns, water, obstacles and a 1 km grid over it. */
+function* drawChart(image: HTMLCanvasElement, layers: ChartLayers, relief: Relief): Generator<void, void> {
   const ink = image.getContext('2d')!;
+  ink.fillStyle = seaInk;
+  ink.fillRect(0, 0, relief.size, relief.size);
+  yield* shadeRelief(relief, layers);
   ink.putImageData(new ImageData(relief.pixels as Uint8ClampedArray<ArrayBuffer>, relief.size, relief.size), 0, 0);
   const { minX, minZ, metresPerPixel } = relief;
   const u = (x: number) => (x - minX) / metresPerPixel;
@@ -104,9 +118,6 @@ function chartFor(id: MapId): Chart {
     ink.lineTo(relief.size, v(line));
     ink.stroke();
   }
-  const chart = { layers, image, minX, minZ, metresPerPixel };
-  charts.set(id, chart);
-  return chart;
 }
 
 export class MapDisplay {
@@ -176,7 +187,7 @@ export class MapDisplay {
     this.screen.position.z = -0.001;
   }
 
-  /** Chooses the chart. The first use of each map shades its terrain, which takes tens of milliseconds. */
+  /** Chooses the chart. The first use of each map leaves `prepare` to draw it. */
   setMap(id: MapId) {
     if (this.chart?.layers.id === id) return;
     this.chart = chartFor(id);
@@ -185,6 +196,19 @@ export class MapDisplay {
     // A new map starts zoomed in on a small island, otherwise at the middle range.
     const { area, radius } = this.chart.layers.bounds;
     this.range = (area ? Math.max(area.east - area.west, area.south - area.north) / 2 : radius) <= 2500 ? 0 : 1;
+  }
+
+  /** Works on the chart until `until` on the `performance.now()` clock. Shading Hollow Coast at once would stop the headset for seconds. */
+  prepare(until: number) {
+    const chart = this.chart;
+    if (!chart?.work) return;
+    while (performance.now() < until) {
+      if (!chart.work.next().done) continue;
+      chart.work = undefined;
+      this.drawAt = 0;
+      this.dirty = true;
+      return;
+    }
   }
 
   receive(contents: MapContents) {

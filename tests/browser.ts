@@ -32,7 +32,7 @@ const browsers = await Promise.all([chromium.launch(softwareGL), chromium.launch
 const contexts = await Promise.all(browsers.map((browser) => browser.newContext({
   viewport: { width: 1050, height: 730 },
   // Keep the layout and pointer coordinates while reducing contention between software renderers.
-  deviceScaleFactor: 0.5,
+  deviceScaleFactor: 0.25,
 })));
 const pages = await Promise.all(contexts.map((context) => context.newPage()));
 await Promise.all(pages.map((page) => page.addInitScript(() => {

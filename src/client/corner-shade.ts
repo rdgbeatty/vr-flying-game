@@ -9,8 +9,6 @@ import { depthOnly } from './own-shadow.ts';
 // on the graphics card: depth pictures from many directions, added up for every corner, then read back into the
 // geometry's `closed` attribute. It runs a few directions a frame, so it never holds a frame up.
 
-const directions = 64;
-const aFrame = 8;
 const picture = 512;
 const width = 256;
 
@@ -21,10 +19,12 @@ export interface ShadeJob {
   readonly shaded: readonly Mesh[];
   readonly center: readonly [number, number, number];
   readonly radius: number;
+  /** How many directions to look from: more is smoother, and slower. */
+  readonly directions: number;
+  /** Directions a frame. */
+  readonly pace: number;
   /** Work in this object's frame: an aircraft in flight. Without it, the parts stand where they are. */
   readonly frame?: Object3D;
-  /** Directions a frame, where fewer than usual will do. */
-  readonly pace?: number;
 }
 
 const gather = new ShaderMaterial({
@@ -164,8 +164,9 @@ export class CornerShade {
         renderer.setRenderTarget(pass.sum);
         renderer.clear();
       }
-      for (let i = 0; i < (pass.job.pace ?? aFrame) && pass.at < directions; i++) this.look(renderer, pass, pass.at++);
-      if (pass.at === directions) {
+      const { directions, pace } = pass.job;
+      for (let i = 0; i < pace && pass.at < directions; i++) this.look(renderer, pass, pass.at++);
+      if (pass.at >= directions) {
         this.finish(renderer, pass);
         this.pass = undefined;
       }
@@ -178,7 +179,7 @@ export class CornerShade {
   }
 
   private look(renderer: WebGLRenderer, pass: Pass, k: number) {
-    const { camera, toward } = this, { center: [x, y, z], radius } = pass.job;
+    const { camera, toward } = this, { center: [x, y, z], radius, directions } = pass.job;
     const up = 1 - 2 * (k + 0.5) / directions, r = Math.sqrt(1 - up * up), angle = k * 2.399963;
     toward.set(Math.cos(angle) * r, up, Math.sin(angle) * r);
     camera.left = camera.bottom = -radius;

@@ -19,6 +19,8 @@ export const hollowCoastNear = 0.08;
 const buildSliceMs = 4;
 /** Behind the loading room, which costs almost nothing to draw, a frame can spend most of its time building. */
 const loadingSliceMs = 9;
+/** A flight waits this long for the painted maps once its terrain is built, then flies over plain ground until they come. */
+const patienceMs = 12_000;
 /** Frames drawn with the terrain shown behind the loading room, so its buffers and textures reach the GPU first. */
 const uploadFrames = 3;
 
@@ -43,6 +45,10 @@ export class MapScenery {
   private readonly woods = new CoastWoods();
   /** Hollow Coast's painted maps and trees: not asked for, on their way, or here (or given up on). */
   private files: 'no' | 'loading' | 'here' = 'no';
+  /** When a flight began to wait for them. */
+  private waitingSince: number | undefined;
+  /** The flight stopped waiting for them. */
+  private plain = false;
   private map: MapId | undefined;
   /** The map drawn now, which is the planned map except for Hollow Coast before it is ready to fly. */
   private shown: MapId | undefined | null = null;
@@ -88,7 +94,13 @@ export class MapScenery {
     if (!map) this.loading.clear();
   }
 
-  private get ready() { return Boolean(this.terrain?.built && this.files === 'here' && this.compiled === 'yes' && this.uploading === 0); }
+  /** Terrain is still being built, which other work on this map's heights should wait for. */
+  get building() { return this.map === 'hollow-coast' && !this.terrain?.built; }
+
+  /** The loading room covers the view. */
+  get covered() { return this.loading.visible; }
+
+  private get ready() { return Boolean(this.terrain?.built && (this.plain || this.files === 'here') && this.compiled === 'yes' && this.uploading === 0); }
 
   private display(map: MapId | undefined) {
     if (map === this.shown) return;
@@ -117,6 +129,7 @@ export class MapScenery {
       // Back in the briefing: the lobby returns to Starter Island, and the next launch reveals the coast again.
       this.display(undefined);
       this.loading.clear();
+      this.waitingSince = undefined;
       return;
     }
     if (!this.ready || this.shown !== 'hollow-coast') {
@@ -138,7 +151,12 @@ export class MapScenery {
     this.loading.show('Loading Hollow Coast');
     this.loading.progress(terrain.progress * 0.7 + (this.files === 'here' ? 0.2 : 0) + (this.compiled === 'yes' ? 0.05 : 0) +
       (this.compiled === 'yes' ? 0.05 * (uploadFrames - this.uploading) / uploadFrames : 0));
-    if (!terrain.built || this.files !== 'here') return;
+    if (!terrain.built) return;
+    if (this.files !== 'here' && !this.plain) {
+      this.waitingSince ??= now;
+      this.plain = now - this.waitingSince > patienceMs;
+      return;
+    }
     if (this.compiled === 'no') {
       // Compile without drawing: the meshes stay hidden until their programs are ready.
       this.compiled = 'running';

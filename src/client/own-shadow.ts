@@ -116,6 +116,13 @@ export class OwnShadow {
     }
   }
 
+  /** Makes an empty picture before the first flight, because the shaders compile again once there is one. */
+  ready(renderer: WebGLRenderer) {
+    if (this.edge === 'off' || ownShadow.map.value) return;
+    this.draw(renderer, [0, 0, 0]);
+    this.clear();
+  }
+
   /** Lights everything: no seat, or a view from outside. */
   clear() {
     // Every place in the world reads the clear texel in the corner.

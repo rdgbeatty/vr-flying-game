@@ -1,6 +1,7 @@
 import { createSystem, Quaternion, Vector3, type Group, type Object3D, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import { ROOM_CODE, type AircraftSnapshot, type Snapshot } from '../shared/protocol.ts';
+import { aircraftSlots } from '../shared/missions/plan.ts';
 import type { CrewPose } from '../shared/crew-pose.ts';
 import { mission, standardMission } from '../shared/missions/catalog.ts';
 import { maps } from '../shared/maps.ts';
@@ -36,6 +37,7 @@ import { GlideStickView } from './glide-stick-view.ts';
 import { lookTime } from '../look/water.ts';
 import { MapScenery } from './map-scenery.ts';
 import { CockpitLight } from './cockpit-light.ts';
+import { FlightPrep } from './flight-prep.ts';
 import { defaultShadows } from './headset-model.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
@@ -159,6 +161,7 @@ class FlightGame {
   private readonly crewmate: CrewFigure;
   private readonly scenery: MapScenery;
   private readonly light: CockpitLight;
+  private readonly prep: FlightPrep;
   /**
    * The gunner's handheld tools ([ADR 63](../../docs/adr/63-gunner-tools.md)): the laser designator, the Seeker and
    * the glide stick. `pointed` names the one whose ray goes out with this frame's input, and `stickHeld` says the
@@ -184,6 +187,8 @@ class FlightGame {
     scope: LaserScope, light: CockpitLight) {
     this.world = world;
     this.light = light;
+    this.prep = new FlightPrep(world, cockpit, light.shadow,
+      (slot, archetype) => views.get(viewKey({ id: aircraftSlots[slot], archetype })));
     this.scope = scope;
     this.laser = laser;
     this.seeker = seeker;
@@ -583,6 +588,10 @@ class FlightGame {
       this.scenery.show(planned.map);
       this.map.setMap(planned.map);
     }
+    if (snapshot.phase === 'briefing') {
+      const chosen = this.session.reservation;
+      this.prep.receive(snapshot.plan, chosen && snapshot.plan.aircraft[aircraftSlots.findIndex((slot) => slot === chosen.aircraftId)]);
+    }
     if (seat) {
       this.mapContents = this.mapModel.update(snapshot, flight?.id, flight?.crew?.designation);
       this.map.receive(this.mapContents);
@@ -731,6 +740,8 @@ class FlightGame {
 
     const { flight, station, definition, capabilities, airfieldWarning } = this.session.seat;
     this.scenery.update(Boolean(flight), now);
+    // The chart reads the same heights the terrain is built from, so it costs little once that is done.
+    if (!this.scenery.building) this.map.prepare(performance.now() + (this.scenery.covered ? 9 : 3));
     const immersive = this.xr.active;
     const monitor = immersive && this.settings.value.glideView === 'monitor';
     const glideRide = this.glideView.update(now, this.localGlide, !monitor, immersive);
@@ -746,6 +757,7 @@ class FlightGame {
       this.cockpit.strike.setGunOnTarget(false);
       this.inputActive = false;
       this.light.update();
+      if (this.session.snapshot?.phase === 'briefing') this.prep.update(immersive);
       if (immersive) {
         this.rig.seatInLobby();
         this.rig.updateXR(this.input, dt, false, undefined);

@@ -4,14 +4,28 @@ import { publicSocketUrl } from '../shared/socket-url.ts';
 
 type Message<T = ClientMessage> = T extends ClientMessage ? Omit<T, 'v'> : never;
 
+/** Hearing nothing for this long means the connection is gone. */
+const SILENCE_MS = 4500;
+/** A gap this long between frames means this page froze, so the server's messages may still be waiting to be read. */
+const FREEZE_MS = 1000;
+/** Time after a freeze to read them. */
+const CATCH_UP_MS = 2000;
+
 export class FlightConnection {
   socket?: WebSocket;
   online = false;
   rtt: number | null = null;
   private nextPing = 0;
   private lastHeard = 0;
+  private lastFrame = 0;
 
-  constructor(private receive: (message: ServerMessage) => void, private changed: (online: boolean) => void) {}
+  private readonly receive: (message: ServerMessage) => void;
+  private readonly changed: (online: boolean) => void;
+
+  constructor(receive: (message: ServerMessage) => void, changed: (online: boolean) => void) {
+    this.receive = receive;
+    this.changed = changed;
+  }
 
   connect() {
     if (this.socket) return;
@@ -47,9 +61,11 @@ export class FlightConnection {
   }
 
   service(now: number) {
+    if (now - this.lastFrame > FREEZE_MS) this.lastHeard = Math.max(this.lastHeard, now - SILENCE_MS + CATCH_UP_MS);
+    this.lastFrame = now;
     const socket = this.socket;
     if (!this.online || !socket) return;
-    if (now - this.lastHeard > 4500) {
+    if (now - this.lastHeard > SILENCE_MS) {
       this.disconnect(socket);
     } else if (now >= this.nextPing) {
       this.nextPing = now + 1000;

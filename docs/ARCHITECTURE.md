@@ -40,13 +40,14 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
 | `visuals.ts`, `strike-view.ts`, `objective-views.ts`, `gun-sight.ts` | Aircraft, targets and effects in the world, plus the convoy and bomber-gate cues and the impact-point gun sight. `StrikeView.receiveEvents()` filters out old events before dispatching effects and audio. |
+| `flight-prep.ts` | Readies the planned aircraft, cockpit and shaders during the briefing, so a launch doesn't stall. |
 | `look-files.ts`, `terrain-view.ts`, `coast-woods.ts`, `map-scenery.ts` | Load the baked maps and draw the land, trees and scenery of the current map. |
 | `dress.ts`, `corner-shade.ts`, `own-shadow.ts`, `cockpit-light.ts` | Paint and merge each cockpit, shade its corners as it loads, and draw the aircraft's own shadow across the seat each frame. |
 | `picture-target.ts` | Textures the world is drawn into: the laser scope, the glide monitor and the lobby pictures. |
 | `audio/` | `flight-audio.ts` interprets flight state and strike events. `mixer.ts` loads the WAVs, smooths loop changes, pans nearby sources and dips the background under alerts ([ADR 86](adr/86-cockpit-audio.md)). |
 | `map-model.ts`, `map-display.ts` | The moving map ([ADR 38](adr/38-cockpit-map.md)): what each snapshot puts on it (pure), and the canvas drawn for the console screen and the desktop overlay. `MapContents.targetsLeft` feeds the cockpit's count. In VR the screen redraws only while in view and changed ([ADR 68](adr/68-pilot-seat-frame-time.md)). |
 | `mission-moments.ts` | Kill, site and completion moments between two snapshots (pure), and the head-fixed banner that shows them ([ADR 65](adr/65-mission-pacing.md)). |
-| `connection.ts` | WebSocket with ping, timeout and reconnect. |
+| `connection.ts` | WebSocket with ping, timeout and reconnect. After the page itself freezes, it allows two seconds to read waiting messages before it counts the server as silent. |
 
 Server messages arrive through `connection.ts` into `ClientSession.receive()`. The session updates its state and emits `changed`, `snapshot`, `joined`, `left`, `cleared` or `rejected`. `FlightGame` reacts, then `render()` refreshes the DOM views and marks the VR menu for redraw. Views call session methods or update a `Store`; they never change another view.
 

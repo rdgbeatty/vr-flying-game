@@ -33,12 +33,12 @@ export class CockpitLight {
       if (craft !== this.craft || cockpit.partsVersion !== this.parts) {
         this.craft = craft;
         this.parts = cockpit.partsVersion;
-        const parts = [...craft.cockpitParts(), ...cockpit.seatParts()];
-        this.shadow.setCasters(parts);
+        const seat = cockpit.seatParts(), parts = [...craft.cabinParts(), ...seat];
+        this.shadow.setCasters([...craft.cockpitParts(), ...seat]);
         this.corners.drop(this.job);
         this.job = {
           parts, shaded: parts.filter((part) => part instanceof Mesh && part.material === interiorMaterial), frame: craft.root,
-          center: [eye[0], eye[1] - 0.3, eye[2]], radius: 3.2,
+          center: [eye[0], eye[1] - 0.3, eye[2]], radius: 3.2, directions: 40, pace: 2,
         };
         this.corners.add(this.job, true);
       }

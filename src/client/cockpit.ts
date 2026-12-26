@@ -237,6 +237,11 @@ export class CockpitView {
     }
     this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
     this.boards = { closed: [closedPanel, switchPanel].map((name) => shell.getObjectByName(name)!), open: [shell.getObjectByName(openPanel)!] };
+    // Only a dressed copy of either panel ever shows.
+    for (const board of [...this.boards.closed, ...this.boards.open]) {
+      board.visible = false;
+      board.userData.dressed = true;
+    }
     shell.add(this.compass);
     this.strike = new StrikePanel(this.root, this.instruments);
     this.left.name = 'Left grip proxy';
@@ -350,17 +355,15 @@ export class CockpitView {
   }
 
   /** Puts the instrument panel, controls and dials in an aircraft's trim. */
-  private wear(archetype: Archetype) {
+  wear(archetype: Archetype) {
     if (archetype === this.trimmed) return;
     this.trimmed = archetype;
     const trim = trims[archetype], open = archetype === 'bulwark';
-    for (const board of this.boards.open) board.visible = open;
-    for (const board of this.boards.closed) board.visible = !open;
     let shell = this.shells.get(archetype);
     if (!shell) {
       const hidden = this.shell.visible;
       this.shell.visible = true;
-      shell = dress(this.shell, trim, { name: 'Panel interior' });
+      shell = dress(this.shell, trim, { name: 'Panel interior', skip: open ? this.boards.closed : this.boards.open });
       this.shell.visible = hidden;
       this.shell.add(shell);
       this.shells.set(archetype, shell);

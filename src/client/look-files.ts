@@ -3,17 +3,26 @@ import { CompressedTexture, TextureLoader, type Texture, type WebGLRenderer } fr
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { coastMaps } from '../look/coast-ground.ts';
 
-// The pictures the look needs (ADR 87), from `public/`. Every load retries, because one lost request on a headset's
-// Wi-Fi would otherwise leave the map unpainted for the whole session.
+// The pictures the look needs (ADR 87), from `public/`. Every load retries, because one lost or stalled request on a
+// headset's Wi-Fi would otherwise leave the map unpainted for the whole session.
 
 const tries = 4;
-async function patiently<T>(load: () => Promise<T>) {
+/** A try that takes longer than this has stalled. */
+const tryMs = 30_000;
+
+/** Runs `load` until it succeeds, and gives up after `tries`. */
+export async function patiently<T>(load: () => Promise<T>, limitMs = tryMs, pauseMs = 600) {
   for (let attempt = 1; ; attempt++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await load();
+      return await Promise.race([load(), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`No answer in ${limitMs / 1000} s`)), limitMs);
+      })]);
     } catch (error) {
       if (attempt === tries) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+      await new Promise((resolve) => setTimeout(resolve, pauseMs * attempt));
+    } finally {
+      clearTimeout(timer);
     }
   }
 }

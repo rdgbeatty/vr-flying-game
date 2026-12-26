@@ -328,21 +328,38 @@ const bands: readonly (readonly [number, number, number, number])[] = [
 ];
 const sunX = -0.5, sunY = 0.7071, sunZ = -0.5;
 
-/**
- * Shades the terrain once: colour by height and a hill shade lit from the north-west, sampled from the height function.
- * At most `maxSize` pixels a side, and never finer than `finest` metres a pixel.
- */
-export function bakeRelief(layers: Pick<ChartLayers, 'extent' | 'seaLevel' | 'heightAt'>, maxSize = 1536, finest = 4): Relief {
+type ReliefLayers = Pick<ChartLayers, 'extent' | 'seaLevel' | 'heightAt'>;
+/** Pixels worked out between pauses. */
+const reliefStep = 128;
+
+/** Shades the terrain once, in one go. */
+export function bakeRelief(layers: ReliefLayers): Relief {
+  const relief = blankRelief(layers), work = shadeRelief(relief, layers);
+  while (!work.next().done);
+  return relief;
+}
+
+/** The relief's size and place, not shaded yet. At most `maxSize` pixels a side, and never finer than `finest` metres a pixel. */
+export function blankRelief(layers: ReliefLayers, maxSize = 1536, finest = 4): Relief {
   const half = layers.extent + 256;
   const size = Math.max(256, Math.min(maxSize, Math.ceil(half * 2 / finest)));
   const metresPerPixel = half * 2 / size;
-  const minX = -half, minZ = -half;
+  return { pixels: new Uint8ClampedArray(size * size * 4), size, metresPerPixel, minX: -half, minZ: -half };
+}
+
+/**
+ * Shades `relief`: colour by height and a hill shade lit from the north-west, sampled from the height function. It pauses
+ * often, so a caller can spread the work over many frames.
+ */
+export function* shadeRelief({ pixels, size, metresPerPixel, minX, minZ }: Relief, layers: ReliefLayers): Generator<void, void> {
   const heights = new Float32Array(size * size);
   for (let row = 0; row < size; row++) {
     const z = minZ + (row + 0.5) * metresPerPixel;
-    for (let col = 0; col < size; col++) heights[row * size + col] = layers.heightAt(minX + (col + 0.5) * metresPerPixel, z);
+    for (let col = 0; col < size; col++) {
+      heights[row * size + col] = layers.heightAt(minX + (col + 0.5) * metresPerPixel, z);
+      if (col % reliefStep === 0) yield;
+    }
   }
-  const pixels = new Uint8ClampedArray(size * size * 4);
   const flat = sunY;
   for (let row = 0; row < size; row++) {
     for (let col = 0; col < size; col++) {
@@ -380,8 +397,8 @@ export function bakeRelief(layers: Pick<ChartLayers, 'extent' | 'seaLevel' | 'he
       pixels[i * 4 + 2] = b;
       pixels[i * 4 + 3] = 255;
     }
+    yield;
   }
-  return { pixels, size, metresPerPixel, minX, minZ };
 }
 
 /**
