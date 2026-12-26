@@ -24,7 +24,7 @@
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | next free | Open |
 | [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark; headset check open |
-| [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Built 26 December (protocol 40); headset check open |
+| [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
