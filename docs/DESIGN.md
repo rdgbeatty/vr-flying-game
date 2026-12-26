@@ -13,6 +13,10 @@ Flight Sandbox is an approachable two-player arcade flight game for Quest 2, Que
 7. **Easy access.** Let friends open a URL and join through a listed game or private invite. Keep hosting at $0 under the project’s hosting rules.
 8. **Comfort and performance.** Favor stable frame timing on Quest 2, comfortable views and controls, and support for mixed headset and desktop crews.
 
+## Look
+
+The players fly for the Hollow Coast Air Patrol, a fictional squadron with bright paint and a gull badge. The world is clean, sunny and easy to read, at one time of day. Each aircraft has its own paint and its own cockpit, with classic round dials. The Trainer is old and worn, and later aircraft look newer. Enemies wear charcoal and red. [ADR 87](adr/87-visual-pass.md)
+
 ## Scope
 
 The game uses arcade flight and weapons. Photorealistic simulation, replicas of real avionics and weapons, detailed fuel and engine management, and realistic startup procedures are outside scope. Distribution stays browser-based, with small rooms and free hosting. Native app packaging, account systems, automatic public matchmaking, and production-scale infrastructure are outside scope.

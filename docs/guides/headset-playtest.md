@@ -56,6 +56,10 @@ The render-stage trace (`ovrgpuprofiler -e`, a Quest Browser restart, then `-t`)
 
 The moving map is the only cockpit display that redraws several times a second. To test what it costs, add `?map=off` to the game's address, for example `https://flight.ryanbeatty.net/?map=off`, before you create or join the room. The map screen stays blank and dark in every pilot seat. Its reports carry `"mapHidden": true`. Use **Line up** on the crew screen, because the map's YES button is hidden too. Fly the same seat and mission with and without the flag, for at least two minutes each, then compare slow frames by `model`. Compare **Fixed foveation** in **Controls and comfort** the same way; each report carries `fixedFoveation`. [ADR 68](../adr/68-pilot-seat-frame-time.md)
 
+### Cockpit shadows
+
+**Cockpit shadows** sits beside **Fixed foveation** on the crew screen's **Performance** page. Add `?shadows=off`, `?shadows=hard` or `?shadows=soft` to the address to set it for one visit, so a timing run doesn't depend on what the headset remembered. Each report carries `cockpitShadows`. A Quest 2 starts with shadows off until it has been measured. [ADR 87](../adr/87-visual-pass.md)
+
 ### Querying Worker logs
 
 In Workers Logs or the Cloudflare Observability API, filter by `$workers.scriptName` equal to `flight-sandbox-api` and select the playtest time window. Look for `headset-timing` events. Each event's report is under `source`. The Worker also logs `room-server-start` when the Durable Object starts. A nonzero `closedRoomSockets` means a restart dropped live rooms. It logs `room-tick-error` when a simulation step throws.

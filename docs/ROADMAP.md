@@ -24,6 +24,7 @@ Phase 10 polishes what the owner's first two-player Theater strike playtest show
 | Headset scene counters | Claude | **Live.** Protocol 32. Draws, triangles, texture uploads, program links and the GPU timer status in headset timing reports. [ADR 74](adr/74-headset-scene-counters.md) |
 | [10.15 Islands as training](phase-10-plan.md#1015-islands-as-training) | Claude, interview | Open. The owner wants the Islands to teach the mechanics and the target kinds before Hollow Coast. 10.9.2 is done, so it is ready for the interview. |
 | [10.16 Gunner stations](phase-10-plan.md#1016-gunner-stations) | Claude, interview and creative | **Laser scope live in the Bulwark, headset check open.** Fittings attached to the aircraft replace the handheld tools: a pull-down laser scope, a Seeker lid on the yoke and a glide bomb console. [ADR 85](adr/85-gunner-stations.md) |
+| [10.17 Visual pass](phase-10-plan.md#1017-visual-pass) | Claude, creative | **Built 26 December, headset check open.** Protocol 40. New landscape, sky, sea, aircraft paint, a cockpit for each aircraft, squadron figures and gloves, lit enemies and effects, and a **Cockpit shadows** setting. [ADR 87](adr/87-visual-pass.md) · [Headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) |
 
 Codex runs one task at a time because of its usage budget. Claude sessions run the interview and creative tasks with the owner, and release finished tasks one at a time. [How to start a task](phase-10-plan.md#starting-a-task) · [Release](phase-10-plan.md#release)
 

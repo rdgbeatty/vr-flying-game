@@ -12,6 +12,8 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `cloudflare/worker.ts` | The Worker and Durable Object that host `RoomServer`. |
 | `src/client/` | The browser client, described below. |
 | `src/scene-assets/`, `src/assets.ts` | Procedural models and their asset manifest. |
+| `src/look/` | The materials, the light they share, aircraft liveries and cockpit trims ([ADR 87](adr/87-visual-pass.md)). |
+| `scripts/bake-coast.ts` | Bakes Hollow Coast's ground, light and trees into `public/coast/`. Run `npm run bake:coast` after changing its terrain, targets or routes. `public/look/` holds the sky, and `public/basis/` the decoder for the baked maps. |
 | `tests/` | Node tests (`*.test.ts`), benchmarks, and the two-browser Playwright regression (`browser.ts`). |
 | [`scripts/quest-probe/`](../scripts/quest-probe/) | [Quest GPU test runbook](guides/quest-probe.md#agent-quick-start). The runner launches the lobby with a light shader, a heavy shader and the light shader again. It matches headset GPU readings to each trial. |
 
@@ -38,6 +40,9 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `immersive-mode.ts`, `frame-timing.ts` | Entering and leaving VR, refresh and resolution, frame timing and headset reports. |
 | `seat-handoff.ts` | Assisted Crew seat changes and the fade to black around them. |
 | `visuals.ts`, `strike-view.ts`, `objective-views.ts`, `gun-sight.ts` | Aircraft, targets and effects in the world, plus the convoy and bomber-gate cues and the impact-point gun sight. `StrikeView.receiveEvents()` filters out old events before dispatching effects and audio. |
+| `look-files.ts`, `terrain-view.ts`, `coast-woods.ts`, `map-scenery.ts` | Load the baked maps and draw the land, trees and scenery of the current map. |
+| `dress.ts`, `corner-shade.ts`, `own-shadow.ts`, `cockpit-light.ts` | Paint and merge each cockpit, shade its corners as it loads, and draw the aircraft's own shadow across the seat each frame. |
+| `picture-target.ts` | Textures the world is drawn into: the laser scope, the glide monitor and the lobby pictures. |
 | `audio/` | `flight-audio.ts` interprets flight state and strike events. `mixer.ts` loads the WAVs, smooths loop changes, pans nearby sources and dips the background under alerts ([ADR 86](adr/86-cockpit-audio.md)). |
 | `map-model.ts`, `map-display.ts` | The moving map ([ADR 38](adr/38-cockpit-map.md)): what each snapshot puts on it (pure), and the canvas drawn for the console screen and the desktop overlay. `MapContents.targetsLeft` feeds the cockpit's count. In VR the screen redraws only while in view and changed ([ADR 68](adr/68-pilot-seat-frame-time.md)). |
 | `mission-moments.ts` | Kill, site and completion moments between two snapshots (pure), and the head-fixed banner that shows them ([ADR 65](adr/65-mission-pacing.md)). |
@@ -65,6 +70,8 @@ For incoming client messages, [readClientMessage](../src/shared/protocol.ts) par
 | Terrain and collision | Start at [`Terrain.heightAt` and `Terrain.segmentBlocked`](../src/shared/terrain/index.ts) and [`stepFlight`](../src/shared/flight.ts) for aircraft contact. Verify in [`terrain.test.ts`](../tests/terrain.test.ts). |
 | Aircraft damage and respawn | Start at [`Room.loseAircraft` and `Room.step`](../src/server/room.ts) for loss and respawn timing, and [`AntiAir`](../src/server/mission-runtime/anti-air.ts) for incoming fire. Verify in [`damage.test.ts`](../tests/damage.test.ts). |
 | Land to rearm and repair | Start at [`stepService`](../src/server/service.ts) and the service points in [`shared/maps.ts`](../src/shared/maps.ts). Verify in [`service.test.ts`](../tests/service.test.ts). Lining up after service follows the rules in [`shared/line-up.ts`](../src/shared/line-up.ts), which `Room.lineUp` and the client's map prompt share. Verify in [`line-up.test.ts`](../tests/line-up.test.ts) ([ADR 61](adr/61-line-up-after-service.md)). |
+| How something looks | Its material in `src/look/`. New models use `PaintMaterial`, or an aircraft's `airframeMaterial`; the renderer has no lights, so Three's own lit materials draw black. Keep lamps, sights and screens on `MeshBasicMaterial`. |
+| Aircraft paint or cockpit trim | [`liveries.ts`](../src/look/liveries.ts) outside, [`trims.ts`](../src/look/trims.ts) inside. |
 | A new aircraft | An entry in `shared/aircraft.ts` with its mounts from `shared/weapons.ts`, an exterior model in `src/scene-assets/` registered in `src/assets.ts`, and its gunner interior in `client/cockpit.ts` if it has a new one. The model groups the parts around the crew as `Cabin shell` and builds a `Cabin` for the seats with `scene-assets/cabin.ts` ([ADR 25](adr/25-airframes-from-the-seat.md)); `tests/airframe.test.ts` checks the eyes, forward views, pilot gun and turret muzzles. Sights and gun timing: [ADR 53](adr/53-gun-sights-on-the-bullet-path.md). |
 | A new weapon | An entry in `shared/weapons.ts`, then mount it on aircraft. |
 | Flight handling | `shared/fixed-wing.ts` or `shared/rotary-wing.ts`, tested in `tests/flight.test.ts` and `tests/rotary.test.ts`. |

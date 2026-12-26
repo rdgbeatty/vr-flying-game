@@ -24,6 +24,7 @@
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | next free | Open |
 | [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark; headset check open |
+| [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Built 26 December (protocol 40); headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -1216,6 +1217,14 @@ The console on the right of the Bulwark nose replaces the glide stick in its cli
 
 The Kestrel and the Portside get the fittings that suit their cabins once the Bulwark's have been flown. The handheld designator and Seeker go then.
 
+## 10.17 Visual pass
+
+**Why.** The owner wanted the game to look finished and to have a look of its own, with VTOL VR and Ultrawings as the bar for quality.
+
+**Done, 26 December.** Three rounds of mockups, then the whole game in one branch: land, sea, sky, six aircraft with a cockpit each, crew figures, enemies, effects and both training islands. Decisions, budgets and the bake are in [ADR 87](adr/87-visual-pass.md).
+
+**Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest), a frame-time measurement on a Quest 2, and the owner's view of the three aircraft that had no mockup.
+
 ## Parallel runs and ports
 
 Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Install dependencies with `npm ci --onnxruntime-node-install-cuda=skip`.
@@ -1238,6 +1247,7 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Insta
 | 10.14 | `p10/handling` | 8484 | 8214 |
 | 10.15 | `p10/islands` | 8485 | 8215 |
 | 10.16 | `p10/gunner-stations` | 8487 | 8217–8219 |
+| 10.17 | `visual/pass` | 8443 | 8195 |
 | 10.9 Codex briefs | `p10/progression-<name>` | 8486 | 8216 |
 | Release | `main` | 8443 | 8081 |
 

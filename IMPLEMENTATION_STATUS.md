@@ -8,6 +8,15 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
+- **Visual pass ([ADR 87](docs/adr/87-visual-pass.md)).** Start in the Bulwark, then fly each other aircraft for a minute.
+  - **Frame rate.** In the Bulwark pilot seat over Hollow Coast, does it hold 72 Hz? Set **Cockpit shadows** to Hard, then Off, and see if it changes. Do the same on a Quest 2, where shadows start off.
+  - **Seats.** The Bulwark's two seats moved. Can you see over the nose and through the footwell window without leaning? Do the yoke, throttle and stick sit where your hands expect them?
+  - **Shadows.** Do the shadow edges look steady while you turn, or do they crawl?
+  - **Gloves.** Do they close on the stick and throttle, and point the right way with your hands free?
+  - **Reading.** Can you read the cream Trainer dials and the black Bulwark ones as easily as before?
+  - **Wheels.** Every aeroplane stands taller. Does the ground come up where you expect on landing?
+  - **Trees.** Do targets, convoys and landing zones stay easy to find? Trees don't stop bullets or aircraft.
+
 - **Cockpit audio ([ADR 86](docs/adr/86-cockpit-audio.md)).** Cruise and change throttle in a Trainer, then hover and fire rockets in a Kestrel. Can the crew talk over the default engine level and distinguish the stall horn, critical damage and Seeker lock during gunfire? Check **Engine & wind** at **Quiet** and **Off**, then open and close the headset system menu.
 
 - **Laser scope in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md)).** Take the Bulwark gunner seat in Crew training, with a pilot who will turn hard.
