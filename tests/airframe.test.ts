@@ -295,6 +295,8 @@ function forwardHits(archetype: Archetype, eye: Vec3, heading: number, step: num
       const hit = hitAt(az, el);
       if (!hit) continue;
       if (allowed(hit.object)) continue;
+      // The glare shield of a single-seat panel hides everything from about 6° down, so the nose may fill that.
+      if (el < -6 && /cowling|Nose|Hull skin/.test(hit.object.name) && ['trainer', 'swift', 'bulwark'].includes(archetype)) continue;
       // A frame may be up to about 4 cm wide at arm's length, about 3.5° across.
       if (frames.test(hit.object.name) && !ring.every(([a, e]) => hitAt(az + a, el + e))) continue;
       blocked.push(`${hit.object.name} at ${az}°, ${el}°`);

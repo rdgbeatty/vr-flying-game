@@ -1,11 +1,17 @@
 import {
-  CapsuleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D, SphereGeometry,
+  BufferGeometry, CapsuleGeometry, Float32BufferAttribute, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Object3D, SphereGeometry,
   TorusGeometry, TubeGeometry, Vector3, CatmullRomCurve3,
 } from '@iwsdk/core';
+import { airframeMaterial, canopyGlass, skin } from '../look/airframe-material.ts';
+import { aircraftDefinitions } from '../shared/aircraft.ts';
+import type { Vec3 } from '../shared/flight-math.ts';
+import { lathe, pipe, Skins } from './airframe.ts';
+import { noseBall } from './bulwark-shape.ts';
+import { cabinMaterials } from './cabin.ts';
 import { box } from './geometry.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
-const skin = new PaintMaterial({ color: 0x687367 });
+const shellPaint = new PaintMaterial({ color: 0x687367 });
 const metal = new PaintMaterial({ color: 0x344741 });
 const steel = new PaintMaterial({ color: 0x4b524a });
 const rubber = new PaintMaterial({ color: 0x242725 });
@@ -19,7 +25,6 @@ const lens = new MeshBasicMaterial({
   color: 0xb3d5ac, transparent: true, opacity: 0.16, depthWrite: false, side: DoubleSide,
 });
 const sphere = new SphereGeometry(1, 20, 12);
-const halfShell = new SphereGeometry(1, 24, 14, 0, Math.PI * 2, Math.PI * 0.70, Math.PI * 0.30);
 
 function oval(parent: Group, name: string, material: PaintMaterial | MeshBasicMaterial,
   scale: [number, number, number], x: number, y: number, z: number, geometry = sphere) {
@@ -31,7 +36,7 @@ function oval(parent: Group, name: string, material: PaintMaterial | MeshBasicMa
   return part;
 }
 
-function rib(parent: Group, name: string, points: [number, number, number][], radius = 0.016) {
+function rib(parent: Group, name: string, points: readonly [number, number, number][], radius = 0.016) {
   const curve = new CatmullRomCurve3(points.map((point) => new Vector3(...point)));
   const part = new Mesh(new TubeGeometry(curve, 16, radius, 5), metal);
   part.name = name;
@@ -54,35 +59,106 @@ function barrels(parent: Group, width = 0.51, y = 0, length = 0.69, start = -0.5
   }
 }
 
-function ball(parent: Group) {
-  oval(parent, 'Glazed ball', glazing, [0.87, 0.80, 0.93], 0, 0.06, -0.10);
-  oval(parent, 'Lower shell', skin, [0.87, 0.795, 0.925], 0, 0.058, -0.10, halfShell);
-  for (const side of [-1, 1]) {
-    rib(parent, 'Curved glazing bow', [[side * 0.55, -0.48, -0.42], [side * 0.61, -0.03, -0.76],
-      [side * 0.56, 0.48, -0.59], [side * 0.40, 0.72, -0.43]], 0.020);
-  }
-  barrels(parent);
-}
-
-/** Origin at the authoritative aim pivot, forward along negative Z. */
+/**
+ * The Bulwark's nose ball after the ERCO bow turret: a glazed ball that tips between two cheeks, which turn with it on a
+ * ring in the hull's lip. Origin at the authoritative aim pivot, the ball's centre, forward along negative Z.
+ */
 export const poweredNose = new Group();
 poweredNose.name = 'Powered nose assembly';
+/** Turns with the guns but does not tip. */
+const cheeks = new Group();
+cheeks.name = 'Turret cheeks';
 const swivel = new Group();
 swivel.name = 'Turret swivel';
-poweredNose.add(swivel);
-// Only the lower half of the collar is solid, so the pilot behind sees over it and through the glazed ball.
-const collarMetal = new PaintMaterial({ color: 0x344741, side: DoubleSide });
-oval(poweredNose, 'Fixed nose collar', collarMetal, [0.94, 0.83, 0.41], 0, 0.02, 0.52,
-  new SphereGeometry(1, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
-for (const side of [-1, 1]) {
-  oval(poweredNose, 'Collar bearing', steel, [0.13, 0.23, 0.24], side * 0.85, -0.12, 0.36);
+poweredNose.add(cheeks, swivel);
+{
+  const radius = noseBall.radius, paint = airframeMaterial('bulwark'), tipping = new Skins(), turning = new Skins();
+  const { gun, muzzle } = { gun: aircraftDefinitions.bulwark.aimMount.muzzleOffset, muzzle: aircraftDefinitions.bulwark.aimMount.muzzle };
+  /** A frame bar on the ball through directions given for 0 to 1. */
+  const bar = (at: (t: number) => Vec3, thickness: number, points = 36, reach = 1.004) => pipe(Array.from({ length: points + 1 }, (_, i): Vec3 => {
+    const p = at(i / points), length = Math.hypot(...p);
+    return [p[0] / length * radius * reach, p[1] / length * radius * reach, p[2] / length * radius * reach];
+  }), thickness, Math.round(points * 1.5), 6);
+  // Solid lower shell with a sill, and the window frame and bows of the glazing.
+  const sill = -0.30, round = Math.sqrt(1 - sill * sill), shellTop = Math.acos(sill);
+  const lower = new SphereGeometry(radius * 1.004, 40, 16, 0, Math.PI * 2, shellTop, Math.PI - shellTop);
+  tipping.add(lower, skin.shell);
+  tipping.add(bar((t) => [Math.cos(t * Math.PI * 2) * round, sill, Math.sin(t * Math.PI * 2) * round], 0.020, 48), skin.frame);
+  const half = 0.30, low = -0.24, high = 0.52;
+  tipping.add(bar((t) => {
+    // A window with rounded corners, projected onto the ball.
+    const angle = t * Math.PI * 2, k = (Math.abs(Math.cos(angle)) ** 5 + Math.abs(Math.sin(angle)) ** 5) ** (-1 / 5);
+    const x = Math.cos(angle) * k * half, y = (low + high) / 2 + Math.sin(angle) * k * (high - low) / 2;
+    return [x, y, -Math.sqrt(1 - x * x - y * y)];
+  }, 0.017, 48), skin.frame);
+  for (const side of [-1, 1]) {
+    tipping.add(bar((t) => [side * (0.30 - 0.04 * Math.sin(t * Math.PI)), Math.sin(0.50 + t * 2), -Math.cos(0.50 + t * 2)], 0.014), skin.frame);
+  }
+  tipping.add(bar((t) => [Math.sin(-1.10 + t * 2.20) * 0.98, Math.cos(-1.10 + t * 2.20) * 0.98, 0.02], 0.014), skin.frame);
+  const rod = (front: number, back: number, length: number) => new CylinderGeometry(front, back, length, 12).rotateX(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    // The gun leaves the ball through a painted blister, then a dark sleeve and barrel.
+    const x = side * gun;
+    tipping.add(sphere, skin.shell, [x, 0, -0.60], [0.135, 0.125, 0.22]);
+    tipping.add(rod(0.066, 0.075, 0.12), skin.dark, [x, 0, -0.82]).add(rod(0.040, 0.044, 0.30), skin.steel, [x, 0, -0.95]);
+    tipping.add(rod(0.026, 0.026, 0.14), skin.dark, [x, 0, -1.10]).add(rod(0.036, 0.032, 0.06), skin.dark, [x, 0, -muzzle + 0.03]);
+    for (let i = 0; i < 4; i++) tipping.add(rod(0.046, 0.046, 0.012), skin.dark, [x, 0, -0.86 - i * 0.055]);
+    const tip = new Object3D();
+    tip.name = 'Muzzle';
+    tip.position.set(x, 0, -muzzle);
+    swivel.add(tip);
+
+    // The cheek: an arch on the ball either side, widening into the turning ring.
+    const rows = 22, columns = 14, top = 0.60, reach = radius + 0.046, positions: number[] = [], index: number[] = [];
+    const front: Vec3[] = [], back: Vec3[] = [];
+    for (let i = 0; i <= rows; i++) {
+      const up = -0.98 + (top + 0.98) * Math.sin(i / rows * Math.PI / 2);
+      const wide = up > 0 ? 0.50 * Math.sqrt(Math.max(0, 1 - (up / top) ** 2)) : 0.50 + 0.36 * up * up;
+      for (let j = 0; j <= columns; j++) {
+        const across = (j / columns * 2 - 1) * wide;
+        const p: Vec3 = [side * Math.cos(up) * Math.cos(across) * reach, Math.sin(up) * reach, Math.cos(up) * Math.sin(across) * reach];
+        positions.push(...p);
+        if (j === 0) front.push(p);
+        if (j === columns) back.unshift(p);
+      }
+    }
+    for (let i = 0; i < rows; i++) for (let j = 0; j < columns; j++) {
+      const a = i * (columns + 1) + j, d = a + columns + 1;
+      index.push(...(side > 0 ? [a, d, a + 1, a + 1, d, d + 1] : [a, a + 1, d, a + 1, d + 1, d]));
+    }
+    const arch = new BufferGeometry();
+    arch.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    arch.setIndex(index);
+    arch.computeVertexNormals();
+    turning.add(arch, skin.cheek);
+    const shrink = (radius + 0.026) / reach;
+    turning.add(pipe([...front, ...back.slice(1)].map(([px, py, pz]): Vec3 => [px * shrink, py * shrink, pz * shrink]), 0.024, 72, 6), skin.cheek);
+    turning.add(new CylinderGeometry(0.075, 0.09, 0.03, 20).rotateZ(-side * Math.PI / 2), skin.cheek, [side * (reach + 0.002), 0, 0]);
+    turning.add(new CylinderGeometry(0.024, 0.027, 0.04, 6).rotateZ(-side * Math.PI / 2), skin.steel, [side * (reach + 0.012), 0, 0]);
+  }
+  turning.add(lathe([[0.40, -0.02], [0.56, 0.0], [0.60, 0.04], [0.575, 0.10], [0.53, 0.12]], 40, 12).rotateX(-Math.PI / 2), skin.cheek, [0, -0.72, 0]);
+  // The gunner's seat, seen from the pilot's footwell window. Gunners see their own.
+  const seat = new Mesh(new CapsuleGeometry(0.15, 0.16, 5, 14).scale(1.25, 1, 0.34), cabinMaterials.upholstery);
+  seat.name = 'Seat back';
+  seat.position.set(0, -0.18, 0.72);
+  const cushion = new Mesh(new CapsuleGeometry(0.16, 0.12, 4, 12).rotateZ(Math.PI / 2).scale(1, 0.25, 1), cabinMaterials.upholstery);
+  cushion.name = 'Seat cushion';
+  cushion.position.set(0, -0.40, 0.50);
+  const lining = new Mesh(new SphereGeometry(radius * 0.985, 36, 14, 0, Math.PI * 2, shellTop, Math.PI - shellTop), cabinMaterials.lining);
+  lining.name = 'Shell lining';
+  const glass = new Mesh(new SphereGeometry(radius, 32, 24), canopyGlass);
+  glass.name = 'Glazed ball';
+  glass.renderOrder = 6;
+  swivel.add(tipping.mesh('Ball frame and guns', paint), lining, glass);
+  cheeks.add(turning.mesh('Cheeks and ring', paint), seat, cushion);
 }
-ball(swivel);
 
 /** Cockpit origin is the seated eye. */
 export const poweredNoseInterior = new Group();
 poweredNoseInterior.name = 'Powered nose interior';
-oval(poweredNoseInterior, 'Clear observation bubble', glazing, [0.87, 0.87, 0.93], 0, -0.17, -0.22);
+const [, gunnerEye] = aircraftDefinitions.bulwark.stations;
+const ballAt = noseBall.center.map((value, axis) => value - gunnerEye.eye[axis]) as Vec3;
+oval(poweredNoseInterior, 'Clear observation bubble', glazing, [noseBall.radius, noseBall.radius, noseBall.radius], ...ballAt);
 const lowerCage = new Group();
 lowerCage.name = 'Moving lower cage';
 poweredNoseInterior.add(lowerCage);
@@ -92,15 +168,18 @@ poweredNoseInterior.add(pivot);
 barrels(pivot);
 
 for (const side of [-1, 1]) {
-  rib(poweredNoseInterior, 'Slender canopy bow', [[side * 0.57, -0.65, -0.49], [side * 0.68, -0.22, -0.81],
-    [side * 0.62, 0.35, -0.69], [side * 0.46, 0.59, -0.49], [side * 0.37, 0.63, 0.35]]);
-  rib(lowerCage, 'Lower moving sill', [[side * 0.63, -0.69, 0.12], [side * 0.68, -0.66, -0.45],
-    [side * 0.47, -0.73, -0.83]], 0.035);
-  oval(poweredNoseInterior, 'Side bearing housing', metal, [0.17, 0.16, 0.23], side * 0.62, -0.49, -0.43);
+  // Bows on the ball, well to either side of the forward view.
+  rib(poweredNoseInterior, 'Slender canopy bow', Array.from({ length: 9 }, (_, i): [number, number, number] => {
+    const up = -0.45 + i / 8 * 2.6, x = side * 0.62, k = Math.sqrt(1 - x * x) * 0.985 * noseBall.radius;
+    return [ballAt[0] + x * noseBall.radius, ballAt[1] + Math.sin(up) * k, ballAt[2] - Math.cos(up) * k];
+  }));
+  rib(lowerCage, 'Lower moving sill', [[side * 0.60, -0.72, 0.02], [side * 0.68, -0.69, -0.45],
+    [side * 0.44, -0.72, -0.86]], 0.035);
+  oval(poweredNoseInterior, 'Side bearing housing', metal, [0.10, 0.15, 0.20], side * 0.70, ballAt[1], ballAt[2]);
 }
 const hatch = new Mesh(new TorusGeometry(0.68, 0.028, 6, 28), metal);
 hatch.name = 'Rear entry ring';
-hatch.position.set(0, -0.20, 0.43);
+hatch.position.set(0, -0.22, 0.26);
 poweredNoseInterior.add(hatch);
 oval(poweredNoseInterior, 'Padded seatback', fabric, [0.30, 0.46, 0.085], 0, -0.37, 0.29);
 oval(poweredNoseInterior, 'Seat cushion', fabric, [0.30, 0.07, 0.31], 0, -0.65, 0.04);
@@ -164,7 +243,7 @@ bellyTurret.add(ring);
 const bellySwivel = new Group();
 bellySwivel.name = 'Turret swivel';
 bellyTurret.add(bellySwivel);
-oval(bellySwivel, 'Ball shell', skin, [0.48, 0.48, 0.48], 0, 0, 0);
+oval(bellySwivel, 'Ball shell', shellPaint, [0.48, 0.48, 0.48], 0, 0, 0);
 oval(bellySwivel, 'Armoured window', lens, [0.25, 0.25, 0.06], 0, 0, -0.45);
 oval(bellySwivel, 'Window frame', metal, [0.29, 0.29, 0.04], 0, 0, -0.43);
 // Level with the pivot, so the tips are where the server fires from (`muzzle` 1.25, `muzzleOffset` 0.3).

@@ -192,6 +192,7 @@ async function main() {
       }
       if (device) {
         const before = await targets();
+        await device.wake();
         await device.launch(url);
         const until = Date.now() + 150000;
         while (Date.now() < until) {

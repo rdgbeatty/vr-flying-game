@@ -16,6 +16,8 @@ export interface Hull {
   readonly front: number;
   readonly back: number;
   readonly center: readonly [number, number];
+  /** How far the section's middle stands above `center` at `z`. Level when left out. */
+  rise?(z: number): number;
   /** The section's half-width and half-height at `z`, written to `out`. */
   radii(z: number, out: number[]): number[];
   /** The z for a parameter from 0 (front) to 1 (back). */
@@ -62,12 +64,14 @@ export function profileHull(points: readonly (readonly [number, number])[], heig
 }
 
 const sizes = [0, 0];
+/** The height of a hull section's middle. */
+const middle = (hull: Hull, z: number) => hull.center[1] + (hull.rise?.(z) ?? 0);
 /** Whether a point lies inside the hull. */
 export function insideHull(hull: Hull, p: Vector3, grow = 0) {
   if (p.z < hull.front - grow || p.z > hull.back + grow) return false;
   hull.radii(p.z, sizes);
   const x = (p.x - hull.center[0]) / (sizes[0] + grow);
-  const y = (p.y - hull.center[1]) / (sizes[1] + grow);
+  const y = (p.y - middle(hull, p.z)) / (sizes[1] + grow);
   return x * x + y * y < 1;
 }
 
@@ -75,7 +79,7 @@ function surfacePoint(hull: Hull, u: number, v: number, out: Vector3) {
   const z = hull.at(u);
   hull.radii(z, sizes);
   const phi = v * Math.PI * 2;
-  return out.set(hull.center[0] + sizes[0] * Math.cos(phi), hull.center[1] + sizes[1] * Math.sin(phi), z);
+  return out.set(hull.center[0] + sizes[0] * Math.cos(phi), middle(hull, z) + sizes[1] * Math.sin(phi), z);
 }
 
 const ahead = [0, 0];
@@ -211,14 +215,32 @@ export function hullSkin(hull: Hull, cut: (p: Vector3) => boolean, rows: number,
   return { skin: geometry(skin, skinNormals), rim: geometry(rim, rimNormals) };
 }
 
-function append(target: number[], values: ArrayLike<number>) {
-  for (let i = 0; i < values.length; i++) target.push(values[i]);
-}
-
 function geometry(positions: number[], normals: number[]) {
   const result = new BufferGeometry();
   result.setAttribute('position', new Float32BufferAttribute(positions, 3));
   result.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  return result;
+}
+
+/** Joins non-indexed geometries into one. An attribute some of them lack reads as zero there. */
+export function joinGeometry(parts: readonly BufferGeometry[]) {
+  const sizes = new Map<string, number>();
+  let corners = 0;
+  for (const part of parts) {
+    corners += part.getAttribute('position').count;
+    for (const [name, attribute] of Object.entries(part.attributes)) sizes.set(name, attribute.itemSize);
+  }
+  const result = new BufferGeometry();
+  for (const [name, size] of sizes) {
+    const joined = new Float32Array(corners * size);
+    let at = 0;
+    for (const part of parts) {
+      const values = part.attributes[name] as Float32BufferAttribute | undefined;
+      if (values) joined.set(values.array, at);
+      at += part.getAttribute('position').count * size;
+    }
+    result.setAttribute(name, new Float32BufferAttribute(joined, size));
+  }
   return result;
 }
 
@@ -231,11 +253,12 @@ export const cabinMaterials = {
   upholstery: new PaintMaterial({ color: 0x4d6664 }),
   stitching: new PaintMaterial({ color: 0x718783 }),
   metal: new PaintMaterial({ color: 0x919690 }),
+  rubber: new PaintMaterial({ color: 0x192329 }),
 };
 const materialNames = new Map<Material, string>([
   [cabinMaterials.structure, 'Cabin structure'], [cabinMaterials.frame, 'Cabin frames'],
   [cabinMaterials.floor, 'Cabin floor'], [cabinMaterials.upholstery, 'Seat upholstery'],
-  [cabinMaterials.stitching, 'Seat stitching'], [cabinMaterials.metal, 'Cabin fittings'],
+  [cabinMaterials.stitching, 'Seat stitching'], [cabinMaterials.metal, 'Cabin fittings'], [cabinMaterials.rubber, 'Cabin padding'],
 ]);
 
 const placement = new Matrix4();
@@ -286,20 +309,34 @@ export class Kit {
     return this;
   }
 
-  build(parent: Group) {
+  /** Adds the parts to `parent`, one mesh a material. `cut` drops the triangles whose middle it holds for. */
+  build(parent: Group, cut?: (p: Vector3) => boolean) {
     for (const [material, list] of this.parts) {
-      const positions: number[] = [];
-      const normals: number[] = [];
-      for (const part of list) {
-        append(positions, part.getAttribute('position').array);
-        append(normals, part.getAttribute('normal').array);
-      }
-      const mesh = new Mesh(geometry(positions, normals), material);
+      let whole = joinGeometry(list);
+      if (cut) whole = withoutTriangles(whole, cut);
+      const mesh = new Mesh(whole, material);
       mesh.name = materialNames.get(material) ?? 'Cabin part';
       parent.add(mesh);
     }
     return parent;
   }
+}
+
+/** A copy of a non-indexed geometry without the triangles whose middle `cut` holds for. */
+export function withoutTriangles(from: BufferGeometry, cut: (p: Vector3) => boolean) {
+  const place = from.getAttribute('position'), kept: number[] = [], middle = new Vector3(), corner = new Vector3();
+  for (let i = 0; i < place.count; i += 3) {
+    middle.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) middle.add(corner.fromBufferAttribute(place, i + k));
+    if (!cut(middle.divideScalar(3))) kept.push(i, i + 1, i + 2);
+  }
+  const result = new BufferGeometry();
+  for (const [name, { array, itemSize }] of Object.entries(from.attributes)) {
+    const values = new Float32Array(kept.length * itemSize);
+    kept.forEach((index, at) => { for (let k = 0; k < itemSize; k++) values[at * itemSize + k] = array[index * itemSize + k]; });
+    result.setAttribute(name, new Float32BufferAttribute(values, itemSize));
+  }
+  return result;
 }
 
 /** A tube through aircraft-local points. */
@@ -317,7 +354,7 @@ export function sectionPoints(hull: Hull, z: number, from: number, to: number, i
   const [rx, ry] = [sizes[0] - inset, sizes[1] - inset];
   for (let i = 0; i <= count; i++) {
     const phi = (from + (to - from) * i / count) * Math.PI / 180;
-    points.push([hull.center[0] + rx * Math.cos(phi), hull.center[1] + ry * Math.sin(phi), z]);
+    points.push([hull.center[0] + rx * Math.cos(phi), middle(hull, z) + ry * Math.sin(phi), z]);
   }
   return points;
 }
@@ -333,13 +370,13 @@ export function bulkhead(hull: Hull, z: number, top = Infinity, inset = 0.02) {
   for (let i = 0; i <= count; i++) {
     const phi = Math.PI * 2 * i / count;
     const x = rx * Math.cos(phi);
-    const y = Math.min(ry * Math.sin(phi), top - hull.center[1]);
+    const y = Math.min(ry * Math.sin(phi), top - middle(hull, z));
     if (!started) shape.moveTo(x, y);
     else shape.lineTo(x, y);
     started = true;
   }
   const result = new ShapeGeometry(shape, 1);
-  result.translate(hull.center[0], hull.center[1], z);
+  result.translate(hull.center[0], middle(hull, z), z);
   return result;
 }
 
@@ -352,9 +389,12 @@ export function cabinShell(model: Group, ...parts: Mesh[]) {
   return shell;
 }
 
-/** The `Cabin` group: the cut skin seen from inside and out, its rims, and the kit. Hidden until a crew boards. */
+/**
+ * The `Cabin` group: the cut skin seen from inside and out, its rims, and the kit. Hidden until a crew boards. `bare`
+ * marks places where a cut edge gets no rim.
+ */
 export function cabin(model: Group, hull: Hull, cut: (p: Vector3) => boolean, paint: Material, kit: Kit,
-  rows = 72, columns = 56) {
+  rows = 72, columns = 56, bare?: (p: Vector3) => boolean) {
   const group = new Group();
   group.name = 'Cabin';
   group.visible = false;
@@ -363,7 +403,7 @@ export function cabin(model: Group, hull: Hull, cut: (p: Vector3) => boolean, pa
   outside.name = 'Hull skin';
   const inside = new Mesh(skin, cabinMaterials.lining);
   inside.name = 'Hull lining';
-  const edges = new Mesh(rim, cabinMaterials.frame);
+  const edges = new Mesh(bare ? withoutTriangles(rim, bare) : rim, cabinMaterials.frame);
   edges.name = 'Opening rims';
   group.add(outside, inside, edges);
   kit.build(group);
@@ -441,7 +481,7 @@ export function deck(hull: Hull, y: number, front: number, back: number, inset =
   for (let i = 0; i <= steps; i++) {
     const z = front + (back - front) * i / steps;
     hull.radii(z, sizes);
-    const t = (y - hull.center[1]) / sizes[1];
+    const t = (y - middle(hull, z)) / sizes[1];
     edge.push([Math.max(0.02, sizes[0] * Math.sqrt(Math.max(0, 1 - t * t)) - inset), z]);
   }
   const shape = new Shape();
@@ -471,8 +511,8 @@ export function ribs(kit: Kit, hull: Hull, cut: (p: Vector3) => boolean, zs: num
       const phi = -Math.PI / 2 + Math.PI * 2 * i / count;
       const c = Math.cos(phi);
       const s = Math.sin(phi);
-      skin.set(hull.center[0] + rx * c, hull.center[1] + ry * s, z);
-      const point: Vec3 = [hull.center[0] + (rx - inset) * c, hull.center[1] + (ry - inset) * s, z];
+      skin.set(hull.center[0] + rx * c, middle(hull, z) + ry * s, z);
+      const point: Vec3 = [hull.center[0] + (rx - inset) * c, middle(hull, z) + (ry - inset) * s, z];
       if (cut(skin) || point[1] < floor) flush();
       else run.push(point);
     }
@@ -505,13 +545,7 @@ export function mergeByMaterial(root: Object3D, keep: (node: Object3D) => boolea
   for (const child of [...root.children]) visit(child);
   for (const mesh of merged) mesh.removeFromParent();
   for (const [material, list] of groups) {
-    const positions: number[] = [];
-    const normals: number[] = [];
-    for (const part of list) {
-      append(positions, part.getAttribute('position').array);
-      append(normals, part.getAttribute('normal').array);
-    }
-    const mesh = new Mesh(geometry(positions, normals), material);
+    const mesh = new Mesh(joinGeometry(list), material);
     mesh.name = `Merged ${root.name || 'parts'}`;
     root.add(mesh);
   }

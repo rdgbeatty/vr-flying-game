@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 39;
+export const PROTOCOL_VERSION = 40;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }

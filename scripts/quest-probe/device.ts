@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { parseMetrics, type Metrics } from './measure.ts';
@@ -67,6 +68,16 @@ export async function connect(requested?: string) {
     serial,
     forward: (port: string) => device('reverse', '--no-rebind', 'tcp:' + port, 'tcp:' + port),
     remove: (port: string) => device('reverse', '--remove', 'tcp:' + port),
+    /**
+     * The headset calls itself idle 60 seconds after it wakes or is last moved, and an idle headset never starts VR.
+     * Sleeping and waking it restarts that minute, so a headset on a desk can launch.
+     */
+    async wake() {
+      await device('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
+      await delay(2000);
+      await device('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+      await delay(3000);
+    },
     launch: (url: URL) => device('shell', 'am', 'broadcast',
       '-n', 'com.oculus.vrshell/.ShellControlBroadcastReceiver', '-a', 'com.oculus.vrshell.intent.action.LAUNCH',
       '-d', 'apk://com.oculus.browser', '-e', 'uri', 'ovrweb://vr?uri=' + encodeURIComponent(url.href))

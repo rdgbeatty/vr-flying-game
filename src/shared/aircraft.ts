@@ -168,18 +168,19 @@ export const aircraftDefinitions = {
   trainer,
   bulwark: {
     ...trainer, name: 'Bulwark', health: 120, liveries: ['bulwarkPlane'], stations: [
-      { ...pilot, eye: [0, 1.12, -0.73] },
-      { ...observer, eye: [0, 0.80, -2.84] },
+      // The pilot sits over the footwell window, looking down past the panel to the gunner's glazed ball (ADR 87).
+      { ...pilot, eye: [0, 1.20, -1.55] },
+      { ...observer, eye: [0, 0.30, -2.90] },
     ], crewMounts: crewMounts({ turret: 'nose-turret', glide: 'glide-bomb', laser: 'laser-missile', seeker: 'seeker' }),
     laserLaunch: { position: [0, -1.05, -1.2] },
-    // The nose ball fills the nose, so the pilot's gun sits in a chin fairing below it.
-    weaponMounts: pilotGuns([0, -0.62, -3.75]),
-    // The Trainer's wing with a heavier, slower roll.
-    aerodynamics: { ...trainer.aerodynamics, inertia: [1250, 3500, 2100], maxRollRate: radians(85) },
+    // The nose ball fills the nose, so the pilot's gun sits in the lip of the hull below it.
+    weaponMounts: pilotGuns([0, -0.88, -3.86]),
+    // The Trainer's wing with a heavier, slower roll. Longer legs keep the lip and its gun off the runway.
+    aerodynamics: { ...trainer.aerodynamics, inertia: [1250, 3500, 2100], maxRollRate: radians(85), gearHeight: 1.05 },
     gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },
-    // A chin-style nose ball: ±80° in azimuth, 30° up to 55° down. Everything aft of it is outside its travel.
+    // A glazed nose ball, turning about its own centre: ±80° in azimuth, 30° up to 55° down. Everything aft of it is outside its travel.
     aimMount: {
-      position: [0, 0.44, -3.20], yawLimit: radians(80), pitchCenter: radians(-12.5), pitchLimit: radians(42.5),
+      position: [0, 0.06, -3.32], yawLimit: radians(80), pitchCenter: radians(-12.5), pitchLimit: radians(42.5),
       muzzle: 1.18, muzzleOffset: 0.51,
     },
   },
@@ -243,7 +244,8 @@ export const aircraftDefinitions = {
   },
   swift: {
     ...trainer, name: 'Swift', liveries: ['swiftPlane'], bankLimit: radians(36), stations: [{ ...pilot, eye: [0, 0.95, -0.75] }],
-    weaponMounts: pilotGuns([0, 0, -4.23], 'repeater'),
+    // Under the lower lip of the nose intake.
+    weaponMounts: pilotGuns([0, -0.405, -4.13], 'repeater'),
     aerodynamics: {
       ...trainer.aerodynamics, mass: 1050, wingArea: 14, chord: 1.65, span: 8.5,
       inertia: [1320, 2050, 1500], maxRollRate: radians(150), maxThrust: 4700, cruiseSpeed: 130 / KNOTS_PER_MPS,

@@ -1,5 +1,5 @@
 import {
-  CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, Shape, TorusGeometry,
+  BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, Shape, TorusGeometry,
   TubeGeometry, Vector3,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
@@ -108,10 +108,11 @@ const seatTube = (points: Vec3[], radius: number, segments = 18) =>
 
 /**
  * The single-seat cockpit tub, windscreen frame and seat, in the seat's frame with the eye at the origin.
- * The Trainer, the Swift and the Bulwark pilot share it; each airframe adds its own hull and bulkhead.
+ * The Trainer, the Swift and the Bulwark pilot share it; each airframe adds its own hull and bulkhead. With `window`, the
+ * floor between the pilot's feet is open to the crew below.
  */
-export function fighterCockpit(kit: Kit, eye: Eye) {
-  const { structure, frame, floor, upholstery: cushion, stitching, metal: fitting } = cabinMaterials;
+export function fighterCockpit(kit: Kit, eye: Eye, window = false) {
+  const { structure, frame, floor, upholstery: cushion, stitching, metal: fitting, rubber } = cabinMaterials;
   const arch = (scale: number, offset: number): Vec3[] => [
     [-0.71, -0.33, -1.01], [-0.68, 0.10, -0.99], [-0.50, 0.44, -0.89],
     [-0.27, 0.56, -0.79], [0, 0.59, -0.76], [0.27, 0.56, -0.79],
@@ -144,7 +145,18 @@ export function fighterCockpit(kit: Kit, eye: Eye) {
       [side * 0.551, -0.468, -0.20], [side * 0.615, -0.485, -0.13],
     ], 0.016, 12), fitting);
   }
-  kit.seat(eye, extruded(roundedRectangle(1.13, 1.40, 0.17), 0.035, 0.02), floor, [0, -0.74, -0.30], [-Math.PI / 2, 0, 0]);
+  if (window) {
+    kit.seat(eye, new BoxGeometry(1.13, 0.04, 0.92), floor, [0, -0.75, -0.06]);
+    for (const side of [-1, 1]) {
+      kit.seat(eye, new BoxGeometry(0.21, 0.04, 0.62), floor, [side * 0.46, -0.75, -0.83]);
+      kit.seat(eye, new BoxGeometry(0.13, 0.17, 0.025), fitting, [side * 0.44, -0.62, -0.98]);
+      kit.seat(eye, seatTube([[side * 0.44, -0.74, -0.90], [side * 0.44, -0.64, -1.0]], 0.014, 4), fitting);
+    }
+    kit.seat(eye, seatTube([[-0.355, -0.735, -1.12], [-0.355, -0.735, -0.66], [-0.30, -0.735, -0.54], [0, -0.735, -0.515],
+      [0.30, -0.735, -0.54], [0.355, -0.735, -0.66], [0.355, -0.735, -1.12]], 0.026, 48), rubber);
+  } else {
+    kit.seat(eye, extruded(roundedRectangle(1.13, 1.40, 0.17), 0.035, 0.02), floor, [0, -0.74, -0.30], [-Math.PI / 2, 0, 0]);
+  }
   kit.seat(eye, extruded(roundedRectangle(0.52, 0.60, 0.12), 0.06, 0.038), cushion, [0, -0.66, 0.08], [-Math.PI / 2, 0, 0]);
   kit.seat(eye, extruded(roundedRectangle(0.48, 0.76, 0.12), 0.06, 0.036), cushion, [0, -0.18, 0.42], [-0.12, Math.PI, 0]);
   kit.seat(eye, extruded(roundedRectangle(0.30, 0.18, 0.07), 0.07, 0.03), cushion, [0, 0.30, 0.37], [-0.12, Math.PI, 0]);

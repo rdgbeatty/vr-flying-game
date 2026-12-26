@@ -31,6 +31,8 @@ export class AircraftView {
   private readonly maxHealth: number;
   private marker?: Group;
   private swivel?: Group;
+  /** The parts of a turret that turn with it but do not tip. */
+  private cheeks?: Object3D;
   private rotor?: Group;
   private readonly powered: boolean;
   /** The exterior parts that enclose the crew, hidden from inside, and the cabin drawn in their place. */
@@ -66,6 +68,7 @@ export class AircraftView {
       this.mount.add(this.marker);
       if (turret) {
         this.swivel = turret.getObjectByName('Turret swivel') as Group;
+        this.cheeks = turret.getObjectByName('Turret cheeks');
         this.mount.add(turret);
         turret.visible = false;
       }
@@ -148,6 +151,7 @@ export class AircraftView {
 
   aim(yaw: number, pitch: number) {
     this.swivel?.rotation.set(pitch, -yaw, 0, 'YXZ');
+    this.cheeks?.rotation.set(0, -yaw, 0);
     this.marker?.rotation.set(pitch, -yaw, 0, 'YXZ');
   }
 
@@ -175,8 +179,10 @@ export async function createAircraftViews(world: World) {
     const turret = definition.gunner ? await world.assets.instantiate<Group>(definition.gunner.turret) : undefined;
     const swivel = turret?.getObjectByName('Turret swivel');
     if (turret && swivel) {
-      mergeByMaterial(turret, (node) => node === swivel);
+      const cheeks = turret.getObjectByName('Turret cheeks');
+      mergeByMaterial(turret, (node) => node === swivel || node === cheeks);
       mergeByMaterial(swivel);
+      if (cheeks) mergeByMaterial(cheeks);
     }
     return [viewKey(spawn), new AircraftView(world, spawn, exterior, turret)] as const;
   }));
