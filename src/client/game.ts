@@ -42,7 +42,7 @@ import { defaultShadows } from './headset-model.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
 import { MapDisplay } from './map-display.ts';
-import { MapModel, type MapContents } from './map-model.ts';
+import { controlNames, MapModel, type MapContents } from './map-model.ts';
 import { CockpitInput } from './input.ts';
 import { DesktopLobby } from './lobby/desktop-lobby.ts';
 import { ImmersiveLobby } from './lobby/immersive-lobby.ts';
@@ -593,7 +593,8 @@ class FlightGame {
       this.prep.receive(snapshot.plan, chosen && snapshot.plan.aircraft[aircraftSlots.findIndex((slot) => slot === chosen.aircraftId)]);
     }
     if (seat) {
-      this.mapContents = this.mapModel.update(snapshot, flight?.id, flight?.crew?.designation);
+      this.mapContents = this.mapModel.update(snapshot, flight?.id, flight?.crew?.designation,
+        controlNames(this.xr.active, this.settings.value.mirror));
       this.map.receive(this.mapContents);
     } else this.mapContents = undefined;
     this.sight.setTargetsLeft(this.mapContents?.targetsLeft);

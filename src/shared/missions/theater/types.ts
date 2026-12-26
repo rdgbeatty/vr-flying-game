@@ -60,6 +60,11 @@ export interface Zone { center: Vec3; radius: number }
 export interface Stage {
   text: string;
   hud?: string;
+  /**
+   * How to fly this step, on the pilot's glare shield in place of `hud` and the tracked site's line (ADR 89).
+   * `{rudder}` and `{bomb}` become the controls that do it.
+   */
+  tip?: string;
   tally?: StageTally;
   waypoints: Waypoint[];
   /** While these sites have live objective units, guide each aircraft to the closest one. */

@@ -311,7 +311,7 @@ test('after a completed mission the host\'s debrief offers Fly next first and se
   const room = new Room(code, { mode: 'arcade' });
   room.join('host');
   room.join('guest');
-  room.setProfile('host', 'host', { balance: 0, owned: ['bulwark'], cleared: { starter: 60, strike: 90, crew: 80 } });
+  room.setProfile('host', 'host', { balance: 0, owned: ['bulwark'], cleared: { 'bomb-or-rearm': 90 } });
   room.setProfile('guest', 'guest', { balance: 0, owned: [], cleared: {} });
   room.handle('host', { v, type: 'plan', plan: { mission: 'theater-strike', aircraft: ['bulwark'] } }, 0);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
@@ -724,8 +724,8 @@ test('VR settings toggle riding the turret and levelling the horizon separately'
 test('the host picks a mission, then any compatible aircraft, then a seat', () => {
   const room = new Room(code, { mode: 'arcade' });
   room.join('host');
-  room.setProfile('host', 'p', { balance: 0, owned: ['bulwark'], cleared: { starter: 50.4 } });
-  const { menu, view, sent } = lobby(room, 'host', ['bulwark'], 'vr', { starter: 50.4 });
+  room.setProfile('host', 'p', { balance: 0, owned: ['bulwark'], cleared: { 'first-strike': 50.4 } });
+  const { menu, view, sent } = lobby(room, 'host', ['bulwark'], 'vr', { 'first-strike': 50.4 });
   const hub = view();
   assert.deepEqual(tiles(hub).map(({ id }) => id), ['mission', 'aircraft', 'launch', 'hangar', 'settings', 'invite', 'leave']);
   assert.ok(tile(hub, 'launch')!.run, 'a solo host just launches');
@@ -734,33 +734,32 @@ test('the host picks a mission, then any compatible aircraft, then a seat', () =
   let page = view();
   assert.deepEqual(tiles(page).map(({ id }) => id), ['place-islands', 'place-hollow-coast', 'done'], 'one card per place');
   assert.equal(tile(page, 'place-islands')!.selected, true, 'the place that holds the selected mission');
-  assert.equal(tile(page, 'place-islands')!.badge, 'Selected · Training strike');
-  assert.equal(tile(page, 'place-islands')!.detail, 'Starter Island and Outer Island · 1 of 8 completed');
+  assert.equal(tile(page, 'place-islands')!.badge, 'Selected · First strike');
+  assert.equal(tile(page, 'place-islands')!.detail, 'Starter Island and Outer Island · 1 of 9 completed');
   assert.equal(tile(page, 'place-hollow-coast')!.run, undefined);
-  assert.equal(tile(page, 'place-hollow-coast')!.detail, 'Complete Island strike and Crew training to open', 'a locked place says what opens it');
+  assert.equal(tile(page, 'place-hollow-coast')!.detail, 'Complete Bomb, gun or rearm to open', 'a locked place says what opens it');
   tile(page, 'place-islands')!.run!();
   page = view();
   assert.equal(page.title, 'Islands');
   assert.deepEqual(page.sections.map(({ heading, tiles: row }) => [heading, row.map(({ id }) => id)]), [
-    ['Start here', ['starter']],
-    ['Island strike branch', ['strike', 'rotor-strike', 'outer-strike']],
-    ['Crew training branch', ['crew', 'escort', 'defense', 'endless']],
-  ], 'missions in tree order, one row per branch');
-  assert.equal(tile(page, 'starter')!.selected, true);
-  assert.equal(tile(page, 'starter')!.badge, '0:50 · 0/3 challenges');
-  assert.equal(tile(page, 'crew')!.badge, 'New · 0/3 challenges');
-  assert.equal(tile(page, 'crew')!.size, 'quarter');
-  assert.equal(tile(page, 'crew')!.detail, 'Clear the range\'s tougher targets');
+    ['Training · fly these in order', ['first-strike', 'line-up', 'time-on-target', 'first-bombs', 'first-flak', 'bomb-or-rearm']],
+    ['More on the Islands', ['escort', 'outer-strike', 'rotor-strike']],
+  ], 'the lessons in order, then the rest');
+  assert.equal(tile(page, 'first-strike')!.selected, true);
+  assert.equal(tile(page, 'first-strike')!.badge, '0:50 · 0/2 challenges');
+  assert.equal(tile(page, 'line-up')!.badge, 'New · 0/2 challenges');
+  assert.equal(tile(page, 'line-up')!.size, 'quarter');
+  assert.equal(tile(page, 'line-up')!.detail, 'Line up on a cluster and use the rudder');
   assert.equal(tile(page, 'escort')!.run, undefined);
   assert.equal(tile(page, 'escort')!.size, 'small', 'locked missions are compact previews');
-  assert.equal(tile(page, 'escort')!.detail, 'Complete Crew training to open', 'locked missions say what opens them');
+  assert.equal(tile(page, 'escort')!.detail, 'Complete Bomb, gun or rearm to open', 'locked missions say what opens them');
   assert.equal(tile(page, 'flight'), undefined, 'practice missions stay out of Arcade');
   page.back!();
   assert.equal(menu.place, undefined, 'Back returns to the places');
   assert.equal(menu.page, 'mission');
   tile(view(), 'place-islands')!.run!();
-  tile(view(), 'crew')!.run!();
-  assert.deepEqual(sent.at(-1), { type: 'plan', plan: { mission: 'crew', aircraft: ['trainer'] } }, 'a mission keeps the crew\'s aircraft');
+  tile(view(), 'line-up')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'plan', plan: { mission: 'line-up', aircraft: ['trainer'] } }, 'a mission keeps the crew\'s aircraft');
   assert.equal(menu.page, 'home');
 
   menu.open('aircraft');
@@ -824,10 +823,10 @@ test('the Hangar shop groups items by who owns them, with prices and what the pl
 
 test('a new mission keeps the crew\'s aircraft, or takes the first owned one that can fly it', () => {
   const picked = (aircraft: Archetype, choice: Activity, own: Item[], crew = own) =>
-    withMission({ mission: 'starter', aircraft: [aircraft] }, choice, 'arcade', own, crew).aircraft;
-  assert.deepEqual(picked('bulwark', 'strike', ['bulwark']), ['bulwark']);
-  assert.deepEqual(picked('bulwark', 'strike', [], ['bulwark']), ['bulwark'], 'a crewmate\'s aircraft stays too');
-  assert.deepEqual(picked('fortress', 'defense', ['gunship', 'bomber']), ['trainer'], 'the free Trainer comes first');
+    withMission({ mission: 'first-strike', aircraft: [aircraft] }, choice, 'arcade', own, crew).aircraft;
+  assert.deepEqual(picked('bulwark', 'line-up', ['bulwark']), ['bulwark']);
+  assert.deepEqual(picked('bulwark', 'line-up', [], ['bulwark']), ['bulwark'], 'a crewmate\'s aircraft stays too');
+  assert.deepEqual(picked('fortress', 'first-bombs', ['gunship', 'bomber']), ['trainer'], 'the free Trainer comes first');
   assert.deepEqual(picked('bulwark', 'supply-run', ['bulwark', 'kestrel']), ['helicopter']);
   assert.deepEqual(picked('trainer', 'supply-run', [], ['kestrel']), ['helicopter'], 'borrowed when the player owns none');
   assert.deepEqual(picked('bulwark', 'supply-run', ['bulwark']), ['bulwark'], 'kept when nothing can fly it');
@@ -836,7 +835,7 @@ test('a new mission keeps the crew\'s aircraft, or takes the first owned one tha
 });
 
 test('a mission no owned aircraft can fly says what it needs', () => {
-  const cleared = { starter: 40, strike: 90, crew: 70, 'rotor-strike': 100 };
+  const cleared = { 'first-strike': 40, 'bomb-or-rearm': 90, 'rotor-strike': 100 };
   const room = new Room(code, { mode: 'arcade' });
   room.join('host');
   room.setProfile('host', 'p', { balance: 0, owned: [], cleared });
@@ -858,7 +857,7 @@ test('a mission no owned aircraft can fly says what it needs', () => {
   room.handle('host', { v, type: 'plan', plan: { mission: 'supply-run', aircraft: ['helicopter'] } }, 0);
   room.leave('guest', 0);
   client.snapshot = room.snapshot();
-  assert.deepEqual(missionRequest(client, 'strike'), { mission: 'strike', aircraft: ['trainer'] },
+  assert.deepEqual(missionRequest(client, 'line-up'), { mission: 'line-up', aircraft: ['trainer'] },
     'the Kestrel leaves with its owner');
 });
 
@@ -867,9 +866,9 @@ test('a guest suggests a mission, brings their own single-seater, and shares a t
   room.join('host');
   room.join('guest');
   room.setProfile('host', 'new', { balance: 0, owned: [], cleared: {} });
-  room.setProfile('guest', 'veteran', { balance: 0, owned: ['gunship', 'swift'], cleared: { starter: 40, crew: 70 } });
+  room.setProfile('guest', 'veteran', { balance: 0, owned: ['gunship', 'swift'], cleared: { 'first-strike': 40, 'bomb-or-rearm': 70 } });
   const host = lobby(room, 'host');
-  const guest = lobby(room, 'guest', ['gunship', 'swift'], 'vr', { starter: 40, crew: 70 });
+  const guest = lobby(room, 'guest', ['gunship', 'swift'], 'vr', { 'first-strike': 40, 'bomb-or-rearm': 70 });
 
   let hub = guest.view();
   assert.equal(tile(hub, 'mission')!.badge, 'Suggest mission');
@@ -884,12 +883,12 @@ test('a guest suggests a mission, brings their own single-seater, and shares a t
   assert.deepEqual(guest.sent.at(-1), { type: 'aircraft', archetype: 'swift' });
 
   guest.menu.open('mission');
-  assert.deepEqual(tiles(guest.view()).filter(({ run }) => run).map(({ id }) => id), ['place-islands', 'done']);
+  assert.deepEqual(tiles(guest.view()).filter(({ run }) => run).map(({ id }) => id), ['place-islands', 'place-hollow-coast', 'done']);
   guest.menu.openPlace('islands');
   const missions = guest.view();
-  assert.deepEqual(tiles(missions).filter(({ run }) => run).map(({ id }) => id), ['starter', 'strike', 'crew', 'escort', 'defense']);
+  assert.deepEqual(tiles(missions).filter(({ run }) => run).map(({ id }) => id), ['first-strike', 'line-up', 'bomb-or-rearm', 'escort']);
   guest.client.snapshot = room.snapshot();
-  assert.equal(missionRequest(guest.client, 'starter'), undefined, 'picking the current mission withdraws a suggestion');
+  assert.equal(missionRequest(guest.client, 'first-strike'), undefined, 'picking the current mission withdraws a suggestion');
   const convoy = missionRequest(guest.client, 'escort')!;
   assert.deepEqual(convoy, { mission: 'escort', aircraft: ['trainer'] }, 'a suggestion keeps the crew\'s aircraft too');
   room.handle('guest', { v, type: 'suggest', plan: convoy }, 0);
@@ -922,11 +921,11 @@ test('a guest suggests a mission, brings their own single-seater, and shares a t
 
   room.leave('guest', 0);
   const alone = room.snapshot();
-  assert.match(alone.issue!, /completed Crew training/);
+  assert.match(alone.issue!, /completed Bomb, gun or rearm/);
   assert.equal(crewReady(alone), false, 'launch waits for a mission this crew can fly');
 });
 
-test('places group every mission, and Hollow Coast opens after Island strike and Crew training', () => {
+test('places group every mission, and Hollow Coast opens after the last lesson', () => {
   assert.deepEqual(activities.filter((id) => !placeBranches(missionPlace(id), activities).some(({ missions }) =>
     missions.includes(id))), [], 'every mission is on its place\'s page');
   assert.deepEqual(placeBranches('hollow-coast', arcadeMissions).map((branch) => [branch.kind, branch.missions]), [
@@ -934,11 +933,12 @@ test('places group every mission, and Hollow Coast opens after Island strike and
       .flatMap((id) => [id, `veteran-${id}`])],
     ['after', ['supply-run', 'veteran-supply-run']],
   ]);
-  assert.deepEqual(placeBranches('islands', activities).at(-1), { kind: 'practice', missions: ['flight', 'range', 'runtime-practice'] });
+  assert.deepEqual(placeBranches('islands', activities).at(-1), { kind: 'practice', 
+    missions: ['flight', 'range', 'strike', 'crew', 'defense', 'endless', 'runtime-practice'] });
 
   const room = new Room(code, { mode: 'arcade' });
   room.join('host');
-  const cleared = { starter: 40, strike: 90, crew: 70, 'theater-strike': 800 };
+  const cleared = { 'bomb-or-rearm': 90, 'theater-strike': 800 };
   room.setProfile('host', 'p', { balance: 0, owned: [], cleared });
   const { menu, view, sent } = lobby(room, 'host', [], 'desktop', cleared);
   menu.open('mission');
@@ -946,11 +946,11 @@ test('places group every mission, and Hollow Coast opens after Island strike and
   tile(view(), 'place-hollow-coast')!.run!();
   const page = view();
   assert.deepEqual(page.sections.map(({ heading }) => heading),
-    ['After Island strike and Crew training', 'After Low-level strike and Crew training']);
+    ['After Bomb, gun or rearm', 'After Low-level strike and Bomb, gun or rearm']);
   assert.equal(tile(page, 'valley-run')!.badge, 'New · 0/3 challenges');
   assert.equal(tile(page, 'veteran-theater-strike')!.badge, 'New · 0/3 challenges', 'a Veteran mission opens after its Standard one');
   assert.equal(tile(page, 'veteran-valley-run')!.detail, 'Complete Valley run to open');
-  assert.equal(tile(page, 'supply-run')!.detail, 'Complete Low-level strike and Crew training to open');
+  assert.equal(tile(page, 'supply-run')!.detail, 'Complete Low-level strike and Bomb, gun or rearm to open');
   tile(page, 'theater-strike')!.run!();
   const plan = sent.at(-1);
   assert.ok(plan?.type === 'plan' && plan.plan.mission === 'theater-strike');

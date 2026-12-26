@@ -127,7 +127,7 @@ test('a round aimed at the lead pip hits a crossing target that a round aimed at
 
 const bulwark = aircraftDefinitions.bulwark;
 const level: Orientation = [0, 0, 0, 1];
-const profile = (...owned: Item[]): Profile => ({ balance: 0, owned, cleared: { starter: 40, strike: 90, crew: 70 } });
+const profile = (...owned: Item[]): Profile => ({ balance: 0, owned, cleared: { 'bomb-or-rearm': 90 } });
 const targetPoint = (index: number): Vec3 => {
   const [x, , z] = rangeTargets[index].position;
   return [x, maps.island.terrain.heightAt(x, z) + 2, z];
@@ -135,14 +135,16 @@ const targetPoint = (index: number): Vec3 => {
 
 /** An Arcade Bulwark crew holding still `distance` metres south of a target on the island, with the gunner's items. */
 function standoff(distance: number, gunnerOwns: Item[], pilotOwns: Item[] = []) {
-  const room = new Room('ABCDE12345', { mode: 'arcade' });
+  // Crew training is archived (ADR 89), so the room begins it without the briefing's checks.
+  const room = new Room('ABCDE12345', { mode: 'arcade', plan: { mission: 'crew', aircraft: ['bulwark'] } });
   room.join('pilot');
   room.join('gunner');
   room.setProfile('pilot', 'p', profile('bulwark', ...pilotOwns));
   room.setProfile('gunner', 'g', profile(...gunnerOwns));
-  assert.equal(room.handle('pilot', { v, type: 'plan', plan: { mission: 'crew' as Activity, aircraft: ['bulwark'] } }, 0), undefined);
-  room.handle('gunner', { v, type: 'ready', ready: true }, 0);
-  assert.equal(room.handle('pilot', { v, type: 'launch' }, 0), undefined);
+  room.begin();
+  for (const [id, seat] of [['pilot', 'blue/pilot'], ['gunner', 'blue/observer']]) {
+    if (!room.snapshot().seats.some(({ occupant }) => occupant === id)) assert.equal(room.handle(id, { v, type: 'claim', seat }, 0), undefined);
+  }
   const now = () => room.tick * STEP * 1000;
   const craft = (room as unknown as { aircraft: Map<string, { state: { position: Vec3; velocity: Vec3; orientation: Orientation } }> })
     .aircraft.get('blue')!;

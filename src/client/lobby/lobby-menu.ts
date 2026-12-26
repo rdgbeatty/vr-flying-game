@@ -14,7 +14,7 @@ import { comfortDetail, comfortRows, comfortStep, soundRows, type CockpitSetting
 import {
   branchHeading, canEndMission, challengeBrief, challengeLines, crewReady, crewItemsSeen, earningsSummary, gameDirectoryStatus, gameFull,
   gameLabel, missionBrief, missionGoal, missionProgress, missionRequest, ownsMission, phaseNames, placeDetail, placeLocked,
-  planTitle, roomTitle, selectedMission,
+  planTitle, purchaseText, roomTitle, selectedMission,
   sharedSummary, statusText, shopItems, shopPages, type ShopPage, suggestionText, walletText,
 } from './lobby-text.ts';
 
@@ -293,10 +293,15 @@ export class LobbyMenu {
   private roomView(status: string): MenuView {
     const { session } = this;
     const snapshot = session.snapshot!;
+    // The weapon the mission teaches is on the pilot's page.
+    const mustBuy = Boolean(session.playerId && snapshot.buyers?.includes(session.playerId));
     const extras: MenuTile[] = [
       ...(snapshot.mode === 'arcade' && snapshot.phase === 'briefing' ?
         [{ id: 'hangar', label: 'Hangar shop', detail: session.profile ? `${session.profile.balance} credits to spend` : undefined,
-          size: 'small' as const, run: () => this.open('hangar') }] : []),
+          size: 'small' as const, primary: mustBuy, run: () => {
+            if (mustBuy) this.shop = 'pilot';
+            this.open('hangar');
+          } }] : []),
       { id: 'settings', label: 'Settings', size: 'small', run: () => this.open('settings') },
       { id: 'invite', label: snapshot.listed ? 'Copy invite link' : `Invite · ${session.code}`, size: 'small',
         run: this.actions.copyInvite },
@@ -307,7 +312,7 @@ export class LobbyMenu {
     const previous = session.lastRun;
     if (previous) this.addCopyStats(extras, previous);
     const notes = [...missionBrief(snapshot.plan),
-      snapshot.mode === 'arcade' ? challengeBrief(session.profile, snapshot.plan.mission) : undefined, sharedSummary(session), suggestionText(session), snapshot.issue,
+      snapshot.mode === 'arcade' ? challengeBrief(session.profile, snapshot.plan.mission) : undefined, sharedSummary(session), suggestionText(session), snapshot.issue, purchaseText(session),
       ...(previous ? runSummaryLines(previous) : [])]
       .filter((line): line is string => Boolean(line));
     return {
@@ -369,7 +374,7 @@ export class LobbyMenu {
       const ready = crewReady(snapshot, session.playerId);
       tiles.push({ id: 'launch', label: 'Launch', primary: true, size: 'hero',
         detail: ready ? (snapshot.players > 1 ? 'Your crewmate is ready' : 'Fly now') :
-          snapshot.issue ? 'Choose a mission this crew can fly' : !seat ? 'Choose a seat first' : 'Waiting for your crewmate',
+          snapshot.issue ? 'Choose a mission this crew can fly' : snapshot.buyers ? 'Hangar shop first' : !seat ? 'Choose a seat first' : 'Waiting for your crewmate',
         run: ready ? () => session.launch() : undefined });
     } else {
       tiles.push({ id: 'ready', label: seat?.ready ? 'Ready ✓' : 'Ready', primary: !seat?.ready, size: 'hero',

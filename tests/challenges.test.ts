@@ -18,14 +18,10 @@ import { challengeBrief, challengeLines, missionProgress } from '../src/client/l
 
 // Challenges (task 10.9.6, [ADR 64](../docs/adr/64-progression-and-economy.md)).
 
-test('every mission that can be completed has two or three challenges, and each names real targets and objectives', () => {
+test('every mission has two or three challenges, and each names real targets and objectives', () => {
   for (const id of arcadeMissions) {
-    const { rewards, targets, theater, objective, endless } = mission(id);
+    const { rewards, targets, theater } = mission(id);
     const list = challenges(rewards);
-    if (endless) {
-      assert.equal(list.length, 0, 'Endless defense never completes');
-      continue;
-    }
     assert.ok(list.length === 2 || list.length === 3, `${id} has ${list.length}`);
     assert.equal(new Set(list.map((entry) => entry.id)).size, list.length, id);
     for (const { rule } of list) {
@@ -35,7 +31,7 @@ test('every mission that can be completed has two or three challenges, and each 
       if (rule.kind === 'objectives') {
         for (const name of rule.ids) assert.equal(theater?.objectives[name], 'secondary', `${id} ${name} is optional`);
       }
-      if (rule.kind === 'protected') assert.ok(theater?.assets || objective === 'defense', id);
+      if (rule.kind === 'protected') assert.ok(theater?.assets, id);
     }
   }
 });
@@ -82,7 +78,7 @@ function fly(id: Activity, archetype: Archetype) {
 }
 
 test('a crash, a reset or a shot-down aircraft loses the no-losses challenge until the next run', () => {
-  const island = fly('strike', 'trainer');
+  const island = fly('line-up', 'trainer');
   island.step(2);
   assert.ok(island.finish().includes('no-crash'));
   const { state } = island.aircraft();
@@ -90,7 +86,7 @@ test('a crash, a reset or a shot-down aircraft loses the no-losses challenge unt
   assert.notEqual(island.aircraft().state, state, 'reset');
   assert.ok(!island.finish().includes('no-crash'), 'a reset counts');
 
-  const crash = fly('strike', 'trainer');
+  const crash = fly('line-up', 'trainer');
   crash.aircraft().state.position[1] = -20;
   crash.step(2);
   assert.ok(!crash.finish().includes('no-crash'), 'a crash counts');
@@ -153,56 +149,50 @@ test('targets, bonus objectives and the health of what the crew defends reach th
   assert.ok(fort.finish().includes('fort'), '80% left is enough');
   objective.damageAsset('fort', 1);
   assert.ok(!fort.finish().includes('fort'));
-
-  const sortie = fly('defense', 'bomber');
-  sortie.step(2);
-  assert.ok(sortie.finish().includes('hull'));
-  sortie.room['strike']!['objective'].enemyHit!(sortie.room['strike']!['host'], 31);
-  assert.ok(!sortie.finish().includes('hull'));
 });
 
 test('a challenge pays once per profile, and a profile saved before challenges keeps everything', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'flight-challenges-'));
   const path = join(dir, 'save.sqlite');
-  const award = (challenge: string): Award => ({ id: `pilot/starter/challenge/${challenge}`, profile: 'pilot', kind: 'challenge', credits: 20,
-    challenge: `starter/${challenge}` });
+  const award = (challenge: string): Award => ({ id: `pilot/line-up/challenge/${challenge}`, profile: 'pilot', kind: 'challenge', credits: 20,
+    challenge: `line-up/${challenge}` });
   try {
     const old = openLocalProfiles(path);
     old.profiles.create('pilot');
-    old.profiles.award([{ id: 'pilot/starter/clear', profile: 'pilot', kind: 'clear', credits: 40, cleared: { mission: 'starter', seconds: 50 } }]);
+    old.profiles.award([{ id: 'pilot/line-up/clear', profile: 'pilot', kind: 'clear', credits: 40, cleared: { mission: 'line-up', seconds: 50 } }]);
     old.close();
     const raw = new DatabaseSync(path);
     raw.exec('DROP TABLE challenges');
     raw.close();
 
     const store = openLocalProfiles(path);
-    assert.deepEqual(store.profiles.get('pilot'), { balance: 40, owned: [], cleared: { starter: 50 } });
+    assert.deepEqual(store.profiles.get('pilot'), { balance: 40, owned: [], cleared: { 'line-up': 50 } });
     assert.equal(store.profiles.award([award('no-crash'), award('time-90')]).paid.length, 2);
     assert.equal(store.profiles.award([award('no-crash')]).paid.length, 0);
     const saved = store.profiles.get('pilot')!;
     assert.equal(saved.balance, 80);
-    assert.deepEqual([...saved.challenges!].sort(), ['starter/no-crash', 'starter/time-90']);
+    assert.deepEqual([...saved.challenges!].sort(), ['line-up/no-crash', 'line-up/time-90']);
     store.close();
   } finally { await rm(dir, { recursive: true }); }
 });
 
 test('the tile counts challenges, the briefing lists them, and the debrief says what each one paid', () => {
-  const profile: Profile = { balance: 0, owned: [], cleared: { starter: 72 }, challenges: ['starter/time-90', 'starter/no-crash'] };
-  assert.equal(missionProgress(profile, 'starter'), '1:12 · 2/3 challenges');
-  assert.equal(missionProgress(profile, 'strike'), 'New · 0/3 challenges');
-  assert.equal(missionProgress(profile, 'theater-strike'), 'Complete Island strike and Crew training to open');
+  const profile: Profile = { balance: 0, owned: [], cleared: { strike: 72, 'outer-strike': 132 }, challenges: ['outer-strike/time-180', 'outer-strike/no-crash'] };
+  assert.equal(missionProgress(profile, 'outer-strike'), '2:12 · 2/3 challenges');
+  assert.equal(missionProgress(profile, 'first-strike'), 'New · 0/2 challenges');
+  assert.equal(missionProgress(profile, 'theater-strike'), 'Complete Bomb, gun or rearm to open');
   assert.equal(missionProgress({ ...profile, cleared: { escort: 200 } }, 'escort'), 'Done · 0/3 challenges', 'the convoy sets the time');
-  assert.equal(challengeBrief(profile, 'starter'), 'Challenges, 20 credits each · ✓ Under 1:30 · Under 0:45 · ✓ No crash or reset');
+  assert.equal(challengeBrief(profile, 'outer-strike'), 'Challenges, 20 credits each · ✓ Under 3:00 · Under 2:00 · ✓ No crash or reset');
   assert.equal(challengeBrief(profile, 'endless'), undefined);
 
-  const { room, step } = fly('starter', 'trainer');
+  const { room, step } = fly('outer-strike', 'trainer');
   step(2);
-  room.recordAward(0, { id: 'pilot/starter/challenge/no-crash', profile: 'pilot', kind: 'challenge', credits: 20, challenge: 'starter/no-crash' });
+  room.recordAward(0, { id: 'pilot/outer-strike/challenge/no-crash', profile: 'pilot', kind: 'challenge', credits: 20, challenge: 'outer-strike/no-crash' });
   const snapshot = room.snapshot();
   const earnings = { type: 'earnings' as const, room: room.code, ...room.debrief('pilot') };
-  assert.deepEqual(earnings.challenges, ['starter/no-crash']);
+  assert.deepEqual(earnings.challenges, ['outer-strike/no-crash']);
   assert.deepEqual(challengeLines(snapshot, profile, earnings),
-    ['✓ Under 1:30 · done in an earlier run', '○ Under 0:45 · worth 20 credits', '✓ No crash or reset · +20 credits']);
+    ['✓ Under 3:00 · done in an earlier run', '○ Under 2:00 · worth 20 credits', '✓ No crash or reset · +20 credits']);
   assert.deepEqual(challengeLines(snapshot, profile, { ...earnings, run: 7 })[2], '✓ No crash or reset · done in an earlier run');
   assert.deepEqual(challengeLines(new Room('ABC1234567').snapshot(), profile, undefined), [], 'practice has none');
 });

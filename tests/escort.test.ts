@@ -69,10 +69,9 @@ test('escort movement pauses for an empty pilot seat, can fail, and restarts cle
   assert.deepEqual(convoy().slice(1), convoyStart);
   assert.deepEqual(strike().targets, initial.targets);
   claimPilot();
-  step(75);
+  step(120);
   assert.ok(convoy()[3] < convoyStart[2]);
   assert.notDeepEqual(strike().targets[0].position, initial.targets[0].position);
-  assert.ok(convoy()[0] < 100);
   send('pilot', { v, type: 'release' });
   const parked = strike();
   step(65);
@@ -84,58 +83,58 @@ test('escort movement pauses for an empty pilot seat, can fail, and restarts cle
   assert.equal(strike().complete, false);
   assert.equal(strike().theater!.failed, true);
   assert.equal(convoy()[0], 0);
+  const { generation } = craft();
   send('pilot', { v, type: 'restart', seq: seq(), run: 0 });
   assert.equal(strike().run, 1);
   assert.deepEqual(strike().theater!.assets, initial.theater!.assets);
   assert.deepEqual(strike().targets, initial.targets);
-  assert.equal(craft().generation, 1);
+  assert.equal(craft().generation, generation + 1);
 });
 
 test('port turret and burst cannon protect the convoy while the pilot follows and overrides the route', () => {
-  const { craft, strike, convoy, send, claimPilot, step, action, aim, seq } = escort();
+  const { room, craft, strike, convoy, send, claimPilot, step, action, aim, seq } = escort();
   claimPilot();
   action('gunner', 'hold');
   assert.equal(craft().headingHold, false);
   action('pilot', 'hold');
   step();
   assert.equal(craft().headingHold, true);
-  aim(0, false);
-  aim(0, true, true);
-  step();
-  assert.equal(strike().targets[0].health, 54);
-  for (let tick = 0; tick < 45 && strike().targets[0].health > 0; tick++) {
-    aim(0, true);
-    step();
-  }
-  assert.equal(strike().targets[0].health, 0);
+  // The first wave has set out once the haulers are 20 m along.
+  step(90);
+  assert.ok(strike().targets.slice(0, 2).every(({ health, active }) => health === 24 && active));
+  assert.ok(strike().targets.slice(2).every(({ active }) => !active), 'the other waves have not set out');
+  const [west] = islandEscortTheater.units;
+  const hit = (target: number, weapon: 'turret' | 'burst') => {
+    for (let tick = 0; tick < 600 && strike().targets[target].health > 0; tick++) {
+      // In bursts, so the gun never overheats on the way in.
+      aim(target, weapon === 'turret' && tick % 30 < 18);
+      if (weapon === 'burst') action('gunner', 'launch');
+      step();
+    }
+    assert.equal(strike().targets[target].health, 0, `${weapon} stops ${islandEscortTheater.units[target].id}`);
+  };
+  assert.equal(west.model, 'gun-truck');
+  hit(0, 'turret');
   assert.ok(strike().events.some((event) => event.station === 'observer' && event.kind === 'gun'));
   action('pilot', 'cycle');
   assert.equal(craft().crew?.weapon, 'turret');
   action('gunner', 'cycle');
   assert.equal(craft().crew?.weapon, 'burst');
-  aim(1);
-  action('gunner', 'launch');
-  step(22);
-  assert.equal(strike().targets[1].health, 0);
-  assert.ok(strike().events.some((event) => event.station === 'observer' && event.kind === 'burst'));
-  aim(2);
-  action('gunner', 'launch');
-  assert.equal(strike().targets[2].health, 84);
-  step(28);
-  aim(2);
-  action('gunner', 'launch');
-  step(22);
-  assert.equal(strike().targets[2].health, 0);
-  assert.equal(strike().score, 450);
+  hit(1, 'burst');
+  assert.equal(strike().score, 200);
   assert.equal(strike().complete, false);
+  assert.equal(convoy()[0], 100, 'the wave went down before it was in range');
 
+  // The north wave goes too. The east one, left alone, hurts the convoy, and the haulers still arrive.
+  for (let tick = 0; tick < escortDuration && !strike().targets[2].active; tick++) step();
+  assert.ok(craft().route!.leg > 4, 'the laps go on');
+  for (const target of room['strike']!['targets'].slice(2, 4)) room['strike']!['damage'](target, 1e4, 'blue', room.tick);
   step(escortDuration);
-  assert.equal(strike().score, 600);
   assert.equal(strike().complete, true);
   assert.equal(strike().theater!.failed, false);
+  assert.ok(convoy()[0] > 0 && convoy()[0] < 100);
   assert.deepEqual(convoy().slice(1), convoyEnd);
   assert.ok(craft().position[1] > 40);
-  assert.ok(craft().route!.leg > 1);
   send('pilot', { v, type: 'flight', seq: seq(), generation: craft().generation,
     command: { ...neutralFlight(craft().throttle), roll: 0.4 } });
   step();

@@ -1,7 +1,7 @@
 import { aircraftDefinition, poweredStation, type AircraftDefinition, type SeatRole, type Station } from '../shared/aircraft.ts';
 import type { AircraftSnapshot, SeatSnapshot, SeatSwapRequest, Snapshot } from '../shared/protocol.ts';
 import type { Item, Profile } from '../shared/progression.ts';
-import { armsPilots, mission } from '../shared/missions/catalog.ts';
+import { armsPilots, mission, suppliesPayload } from '../shared/missions/catalog.ts';
 import { showsCrewmate } from '../shared/crew-pose.ts';
 import { lineUpOffer } from '../shared/line-up.ts';
 import { maps } from '../shared/maps.ts';
@@ -99,7 +99,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
   const upgraded = (item: Item) => snapshot.mode === 'arcade' && owns(item);
   const flight = chosen && snapshot.aircraft.find((craft) => craft.id === chosen.aircraftId);
   const mounts = aircraftDefinition(flight?.archetype ?? snapshot.plan.aircraft[0]).weaponMounts;
-  const payloadLocked = !bombs || snapshot.plan.mission !== 'defense' && !owns(payloadItem(mounts));
+  const payloadLocked = !bombs || !suppliesPayload(planned) && !owns(payloadItem(mounts));
   // A seat chosen in the briefing has no aircraft yet. The player stays in the lobby until launch.
   if (!chosen || !flight) return { capabilities: { ...noCapabilities, payloadLocked, host } };
   const seat = chosen;

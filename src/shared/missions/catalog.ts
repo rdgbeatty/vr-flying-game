@@ -8,6 +8,7 @@ import { valleyRun, veteranValleyRun } from './theater/valley-run.ts';
 import { aircraftCapabilities, aircraftDefinitions, type Archetype } from '../aircraft.ts';
 import type { Vec3 } from '../flight-math.ts';
 import type { MapId } from '../maps.ts';
+import type { Item } from '../progression.ts';
 import { formatTime, type ChallengeRule, type RewardBucket } from '../rewards.ts';
 import { weapons, type WeaponId } from '../weapons.ts';
 import { defenseApproach, defenseDrones } from './defense.ts';
@@ -16,6 +17,7 @@ import { coastEscortTheater, veteranCoastEscort } from './theater/coast-escort.t
 import { interdictionTheater, veteranInterdiction } from './theater/interdiction.ts';
 import { interceptTheater, veteranIntercept } from './theater/intercept.ts';
 import { supplyRunTheater, veteranSupplyRun } from './theater/supply-run.ts';
+import { bombOrRearm, firstBombs, firstFlak, firstStrike, lineUp, timeOnTarget } from './lessons.ts';
 import { outerTargets } from './outer-island.ts';
 import { crewApproach, rangeApproach, rangeMarkerHeight, rangeTargets } from './range.ts';
 import { rotorApproach, rotorMarkerHeight, rotorTargets } from './rotor-strike.ts';
@@ -34,7 +36,7 @@ export interface MissionTarget {
   points: number;
   kind?: UnitKind;
   /** Drawn as this model instead of the kind's. Only the bomber changes the hit volume. */
-  model?: 'bomber' | 'parked' | 'heavy-flak' | 'mobile-flak' | 'armored-truck' | 'hardened-bunker';
+  model?: 'bomber' | 'parked' | 'heavy-flak' | 'mobile-flak' | 'armored-truck' | 'hardened-bunker' | 'gun-truck';
 }
 
 /** Starting rounds for a pilot weapon: a full mount, none, unlimited, or an exact count. */
@@ -46,6 +48,15 @@ export interface MissionDefinition<Id extends string = Activity> {
   practice?: true;
   /** Arcade opens this mission once the crew has completed `after`, or all of a list. Without it, it is open from the start. */
   after?: Id | readonly [Id, ...Id[]];
+  /** What opened this mission before ADR 89. A crew that had completed all of these keeps it open. */
+  formerly?: readonly [Id, ...Id[]];
+  /** One of the Islands' training missions, flown in catalog order (ADR 89). They share a row on the place page. */
+  lesson?: true;
+  /**
+   * The weapon this mission teaches. A pilot who can afford it buys it before the launch, and one who can't flies with
+   * a borrowed load (ADR 89).
+   */
+  teaches?: Item;
   /** Arcade reward buckets. Without any, the mission is unscored. */
   rewards: readonly RewardBucket[];
   map: MapId;
@@ -103,6 +114,14 @@ const destroyAll = (id: string, label: string, ...groups: string[]) =>
 const bonus = (id: string, label: string, ...ids: string[]) => challenge(id, label, { kind: 'objectives', ids });
 const keep = (id: string, label: string, share: number) => challenge(id, label, { kind: 'protected', share });
 
+/** A training mission on Starter Island (ADR 89). */
+const lesson = (data: TheaterData, position: Vec3) => ({ map: 'island' as const, objective: 'scripted' as const, lesson: true as const,
+  theater: data, targets: data.units, markerHeight: 5, loadout: { gun: 'full' as const, bomb: 'full' as const },
+  spawn: { position, heading: 0, spacing: [36, 0, 0] as Vec3 }, maxAircraft: 2, needs: { weapon: true as const } });
+
+/** The first lessons are about aim, so the gun never runs dry. Rearming comes with the last one. */
+const endlessGun = { loadout: { gun: 'unlimited' as const, bomb: 'full' as const } };
+
 // Declaration order is the mission picker's order.
 export const missions = {
   flight: {
@@ -123,61 +142,58 @@ export const missions = {
     spawn: { position: [-4200, 160, 4300], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-4110, 60, 3500] },
     maxAircraft: 2, needs: {},
   },
-  starter: {
-    label: 'Training strike', rewards: [kills(), clear(40), ...under(90, 45), noCrash],
-    map: 'island', objective: 'targets', targets: rangeTargets.slice(0, 2), markerHeight: rangeMarkerHeight,
-    loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
+  // The Islands' training, in order (ADR 89). Each one opens the next, and the last opens Hollow Coast.
+  'first-strike': {
+    label: 'First strike', rewards: [kills(5), clear(30), ...under(90), noCrash],
+    // The lead's place in the formation is dead in line with the trucks.
+    ...lesson(firstStrike, [-45, 43, 55]), ...endlessGun,
   },
-  strike: {
-    label: 'Island strike', after: 'starter',
-    rewards: [kills(), clear(60), ...under(150, 90), noCrash],
-    map: 'island', objective: 'targets', targets: rangeTargets, markerHeight: rangeMarkerHeight,
-    loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
+  'line-up': {
+    label: 'Line up and kick', after: 'first-strike', rewards: [kills(5), clear(30), ...under(120), noCrash],
+    ...lesson(lineUp, [-63, 70, 330]), ...endlessGun,
   },
-  'rotor-strike': {
-    label: 'Low-level strike', after: 'strike', rewards: [kills(), clear(80), ...under(180, 110), noCrash],
-    map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
-    loadout: { gun: 'full', bomb: 'full' }, spawn: { position: rotorApproach, heading: 0, spacing: [24, 0, 0] },
-    maxAircraft: 2, needs: { weapon: true },
+  'time-on-target': {
+    label: 'Time on target', after: 'line-up', rewards: [kills(5), clear(30), ...under(150), noCrash],
+    ...lesson(timeOnTarget, [110, 70, 380]), ...endlessGun,
   },
-  'outer-strike': {
-    label: 'Outer Island strike', after: 'strike', rewards: [kills(), clear(100), ...under(180, 120), noCrash],
-    map: 'outer-island', objective: 'targets', targets: outerTargets, markerHeight: 54,
-    loadout: { gun: 'full', bomb: 'full' }, spawn: outerSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'armor',
+  'first-bombs': {
+    label: 'First bombs', after: 'time-on-target', teaches: 'bombs',
+    rewards: [kills(2), clear(40), challenge('no-service', 'No stop to rearm', { kind: 'service' }), noCrash],
+    ...lesson(firstBombs, [-63, 110, 450]), needs: { bomb: true },
   },
-  crew: {
-    label: 'Crew training', after: 'starter', rewards: [kills(), clear(60), ...under(150, 90), noCrash],
-    map: 'island', objective: 'targets', markerHeight: rangeMarkerHeight,
-    targets: rangeTargets.map(({ crewHealth, ...target }) => ({ ...target, health: crewHealth ?? target.health })),
-    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: crewApproach, heading: 0, spacing: [30, 4, 0] },
-    maxAircraft: 2, needs: { weapon: true },
+  'first-flak': {
+    label: 'First flak', after: 'first-bombs', rewards: [kills(5, 6), clear(40), destroyAll('gun', 'The flak gun too', 'guns'), noLosses],
+    ...lesson(firstFlak, [-63, 110, 450]), intensity: 'aa', aa: 'training',
+  },
+  'bomb-or-rearm': {
+    label: 'Bomb, gun or rearm', after: 'first-flak', teaches: 'bombs', rewards: [kills(1), clear(45), ...under(300), noCrash],
+    ...lesson(bombOrRearm, [-63, 110, 450]), needs: { bomb: true },
   },
   // The convoy sets the pace, so no challenge is about time.
   escort: {
-    label: 'Convoy escort', after: 'crew',
-    rewards: [kills(), clear(80), destroyAll('scouts', 'Every scout'), keep('convoy', 'Convoy above 75%', 0.75), noCrash],
+    label: 'Convoy escort', after: 'bomb-or-rearm', formerly: ['crew'],
+    rewards: [kills(5), clear(115), destroyAll('scouts', 'Every scout'), keep('convoy', 'Convoy above 75%', 0.75), noCrash],
     map: 'island', objective: 'scripted', theater: islandEscortTheater, targets: islandEscortTheater.units, markerHeight: 61,
     loadout: { gun: 'full', bomb: 'full' }, spawn: { position: escortApproach, heading: 0, spacing: [30, 6, 0] },
     route: escortRoute, maxAircraft: 2, needs: { weapon: true }, needsPilot: true,
   },
-  // Drones hold station behind the lead. A gunner covers them, or a wingman flying behind the lead.
-  defense: {
-    label: 'Bombing sortie', after: 'crew',
-    rewards: [kills(), clear(80), ...under(60), destroyAll('drones', 'Every drone'), keep('hull', 'Bomber above 70%', 0.7)],
-    map: 'island', objective: 'defense', targets: defenseDrones,
-    loadout: { gun: 'full', bomb: 1 }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
-    maxAircraft: 2, needs: { bomb: true }, needsPilot: true, followsLead: true, intensity: 'drones',
+  'outer-strike': {
+    label: 'Outer Island strike', after: 'time-on-target', formerly: ['strike'],
+    rewards: [kills(), clear(110), ...under(180, 120), noCrash],
+    map: 'outer-island', objective: 'targets', targets: outerTargets, markerHeight: 54,
+    loadout: { gun: 'full', bomb: 'full' }, spawn: outerSpawn, maxAircraft: 2, needs: { weapon: true }, intensity: 'armor',
   },
-  endless: {
-    label: 'Endless defense', after: 'defense', rewards: [kills(5, 24)], // It never completes, so it has no challenges.
-    map: 'island', objective: 'defense', targets: defenseDrones,
-    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
-    maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
+  'rotor-strike': {
+    label: 'Low-level strike', after: 'time-on-target', formerly: ['strike'],
+    rewards: [kills(), clear(90), ...under(180, 110), noCrash],
+    map: 'island', objective: 'targets', targets: rotorTargets, markerHeight: rotorMarkerHeight,
+    loadout: { gun: 'full', bomb: 'full' }, spawn: { position: rotorApproach, heading: 0, spacing: [24, 0, 0] },
+    maxAircraft: 2, needs: { rotary: true },
   },
   // Task 9.8 theater missions: Hollow Coast, 10 to 20 minutes at Standard.
   // Theater strike and North Field raid split the 9.8 Theater strike so each fits 10–15 minutes (ADR 65).
   'theater-strike': {
-    label: 'Theater strike', after: ['strike', 'crew'],
+    label: 'Theater strike', after: 'bomb-or-rearm', formerly: ['strike', 'crew'],
     rewards: [kills(4), objective({ depot: 60, table: 60, yards: 30 }), clear(60),
       bonus('yards', 'Millbridge yards too', 'yards'), noLosses, ...under(720)],
     ...theater(theaterStrike),
@@ -240,9 +256,9 @@ export const missions = {
     spawn: { position: [-4200, 95, 3300], heading: 0, spacing: [45, 0, 0] },
     maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
   },
-  // Crew training as well, so nothing on Hollow Coast opens before the ADR 64 gate.
+  // The last lesson as well, so nothing on Hollow Coast opens before it.
   'supply-run': {
-    label: 'Supply run', after: ['rotor-strike', 'crew'],
+    label: 'Supply run', after: ['rotor-strike', 'bomb-or-rearm'], formerly: ['rotor-strike', 'crew'],
     rewards: [kills(20), clear(115), objective({ gorge: 55, millbridge: 55, watch: 55 }), destroyAll('aa', 'Every AA gun'), noLosses,
       ...under(840)],
     map: 'hollow-coast', objective: 'scripted', theater: supplyRunTheater, targets: supplyRunTheater.units, markerHeight: 5,
@@ -315,6 +331,32 @@ export const missions = {
     ...theater(veteranSupplyRun), needs: { rotary: true }, needsPilot: true,
     spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },
   },
+  // Archived by ADR 89: out of Arcade, and kept as practice missions for the combat tests.
+  strike: {
+    label: 'Island strike', practice: true, rewards: [],
+    map: 'island', objective: 'targets', targets: rangeTargets, markerHeight: rangeMarkerHeight,
+    loadout: { gun: 'full', bomb: 'full' }, spawn: rangeSpawn, maxAircraft: 2, needs: { weapon: true },
+  },
+  crew: {
+    label: 'Crew training', practice: true, rewards: [],
+    map: 'island', objective: 'targets', markerHeight: rangeMarkerHeight,
+    targets: rangeTargets.map(({ crewHealth, ...target }) => ({ ...target, health: crewHealth ?? target.health })),
+    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: crewApproach, heading: 0, spacing: [30, 4, 0] },
+    maxAircraft: 2, needs: { weapon: true },
+  },
+  // Drones hold station behind the lead. A gunner covers them, or a wingman flying behind the lead.
+  defense: {
+    label: 'Bombing sortie', practice: true, rewards: [],
+    map: 'island', objective: 'defense', targets: defenseDrones,
+    loadout: { gun: 'full', bomb: 1 }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
+    maxAircraft: 2, needs: { bomb: true }, needsPilot: true, followsLead: true, intensity: 'drones',
+  },
+  endless: {
+    label: 'Endless defense', practice: true, rewards: [],
+    map: 'island', objective: 'defense', targets: defenseDrones,
+    loadout: { gun: 'full', bomb: 'none' }, spawn: { position: defenseApproach, heading: 0, spacing: [0, 0, 40] },
+    maxAircraft: 2, needs: { weapon: true }, needsPilot: true, followsLead: true, intensity: 'drones', endless: true,
+  },
   'runtime-practice': {
     label: 'Theater runtime practice', practice: true, rewards: [],
     map: 'island', objective: 'scripted', theater: practiceTheater, targets: practiceTheater.units, markerHeight: 5,
@@ -372,6 +414,9 @@ export function spawnPoints(id: Activity, aircraft: readonly Archetype[]): Vec3[
 export function startingRounds(loadout: Loadout, full: number): number | null {
   return loadout === 'unlimited' ? null : loadout === 'none' ? 0 : loadout === 'full' ? full : loadout;
 }
+
+/** Whether every pilot has bombs on this mission, bought or not. */
+export const suppliesPayload = ({ objective, teaches }: MissionDefinition) => objective === 'defense' || teaches !== undefined;
 
 /** Whether the mission gives pilots any guns or bombs. */
 export const armsPilots = (id: Activity) => {

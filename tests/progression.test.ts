@@ -10,7 +10,7 @@ import type { Award } from '../src/server/profiles.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { Room } from '../src/server/room.ts';
 import { fromMission, type FlightPlan } from '../src/shared/missions/plan.ts';
-import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
+import { firstStrike } from '../src/shared/missions/lessons.ts';
 import type { Profile } from '../src/shared/progression.ts';
 import { trainerAim } from './trainer-aim.ts';
 
@@ -94,7 +94,7 @@ test('opening a store saved before the mission tree erases every profile', () =>
 
 test('only seated profiles earn, each kill count pays once per profile, and an ended run cannot award', () => {
   const awards: Award[] = [];
-  const room = flyingRoom('ARCADE', 'separate', 'starter', (_run, award) => awards.push(award));
+  const room = flyingRoom('ARCADE', 'separate', 'first-strike', (_run, award) => awards.push(award));
   room.join('first');
   room.join('second');
   assert.match(room.handle('first', { v, type: 'claim', seat: 'blue:pilot' }, 0) ?? '', /profile/);
@@ -110,13 +110,13 @@ test('only seated profiles earn, each kill count pays once per profile, and an e
   const firstKill = (start: number) => {
     for (let i = start; i < start + 400 && awards.length === before; i++) {
       room.handle('first', { v, type: 'flight', seq: ++seq, generation: room.snapshot().aircraft[0].generation,
-        ...trainerAim(room.snapshot().aircraft[0], strikeTargets[0].position) }, i * 33);
+        ...trainerAim(room.snapshot().aircraft[0], firstStrike.units[0].position) }, i * 33);
       room.step(i * 33);
     }
   };
   let before = 0;
   firstKill(1);
-  assert.deepEqual(awards, [{ id: 'profile-a/starter/kills/1', profile: 'profile-a', kind: 'kills', credits: 10 }],
+  assert.deepEqual(awards, [{ id: 'profile-a/first-strike/kills/1', profile: 'profile-a', kind: 'kills', credits: 5 }],
     'the seated pilot earns; the unseated guest does not');
   room.recordAward(0, awards[0]);
   assert.match(room.handle('second', { v, type: 'end-mission', run: 0 }, 0) ?? '', /host/);
@@ -125,20 +125,20 @@ test('only seated profiles earn, each kill count pays once per profile, and an e
   assert.equal(room.snapshot().phase, 'debrief');
   assert.equal(room.snapshot().strike?.complete, false);
   assert.equal(awards.length, 1);
-  assert.deepEqual(room.debrief('profile-a'), { run: 0, earnings: { kills: 10, challenge: 0, clear: 0, objective: 0 }, challenges: [] });
+  assert.deepEqual(room.debrief('profile-a'), { run: 0, earnings: { kills: 5, challenge: 0, clear: 0, objective: 0 }, challenges: [] });
 
   // The retry's first kill carries the same id, so the store pays it only if no earlier run reached one kill.
   room.handle('first', { v, type: 'restart', seq: ++seq, run: 0 }, 13_300);
   before = awards.length;
   firstKill(500);
-  assert.equal(awards.at(-1)?.id, 'profile-a/starter/kills/1');
+  assert.equal(awards.at(-1)?.id, 'profile-a/first-strike/kills/1');
   assert.deepEqual(room.debrief('profile-a'), { run: 1, earnings: { kills: 0, challenge: 0, clear: 0, objective: 0 }, challenges: [] },
     'the debrief counts only awards that paid');
 });
 
 test('briefing plan commands check membership, phase and profile before command permissions', () => {
   const room = new Room('ABC1234567', { mode: 'arcade' });
-  const plan = fromMission('starter');
+  const plan = fromMission('first-strike');
   const commands = [
     { v, type: 'plan', plan },
     { v, type: 'suggest', plan: null },
@@ -163,8 +163,8 @@ test('a guest suggests a mission they opened, the host accepts, and a new attemp
   room.join('host');
   room.join('guest');
   room.setProfile('host', 'new', fresh());
-  room.setProfile('guest', 'veteran', fresh(['gunship'], { starter: 50, crew: 80 }));
-  assert.deepEqual(room.snapshot().crewMissions, ['starter', 'strike', 'crew', 'escort', 'defense']);
+  room.setProfile('guest', 'veteran', fresh(['gunship'], { 'first-strike': 50, 'bomb-or-rearm': 80 }));
+  assert.deepEqual(room.snapshot().crewMissions, ['first-strike', 'line-up', 'bomb-or-rearm', 'escort', 'theater-strike']);
   const convoy: FlightPlan = { mission: 'escort', aircraft: ['fortress'] };
   assert.match(room.handle('host', { v, type: 'suggest', plan: convoy }, 0)!, /host chooses/);
   assert.match(room.handle('guest', { v, type: 'plan', plan: convoy }, 0)!, /Suggest one/);
@@ -188,15 +188,15 @@ test('a guest suggests a mission they opened, the host accepts, and a new attemp
   room.handle('host', { v, type: 'end-mission', run: flying.strike!.run }, 200);
   room.step(233);
   assert.equal(room.snapshot().phase, 'debrief');
-  assert.match(room.snapshot().issue!, /No one in this crew has completed Crew training/);
+  assert.match(room.snapshot().issue!, /No one in this crew has completed Bomb, gun or rearm/);
   assert.match(room.handle('host', { v, type: 'restart', seq: 1, run: flying.strike!.run }, 300)!, /Choose another mission/);
   room.handle('host', { v, type: 'briefing' }, 300);
   assert.equal(room.snapshot().plan.mission, 'escort', 'the briefing keeps the choice and explains it');
-  assert.deepEqual(room.snapshot().crewMissions, ['starter']);
+  assert.deepEqual(room.snapshot().crewMissions, ['first-strike']);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 300);
   room.handle('host', { v, type: 'ready', ready: true }, 300);
-  assert.match(room.handle('host', { v, type: 'launch' }, 300)!, /completed Crew training/);
-  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('starter') }, 300), undefined);
+  assert.match(room.handle('host', { v, type: 'launch' }, 300)!, /completed Bomb, gun or rearm/);
+  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('first-strike') }, 300), undefined);
   assert.equal(room.snapshot().issue, undefined);
 });
 

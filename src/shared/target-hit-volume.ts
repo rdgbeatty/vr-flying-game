@@ -17,6 +17,9 @@ const bomberWingLow: Vec3 = [-12, -1, -2];
 const bomberWingHigh: Vec3 = [12, 0.6, 2];
 const armorLow: Vec3 = [-5.6, 0, -4];
 const armorHigh: Vec3 = [5.6, 6.2, 4];
+// A truck is as wide as it is long here, because it can face any way and the box can't turn.
+const truckLow: Vec3 = [-3.9, 0, -3.9];
+const truckHigh: Vec3 = [3.9, 4.1, 3.9];
 const bunkerLow: Vec3 = [-12, 0, -9];
 const bunkerHigh: Vec3 = [12, 8, 9];
 
@@ -24,12 +27,14 @@ const ground: TargetHitVolume = [[hullLow, hullHigh], [turretLow, turretHigh]];
 const drone: TargetHitVolume = [[droneLow, droneHigh]];
 const bomber: TargetHitVolume = [[bomberBodyLow, bomberBodyHigh], [bomberWingLow, bomberWingHigh]];
 const armor: TargetHitVolume = [[armorLow, armorHigh]];
+const truck: TargetHitVolume = [[truckLow, truckHigh]];
 const bunker: TargetHitVolume = [[bunkerLow, bunkerHigh]];
 
 export function targetHitVolume(target: Pick<MissionTarget, 'kind' | 'model'>, airTargets: boolean): TargetHitVolume {
   if (target.model === 'bomber') return bomber;
   if (airTargets || target.kind === 'air') return drone;
   if (target.kind === 'armored') return armor;
+  if (target.kind === 'vehicle') return truck;
   if (target.kind === 'bunker') return bunker;
   return ground;
 }

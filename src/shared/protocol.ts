@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 40;
+export const PROTOCOL_VERSION = 41;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -202,6 +202,8 @@ export interface Snapshot {
   suggestion?: { by: string; plan: FlightPlan };
   /** In briefing, why this crew cannot launch the plan, such as the player who unlocked it having left. */
   issue?: string;
+  /** In an Arcade briefing, the players who must buy the weapon the mission teaches before the launch (ADR 89). */
+  buyers?: string[];
   /** In an Arcade briefing, the aircraft someone in the crew has unlocked, so the host can choose a crewmate's two-seater. */
   crewAircraft?: Archetype[];
   /** In an Arcade briefing, the missions someone in the crew has opened by completing the one before. */

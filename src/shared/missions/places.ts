@@ -17,11 +17,14 @@ export const missionPlace = (id: Activity): PlaceId =>
   placeIds.find((place) => (places[place].maps as readonly MapId[]).includes(mission(id).map))!;
 
 /**
- * One row of a place's page. `start` missions open from the beginning; `after` missions open from missions in
+ * One row of a place's page. `lessons` are the Islands' training in order, and `more` is everything else there
+ * (ADR 89). Elsewhere, `start` missions open from the beginning; `after` missions open from missions in
  * another place; a `branch` is a mission and everything it opens here.
  */
 export type BranchKind =
   | { kind: 'practice' }
+  | { kind: 'lessons' }
+  | { kind: 'more' }
   | { kind: 'start' }
   | { kind: 'after'; parents: readonly Activity[] }
   | { kind: 'branch'; head: Activity };
@@ -43,7 +46,12 @@ export function placeBranches(place: PlaceId, list: readonly Activity[]): Branch
   const subtree = (id: Activity): Activity[] => [id, ...children(id).flatMap(subtree)];
   const branches: Branch[] = [];
   const practice = here.filter((id) => mission(id).practice);
-  for (const root of here.filter((id) => !parent(id) && !mission(id).practice)) {
+  const lessons = here.filter((id) => mission(id).lesson);
+  if (lessons.length) {
+    const more = here.filter((id) => !lessons.includes(id) && !practice.includes(id));
+    branches.push({ kind: 'lessons', missions: lessons });
+    if (more.length) branches.push({ kind: 'more', missions: more });
+  } else for (const root of here.filter((id) => !parent(id) && !mission(id).practice)) {
     const heads = children(root).filter((child) => children(child).length > 0);
     const parents = missionsBefore(root);
     branches.push({

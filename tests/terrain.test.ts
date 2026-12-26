@@ -6,7 +6,7 @@ import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
 import { airstrip } from '../src/shared/runway.ts';
 import { activities, mission } from '../src/shared/missions/catalog.ts';
-import { convoyStart, convoyEnd, escortApproach } from '../src/shared/missions/escort.ts';
+import { escortApproach, islandEscortTheater } from '../src/shared/missions/escort.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 import { Terrain } from '../src/shared/terrain/index.ts';
 import { bombLanding } from '../src/shared/weapons.ts';
@@ -183,7 +183,15 @@ test('all training spawns, ground targets, Route Assist legs and convoy road cle
       near(terrain.heightAt(runway.x+dx*runway.width/2, runway.z+dz*runway.length/2), runway.surface - airstrip.surface);
     }
   }
-  const start: Vec3 = [...convoyStart], end: Vec3 = [...convoyEnd];
-  start[1] = end[1] = 0.001;
-  assert.equal(maps.island.terrain.segmentBlocked(start,end), false);
+  // Wide enough for the convoy and the gun trucks, every 4 m of the way.
+  for (const [id, route] of Object.entries(islandEscortTheater.routes)) {
+    for (let i = 1; i < route.length; i++) {
+      const [ax,, az] = route[i-1], [bx,, bz] = route[i], steps = Math.ceil(Math.hypot(bx-ax, bz-az) / 4);
+      for (let s = 0; s <= steps; s++) for (const dx of [-5,0,5]) for (const dz of [-5,0,5]) {
+        const x = ax + (bx-ax)*s/steps + dx, z = az + (bz-az)*s/steps + dz, y = maps.island.terrain.heightAt(x,z);
+        assert.equal(maps.island.terrain.obstacleAt([x,y+1,z]), undefined, `${id} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        assert.ok(y >= 0, `${id} stays out of the water at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      }
+    }
+  }
 });

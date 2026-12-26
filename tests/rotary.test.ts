@@ -204,7 +204,7 @@ test('rotary flight practice brakes on stale input, parks on disconnect and rese
   assert.equal(craft().generation, 1);
 });
 
-test('helicopter strike accepts any armed aircraft', () => {
+test('the Low-level strike is for helicopters', () => {
   assert.equal(planProblem(plan('rotary', 'rotor-strike'), 'sandbox'), undefined);
-  assert.equal(planProblem(plan('shared', 'rotor-strike'), 'sandbox'), undefined);
+  assert.match(planProblem(plan('shared', 'rotor-strike'), 'sandbox')!, /needs a helicopter/);
 });
