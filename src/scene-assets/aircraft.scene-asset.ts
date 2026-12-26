@@ -6,7 +6,7 @@ import type { LiveryId } from '../look/liveries.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import {
-  canopyBars, canopyPane, lathe, muzzleMark, nacelle, pilotFigure, pipe, propellerDisc, radialEngine, rings, roundedRibs,
+  canopyBars, canopyPane, landingGear, lathe, muzzleMark, nacelle, pilotFigure, pipe, propellerDisc, radialEngine, rings, roundedRibs,
   section, Skins, uprightFin, wingPair, type Rib,
 } from './airframe.ts';
 import { ballSocket, bulwarkHull, bulwarkSkin, edgeLine, hullAngle, hullAt, hullEdge } from './bulwark-shape.ts';
@@ -100,6 +100,9 @@ function trainer(livery: 'trainer' | 'trainerTwo') {
   const fin = new Skins();
   uprightFin(fin, roundedRibs([0, 0.22, 0.45, 0.68, 0.84, 0.94, 1], 1.26, 3.2, (q) => ({ edge: 2.18 + 0.655 * q, chord: 1.32 * (1 - 0.36 * q), thick: 0.085 })), 0.10);
   model.add(fin.mesh('Fin', paint), propellerDisc([0, 0, -3.1], 1.07));
+  landingGear(model, paint, aircraftDefinitions.trainer.aerodynamics.gearHeight, [
+    { x: 1.55, z: 0.10, top: -0.18, radius: 0.27, width: 0.16 }, { x: 0, z: -1.75, top: -0.50, radius: 0.20, width: 0.12 },
+  ]);
   bubbleCabin(model, livery, tableHull(trainerRows), trainerGlass, eye);
   return model;
 }
@@ -164,6 +167,9 @@ swiftPlane.name = 'Swift interceptor';
   wingPair(tail, swept(1.62, 2.52, 0.78, 1.00, 0.54, 0.08, 0.25, 0.26), 0.13, 0.15, skin.tailplane);
   uprightFin(fin, swept(1.52, 1.86, 0.84, 1.66, 0.84, 0.08, 0.20, 0.42), 0.12);
   swiftPlane.add(wing.mesh('Swept wing', paint), tail.mesh('Tailplane', paint), fin.mesh('Fin', paint));
+  landingGear(swiftPlane, paint, aircraftDefinitions.swift.aerodynamics.gearHeight, [
+    { x: 1.05, z: 0.55, top: -0.28, radius: 0.24, width: 0.13 }, { x: 0, z: -2.55, top: -0.45, radius: 0.18, width: 0.10 },
+  ]);
   bubbleCabin(swiftPlane, 'swift', tableHull(swiftRows), swiftGlass, eye);
   // The slim nose would show its duct under the panel.
   const board = new Kit().seat(eye, new BoxGeometry(1.24, 0.44, 0.01), cabinMaterials.floor, [0, -0.56, -1.02]);
@@ -227,6 +233,9 @@ bulwarkPlane.name = 'Bulwark light attack aircraft';
   }
   bulwarkPlane.add(engines.mesh('Engine nacelles', paint));
 
+  landingGear(bulwarkPlane, paint, aircraftDefinitions.bulwark.aerodynamics.gearHeight, [
+    { x: 2.02, z: 0.10, top: -0.45, radius: 0.33, width: 0.20 }, { x: 0, z: -2.20, top: -0.72, radius: 0.22, width: 0.14 },
+  ]);
   bubbleCabin(bulwarkPlane, 'bulwark', bulwarkHull, glass, eye,
     // The lip under the ball belongs to the socket, and the ball stands ahead of the collar.
     (p) => p.z < hullEdge(hullAngle(p.x, p.y, p.z)),

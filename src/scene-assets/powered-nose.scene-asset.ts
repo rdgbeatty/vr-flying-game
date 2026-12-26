@@ -11,7 +11,6 @@ import { cabinMaterials } from './cabin.ts';
 import { box } from './geometry.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
-const shellPaint = new PaintMaterial({ color: 0x687367 });
 const metal = new PaintMaterial({ color: 0x344741 });
 const steel = new PaintMaterial({ color: 0x4b524a });
 const rubber = new PaintMaterial({ color: 0x242725 });
@@ -20,9 +19,6 @@ const cream = new MeshBasicMaterial({ color: 0xdcd3af });
 const lamp = new MeshBasicMaterial({ color: 0xb5c984 });
 const glazing = new MeshBasicMaterial({
   color: 0xafd0d3, transparent: true, opacity: 0.075, depthWrite: false, side: DoubleSide,
-});
-const lens = new MeshBasicMaterial({
-  color: 0xb3d5ac, transparent: true, opacity: 0.16, depthWrite: false, side: DoubleSide,
 });
 const sphere = new SphereGeometry(1, 20, 12);
 
@@ -235,19 +231,33 @@ barrels(ballGimbal, 0.30, 0, 0.80, -0.46, 0.55);
 /** The belly ball seen from outside. Origin at the pivot; the fixed ring sits in the fuselage above it. */
 export const bellyTurret = new Group();
 bellyTurret.name = 'Belly ball turret';
-const ring = new Mesh(new TorusGeometry(0.47, 0.06, 8, 32), metal);
-ring.name = 'Fixed belly ring';
-ring.rotation.x = Math.PI / 2;
-ring.position.y = 0.30;
-bellyTurret.add(ring);
 const bellySwivel = new Group();
 bellySwivel.name = 'Turret swivel';
+{
+  const bomberPaint = airframeMaterial('bomber'), fixed = new Skins(), turning = new Skins();
+  fixed.add(new TorusGeometry(0.47, 0.06, 10, 40).rotateX(Math.PI / 2), skin.cheek, [0, 0.30, 0]);
+  bellyTurret.add(fixed.mesh('Fixed belly ring', bomberPaint));
+  turning.add(new SphereGeometry(0.48, 36, 24), skin.shell);
+  turning.add(new TorusGeometry(0.27, 0.022, 8, 32), skin.frame, [0, 0, -0.405]);
+  for (const angle of [Math.PI / 4, -Math.PI / 4]) turning.add(new CapsuleGeometry(0.011, 0.5, 3, 6), skin.frame, [0, 0, -0.482], [1, 1, 1], [0, 0, angle]);
+  turning.add(new SphereGeometry(1, 24, 14), skin.visor, [0, 0, -0.42], [0.255, 0.255, 0.065]);
+  const rod = (front: number, back: number, length: number) => new CylinderGeometry(front, back, length, 12).rotateX(Math.PI / 2);
+  // Level with the pivot, so the tips are where the server fires from.
+  const { muzzle, muzzleOffset } = aircraftDefinitions.bomber.aimMount;
+  for (const side of [-1, 1]) {
+    const x = side * muzzleOffset;
+    turning.add(new SphereGeometry(1, 16, 10), skin.shell, [x, 0, -0.38], [0.10, 0.10, 0.16]);
+    turning.add(rod(0.034, 0.040, 0.52), skin.steel, [x, 0, -0.72]).add(rod(0.022, 0.022, 0.24), skin.dark, [x, 0, -1.09]);
+    turning.add(rod(0.031, 0.028, 0.06), skin.dark, [x, 0, -muzzle + 0.03]);
+    for (let i = 0; i < 5; i++) turning.add(rod(0.042, 0.042, 0.012), skin.dark, [x, 0, -0.62 - i * 0.07]);
+    const tip = new Object3D();
+    tip.name = 'Muzzle';
+    tip.position.set(x, 0, -muzzle);
+    bellySwivel.add(tip);
+  }
+  bellySwivel.add(turning.mesh('Ball shell', bomberPaint));
+}
 bellyTurret.add(bellySwivel);
-oval(bellySwivel, 'Ball shell', shellPaint, [0.48, 0.48, 0.48], 0, 0, 0);
-oval(bellySwivel, 'Armoured window', lens, [0.25, 0.25, 0.06], 0, 0, -0.45);
-oval(bellySwivel, 'Window frame', metal, [0.29, 0.29, 0.04], 0, 0, -0.43);
-// Level with the pivot, so the tips are where the server fires from (`muzzle` 1.25, `muzzleOffset` 0.3).
-barrels(bellySwivel, 0.3, 0, 0.90, -0.36);
 
 /**
  * The two-handed slewing control, after the ERCO and Sperry paired grips on a short column.

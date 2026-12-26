@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, CapsuleGeometry, CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, Mesh,
+  BufferGeometry, CapsuleGeometry, CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, Group, LatheGeometry, Matrix4, Mesh,
   Object3D, RingGeometry, SphereGeometry, TubeGeometry, Vector2, Vector3, type Material,
 } from '@iwsdk/core';
 import { canopyGlass, propellerBlur, skin, type Skin } from '../look/airframe-material.ts';
@@ -213,6 +213,42 @@ export function nacelle(skins: Skins, [x, y, z]: Vec3, radius: number, length: n
   };
   part([[0.72, 0.07], [0.83, 0], [0.94, 0.07], [0.99, 0.29], [1, 0.64], [0.97, 0.91]], 0, 20);
   part([[0.90, 0.89], [0.875, 1.49], [0.73, length * 0.70], [0.42, length * 0.91], [0, length]], 0.03, 20);
+}
+
+/** One leg of the landing gear: where it leaves the airframe, and its wheel. */
+export interface GearLeg { x: number; z: number; top: number; radius: number; width: number }
+
+/** Legs and wheels that reach the runway `height` below the aircraft's origin. */
+export function gearLegs(skins: Skins, height: number, legs: readonly GearLeg[]) {
+  for (const { x, z, top, radius, width } of legs) for (const side of x ? [-1, 1] : [1]) {
+    const axle = radius - height, cx = side * x, fork = width / 2 + 0.03;
+    skins.add(new CylinderGeometry(radius, radius, width * 0.62, 24).rotateZ(Math.PI / 2), skin.dark, [cx, axle, z]);
+    skins.add(new CylinderGeometry(radius * 0.86, radius * 0.86, width, 24).rotateZ(Math.PI / 2), skin.dark, [cx, axle, z]);
+    skins.add(new CylinderGeometry(radius * 0.52, radius * 0.52, width + 0.012, 16).rotateZ(Math.PI / 2), skin.frame, [cx, axle, z]);
+    skins.add(new CylinderGeometry(radius * 0.16, radius * 0.16, width + 0.07, 10).rotateZ(Math.PI / 2), skin.steel, [cx, axle, z]);
+    skins.add(pipe([[cx, top, z - 0.04], [cx, axle + radius + 0.09, z - 0.02], [cx + side * fork, axle + radius * 0.7, z], [cx + side * fork, axle, z]],
+      Math.max(0.022, radius * 0.13), 16, 8), skin.steel);
+    skins.add(pipe([[cx, axle + radius + 0.12, z], [cx, (axle + radius + top) / 2, z + 0.16], [cx, top, z + 0.30]], 0.018, 8, 6), skin.steel);
+  }
+}
+
+/** Gear that the aircraft view raises in flight. */
+export function landingGear(model: Object3D, material: Material, height: number, legs: readonly GearLeg[]) {
+  const skins = new Skins();
+  gearLegs(skins, height, legs);
+  const gear = new Group();
+  gear.name = 'Landing gear';
+  gear.add(skins.mesh('Gear legs and wheels', material));
+  model.add(gear);
+}
+
+/** The surface of an ellipsoid between two stations along Z. */
+export function ovalHull(skins: Skins, kind: Skin, scale: Vec3, at: Vec3, from = -1, to = 1, sides = 48, steps = 44) {
+  const rows = Array.from({ length: steps + 1 }, (_, i) => {
+    const u = Math.acos(-from) + (Math.acos(-to) - Math.acos(-from)) * i / steps;
+    return (angle: number): Vec3 => [Math.sin(angle) * Math.sin(u), Math.cos(angle) * Math.sin(u), -Math.cos(u)];
+  });
+  skins.add(rings(rows, sides), kind, at, scale);
 }
 
 /** The blur of a turning propeller. */

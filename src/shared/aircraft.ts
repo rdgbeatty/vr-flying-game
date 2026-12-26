@@ -160,7 +160,7 @@ const trainer: FixedWingDefinition = {
     mass: 850, wingArea: 17.5, chord: 1.55, span: 10,
     inertia: [1250, 1900, 1350], maxRollRate: radians(100), maxThrust: 2300, cruiseSpeed: 85 / KNOTS_PER_MPS,
     zeroAngleLift: 0.16, liftSlope: 4.9, criticalAngle: radians(15.2),
-    parasiteDrag: 0.038, inducedDrag: 0.08, gearHeight: 0.69,
+    parasiteDrag: 0.038, inducedDrag: 0.08, gearHeight: 1.20,
   },
 };
 
@@ -175,8 +175,8 @@ export const aircraftDefinitions = {
     laserLaunch: { position: [0, -1.05, -1.2] },
     // The nose ball fills the nose, so the pilot's gun sits in the lip of the hull below it.
     weaponMounts: pilotGuns([0, -0.88, -3.86]),
-    // The Trainer's wing with a heavier, slower roll. Longer legs keep the lip and its gun off the runway.
-    aerodynamics: { ...trainer.aerodynamics, inertia: [1250, 3500, 2100], maxRollRate: radians(85), gearHeight: 1.05 },
+    // The Trainer's wing with a heavier, slower roll. Longer legs keep the propellers and the lip's gun off the runway.
+    aerodynamics: { ...trainer.aerodynamics, inertia: [1250, 3500, 2100], maxRollRate: radians(85), gearHeight: 1.32 },
     gunner: { station: 'powered-nose', turret: 'poweredNose', faces: 'forward' },
     // A glazed nose ball, turning about its own centre: ±80° in azimuth, 30° up to 55° down. Everything aft of it is outside its travel.
     aimMount: {
@@ -202,7 +202,7 @@ export const aircraftDefinitions = {
     aerodynamics: {
       ...trainer.aerodynamics, mass: 2500, wingArea: 49, chord: 2.45, span: 20,
       inertia: [3600, 30700, 25600], maxRollRate: radians(45), maxThrust: 6100, cruiseSpeed: 69 / KNOTS_PER_MPS,
-      zeroAngleLift: 0.27, liftSlope: 5.1, criticalAngle: radians(17.8), gearHeight: 1.0,
+      zeroAngleLift: 0.27, liftSlope: 5.1, criticalAngle: radians(17.8), gearHeight: 1.75,
     },
   },
   bomber: {
@@ -249,7 +249,7 @@ export const aircraftDefinitions = {
     aerodynamics: {
       ...trainer.aerodynamics, mass: 1050, wingArea: 14, chord: 1.65, span: 8.5,
       inertia: [1320, 2050, 1500], maxRollRate: radians(150), maxThrust: 4700, cruiseSpeed: 130 / KNOTS_PER_MPS,
-      parasiteDrag: 0.032,
+      parasiteDrag: 0.032, gearHeight: 1.12,
     },
   },
 } satisfies Record<string, AircraftDefinition>;

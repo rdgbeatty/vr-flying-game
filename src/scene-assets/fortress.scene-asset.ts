@@ -1,6 +1,11 @@
 import {
-  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Object3D, Shape, SphereGeometry,
+  BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, Group, Mesh, Object3D,
 } from '@iwsdk/core';
+import { airframeMaterial, skin } from '../look/airframe-material.ts';
+import {
+  canopyBars, canopyPane, landingGear, lathe, nacelle, ovalHull, pilotFigure, pipe, propellerDisc, radialEngine, roundedRibs,
+  Skins, uprightFin, wingPair, type Rib,
+} from './airframe.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import {
@@ -9,12 +14,12 @@ import {
 } from './cabin.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
-const slate = new PaintMaterial({ color: 0x496c76 });
+const paint = airframeMaterial('gunship');
+const slate = new PaintMaterial({ color: 0x3d5c4c });
 const dark = new PaintMaterial({ color: 0x29363a });
 const teal = new PaintMaterial({ color: 0x78c2c2 });
 const cream = new PaintMaterial({ color: 0xe0c48f });
 const gunMetal = new PaintMaterial({ color: 0x3b4446 });
-const sphere = new SphereGeometry(1, 18, 10);
 
 // The fuselage runs from z -6.9 at the nose to 7.3 at the tail, long enough that the gun station sits well aft
 // of the wing.
@@ -25,66 +30,70 @@ const glazing = { position: [0, 0.70, -4.7] as Vec3, scale: [1.18, 0.66, 2.05] a
 
 export const fortress = new Group();
 fortress.name = 'Portside Gunship';
-const fuselage = new Mesh(sphere, slate);
-fuselage.name = 'Broad cargo fuselage';
-fuselage.scale.set(...fuselageScale);
-fuselage.position.set(...fuselageCenter);
-const nose = new Mesh(sphere, teal);
-nose.name = 'Forward cockpit glazing';
-nose.scale.set(...glazing.scale);
-nose.position.set(...glazing.position);
-cabinShell(fortress, fuselage, nose);
+{
+  const hull = new Skins(), fittings = new Skins();
+  ovalHull(hull, skin.hull, fuselageScale, fuselageCenter, -1, 1, 56, 60);
+  canopyBars(fittings, glazing.position, glazing.scale, [-0.78, -0.45, -0.1, 0.25, 0.58]);
+  pilotFigure(fittings, aircraftDefinitions.fortress.stations[0].eye);
+  // The gunner's window, dark from outside, in a cream frame.
+  const onSide = (z: number, y: number, grow: number): Vec3 => {
+    const k = 1 - ((z - fuselageCenter[2]) / fuselageScale[2]) ** 2 - (y / fuselageScale[1]) ** 2;
+    return [-fuselageScale[0] * Math.sqrt(Math.max(0, k)) - grow, y, z];
+  };
+  const [, , gunZ] = aircraftDefinitions.fortress.aimMount.position, rows = 6, columns = 14;
+  const positions: number[] = [], index: number[] = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= columns; j++) positions.push(...onSide(gunZ - 1.05 + j / columns * 2.1, 0.16 + i / rows * 0.68, 0.012));
+  for (let i = 0; i < rows; i++) for (let j = 0; j < columns; j++) {
+    const a = i * (columns + 1) + j;
+    index.push(a, a + 1, a + columns + 1, a + 1, a + columns + 2, a + columns + 1);
+  }
+  const pane = new BufferGeometry();
+  pane.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  pane.setIndex(index);
+  pane.computeVertexNormals();
+  fittings.add(pane, skin.dark);
+  const rim = (t: number): Vec3 => {
+    const angle = t * Math.PI * 2, k = (Math.abs(Math.cos(angle)) ** 6 + Math.abs(Math.sin(angle)) ** 6) ** (-1 / 6);
+    return onSide(gunZ + Math.cos(angle) * k * 1.05, 0.50 + Math.sin(angle) * k * 0.34, 0.012);
+  };
+  fittings.add(pipe(Array.from({ length: 49 }, (_, i) => rim(i / 48)), 0.030, 72, 6), skin.frame);
+  cabinShell(fortress, hull.mesh('Broad cargo fuselage', paint), fittings.mesh('Window frames and pilot', paint),
+    canopyPane(glazing.position, glazing.scale));
+}
 
 // A high wing across the top of the fuselage, after side-firing gunships: the gunner looks and fires under it.
-// The chord is short for the span, about 2.9 m at the root and 1.4 m at the tips, so the trailing edge
-// (z 1.15 with the bevel) stays well ahead of the gun. Its area is about the flight model's 49 m².
-const planform = new Shape();
-planform.moveTo(-10.1, -0.55);
-planform.lineTo(-9.7, 0.82);
-planform.lineTo(-2.9, 1.91);
-planform.lineTo(2.9, 1.91);
-planform.lineTo(9.7, 0.82);
-planform.lineTo(10.1, -0.55);
-planform.lineTo(3.1, -1.0);
-planform.lineTo(-3.1, -1.0);
-planform.closePath();
-const wings = new Mesh(new ExtrudeGeometry(planform, {
-  depth: 0.17, bevelSize: 0.15, bevelThickness: 0.10, bevelSegments: 1,
-}).rotateX(-Math.PI / 2), slate);
-wings.name = 'Tapered main wings';
+// The chord is short for the span, about 3.1 m at the root and 1.5 m at the tips, so the trailing edge
+// (z 1.15) stays well ahead of the gun. Its area is about the flight model's 49 m².
 // The underside is 1.02 m above the aircraft origin, so inside the cabin it is a ceiling over the crew.
-const wingUnderside = 1.02;
-wings.position.y = wingUnderside + 0.10;
-fortress.add(wings);
-
-for (const side of [-1, 1]) {
-  const engine = new Mesh(sphere, slate);
-  engine.name = 'Engine nacelle';
-  engine.scale.set(0.64, 0.58, 1.94);
-  // Slung under the wing, as on a high-wing transport.
-  engine.position.set(side * 4.55, 1.11, -0.2);
-  fortress.add(engine);
-  const intake = new Mesh(new CylinderGeometry(0.32, 0.42, 0.19, 12).rotateX(Math.PI / 2), dark);
-  intake.name = 'Engine intake';
-  intake.position.set(side * 4.55, 1.11, -1.92);
-  fortress.add(intake);
-  const tip = new Mesh(sphere, cream);
-  tip.name = 'Wingtip';
-  tip.scale.set(0.50, 0.11, 0.61);
-  tip.position.set(side * 9.87, wingUnderside + 0.18, -0.08);
-  fortress.add(tip);
+{
+  const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+  const wing = new Skins(), tail = new Skins(), fin = new Skins(), engines = new Skins();
+  wingPair(wing, [0, 1.5, 3, 4.55, 6, 7.4, 8.6, 9.4, 9.85, 10.1, 10.25].map((x): Rib => {
+    const round = x > 9 ? Math.sqrt(Math.max(0.03, 1 - ((x - 9) / 1.27) ** 2.2)) : 1;
+    const front = x < 3 ? -2.02 : mix(-2.02, -0.90, (x - 3) / 7.2), rear = x < 3 ? 1.12 : mix(1.12, 0.66, (x - 3) / 7.2);
+    return { out: x, edge: front + (rear - front) * (1 - round) * 0.45, chord: (rear - front) * round, thick: mix(0.14, 0.11, x / 10) };
+  }), 1.23, 0.012);
+  wingPair(tail, roundedRibs([0, 0.2, 0.4, 0.6, 0.78, 0.92, 1], 3.3, 4, (f) => ({ edge: 4.70 + 0.35 * f, chord: 1.62 - 0.5 * f, thick: 0.09 })), 0.07, 0, skin.tailplane);
+  uprightFin(fin, roundedRibs([0, 0.18, 0.38, 0.58, 0.76, 0.9, 0.97, 1], 2.35, 3, (f) => ({ edge: 4.35 + 1.05 * f, chord: 2.45 - 1.2 * f, thick: 0.085 }), 0.55), 0.10);
+  fortress.add(wing.mesh('Tapered main wings', paint), tail.mesh('Tailplane', paint), fin.mesh('Tail fin', paint));
+  for (const side of [-1, 1]) {
+    // Slung under the wing, as on a high-wing transport.
+    const x = side * 4.55, y = 1.11;
+    nacelle(engines, [x, y, -2.55], 0.60, 4.0);
+    radialEngine(engines, [x, y, -2.30], 0.47);
+    engines.add(lathe([[0, -2.98], [0.13, -2.87], [0.185, -2.68], [0.19, -2.52]], 20, 12), skin.spinner, [x, y, 0]);
+    for (const wall of [-1, 1]) engines.add(pipe([[x + wall * 0.44, y - 0.30, -1.70], [x + wall * 0.55, y - 0.36, -1.45], [x + wall * 0.54, y - 0.38, -1.05]], 0.045, 6, 7), skin.exhaust);
+    fortress.add(propellerDisc([x, y, -2.68], 1.42));
+  }
+  fortress.add(engines.mesh('Engine nacelles', paint));
+  // The main legs come out of blisters low on the fuselage, as on a cargo aircraft.
+  const blisters = new Skins();
+  for (const side of [-1, 1]) ovalHull(blisters, skin.nacelle, [0.34, 0.34, 1.15], [side * 1.32, -0.62, 0.55], -1, 1, 20, 16);
+  fortress.add(blisters.mesh('Wheel blisters', paint));
+  landingGear(fortress, paint, aircraftDefinitions.fortress.aerodynamics.gearHeight, [
+    { x: 1.42, z: 0.55, top: -0.70, radius: 0.42, width: 0.26 }, { x: 0, z: -4.3, top: -0.85, radius: 0.28, width: 0.18 },
+  ]);
 }
-const tail = new Mesh(sphere, slate);
-tail.name = 'Tailplane';
-tail.scale.set(3.25, 0.16, 0.91);
-tail.position.set(0, 0.07, 5.46);
-fortress.add(tail);
-const fin = new Mesh(sphere, slate);
-fin.name = 'Tail fin';
-fin.scale.set(0.18, 1.50, 0.94);
-fin.position.set(0, 0.73, 5.76);
-fin.rotation.x = 0.31;
-fortress.add(fin);
 
 // The cabin seen from either seat. It is open from the glazed nose back past the port gunner's window, so the
 // crew can see each other.
@@ -129,7 +138,7 @@ kit.add(new BoxGeometry(0.34, 0.26, 0.24), gunMetal, [mount.position[0] + 0.32, 
 kit.add(new BoxGeometry(0.34, 0.26, 0.24), gunMetal, [mount.position[0] + 0.32, gunnerFloor + 0.13, mount.position[2] + 0.92]);
 // The cabin ends at a bulkhead ahead of the tailplane and fin roots, so they never show inside it.
 kit.add(bulkhead(hull, cabinEnd), cabinMaterials.structure);
-cabin(fortress, hull, open, slate, kit, 96, 64);
+cabin(fortress, hull, open, paint, kit, 96, 64);
 
 /**
  * The twin gun on the port window pintle, after paired flexible guns on a waist mount. Origin at the pivot,

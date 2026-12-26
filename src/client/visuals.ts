@@ -15,6 +15,8 @@ const accent = new MeshBasicMaterial({ color: 0xffd775 });
 const smokeGeometry = new IcosahedronGeometry(1, 1);
 const smokeMaterial = new MeshBasicMaterial({ color: 0x353b42, transparent: true, opacity: 0.53, depthWrite: false });
 const puffs = 12;
+/** Metres a second: above an approach, below a slow cruise. */
+const gearSpeed = 31;
 
 export class AircraftView {
   readonly root = new Group();
@@ -38,6 +40,10 @@ export class AircraftView {
   /** The exterior parts that enclose the crew, hidden from inside, and the cabin drawn in their place. */
   private readonly shell?: Object3D;
   private readonly cabin?: Object3D;
+  /** Wheels that come down to take off and land, and how far up they are, from 0 to 1. */
+  private readonly gear?: Object3D;
+  private raised = 0;
+  private gearAt = 0;
 
   constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
@@ -53,6 +59,7 @@ export class AircraftView {
     if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
     this.shell = exterior.getObjectByName('Cabin shell');
     this.cabin = exterior.getObjectByName('Cabin');
+    this.gear = exterior.getObjectByName('Landing gear');
     this.root.visible = false;
     world.createTransformEntity(this.root);
     if (definition.aimMount) {
@@ -94,12 +101,24 @@ export class AircraftView {
     this.root.quaternion.slerpQuaternions(this.q0, this.q1, alpha);
     for (let axis = 0; axis < 3; axis++) this.velocity[axis] = a.velocity[axis] + (b.velocity[axis] - a.velocity[axis]) * alpha;
     this.renderSmoke(now, b);
+    this.moveGear(now);
     if (this.marker) {
       const from = a.aim;
       const to = b.aim;
       // A full-circle turret can cross from +180° to -180°; turn the short way.
       this.aim(from.yaw + wrapAngle(to.yaw - from.yaw) * alpha, from.pitch + (to.pitch - from.pitch) * alpha);
     }
+  }
+
+  /** The gear goes by airspeed alone: up while flying, down slow enough to land. It is only for show. */
+  private moveGear(now: number) {
+    if (!this.gear) return;
+    const [x, y, z] = this.velocity, up = Math.hypot(x, y, z) > gearSpeed;
+    const step = Math.min(0.1, Math.max(0, (now - this.gearAt) / 1000)) / 1.4;
+    this.gearAt = now;
+    this.raised = Math.max(0, Math.min(1, this.raised + (up ? step : -step)));
+    this.gear.position.y = this.raised * 0.9;
+    this.gear.visible = this.raised < 1;
   }
 
   private renderSmoke(now: number, pose: AircraftSnapshot) {
@@ -173,7 +192,8 @@ export async function createAircraftViews(world: World) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
     const exterior = await world.assets.instantiate<Group>(definition.liveries[spawn.livery % definition.liveries.length]);
     // One draw call per material for the static airframe; the cabin parts and the rotor stay separate.
-    mergeByMaterial(exterior, (node) => node.name === 'Cabin shell' || node.name === 'Cabin' || node.name === 'Main rotor');
+    mergeByMaterial(exterior, (node) => node.name === 'Cabin shell' || node.name === 'Cabin' || node.name === 'Main rotor' ||
+      node.name === 'Landing gear');
     const rotor = exterior.getObjectByName('Main rotor');
     if (rotor) mergeByMaterial(rotor);
     const turret = definition.gunner ? await world.assets.instantiate<Group>(definition.gunner.turret) : undefined;

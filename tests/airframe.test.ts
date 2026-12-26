@@ -257,7 +257,8 @@ test('each laser missile launcher fires clear of the airframe', () => {
     model.updateMatrixWorld(true);
     const direction = new Vector3(0, 0, -1).applyAxisAngle(new Vector3(0, 1, 0), launcher.heading ?? 0);
     const ray = new Raycaster(new Vector3(...launcher.position), direction, 0, 5);
-    const hit = ray.intersectObjects(visibleMeshes(model), false)[0];
+    // The landing gear is up in flight.
+    const hit = ray.intersectObjects(visibleMeshes(model).filter((mesh) => !/Gear legs/.test(mesh.name)), false)[0];
     assert.equal(hit?.object.name, undefined, `${archetype} missile fires into its own ${hit?.object.name}`);
   }
 });
