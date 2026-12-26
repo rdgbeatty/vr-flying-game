@@ -1,7 +1,7 @@
 import {
-  BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial,
-  Object3D, Vector3,
+  BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix3, Mesh, Object3D, Vector3,
 } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 import type { MissionTarget } from '../shared/missions/catalog.ts';
 import type { TheaterData, UnitKind } from '../shared/missions/theater/types.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
@@ -11,22 +11,27 @@ export type UnitModel = UnitKind | NonNullable<MissionTarget['model']>;
 
 /** Bake the existing colored model parts into one vertex-colored draw per kind. */
 export function instanceGeometry(prototype: Group) {
-  const positions: number[] = [], colors: number[] = [];
+  const positions: number[] = [], normals: number[] = [], colors: number[] = [], turn = new Matrix3(), facing = new Vector3();
   prototype.updateMatrixWorld(true);
   const vertex = new Vector3();
   prototype.traverse(part => {
     if (!(part instanceof Mesh)) return;
-    const geometry = part.geometry;
+    const geometry = part.geometry, normal = geometry.getAttribute('normal');
+    turn.getNormalMatrix(part.matrixWorld);
     const attribute = geometry.getAttribute('position');
     const color: Color = part.material.color;
     for (let i = 0; i < (geometry.index?.count ?? attribute.count); i++) {
-      vertex.fromBufferAttribute(attribute, geometry.index?.getX(i) ?? i).applyMatrix4(part.matrixWorld);
+      const corner = geometry.index?.getX(i) ?? i;
+      vertex.fromBufferAttribute(attribute, corner).applyMatrix4(part.matrixWorld);
+      facing.fromBufferAttribute(normal, corner).applyMatrix3(turn).normalize();
       positions.push(vertex.x, vertex.y, vertex.z);
+      normals.push(facing.x, facing.y, facing.z);
       colors.push(color.r, color.g, color.b);
     }
   });
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   return geometry;
 }
@@ -42,7 +47,7 @@ export class TheaterView {
 
   constructor(data: TheaterData, prototypes: Record<UnitModel, Group>) {
     this.root.name = 'Theater units';
-    const material = new MeshBasicMaterial({ vertexColors: true });
+    const material = new PaintMaterial({ vertexColors: true, gloss: 0.25 });
     const kinds = Object.keys(prototypes) as UnitModel[];
     const byKind = new Map<UnitModel, InstancedMesh>();
     for (const kind of kinds) {
@@ -64,7 +69,7 @@ export class TheaterView {
 
   dispose() {
     for (const batch of this.batches) { batch.dispose(); batch.geometry.dispose(); }
-    (this.batches[0]?.material as MeshBasicMaterial | undefined)?.dispose();
+    (this.batches[0]?.material as PaintMaterial | undefined)?.dispose();
     this.root.removeFromParent();
   }
 

@@ -69,3 +69,31 @@ export class StructureMesh {
     return geometry;
   }
 }
+
+const unit = (v: Point): Point => {
+  const length = Math.hypot(...v);
+  return [v[0] / length, v[1] / length, v[2] / length];
+};
+
+/** An arched roof on low walls, inside a box, with sliding doors on its east (`side` 1) or west (-1) face. */
+export function archedHangar(mesh: StructureMesh, o: { x: number; z: number; width: number; length: number; bottom: number; top: number },
+  side: number, skin: Color, door: Color) {
+  const doors = 0.12, x0 = o.x - o.width / 2 + doors, x1 = o.x + o.width / 2 - doors, height = o.top - o.bottom, eave = o.bottom + height * 0.42;
+  const steps = 14;
+  const arch = (k: number) => {
+    const angle = Math.PI * k / steps;
+    return {
+      z: o.z - Math.cos(angle) * o.length / 2, y: eave + Math.sin(angle) * (o.top - eave),
+      normal: unit([0, Math.sin(angle) * 1.6, -Math.cos(angle)]),
+    };
+  };
+  for (let k = 0; k < steps; k++) {
+    const a = arch(k), b = arch(k + 1);
+    mesh.face([[x1, a.y, a.z], [x0, a.y, a.z], [x0, b.y, b.z], [x1, b.y, b.z]], o.width, 4, skin, surface.iron, [1, 1], [a.normal, a.normal, b.normal, b.normal]);
+    mesh.face([[x1, eave, b.z], [x1, eave, a.z], [x1, a.y, a.z], [x1, b.y, b.z]], b.z - a.z, 2, skin, surface.iron, [0.8, 1]);
+    mesh.face([[x0, eave, a.z], [x0, eave, b.z], [x0, b.y, b.z], [x0, a.y, a.z]], b.z - a.z, 2, skin, surface.iron, [0.8, 1]);
+  }
+  mesh.box([x0, x1], [o.bottom, eave], [o.z - o.length / 2, o.z + o.length / 2], skin, skin, surface.iron);
+  const x = side > 0 ? x1 + doors : x0 - doors, half = side * o.length * 0.37, top = Math.min(o.bottom + 9.9, o.top - 1);
+  mesh.face([[x, o.bottom, o.z + half], [x, o.bottom, o.z - half], [x, top, o.z - half], [x, top, o.z + half]], o.length * 0.74, top - o.bottom, door, surface.doors, [0.55, 1]);
+}

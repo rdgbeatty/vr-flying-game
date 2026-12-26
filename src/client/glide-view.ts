@@ -1,17 +1,19 @@
 import {
-  CanvasTexture, IcosahedronGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry,
-  ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget, type Object3D, type World,
+  CanvasTexture, IcosahedronGeometry, Mesh, PerspectiveCamera, PlaneGeometry,
+  ShaderMaterial, SRGBColorSpace, Vector3, type Object3D, type World,
 } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 import { wrapAngle } from '../shared/aircraft.ts';
 import { clamp } from '../shared/flight-math.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
 import type { GlidePose, StrikeSnapshot } from '../shared/strike.ts';
 import { glideFlight } from '../shared/weapons.ts';
 import { glideScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
+import { pictureTarget } from './picture-target.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const bombShape = new IcosahedronGeometry(1, 0).scale(0.36, 0.24, 1.05);
-const bombPaint = new MeshBasicMaterial({ color: 0xe3a0ff });
+const bombPaint = new PaintMaterial({ color: 0xe3a0ff, emissive: 0x4a2a58 });
 const fadeToBlackMs = 100;
 const revealMs = 180;
 const monitorPeriod = 1000 / 30;
@@ -94,7 +96,7 @@ class GlideTrack {
 export class GlideView {
   private readonly world: World;
   private readonly tracks: ReadonlyMap<string, GlideTrack>;
-  private readonly target = new WebGLRenderTarget(512, 512);
+  private readonly target = pictureTarget(512, 512);
   private readonly camera = new PerspectiveCamera(60, 1, 0.1, 5000);
   private readonly sight = sightTexture();
   private readonly rideOverlay = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
@@ -129,7 +131,7 @@ export class GlideView {
       uniform float live;
       varying vec2 screenUv;
       void main() {
-        vec3 video = mix(vec3(0.007, 0.019, 0.024), texture2D(feed, screenUv).rgb, live);
+        vec3 video = mix(vec3(0.007, 0.019, 0.024), sRGBTransferEOTF(texture2D(feed, screenUv)).rgb, live);
         vec4 frame = texture2D(sight, screenUv);
         gl_FragColor = vec4(mix(video, frame.rgb, frame.a * (0.28 + 0.72 * live)), 1.0);
         #include <colorspace_fragment>

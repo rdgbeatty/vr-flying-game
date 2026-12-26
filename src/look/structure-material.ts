@@ -10,9 +10,11 @@ export const surface = {
 export type Surface = typeof surface[keyof typeof surface];
 
 /** Buildings, hangars, bridges and rocks: windows, tiles and corrugations are drawn on plain faces, so a town is one draw. */
-export function structureMaterial() {
+/** `coast` says whether the buildings stand on Hollow Coast, whose hills shade them. */
+export function structureMaterial(coast = true) {
   const material = new ShaderMaterial({
     vertexColors: true,
+    defines: coast ? { COAST: 1 } : {},
     uniforms: { uNoise: { value: noiseTexture() }, uLight: coastMaps.light },
     vertexShader: lookGlsl + coastMapGlsl + /* glsl */`
 attribute vec2 surface;
@@ -28,7 +30,11 @@ void main() {
   vColor = color;
   vPlace = uv;
   vKind = surface;
+#ifdef COAST
   vLit = vec2(textureLod(uLight, coastPlace(world.xz), 1.0).b, textureLod(uLight, coastPlace(world.xz + normal.xz * 9.0), 1.0).a);
+#else
+  vLit = vec2(1.0);
+#endif
   vHaze = hazeTo(vWorld, cameraPosition);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,

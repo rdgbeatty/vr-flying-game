@@ -1,8 +1,9 @@
 import {
   type BufferGeometry, CanvasTexture, CircleGeometry, Color, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, Quaternion, ShaderMaterial, Vector3, WebGLRenderTarget, type World,
+  PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type World,
 } from '@iwsdk/core';
 import type { Station } from '../shared/aircraft.ts';
+import { pictureTarget } from './picture-target.ts';
 import { clamp, radians } from '../shared/flight-math.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
@@ -84,7 +85,7 @@ export class LaserScope implements ScopeControls {
   private readonly glass: Mesh<CircleGeometry, ShaderMaterial>;
   private readonly range = new RangeLabel('Scope range');
   private readonly limit = limitLabel();
-  private readonly target = new WebGLRenderTarget(512, 512);
+  private readonly target = pictureTarget(512, 512);
   private readonly camera = new PerspectiveCamera(10, 1, 1, 5000);
   private readonly inView = new ViewCheck();
   private nextPicture = 0;
@@ -143,7 +144,7 @@ export class LaserScope implements ScopeControls {
         }
         void main() {
           float radius = length(glass);
-          vec3 color = mix(vec3(0.006, 0.012, 0.010), texture2D(feed, glass * 0.5 + 0.5).rgb, live);
+          vec3 color = mix(vec3(0.006, 0.012, 0.010), sRGBTransferEOTF(texture2D(feed, glass * 0.5 + 0.5)).rgb, live);
           color *= 1.0 - 0.85 * smoothstep(0.84, 1.0, radius);
           color = mix(color, vec3(0.90, 1.0, 0.92), live * 0.85 * max(line(glass.x, glass.y), line(glass.y, glass.x)));
           float soft = fwidth(radius);

@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, Quaternion, RingGeometry,
+  BufferAttribute, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, Quaternion, RingGeometry,
   Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, poweredStation, wrapAngle, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
@@ -10,15 +10,19 @@ import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { box } from '../scene-assets/geometry.ts';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
 import { isAirframePaint } from '../look/airframe-material.ts';
+import { PuffMaterial } from '../look/puff-material.ts';
 import { trims } from '../look/trims.ts';
 import type { CornerShade } from './corner-shade.ts';
 import { dress } from './dress.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
-const smokeGeometry = new IcosahedronGeometry(1, 1);
-const smokeMaterial = new MeshBasicMaterial({ color: 0x353b42, transparent: true, opacity: 0.53, depthWrite: false });
-const puffs = 12;
+const smokeGeometry = new IcosahedronGeometry(1, 2);
+const smokeMaterial = new PuffMaterial({ color: 0x4a4d52, opacity: 0.8 });
+const puffs = 14;
+/** Seconds between puffs. */
+const puffEvery = 0.075;
+const smokeLeft = new Color(1, 1, 1);
 /** Metres a second: above an approach, below a slow cruise. */
 const gearSpeed = 31;
 
@@ -59,6 +63,7 @@ export class AircraftView {
     this.smoke.count = 0;
     this.smoke.frustumCulled = false;
     this.smoke.instanceMatrix.setUsage(DynamicDrawUsage);
+    for (let i = 0; i < puffs; i++) this.smoke.setColorAt(i, smokeLeft);
     this.root.add(this.smoke);
     if (definition.model === 'rotary-wing') this.rotor = exterior.getObjectByName('Main rotor') as Group;
     this.shell = exterior.getObjectByName('Cabin shell');
@@ -145,15 +150,20 @@ export class AircraftView {
     const elapsed = (now - this.smokeSince) / 1000;
     const [vx, vy, vz] = pose.velocity;
     const speed = Math.hypot(vx, vy, vz);
-    smoke.count = Math.min(puffs, 1 + Math.floor(elapsed / 0.12));
+    smoke.count = Math.min(puffs, 1 + Math.floor(elapsed / puffEvery));
+    const newest = Math.floor(elapsed / puffEvery);
     for (let i = 0; i < smoke.count; i++) {
-      const age = elapsed % 0.12 + i * 0.12;
-      transform.position.set(Math.sin(elapsed * 4 - i * 0.7) * (0.3 + age), 0.38 + age * 2.4, 1 + speed * age);
-      transform.rotation.set(age * 2.4, age * 3.1, 0);
-      transform.scale.setScalar(0.6 + age * 1.4);
+      const age = elapsed % puffEvery + i * puffEvery, serial = newest - i;
+      transform.position.set(Math.sin(serial * 2.4) * (0.15 + age * 0.5), 0.38 + age * 1.6 + Math.cos(serial * 1.7) * age * 0.4, 1 + speed * age);
+      transform.rotation.set(0, 0, serial * 2.1 + age);
+      const size = 0.45 + age * 1.9;
+      // Long enough to run into the next puff.
+      transform.scale.set(size, size, Math.max(size, speed * puffEvery * 0.85));
       transform.updateMatrix();
       smoke.setMatrixAt(i, transform.matrix);
+      smoke.setColorAt(i, smokeLeft.setScalar(1 - age / (puffs * puffEvery)));
     }
+    smoke.instanceColor!.needsUpdate = true;
     smoke.instanceMatrix.needsUpdate = true;
   }
 

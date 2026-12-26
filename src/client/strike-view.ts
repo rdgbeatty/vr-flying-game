@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
+  BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
   Object3D, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
   Vector3, type World,
 } from '@iwsdk/core';
@@ -17,6 +17,10 @@ import { airMarkerHeight, type FlakFlight, type StrikeEvent, type StrikeSnapshot
 import { blastRadius, bombHeight, bombLanding, bombRadius, firesRockets, laserFlight, rocketFlight, seekerFlight } from '../shared/weapons.ts';
 import { EventCursor, TracerPlayback } from './tracer-playback.ts';
 import { GunAim, type GunTarget } from './gun-aim.ts';
+import { PaintMaterial } from '../look/paint-material.ts';
+import { PuffMaterial } from '../look/puff-material.ts';
+import { lathe } from '../scene-assets/airframe.ts';
+import { joinGeometry } from '../scene-assets/cabin.ts';
 import { lockBoxTexture, lockCyan } from './lock-box.ts';
 
 const forward = new Vector3(0, 0, -1);
@@ -30,7 +34,12 @@ import { distanceLabel, type MapWaypoint } from './map-model.ts';
 /** Enough target slots for the mission with the most targets. */
 const targetSlots = Math.max(...Object.values(missions).filter(m => m.objective !== 'scripted').map(({ targets }) => targets.length));
 const tracer = new CylinderGeometry(0.15, 0.15, 1, 5);
-const burst = new IcosahedronGeometry(1, 1);
+const burst = new IcosahedronGeometry(1, 3);
+/** A finned bomb along −z. */
+const bombShape = joinGeometry([
+  lathe([[0, -1.3], [0.30, -1.05], [0.42, -0.5], [0.40, 0.3], [0.16, 1.15], [0, 1.25]], 14, 16),
+  ...[0, 1].map((turn) => new BoxGeometry(1.05, 0.05, 0.55).rotateZ(Math.PI / 4 + turn * Math.PI / 2).translate(0, 0, 1.05)),
+].map((part) => part.index ? part.toNonIndexed() : part));
 /** An impact's flash, in metres. A weapon with its own blast radius scales from it. */
 const standardBurst = 13;
 const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
@@ -102,10 +111,11 @@ class WaypointLabel {
 }
 
 function createEffect() {
-  const mesh = new Mesh<BufferGeometry, MeshBasicMaterial>(tracer, new MeshBasicMaterial({ toneMapped: false }));
+  const streak = new MeshBasicMaterial({ toneMapped: false }), flash = new PuffMaterial({ color: 0xff9b50, fire: true });
+  const mesh = new Mesh<BufferGeometry, MeshBasicMaterial | PuffMaterial>(tracer, streak);
   mesh.name = 'Strike effect';
   mesh.visible = false;
-  return { mesh, own: false, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, blast: 0, id: 0,
+  return { mesh, streak, flash, own: false, kind: 'gun' as StrikeEvent['kind'], until: 0, duration: 0, blast: 0, id: 0,
     origin: new Vector3(), end: new Vector3(), direction: new Vector3(), playback: new TracerPlayback() };
 }
 
@@ -117,7 +127,7 @@ export async function createStrikeView(world: World) {
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('defenseDrone'))),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('armoredTarget'))),
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('bunkerTarget'))),
-    world.assets.instantiate<Group>('bomber'),
+    world.assets.instantiate<Group>('enemyBomber'),
     world.assets.instantiate<Group>('parkedAircraft'),
     Promise.all((['heavyFlak', 'mobileFlak', 'armoredTruck', 'hardenedBunker'] as const).map((id) => world.assets.instantiate<Group>(id))),
   ]);
@@ -132,7 +142,7 @@ export class StrikeView {
   private readonly flak = new InstancedMesh(tracer, new MeshBasicMaterial({ color: 0xffae57, toneMapped: false }), this.flakSlots);
   private readonly flakTransform = new Object3D();
   private readonly bombs = Array.from({ length: 8 }, () =>
-    new Mesh(burst, new MeshBasicMaterial({ color: 0xffbc68, toneMapped: false })));
+    new Mesh(bombShape, new PaintMaterial({ color: 0xffbc68, emissive: 0x6a3c10 })));
   /**
    * Missiles in flight (ADR 63): a laser missile's pale body or a Seeker's olive one, each with a hot exhaust, drawn
    * larger than life to read at range. A crew can have a laser missile and three Seekers up at once, beside the
@@ -141,15 +151,14 @@ export class StrikeView {
   private readonly missiles = Array.from({ length: 16 }, () => {
     const root = new Group();
     root.name = 'Missile';
-    const body = new MeshBasicMaterial({ color: 0xe9ece4, toneMapped: false });
+    const body = new PaintMaterial({ color: 0xe9ece4 });
     root.add(new Mesh(missileBody, body), new Mesh(missileFlame, new MeshBasicMaterial({ color: 0xffa040, toneMapped: false })));
     root.visible = false;
     return { root, body };
   });
   private readonly missileDirection = new Vector3();
   /** A site's fireball ([ADR 65](../../docs/adr/65-mission-pacing.md)): it swells and fades where the last target fell. */
-  private readonly blast = new Mesh(burst, new MeshBasicMaterial({ color: 0xffa040, transparent: true, depthWrite: false,
-    toneMapped: false }));
+  private readonly blast = new Mesh(burst, new PuffMaterial({ color: 0xffa040, fire: true }));
   private blastAt = -Infinity;
   private readonly dropCue = new Mesh(new RingGeometry(5.5, 7, 24).rotateX(-Math.PI / 2),
     new MeshBasicMaterial({ color: cueGold, side: DoubleSide, toneMapped: false }));
@@ -232,7 +241,7 @@ export class StrikeView {
       const stem = new Mesh(markerStem, markerStemMaterial);
       stem.position.y = 24;
       model.name = 'Range robot';
-      const wreck = new Mesh(burst, new MeshBasicMaterial({ color: 0x393b36 }));
+      const wreck = new Mesh(new IcosahedronGeometry(1, 1), new PaintMaterial({ color: 0x3a3733, flatShading: true }));
       wreck.position.y = 1.15;
       wreck.scale.set(3.6, 1.3, 2.6);
       wreck.visible = false;
@@ -462,6 +471,7 @@ export class StrikeView {
       mesh.position.set(...event.position);
       if ((shot || enemyTracer) && event.end) {
         mesh.geometry = tracer;
+        mesh.material = effect.streak;
         mesh.material.color.setHex(enemyTracer ? enemyRed : event.kind === 'gun' ? cueGold : cyan);
         effect.end.set(...event.end);
         effect.origin.copy(mesh.position);
@@ -473,6 +483,7 @@ export class StrikeView {
         mesh.quaternion.setFromUnitVectors(up, effect.direction);
       } else {
         mesh.geometry = burst;
+        mesh.material = effect.flash;
         mesh.quaternion.identity();
         mesh.material.color.setHex(event.kind === 'hit' && !event.blast ? cueReady : event.kind === 'aa-fire' ? 0xffe9ac : 0xff9b50);
       }
@@ -503,7 +514,7 @@ export class StrikeView {
     this.blast.visible = age >= 0 && age < 1;
     if (!this.blast.visible) return;
     this.blast.scale.setScalar(12 + 48 * Math.sqrt(age));
-    this.blast.material.opacity = 0.9 * (1 - age);
+    this.blast.material.setOpacity(0.95 * (1 - age));
     this.blast.material.color.setHex(age < 0.35 ? 0xffd27a : 0xff8a3a);
   }
 
@@ -568,9 +579,12 @@ export class StrikeView {
         drop.from[1] + (drop.to[1] - drop.from[1]) * t :
         bombHeight(drop.from, drop.to, (drop.impact - drop.start) / SIM_HZ, (tick - drop.start) / SIM_HZ);
       mesh.material.color.setHex(drop.style === 'enemy' ? 0xff6c48 : 0xffbc68);
-      mesh.scale.setScalar(drop.style === 'enemy' ? 1.4 : 0.85);
-      mesh.position.set(drop.from[0] + (drop.to[0] - drop.from[0]) * t, height,
-        drop.from[2] + (drop.to[2] - drop.from[2]) * t);
+      mesh.scale.setScalar(drop.style === 'enemy' ? 1.5 : 1);
+      this.end.set(drop.from[0] + (drop.to[0] - drop.from[0]) * t, height, drop.from[2] + (drop.to[2] - drop.from[2]) * t);
+      // Nose along its fall.
+      this.direction.subVectors(this.end, mesh.position);
+      if (this.direction.lengthSq() > 1e-4 && this.direction.lengthSq() < 400) mesh.quaternion.setFromUnitVectors(forward, this.direction.normalize());
+      mesh.position.copy(this.end);
     }
     for (const effect of this.effects) {
       if (!effect.mesh.visible) continue;

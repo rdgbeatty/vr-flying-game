@@ -1,9 +1,9 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, Vector2 } from '@iwsdk/core';
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, Vector2 } from '@iwsdk/core';
 import { maps } from '../shared/maps.ts';
 import { outerTargets } from '../shared/missions/outer-island.ts';
 import { coastCore as core, coastEdge, outerLandmasses } from '../shared/terrain/islands.ts';
 import { smoothstep, terrainNoise } from '../shared/terrain/shapes.ts';
-import { terrainDetail } from './island-ground.ts';
+import { islandGround } from './island-ground.ts';
 
 const { runway } = maps['outer-island'];
 const runwayWest = runway.x - runway.width / 2;
@@ -14,15 +14,14 @@ const runwaySouth = runway.z + runway.length / 2;
 type Landmass = typeof outerLandmasses[number];
 const outerHeight = (x: number, z: number) => maps['outer-island'].terrain.heightAt(x, z);
 
-const base = new MeshBasicMaterial({ map: terrainDetail, vertexColors: true });
-const heath = new Color(0x566d47);
-const grass = new Color(0xa3a16a);
-const mownGrass = new Color(0x7d8a56);
-const gravel = new Color(0x9b9581);
+const heath = new Color(0x50743a);
+const grass = new Color(0x8f9d53);
+const mownGrass = new Color(0x6f9346);
+const gravel = new Color(0xa89f86);
 const shale = new Color(0x6e756d);
 const strata = new Color(0xa39d8d);
-const drySand = new Color(0xdfca98);
-const wetSand = new Color(0xae9677);
+const drySand = new Color(0xecd9a6);
+const wetSand = new Color(0xc9b184);
 const surf = new Color(0xb9d7c8);
 
 // Reserve the square core for world-aligned sites. The surrounding rows bend outward
@@ -39,7 +38,6 @@ export function makeOuterLand(site: Landmass) {
   const rows = grid(subdivisions, site.airfield ? [(runwayNorth - site.z) / site.length, (runwaySouth - site.z) / site.length] : []);
   const positions: number[] = [];
   const colors: number[] = [];
-  const uv: number[] = [];
   const indices: number[] = [];
   const color = new Color();
 
@@ -57,7 +55,6 @@ export function makeOuterLand(site: Landmass) {
     const beach = smoothstep(0.62, 0.88, coast);
     const y = outerHeight(x, z);
     positions.push(x, y, z);
-    uv.push(x / 13, z / 13);
 
     const patch = 0.70 * terrainNoise(x / 125, z / 125) + 0.30 * terrainNoise(x / 37, z / 37);
     color.lerpColors(heath, grass, smoothstep(0.15, 0.85, patch));
@@ -78,7 +75,6 @@ export function makeOuterLand(site: Landmass) {
         color.lerp(gravel, clearing * (0.34 + 0.2 * patch));
       }
     }
-    color.multiplyScalar(1 + slope * 0.12);
     color.lerp(drySand, beach);
     color.lerp(wetSand, smoothstep(0.87, 0.97, coast) * 0.79);
     color.lerp(surf, smoothstep(0.973, 1, coast) * (0.62 + 0.3 * patch));
@@ -113,9 +109,9 @@ export function makeOuterLand(site: Landmass) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
-  const mesh = new Mesh(geometry, base);
+  geometry.computeVertexNormals();
+  const mesh = new Mesh(geometry, islandGround);
   mesh.name = site.name;
   return { mesh, shoreline };
 }

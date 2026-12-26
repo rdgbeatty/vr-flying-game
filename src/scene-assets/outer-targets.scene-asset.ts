@@ -1,12 +1,14 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial } from '@iwsdk/core';
+import { CylinderGeometry, Group, Mesh } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 import { box } from './geometry.ts';
 
-const slate = new MeshBasicMaterial({ color: 0x3f505e });
-const steel = new MeshBasicMaterial({ color: 0x687986 });
-const shield = new MeshBasicMaterial({ color: 0x72e2f8 });
-const concrete = new MeshBasicMaterial({ color: 0x696462 });
-const shell = new MeshBasicMaterial({ color: 0xa46643 });
-const core = new MeshBasicMaterial({ color: 0xffb765 });
+const slate = new PaintMaterial({ color: 0x3f505e });
+const steel = new PaintMaterial({ color: 0x687986 });
+// Lit up while the armour holds.
+const shield = new PaintMaterial({ color: 0x72e2f8, emissive: 0x2f8ea6 });
+const concrete = new PaintMaterial({ color: 0x696462 });
+const shell = new PaintMaterial({ color: 0xa46643 });
+const core = new PaintMaterial({ color: 0xffb765, emissive: 0x8a4a14 });
 
 export const armoredTarget = new Group();
 armoredTarget.name = 'Armored robot';

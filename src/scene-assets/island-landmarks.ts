@@ -1,41 +1,19 @@
 import {
-  BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry,
-  InstancedMesh, MeshBasicMaterial, Object3D, PlaneGeometry,
+  BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Object3D,
 } from '@iwsdk/core';
 import { airstrip } from '../shared/runway.ts';
 import { terrainSeed } from '../shared/terrain/shapes.ts';
 import { islandElevation } from './island-ground.ts';
+import { makeTrees } from './island-scenery.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
-export function makeRunwayDetails(paint: MeshBasicMaterial, bulbMaterial: MeshBasicMaterial) {
+export function makeRunwayLights() {
   const details = new Group();
-  details.name = 'Runway paint and edge lights';
-  const stripes = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), paint, 24);
-  const mountMaterial = new MeshBasicMaterial({ color: 0x535950 });
-  const mounts = new InstancedMesh(new CylinderGeometry(0.06, 0.09, 0.23, 5), mountMaterial, 30);
-  const bulbs = new InstancedMesh(new CylinderGeometry(0.105, 0.105, 0.11, 6), bulbMaterial, 30);
+  details.name = 'Runway edge lights';
+  const mounts = new InstancedMesh(new CylinderGeometry(0.06, 0.09, 0.23, 5), new PaintMaterial({ color: 0x535950 }), 30);
+  const bulbs = new InstancedMesh(new CylinderGeometry(0.105, 0.105, 0.11, 6), new PaintMaterial({ color: 0xfff0c8, emissive: 0xd8b878 }), 30);
   const placement = new Object3D();
-
-  placement.scale.set(1.8, 1, 10);
   let index = 0;
-  for (const end of [-1, 1]) for (const side of [-1, 1]) for (let stripe = 0; stripe < 3; stripe++) {
-    placement.position.set(
-      airstrip.x + side * (3.1 + stripe * 3.2),
-      airstrip.surface + 0.012,
-      airstrip.z + end * (airstrip.length / 2 - 8),
-    );
-    placement.updateMatrix();
-    stripes.setMatrixAt(index++, placement.matrix);
-  }
-  placement.scale.set(1.4, 1, 15);
-  for (let dash = 0; dash < 12; dash++) {
-    placement.position.set(airstrip.x, airstrip.surface + 0.012, airstrip.z + 210 - dash * 38);
-    placement.updateMatrix();
-    stripes.setMatrixAt(index++, placement.matrix);
-  }
-
-  placement.scale.set(1, 1, 1);
-  index = 0;
   for (const side of [-1, 1]) for (let light = 0; light < 15; light++) {
     const x = airstrip.x + side * (airstrip.width / 2 + 0.85);
     const z = airstrip.z + (light - 7) * 33;
@@ -47,7 +25,7 @@ export function makeRunwayDetails(paint: MeshBasicMaterial, bulbMaterial: MeshBa
     bulbs.setMatrixAt(index++, placement.matrix);
   }
 
-  details.add(stripes, mounts, bulbs);
+  details.add(mounts, bulbs);
   return details;
 }
 
@@ -63,11 +41,13 @@ export function makeAirfieldVegetation() {
     0.08, 0, 0.02, 0.45, 0.77, 0.22, 0.21, 0, 0.13,
     -0.06, 0, 0.18, 0.19, 0.63, -0.16, 0.04, 0, 0.26,
   ], 3));
-  const tufts = new InstancedMesh(tuftGeometry, new MeshBasicMaterial({ side: DoubleSide }), 320);
+  // Lit as the ground under them is.
+  tuftGeometry.setAttribute('normal', new Float32BufferAttribute(Array.from({ length: 12 }, () => [0, 1, 0]).flat(), 3));
+  const tufts = new InstancedMesh(tuftGeometry, new PaintMaterial({ side: DoubleSide, gloss: 0 }), 320);
   const placement = new Object3D();
   const color = new Color();
-  const coolGrass = new Color(0x486143);
-  const warmGrass = new Color(0x999162);
+  const coolGrass = new Color(0x5a7f40);
+  const warmGrass = new Color(0xa5ad5c);
   for (let i = 0; i < tufts.count; i++) {
     const side = i % 2 === 0 ? 1 : -1;
     const x = airstrip.x + side * (airstrip.width / 2 + 5 + terrainSeed(i, 3) ** 2 * 44);
@@ -87,42 +67,21 @@ export function makeAirfieldVegetation() {
     [-107, 185], [-163, -58], [-228, -293], [-283, -363],
     [144, -188], [189, -318], [334, -257], [264, 136],
   ] as const;
-  const perGrove = 9;
-  const treeCount = groves.length * perGrove;
-  const trunks = new InstancedMesh(
-    new CylinderGeometry(0.15, 0.23, 1, 5),
-    new PaintMaterial({ color: 0x685842 }),
-    treeCount,
-  );
-  const crowns = new InstancedMesh(
-    new IcosahedronGeometry(1), new PaintMaterial({ flatShading: true }), treeCount,
-  );
-  const darkLeaves = new Color(0x4f734b);
-  const paleLeaves = new Color(0x86945a);
-  groves.forEach(([centerX, centerZ], grove) => {
-    for (let tree = 0; tree < perGrove; tree++) {
-      const i = grove * perGrove + tree;
-      const angle = terrainSeed(i, 29) * Math.PI * 2;
-      const radius = terrainSeed(i, 31) ** 0.6 * 30;
-      const x = centerX + Math.cos(angle) * radius;
-      const z = centerZ + Math.sin(angle) * radius;
-      const y = islandElevation(x, z) - 0.25;
-      const height = 3.1 + terrainSeed(i, 37) * 3.5;
-      const width = height * (0.28 + terrainSeed(i, 41) * 0.16);
+  const darkLeaves = new Color(0x3f6b34);
+  const paleLeaves = new Color(0x8ba448);
+  const trees = groves.flatMap(([centerX, centerZ], grove) => Array.from({ length: 9 }, (_, tree) => {
+    const i = grove * 9 + tree;
+    const angle = terrainSeed(i, 29) * Math.PI * 2;
+    const radius = terrainSeed(i, 31) ** 0.6 * 30;
+    const x = centerX + Math.cos(angle) * radius;
+    const z = centerZ + Math.sin(angle) * radius;
+    const height = 3.1 + terrainSeed(i, 37) * 3.5;
+    return {
+      x, y: islandElevation(x, z) - 0.25, z, height, width: height * (0.62 + terrainSeed(i, 41) * 0.3), turn: angle,
+      color: new Color().lerpColors(darkLeaves, paleLeaves, terrainSeed(i, 43)),
+    };
+  }));
 
-      placement.rotation.y = angle;
-      placement.position.set(x, y + height * 0.25, z);
-      placement.scale.set(1, height * 0.5, 1);
-      placement.updateMatrix();
-      trunks.setMatrixAt(i, placement.matrix);
-      placement.position.y = y + height * 0.66;
-      placement.scale.set(width, height * 0.40, width * 0.92);
-      placement.updateMatrix();
-      crowns.setMatrixAt(i, placement.matrix);
-      crowns.setColorAt(i, color.lerpColors(darkLeaves, paleLeaves, terrainSeed(i, 43)));
-    }
-  });
-
-  vegetation.add(tufts, trunks, crowns);
+  vegetation.add(tufts, makeTrees('Tree groves', trees, true));
   return vegetation;
 }

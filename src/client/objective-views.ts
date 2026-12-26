@@ -1,4 +1,5 @@
-import { Group, InstancedMesh, Matrix4, MeshBasicMaterial, Sprite, SpriteMaterial, Vector3 } from '@iwsdk/core';
+import { Group, InstancedMesh, Matrix4, Sprite, SpriteMaterial, Vector3 } from '@iwsdk/core';
+import { PaintMaterial } from '../look/paint-material.ts';
 import { defenseCheckpoint, defenseExit, defenseObjective, payloadReady } from '../shared/missions/defense.ts';
 import { maps } from '../shared/maps.ts';
 import { mission } from '../shared/missions/catalog.ts';
@@ -38,7 +39,7 @@ export class ConvoyView {
   constructor(truck: Group) {
     this.root.name = 'Friendly convoy';
     this.root.visible = false;
-    this.trucks = new InstancedMesh(instanceGeometry(truck), new MeshBasicMaterial({ vertexColors: true }), 3);
+    this.trucks = new InstancedMesh(instanceGeometry(truck), new PaintMaterial({ vertexColors: true }), 3);
     this.trucks.frustumCulled = false;
     this.cue.name = 'Friendly convoy marker';
     this.root.add(this.trucks, this.cue);

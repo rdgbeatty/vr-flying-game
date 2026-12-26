@@ -1,8 +1,9 @@
 import {
-  AmbientLight, Box3, DirectionalLight, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderTarget,
+  Box3, PerspectiveCamera, Scene, Vector3,
   type Group, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, type Archetype } from '../shared/aircraft.ts';
+import { pictureTarget } from './picture-target.ts';
 
 const WIDTH = 320;
 const HEIGHT = 200;
@@ -16,13 +17,8 @@ export async function renderThumbnails(world: World): Promise<Map<Archetype, HTM
     world.assets.instantiate<Group>(aircraftDefinitions[archetype].liveries[0])));
   const { renderer } = world;
   const scene = new Scene();
-  scene.add(new AmbientLight(0xffffff, 1.6));
-  const sun = new DirectionalLight(0xffffff, 2.4);
-  sun.position.set(-3, 6, -4);
-  scene.add(sun);
   const camera = new PerspectiveCamera(30, WIDTH / HEIGHT, 0.1, 400);
-  const target = new WebGLRenderTarget(WIDTH, HEIGHT);
-  target.texture.colorSpace = SRGBColorSpace;
+  const target = pictureTarget(WIDTH, HEIGHT);
   const pixels = new Uint8Array(WIDTH * HEIGHT * 4);
   const box = new Box3();
   const center = new Vector3();
@@ -43,7 +39,7 @@ export async function renderThumbnails(world: World): Promise<Map<Archetype, HTM
       box.setFromObject(model).getCenter(center);
       const radius = box.getSize(size).length() / 2;
       // Nose toward -Z: look from ahead, to the left and a little above.
-      const distance = radius / Math.sin((camera.fov * Math.PI) / 360) * 0.56;
+      const distance = radius / Math.sin((camera.fov * Math.PI) / 360) * 0.45;
       camera.position.set(-0.62, 0.42, -0.66).normalize().multiplyScalar(distance).add(center);
       camera.lookAt(center);
       renderer.clear();
