@@ -23,6 +23,8 @@ export interface ShadeJob {
   readonly radius: number;
   /** Work in this object's frame: an aircraft in flight. Without it, the parts stand where they are. */
   readonly frame?: Object3D;
+  /** Directions a frame, where fewer than usual will do. */
+  readonly pace?: number;
 }
 
 const gather = new ShaderMaterial({
@@ -162,7 +164,7 @@ export class CornerShade {
         renderer.setRenderTarget(pass.sum);
         renderer.clear();
       }
-      for (let i = 0; i < aFrame && pass.at < directions; i++) this.look(renderer, pass, pass.at++);
+      for (let i = 0; i < (pass.job.pace ?? aFrame) && pass.at < directions; i++) this.look(renderer, pass, pass.at++);
       if (pass.at === directions) {
         this.finish(renderer, pass);
         this.pass = undefined;

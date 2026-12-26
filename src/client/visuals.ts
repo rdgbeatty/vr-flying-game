@@ -51,6 +51,8 @@ export class AircraftView {
   /** Wheels that come down to take off and land, and how far up they are, from 0 to 1. */
   private readonly gear?: Object3D;
   private raised = 0;
+  /** Called once, when the aircraft first flies. */
+  appears?: () => void;
   private gearAt = 0;
 
   constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
@@ -101,6 +103,8 @@ export class AircraftView {
   }
 
   receive(state: AircraftSnapshot, tick: number, now: number) {
+    this.appears?.();
+    this.appears = undefined;
     this.playback.receive(state, tick, now, this.playback.latest?.generation === state.generation);
   }
 
@@ -246,10 +250,14 @@ export async function createAircraftViews(world: World, corners: CornerShade) {
   await Promise.all(archetypes.flatMap((archetype) => aircraftDefinitions[archetype].liveries.map(async (_, livery) => {
     models.set(modelKey(archetype, livery), await dressAircraft(world, archetype, livery));
   })));
-  for (const [key, model] of models) {
-    const parts = outside(model), span = key.startsWith('bomber') ? 12.4 : key.startsWith('fortress') ? 10.6 : 6;
-    corners.add({ parts, shaded: parts, center: [0, 0, 0], radius: span });
-  }
+  /** Shades a model's corners the first time it flies. Every aircraft at once would slow the first seconds of a visit. */
+  const shade = (key: string) => {
+    const model = models.get(key);
+    if (!model) return;
+    models.delete(key);
+    const parts = outside(model), radius = key.startsWith('bomber') ? 12.4 : key.startsWith('fortress') ? 10.6 : 6;
+    corners.add({ parts, shaded: parts, center: [0, 0, 0], radius, pace: 4 });
+  };
   // Any aircraft can fill any crew position, and each position wears its own livery when the type has several.
   const entries = aircraftSlots.flatMap((id, livery) => archetypes.map((archetype) => ({ id, archetype, livery })));
   const views = await Promise.all(entries.map(async (spawn) => {
@@ -268,7 +276,9 @@ export async function createAircraftViews(world: World, corners: CornerShade) {
         if (inside.geometry.getAttribute('position').count) part.add(inside);
       }
     }
-    return [viewKey(spawn), new AircraftView(world, spawn, exterior, turret)] as const;
+    const view = new AircraftView(world, spawn, exterior, turret);
+    view.appears = () => shade(modelKey(spawn.archetype, spawn.livery));
+    return [viewKey(spawn), view] as const;
   }));
   return new Map(views);
 }
