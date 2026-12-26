@@ -13,7 +13,7 @@ import { PROTOCOL_VERSION as v, type ClientMessage } from '../src/shared/protoco
 // Who owns what aboard ([ADR 64](../docs/adr/64-progression-and-economy.md)): the crew shares aircraft, and each seat
 // brings its own bombs and tools.
 
-const profile = (...owned: Item[]): Profile => ({ balance: 0, owned, cleared: { starter: 40, strike: 90, crew: 70 } });
+const profile = (...owned: Item[]): Profile => ({ balance: 0, owned, cleared: { 'bomb-or-rearm': 90 } });
 type AimFields = Partial<Omit<Extract<ClientMessage, { type: 'aim' }>, 'v' | 'type' | 'seq' | 'generation'>>;
 
 /** An Arcade Bulwark crew flying Theater strike, with each player's items. */

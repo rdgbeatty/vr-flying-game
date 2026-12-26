@@ -36,6 +36,19 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
 
 function missionNotes(id: Activity): readonly string[] {
   switch (id) {
+    case 'first-strike': return ['One hit stops each truck. Put the nose on the first one, fire, and ease up to walk along the line.'];
+    case 'line-up': return ['Turn toward the trucks early and level the wings before you shoot.',
+      `Then move the nose from truck to truck with the rudder: ${rudderControls}.`];
+    case 'time-on-target': return ['The grey trucks are armored and take six hits. Hold the guns on one of them for the whole pass.',
+      'One hit still stops the others.'];
+    case 'first-bombs': return ['One bomb takes a whole group, and one is spare. Dive at a group, put the ring on the middle and drop.',
+      `To drop: ${bombControls}.`];
+    case 'first-flak': return ['One flak gun guards two groups of trucks, and the map shows its reach. The gun is optional.',
+      'Flak aims where you are heading, so keep turning. You get a new aircraft each time you are shot down.'];
+    case 'bomb-or-rearm': return ['Seven groups, and a bomb each for the first four. Gun down the rest, or rearm.',
+      'To rearm, land on the runway and stop. A full load takes ten seconds.'];
+    case 'escort': return ['Gun trucks attack in three waves. A waypoint marks each wave as it sets out.',
+      'The convoy circles north of the runway to the hangars. It is lost when its health runs out.'];
     case 'outer-strike': return ['Clear the scout, shield robot and vault.', 'Armor absorbs gunfire until it breaks. Bombs bypass vault armor.'];
     case 'theater-strike': return ['Clear the Gorge depot and the Table bunkers. The Millbridge yards and the guns are optional.'];
     case 'north-field-raid': return ['Clear the aircraft and fuel on the North Field apron. The Needles battery and the guns are optional.',
@@ -70,6 +83,10 @@ function missionNotes(id: Activity): readonly string[] {
   }
 }
 
+/** Every way to do it, because a briefing is read before the crew puts on a headset. */
+const rudderControls = 'the thumbstick on your throttle hand, or Q and E';
+const bombControls = 'the trigger on your throttle hand, or B';
+
 /** What is different about every Veteran mission (ADR 64). */
 const veteranNotes = ['Some guns move, and some stay off the map until they fire.'];
 const bunkerNote = 'A hardened bunker takes two bombs or missiles.';
@@ -79,10 +96,15 @@ const goals: Record<Activity, string> = {
   flight: 'Free flight, no targets',
   range: 'Unlimited practice on the range',
   'coast-flight': 'Free flight over Hollow Coast, guns and bombs unlimited',
-  starter: 'Destroy two marked ground targets',
+  'first-strike': 'Shoot a line of trucks, one hit each',
+  'line-up': 'Line up on a cluster and use the rudder',
+  'time-on-target': 'Hold your fire on armored trucks',
+  'first-bombs': 'Drop one bomb on each tight group',
+  'first-flak': 'Hit two groups of trucks under a flak gun',
+  'bomb-or-rearm': 'Seven groups, four bombs, one runway',
   strike: 'Destroy all four range targets',
   crew: 'Clear the range\'s tougher targets',
-  escort: 'Protect the convoy along its route',
+  escort: 'Protect the convoy from three waves of gun trucks',
   defense: 'Bomb the target while drones attack from behind',
   endless: 'Hold off drone waves for score',
   'rotor-strike': 'Hover and strike the valley targets',
@@ -142,9 +164,9 @@ export const statusText = ({ notice, progressMessage }: ClientSession) => notice
  * Whether the host can launch: the crew can fly the plan, every player has a seat, and every player other than the
  * host is ready. Launching is the host's own ready.
  */
-export function crewReady({ seats, players, issue, host }: Snapshot, playerId = host) {
+export function crewReady({ seats, players, issue, buyers, host }: Snapshot, playerId = host) {
   const seated = seats.filter((seat) => seat.occupant);
-  return !issue && players > 0 && seated.length === players && seated.every((seat) => seat.ready || seat.occupant === playerId);
+  return !issue && !buyers && players > 0 && seated.length === players && seated.every((seat) => seat.ready || seat.occupant === playerId);
 }
 
 const ownItems = ({ profile }: ClientSession): Item[] => profile?.owned ?? [];
@@ -182,6 +204,15 @@ export function missionRequest(session: ClientSession, choice: Activity): Flight
   const { plan, mode } = session.snapshot!;
   if (!session.hosting && plan.mission === choice) return undefined;
   return withMission(plan, choice, mode, ownItems(session), crewItemsSeen(session));
+}
+
+/** What a pilot must buy before the launch (ADR 90). */
+export function purchaseText({ snapshot, playerId }: ClientSession): string | undefined {
+  const { teaches } = mission(snapshot!.plan.mission);
+  if (!snapshot?.buyers || !teaches) return undefined;
+  const { name, cost } = items[teaches];
+  return playerId && snapshot.buyers.includes(playerId) ? `Buy ${name} in the Hangar shop first · ${cost} credits` :
+    `Your crewmate needs to buy ${name} in the Hangar shop first`;
 }
 
 /** What the crew is flying through a crewmate's unlocks, for the briefing. */
@@ -313,6 +344,8 @@ export function missionProgress(profile: Profile | undefined, id: Activity): str
 export function branchHeading(branch: Branch) {
   switch (branch.kind) {
     case 'practice': return 'Practice';
+    case 'lessons': return 'Training · fly these in order';
+    case 'more': return 'More on the Islands';
     case 'start': return 'Start here';
     case 'after': return `After ${missionNames(branch.parents)}`;
     case 'branch': return `${mission(branch.head).label} branch`;

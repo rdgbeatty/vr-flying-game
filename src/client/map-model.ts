@@ -176,6 +176,13 @@ export function siteProgress(data: TheaterData, strike: StrikeSnapshot) {
   return sites;
 }
 
+/** What the pilot uses for the actions a stage's tip names (ADR 90). */
+export interface ControlNames { rudder: string; bomb: string }
+const keyboard: ControlNames = { rudder: 'Q and E', bomb: 'press B' };
+/** In VR the free hand holds the throttle: the left, or the right with **Stick on left**. */
+export const controlNames = (immersive: boolean, mirror: boolean): ControlNames => immersive ?
+  { rudder: `${mirror ? 'right' : 'left'} thumbstick`, bomb: 'throttle trigger' } : keyboard;
+
 const groundKind = (definition: MissionDefinition): UnitKind => definition.markerHeight === undefined ? 'air' : 'unarmored';
 
 /** Live objective units at open primary sites, or live targets on a target range (ADR 65). */
@@ -202,7 +209,7 @@ export class MapModel {
   private key = '';
   private readonly known = new Set<string>();
 
-  update(snapshot: Snapshot, ownId?: string, designation?: string | null): MapContents {
+  update(snapshot: Snapshot, ownId?: string, designation?: string | null, controls = keyboard): MapContents {
     const definition = mission(snapshot.plan.mission);
     const contents: MapContents = {
       map: definition.map, objective: maps[definition.map].label, route: [], sites: [], units: [], convoys: [], rings: [],
@@ -267,6 +274,7 @@ export class MapModel {
         contents.pilotObjective = strikeProgress(strike, false, true, site).toUpperCase();
       }
     }
+    if (stage?.tip) contents.pilotObjective = stage.tip.replace('{rudder}', controls.rudder).replace('{bomb}', controls.bomb).toUpperCase();
     // Keep the stage's navigation gates, such as the convoy's destination, after the active objective sites.
     const tracked = stage?.trackSites && Object.values(stage.trackSites);
     for (const { label, position: [x, y, z] } of state.waypoints) {

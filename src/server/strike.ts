@@ -30,6 +30,7 @@ import { valleyRunScript } from './mission-runtime/scripts/valley-run.ts';
 import { AntiAir, type AATarget } from './mission-runtime/anti-air.ts';
 import { DefenseObjective } from './objectives/defense.ts';
 import { islandEscortScript } from './mission-runtime/scripts/escort.ts';
+import { lessonScripts } from './mission-runtime/scripts/lessons.ts';
 import { coastEscortScript, veteranCoastEscortScript } from './mission-runtime/scripts/coast-escort.ts';
 import { interdictionScript } from './mission-runtime/scripts/interdiction.ts';
 import { interceptScript, veteranInterceptScript } from './mission-runtime/scripts/intercept.ts';
@@ -91,6 +92,7 @@ function mountPosition(pose: ShotPose, position: Vec3, out?: Vec3): Vec3 {
 
 const missionScripts: Partial<Record<StrikeActivity, MissionScript>> = {
   'runtime-practice': practiceScript,
+  ...lessonScripts,
   // Task 9.8
   'theater-strike': theaterStrikeScript, 'north-field-raid': northFieldRaidScript, 'valley-run': valleyRunScript, 'close-support': closeSupportScript, search: searchScript,
   escort: islandEscortScript,

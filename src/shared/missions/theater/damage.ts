@@ -21,9 +21,11 @@ export function flakGun({ behavior }: Partial<Pick<Unit, 'behavior'>>) {
 
 /**
  * AA fire and the crew's lives. Standard missions fly `standard`, and Veteran missions fly `veteran`, the former Hard
- * fire, with the same three lives (ADR 64).
+ * fire, with the same three lives (ADR 64). `training` is First flak on Starter Island, where no loss ends the mission
+ * (ADR 90).
  */
 export const aaTuning = {
+  training: { interval: 90, damage: 8, lossLimit: Infinity },
   standard: { interval: 44, damage: 24, lossLimit: 3 },
   veteran: { interval: 30, damage: 34, lossLimit: 3 },
 } satisfies Record<string, { interval: number; damage: number; lossLimit: number }>;

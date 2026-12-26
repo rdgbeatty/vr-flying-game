@@ -7,7 +7,7 @@ import { aimPitch, aimYaw, aircraftDefinitions, archetypes, seatId } from '../sh
 import type { AircraftDefinition, Archetype, Spawn } from '../shared/aircraft.ts';
 import { boundaryClearance, maps, runwayNear, type MapDefinition, type ServicePoint } from '../shared/maps.ts';
 import { lineUpOffer, lineUpSpot, serviceRunway } from '../shared/line-up.ts';
-import { mission, missionBlocker, spawnPoints, type MissionDefinition } from '../shared/missions/catalog.ts';
+import { mission, missionBlocker, spawnPoints, suppliesPayload, type MissionDefinition } from '../shared/missions/catalog.ts';
 import {
   aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, nextMission, normalize,
   ownsAircraft, planProblem, samePlan, sharedCrew, union, withMission, type CrewAccess, type FlightPlan, type RoomMode,
@@ -28,7 +28,7 @@ import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { createService, refitService, serviceReadout, stepService } from './service.ts';
 import { approachSpawn, updateBoundary, type BoundaryRecovery } from './aircraft-recovery.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
-import { clearedMissions, toolItems, type Item, type Profile } from '../shared/progression.ts';
+import { clearedMissions, items, toolItems, type Item, type Profile } from '../shared/progression.ts';
 import { completionPayouts, emptyEarnings, killPayout, objectivePayout, type Payout, type RunEarnings } from '../shared/rewards.ts';
 import type { Award } from './profiles.ts';
 
@@ -41,6 +41,7 @@ interface Player {
    * gunner tools serve only the seat they are in ([ADR 64](../../docs/adr/64-progression-and-economy.md)).
    */
   owned: readonly Item[];
+  balance: number;
   /** Missions the profile has completed. In arcade the crew may fly any mission one of its players has opened. */
   cleared: readonly Activity[];
   /** The chosen seat. In briefing it is a reservation; while flying the player is aboard. */
@@ -278,6 +279,17 @@ export class Room {
     return this.mode === 'arcade' ? planProblem(this.plan, 'arcade', this.crewAccess()) : undefined;
   }
 
+  /**
+   * The pilots who can afford the weapon this mission teaches and have yet to buy it (ADR 90). They hold the launch. A
+   * pilot who can't afford it borrows a load, and a replay keeps whatever the first attempt flew with.
+   */
+  private buyers(): string[] {
+    const { teaches } = mission(this.plan.mission);
+    if (!teaches || this.mode !== 'arcade') return [];
+    return [...this.players].filter(([, { seat, owned, balance }]) =>
+      seat?.role === 'pilot' && !owned.includes(teaches) && balance >= items[teaches].cost).map(([id]) => id);
+  }
+
   /** Starts a run of the plan: spawns the aircraft and the mission, and boards every seated player. */
   begin(now = performance.now()) {
     const { plan } = this;
@@ -417,9 +429,9 @@ export class Room {
     this.pay(completionPayouts(this.plan.mission, rewards, run, targets), { mission: this.plan.mission, seconds });
   }
 
-  /** Whether this pilot may drop the aircraft's bombs or fire its rockets. The Bombing sortie supplies its own payload. */
+  /** Whether this pilot may drop the aircraft's bombs or fire its rockets. Some missions supply them. */
   private payloadAvailable({ config: { weaponMounts } }: Aircraft, player?: Player) {
-    return this.mode === 'sandbox' || this.definition.objective === 'defense' ||
+    return this.mode === 'sandbox' || suppliesPayload(this.definition) ||
       Boolean(player?.owned.includes(payloadItem(weaponMounts)));
   }
 
@@ -463,13 +475,14 @@ export class Room {
   private flyNext(now: number) {
     const access = this.crewAccess();
     const cleared = union([access.cleared, [this.plan.mission]]);
-    const next = nextMission(this.plan.mission, cleared);
+    const next = nextMission(this.plan.mission, cleared, access.owned);
     if (!next) return 'Every mission here is complete.';
     const arcade = this.mode === 'arcade' ? { ...access, cleared } : undefined;
     this.toBriefing();
     this.setPlan(withMission(this.plan, next, this.mode, this.players.get(this.owner()!)?.owned ?? [], access.owned));
     this.arrange();
-    if ([...this.players.values()].every((player) => player.seat) && !planProblem(this.plan, this.mode, arcade)) this.begin(now);
+    if ([...this.players.values()].every((player) => player.seat) && !planProblem(this.plan, this.mode, arcade) &&
+      !this.buyers().length) this.begin(now);
   }
 
   /** Replays the current plan from the start. */
@@ -507,7 +520,7 @@ export class Room {
   join(id: string, now = performance.now()): boolean {
     if (this.players.size >= 2 || this.players.has(id)) return false;
     this.players.set(id, {
-      owned: [], cleared: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false, viewLag: 0,
+      owned: [], balance: 0, cleared: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false, viewLag: 0,
     });
     this.emptySince = null;
     this.stats?.clock(now, this.tick);
@@ -522,6 +535,7 @@ export class Room {
     if (!player || [...this.players.values()].some((other) => other !== player && other.profileId === profileId)) return false;
     player.profileId = profileId;
     player.owned = [...profile.owned];
+    player.balance = profile.balance;
     player.cleared = clearedMissions(profile);
     this.arrange();
     this.dropIn(player);
@@ -698,6 +712,7 @@ export class Room {
       }
       const problem = this.accessProblem();
       if (problem) return problem;
+      if (this.buyers().length) return `Buy ${items[mission(this.plan.mission).teaches!].name} in the Hangar shop first.`;
       this.begin(now);
       return;
     }
@@ -1022,9 +1037,11 @@ export class Room {
     const map = maps[definition.map];
     const { bounds, terrain, servicePoints } = map;
     const theater = definition.intensity === 'aa';
+    // A script sees the crew on every mission, with or without AA fire.
+    const scripted = theater || definition.objective === 'scripted';
     const live = this.liveTheaterAircraft;
     live.length = 0;
-    if (theater && this.flightRuns) {
+    if (scripted && this.flightRuns) {
       for (const aircraft of this.aircraft.values()) {
         if (aircraft.respawnAt !== undefined && this.tick >= aircraft.respawnAt) {
           this.reset(aircraft, approachSpawn(aircraft.spawn, aircraft.state.position, aircraft.config, map));
@@ -1036,7 +1053,7 @@ export class Room {
     const followed = definition.followsLead ? lead : undefined;
     const pilotPresent = !definition.needsPilot || (theater ? live.length > 0 : Boolean(lead && this.hasPilot(lead)));
     const wave = this.strike?.wave;
-    const observed = theater ? live[0] : followed;
+    const observed = scripted ? live[0] : followed;
     this.strike?.step(this.tick, pilotPresent, observed?.state, observed?.spawn.id,
       live[1]?.state, live);
     for (const aircraft of live) if (!aircraft.health) this.loseAircraft(aircraft, 'damage');
@@ -1077,7 +1094,7 @@ export class Room {
           aircraft.hold = null;
         } else {
           let desired = aircraft.hold;
-          let pitch = 0;
+          let pitch = 0, { throttle } = state;
           const route = definition.route;
           if (route) {
             let waypoint = route[aircraft.routeLeg];
@@ -1087,11 +1104,13 @@ export class Room {
             }
             desired = Math.atan2(state.position[0] - waypoint[0], state.position[2] - waypoint[2]);
             pitch = clamp((waypoint[1] - state.position[1]) * 0.008 - state.velocity[1] * 0.045, -0.16, 0.16);
+            // Lap after lap of turning costs speed, so it adds power once it has sunk below the route.
+            if (waypoint[1] - state.position[1] > 16) throttle = Math.max(throttle, 0.52);
           }
           const error = desired - headingOf(state.orientation);
           const maxRoll = route ? 0.95 : 0.5;
           const roll = clamp(-Math.atan2(Math.sin(error), Math.cos(error)) * (route ? 2 : 1.8), -maxRoll, maxRoll);
-          command = { ...neutralFlight(state.throttle), roll, pitch };
+          command = { ...neutralFlight(throttle), roll, pitch };
         }
       }
       // Lost input and Heading Hold use the existing stabilized flight mode.
@@ -1221,14 +1240,17 @@ export class Room {
   snapshot(cursor?: HealthCursor): Snapshot {
     const briefing = this.phase === 'briefing';
     const issue = this.phase !== 'flying' ? this.accessProblem() : undefined;
+    const buyers = briefing ? this.buyers() : [];
     const { suggestion, seatSwap } = this;
-    const next = this.strike?.succeeded ? nextMission(this.plan.mission, this.crewAccess().cleared) : undefined;
+    const access = this.strike?.succeeded ? this.crewAccess() : undefined;
+    const next = access && nextMission(this.plan.mission, access.cleared, access.owned);
     return {
       type: 'snapshot', code: this.code, tick: this.tick, mode: this.mode, phase: this.phase, host: this.owner(),
       ...(next ? { next } : {}),
       plan: { ...this.plan, aircraft: [...this.plan.aircraft] }, players: this.players.size,
       ...(briefing && suggestion ? { suggestion: { by: suggestion.by, plan: { ...suggestion.plan, aircraft: [...suggestion.plan.aircraft] } } } : {}),
       ...(issue ? { issue } : {}),
+      ...(buyers.length ? { buyers } : {}),
       ...(briefing && this.mode === 'arcade' ?
         { crewAircraft: archetypes.filter((archetype) => ownsAircraft(archetype, this.crewOwned())),
           crewMissions: arcadeMissions.filter((id) => missionOpen(id, this.crewAccess().cleared)) } : {}),

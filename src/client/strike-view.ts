@@ -129,7 +129,7 @@ export async function createStrikeView(world: World) {
     Promise.all(Array.from({ length: targetSlots }, () => world.assets.instantiate<Group>('bunkerTarget'))),
     world.assets.instantiate<Group>('enemyBomber'),
     world.assets.instantiate<Group>('parkedAircraft'),
-    Promise.all((['heavyFlak', 'mobileFlak', 'armoredTruck', 'hardenedBunker'] as const).map((id) => world.assets.instantiate<Group>(id))),
+    Promise.all((['heavyFlak', 'mobileFlak', 'armoredTruck', 'hardenedBunker', 'enemyTruck', 'gunTruck'] as const).map((id) => world.assets.instantiate<Group>(id))),
   ]);
   return new StrikeView(world, targets, truck, drones, armored, bunkers, bomber, parked, enemies);
 }
@@ -202,10 +202,10 @@ export class StrikeView {
   private readonly bombImpact: Vec3 = [0, 0, 0];
 
   constructor(world: World, models: Group[], truck: Group, drones: Group[], armoredModels: Group[], bunkerModels: Group[], bomber: Group, parked: Group,
-    [heavy, mobile, armoredTruck, hardened]: Group[]) {
+    [heavy, mobile, armoredTruck, hardened, enemyTruck, gunTruck]: Group[]) {
     this.prototypes = { unarmored: models[0].clone(), armored: armoredModels[0].clone(), bunker: bunkerModels[0].clone(),
-      vehicle: truck.clone(), air: drones[0].clone(), bomber, parked, 'heavy-flak': heavy, 'mobile-flak': mobile, 'armored-truck': armoredTruck,
-      'hardened-bunker': hardened };
+      vehicle: enemyTruck, air: drones[0].clone(), bomber, parked, 'heavy-flak': heavy, 'mobile-flak': mobile, 'armored-truck': armoredTruck,
+      'hardened-bunker': hardened, 'gun-truck': gunTruck };
     this.root.name = 'Strike training range';
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';

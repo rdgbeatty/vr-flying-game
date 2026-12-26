@@ -4,9 +4,9 @@ How to start and play each mode. For keys and controller mappings shared by ever
 
 ## Arcade progression playtest
 
-1. Select **Start game**. Your first game creates a flight profile. The briefing hub opens on **Training strike** with a **Trainer**. Your partner selects **Join game** and gets a profile the same way. With a single-seater, each player flies their own; with a two-seater, the guest takes the open seat. The guest selects **Ready**, then the host selects **Launch**.
-2. Fly toward the two marked robots. On desktop hold **Space** to fire. On Quest, choose **Enter VR**, grip the stick and squeeze its trigger to fire. Rewards come in buckets, and each pays a profile once per mission: 10 credits per kill up to every target (a better run pays only the extra kills), 20 for each of the mission's two or three **challenges**, such as beating a time or losing no aircraft, and a first-clear bonus. The briefing lists the challenges and ticks those you have done. Every seated player earns. **End mission for crew** keeps the credits already saved.
-3. Return to **Lobby** to see the debrief's **Kills**, **Challenges** and **First clear** lines, with each challenge and what it paid. The host selects **Back to briefing**. Completing a mission opens the next ones on the tree: Training strike opens **Island strike** and **Crew training**; Island strike opens **Low-level strike** and **Outer Island strike**; Crew training opens **Convoy escort** and **Bombing sortie**, which opens **Endless defense**. Hollow Coast opens with **Theater strike** once both Island strike and Crew training are complete. The Mission page opens on one card per place, **Islands** and **Hollow Coast**, with progress or what opens the place. Inside a place, missions sit in rows by branch and show **New**, a best time once completed, or what opens them, with the challenges you have done. Every mission flies at one difficulty ([ADR 64](../adr/64-progression-and-economy.md)). Each player spends credits in the **Hangar shop** on aircraft, **Bombs** for the seat they fly, and the gunner's **Laser designator**, **Seeker** and **Glide stick**. Aircraft are shared by the crew; bombs and tools work only for the player who bought them, so a new gunner starts with the turret. Practice games supply everything. A new mission keeps the crew's aircraft when it can fly there. Otherwise it takes the first one you own that can, in Hangar order, or a crewmate's. If no one owns one, the mission says what it needs, such as **Needs a helicopter**. Launch again on the same invite. Either player's two-seater can carry the crew, and the crew can fly any mission either player has opened.
+1. Select **Start game**. Your first game creates a flight profile. The briefing hub opens on **First strike** with a **Trainer**. Your partner selects **Join game** and gets a profile the same way. With a single-seater, each player flies their own; with a two-seater, the guest takes the open seat. The guest selects **Ready**, then the host selects **Launch**.
+2. Fly at the line of trucks and follow the tip on the glare shield. One hit stops each truck. On desktop hold **Space** to fire. On Quest, choose **Enter VR**, grip the stick and squeeze its trigger to fire. Rewards come in buckets, and each pays a profile once per mission: 1 to 20 credits per kill up to every target (a better run pays only the extra kills), 20 for each of the mission's two or three **challenges**, such as beating a time or losing no aircraft, and a first-clear bonus. The briefing lists the challenges and ticks those you have done. Every seated player earns. **End mission for crew** keeps the credits already saved.
+3. Return to **Lobby** to see the debrief's **Kills**, **Challenges** and **First clear** lines, with each challenge and what it paid. The host selects **Back to briefing**. Completing a mission opens the next. The Islands are six [lessons](#the-islands) in order. The third also opens **Outer Island strike** and, for the Kestrel, **Low-level strike**. The last opens **Convoy escort** and Hollow Coast, starting with **Theater strike**. The Mission page opens on one card per place, **Islands** and **Hollow Coast**, with progress or what opens the place. Inside a place, missions sit in rows and show **New**, a best time once completed, or what opens them, with the challenges you have done. Every mission flies at one difficulty ([ADR 64](../adr/64-progression-and-economy.md)). Each player spends credits in the **Hangar shop** on aircraft, **Bombs** for the seat they fly, and the gunner's **Laser designator**, **Seeker** and **Glide stick**. Aircraft are shared by the crew; bombs and tools work only for the player who bought them, so a new gunner starts with the turret. Practice games supply everything. A new mission keeps the crew's aircraft when it can fly there. Otherwise it takes the first one you own that can, in Hangar order, or a crewmate's. If no one owns one, the mission says what it needs, such as **Needs a helicopter**. Launch again on the same invite. Either player's two-seater can carry the crew, and the crew can fly any mission either player has opened.
 4. **Settings** shows your private recovery code on desktop. The browser remembers the profile. To use the same profile on another browser, choose **Restore flight profile** and enter the code. Keep it private because it grants access to the wallet. Local profiles and hosted profiles are saved separately.
 
 On Quest, select **Enter VR** on the home page. Touch a tile with a fingertip or the tip of a controller, or move the highlight with either thumbstick and press **A** (or **X**) to select; **B** (or **Y**) goes back. The trigger does nothing in menus. Local servers default to `.iwsdk/profiles/flight.sqlite`. Use `npm run preview -- --profiles-db /path/to/flight.sqlite` for an isolated local playtest.
@@ -14,6 +14,19 @@ On Quest, select **Enter VR** on the home page. Touch a tile with a fingertip or
 ### Practice games for testing
 
 Add `?practice` to the URL, for example `http://localhost:8443/?practice`, to show **Start practice game**. Practice games are unscored and offer every mission and aircraft. The sections below use them to set up each mode.
+
+## The Islands
+
+Six short lessons on Starter Island, each with one new skill. The strip on the glare shield shows a tip that changes with what you are doing. [ADR 90](../adr/90-islands-training.md)
+
+1. **First strike.** Six trucks in a line. Put the nose on the first, fire, and ease up to walk along the line.
+2. **Line up and kick.** A loose cluster of eight. Turn toward it early, level the wings, then move the nose from truck to truck with the rudder: the thumbstick on your throttle hand, or **Q** and **E**.
+3. **Time on target.** Three grey armored trucks take six hits each. Hold the guns on one for the whole pass. The gun never runs out in these first three.
+4. **First bombs.** Three tight groups, one bomb each, with one to spare. Buy **Bombs** in the Hangar shop first. If you can't afford them yet, you fly with a borrowed load.
+5. **First flak.** Two groups of trucks under one flak gun. Flak aims where you are heading, so keep turning. The gun is optional, it hits softly, and losing an aircraft doesn't end the lesson.
+6. **Bomb, gun or rearm.** Seven groups and four bombs. Gun down the rest, or land on the runway and stop for ten seconds to rearm.
+
+Then try **Convoy escort**. Three blue haulers drive round the island to the hangars, and three waves of olive and red gun trucks cut them off. A waypoint marks each wave as it sets out. Leaving one wave alone hurts; leaving them all loses the convoy.
 
 ## Theater practice
 
@@ -26,7 +39,7 @@ Theater damage can cause an aircraft loss, followed by a respawn near a friendly
 
 ## Hollow Coast missions
 
-Island strike opens **Theater strike**, which opens North Field raid, Valley run, Close air support, Search, Hollow Coast convoy escort, Convoy interdiction and Intercept. Completing Helicopter strike in any eligible helicopter opens Supply run. Each mission takes a two-player crew 10–15 minutes on Standard. Land and slow down at a friendly airfield or pad to rearm. [ADR 39](../adr/39-theater-missions-a.md) · [ADR 40](../adr/40-theater-missions-convoys.md) · [ADR 65](../adr/65-mission-pacing.md)
+**Bomb, gun or rearm** opens **Theater strike**, which opens North Field raid, Valley run, Close air support, Search, Hollow Coast convoy escort, Convoy interdiction and Intercept. Completing Low-level strike as well opens Supply run. Each mission takes a two-player crew 10–15 minutes on Standard. Land and slow down at a friendly airfield or pad to rearm. [ADR 39](../adr/39-theater-missions-a.md) · [ADR 40](../adr/40-theater-missions-convoys.md) · [ADR 65](../adr/65-mission-pacing.md)
 
 The glare shield strip, the gunner's display and the turret sight count the targets left to complete the mission. Each objective kill chimes and shows a banner, and a site that falls gets a fanfare and a fireball. When the last target falls, **MISSION COMPLETE** counts down for six seconds before the debrief. On the debrief, the host's **Fly next** launches the mission that the completion opened, or the next one at the same place, with the same aircraft and seats. If the crew cannot fly it yet, the room waits in the briefing with it chosen.
 
@@ -66,7 +79,7 @@ On headsets, try one pilot on the gun while the other drops a bomb. Compare the 
 
 ## Attack Crew
 
-Start a practice game and choose **Crew training** with the **Bulwark**. In Arcade, any armed aircraft can fly Crew training; the Bulwark suits it. Take **Pilot** and **Gunner**, ready up, and launch. Both players share a 500-point objective across four range robots.
+Start a practice game and choose **Crew training** with the **Bulwark**. It is archived from Arcade ([ADR 90](../adr/90-islands-training.md)). Take **Pilot** and **Gunner**, ready up, and launch. Both players share a 500-point objective across four range robots.
 
 | Action | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
@@ -86,16 +99,16 @@ For headset verification, use the [Bulwark and Lantern turret checks](../../IMPL
 
 ## Portside Gunship
 
-In a practice briefing, choose **Convoy escort** with the **Portside Gunship**. Take **Pilot** and **Gunner**, ready up, and launch. Give the gunner a view to port, the left side of the aircraft. Gold diamonds mark moving scouts and the teal rectangle marks the three friendly haulers. Both cockpits show convoy progress, health, and score.
+In a practice briefing, choose **Convoy escort** with the **Portside Gunship**. Take **Pilot** and **Gunner**, ready up, and launch. Give the gunner a view to port, the left side of the aircraft. Gold diamonds mark the gun trucks and the teal rectangle marks the three friendly haulers. Both cockpits show convoy progress, health, and score.
 
 | Role | Tracked Quest Touch controllers | Desktop |
 | --- | --- | --- |
 | Pilot | Fly with the stick and throttle. Press **Hold** for Route Assist. Move the stick or yaw control to take over. | Fly as usual. H or **Route Assist** toggles the circuit. Any manual pitch, roll, or yaw overrides it. |
 | Gunner | Grip the amber lever. Move it sideways to turn, push away to lower the barrels, and pull back to raise them. Press A or X to switch weapons. Squeeze the trigger on the grabbed lever to fire. | Aim with the mouse. G switches weapons and Space fires. |
 
-The aiming lever centers when you let go, and the guns hold their last aim. The **Turret** is rapid fire. The **Burst cannon** has a thicker blue flash and a longer cooldown. Both use the side sight. Route Assist adjusts heading and pitch along the circuit. The pilot manages power and can leave the circuit to give the gunner a better angle.
+The aiming lever centers when you let go, and the guns hold their last aim. The **Turret** is rapid fire. The **Burst cannon** has a thicker blue flash and a longer cooldown. Both use the side sight. Route Assist flies laps timed to the three waves, with the trucks to port, and adds power if it sinks well below the route. The pilot manages power and can leave the circuit to give the gunner a better angle.
 
-Protect the convoy until it reaches the destination. Nearby scouts drain convoy health. Destroyed scouts score points, and a surviving convoy earns a 150-point bonus for a maximum of 600 points. A lost convoy ends the run. Use **Retry mission** as host to start over. The pilot's **Reset** moves the aircraft back to its initial approach and reloads the gunner's weapons.
+Protect the convoy until it reaches the destination. The trip takes under three minutes. Gun trucks near the convoy drain its health. Each one destroyed scores 100 points, and a surviving convoy earns a 150-point bonus for a maximum of 850. A lost convoy ends the run. Use **Retry mission** as host to start over. The pilot's **Reset** moves the aircraft back to its initial approach and reloads the gunner's weapons.
 
 When flying solo, open **Mission** on the crew screen and select **Switch to gunner** beside the aircraft controls. Assisted Crew flies while you aim the turret. Select **Take controls** from the gunner's Mission screen to return to the pilot seat. The desktop flight panel offers the same two buttons.
 
@@ -103,7 +116,7 @@ On headsets, check that the gunner begins facing out the left side and can turn 
 
 ## Bomber Defense
 
-In a practice briefing, choose **Bombing sortie** and the **Lantern Bomber**. Take **Pilot** and **Gunner**. The host can launch after both players select **Ready**.
+Both missions here are archived from Arcade ([ADR 90](../adr/90-islands-training.md)) and remain in practice games. In a practice briefing, choose **Bombing sortie** and the **Lantern Bomber**. Take **Pilot** and **Gunner**. The host can launch after both players select **Ready**.
 
 - **Pilot.** Fly through the checkpoint, follow the cyan marker to the payload gate, then release when it turns green and the panel says **Drop payload now**. Use **B**, the desktop **Drop payload** button, **A/X** on the stick controller, or the cockpit **Bomb** switch. After the payload arrives, fly through the exit gate. Heading Hold remains available.
 - **Gunner.** The gunner rides a ball turret under the fuselage, aft of the wing. It turns all the way round and from 10° above level to straight down, starting toward the tail. On desktop, aim with the mouse and fire with Space. In VR, use the same two-handed yoke as the Bulwark nose and squeeze a trigger to fire; your seat turns with the ball and the horizon stays level when the bomber banks. Ahead of the wing, near level, the belly, nacelles and propellers are in the way: the sight ring and panel lamp turn amber and the guns stop. Use **G** on desktop or **A/X** in VR to alternate the rapid-fire turret and the burst cannon.

@@ -2,7 +2,7 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh } from '@iwsdk/core';
 import { box } from './geometry.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
-// The Veteran missions' enemies (ADR 64). TheaterView bakes each into one unlit, vertex-coloured draw, so neighbouring
+// The enemies' vehicles and the Veteran missions' targets (ADR 64, ADR 90). TheaterView bakes each into one unlit, vertex-coloured draw, so neighbouring
 // parts take clearly different colours. Vehicles face −z. Each fits its kind's hit volume (`target-hit-volume.ts`)
 // apart from raised barrels. Charcoal and red are the enemy colours, as on North Field.
 
@@ -65,6 +65,29 @@ mobileFlak.add(ring);
 box(mobileFlak, [3.2, 1.3, 0.3], red, [0, 3.8, 0.6], 'Gun shield');
 for (const x of [-0.8, 0.8]) barrel(mobileFlak, [x, 3.8, 1.0], 5.2, 0.2, 0.85);
 wheels(mobileFlak, 1.75, [-2.6, 0.9, 2.9]);
+
+/** The body every enemy truck shares: a charcoal chassis and an olive cab, never the friendly haulers' teal. */
+function truck(name: string) {
+  const root = new Group();
+  root.name = name;
+  box(root, [3.8, 0.9, 7.6], charcoal, [0, 1.5, 0], 'Chassis');
+  box(root, [3.5, 1.9, 2.1], olive, [0, 2.9, -2.5], 'Cab');
+  box(root, [2.9, 0.6, 0.1], black, [0, 3.3, -3.6], 'Windscreen');
+  wheels(root, 1.85, [-2.5, 0.6, 2.6]);
+  return root;
+}
+
+/** The plain enemy truck, one round from any gun on Starter Island: a sand canvas load with a red band. */
+export const enemyTruck = truck('Enemy truck');
+box(enemyTruck, [3.7, 1.9, 4.6], sand, [0, 2.9, 1.3], 'Canvas load');
+box(enemyTruck, [3.76, 0.5, 4.66], red, [0, 2.6, 1.3], 'Band');
+
+/** The enemy truck with a flatbed and two long guns over the cab, which fires on a convoy. */
+export const gunTruck = truck('Gun truck');
+box(gunTruck, [3.7, 0.4, 4.6], olive, [0, 2.1, 1.3], 'Flatbed');
+box(gunTruck, [1.3, 1.5, 1.3], plate, [0, 3.0, 1.4], 'Pedestal');
+box(gunTruck, [2.8, 1.3, 0.3], red, [0, 3.9, 0.5], 'Gun shield');
+for (const x of [-0.6, 0.6]) barrel(gunTruck, [x, 4.2, 0.6], 4.6, 0.18, 0.12);
 
 /** A slab-sided truck: grey plate over the cab and load, with a red stripe. */
 export const armoredTruck = new Group();

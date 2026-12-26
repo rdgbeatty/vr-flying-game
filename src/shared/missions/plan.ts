@@ -42,21 +42,29 @@ const hangarOrder: readonly Archetype[] = [
 /** Missions players can choose in Arcade, in the order of the mission tree. */
 export const arcadeMissions = activities.filter((id) => !mission(id).practice);
 
-/** Whether Arcade offers the mission to a crew that has completed `cleared`. A completed mission stays open. */
-export const missionOpen = (id: Activity, cleared: readonly Activity[]) =>
-  !mission(id).practice && (cleared.includes(id) || missionsBefore(id).every((before) => cleared.includes(before)));
+/** Whether Arcade offers the mission to a crew that has completed `cleared`. A completed or opened mission stays open. */
+export function missionOpen(id: Activity, cleared: readonly Activity[]) {
+  const { practice, formerly } = mission(id);
+  const done = (before: Activity) => cleared.includes(before);
+  return !practice && (done(id) || missionsBefore(id).every(done) || Boolean(formerly?.every(done)));
+}
 
 /**
  * What **Fly next** offers after completing `id` ([ADR 65](../../../docs/adr/65-mission-pacing.md)): the first mission it
  * opens that the crew has not completed, or else the first open, uncompleted mission at the same place, in tree order.
- * Veteran missions wait until no Standard one is left to offer there.
+ * Veteran missions wait until no Standard one is left to offer there. With nothing left on the Islands that the crew's
+ * aircraft can fly, it moves on to Hollow Coast (ADR 90).
  */
-export function nextMission(id: Activity, cleared: readonly Activity[]): Activity | undefined {
+export function nextMission(id: Activity, cleared: readonly Activity[], owned: readonly Item[] = []): Activity | undefined {
   const done = [...cleared, id];
+  const place = missionPlace(id);
   const open = arcadeMissions.filter((other) => !done.includes(other) && missionOpen(other, done));
   const offer = (list: readonly Activity[]) =>
-    list.find((other) => missionsBefore(other).includes(id)) ?? list.find((other) => missionPlace(other) === missionPlace(id));
-  return offer(open.filter((other) => !mission(other).veteran)) ?? offer(open);
+    list.find((other) => missionsBefore(other).includes(id)) ?? list.find((other) => missionPlace(other) === place);
+  const standard = open.filter((other) => !mission(other).veteran);
+  const flyable = standard.filter((other) => aircraftOptions({ mission: other, aircraft: [] }, 'arcade', owned).length > 0);
+  const onward = place === 'islands' ? flyable.find((other) => missionPlace(other) !== place) : undefined;
+  return offer(flyable) ?? onward ?? offer(standard) ?? offer(open);
 }
 
 /** An aircraft with a pilot seat and a gunner seat. */
@@ -65,7 +73,7 @@ export const crewedAircraft = (archetype: Archetype) => aircraftDefinitions[arch
 export const sharedCrew = (plan: FlightPlan) => plan.aircraft.length > 0 && crewedAircraft(plan.aircraft[0]);
 
 export function defaultPlan(mode: RoomMode): FlightPlan {
-  return mode === 'arcade' ? fromMission('starter') : { mission: 'flight', aircraft: ['trainer'] };
+  return mode === 'arcade' ? fromMission('first-strike') : { mission: 'flight', aircraft: ['trainer'] };
 }
 
 /** A mission in the first aircraft that can fly it, whoever owns it. */

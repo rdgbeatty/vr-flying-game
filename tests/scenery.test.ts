@@ -124,7 +124,7 @@ test('Hollow Coast\'s trees stand on the ground, clear of the river, roads, pavi
   const cells = unpackTrees(readFileSync(new URL('../public/coast/trees.bin', import.meta.url)));
   assert.ok(cells.reduce((sum, { trees }) => sum + trees.length, 0) > 100_000);
   // Every unit that stands on land, and every zone someone must land in or watch from the ground.
-  const sites = (Object.values(missions) as readonly MissionDefinition[]).flatMap(({ theater }) => theater ?
+  const sites = (Object.values(missions) as readonly MissionDefinition[]).flatMap(({ map, theater }) => theater && map === 'hollow-coast' ?
     theater.units.filter(({ kind }) => kind !== 'air').map(({ id, position: [x, , z] }) => ({ id, x, z })) : []);
   for (const { x: cellX, z: cellZ, trees } of cells) {
     const half = treeCell / 2, by = <T extends { x: number; z: number }>(list: readonly T[], reach: number) =>

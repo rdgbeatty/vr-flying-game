@@ -47,10 +47,10 @@ export function strikeProgress(strike: StrikeSnapshot, debrief = false, short = 
       if (strike.theater.failed) return 'Convoy lost';
       if (strike.complete) return 'Convoy secured';
     }
-    const lossCount = strike.aircraftLosses ?? 0;
     if (strike.theater.failed || strike.complete || debrief) {
       const result = strike.theater.failed ? 'Mission failed' : strike.complete ? 'Mission complete' : 'Mission ended';
-      return `${result} · ${lossCount} ${lossCount === 1 ? 'loss' : 'losses'}`;
+      const losses = strike.aircraftLosses;
+      return losses === undefined ? result : `${result} · ${losses} ${losses === 1 ? 'loss' : 'losses'}`;
     }
     const data = mission(strike.activity).theater;
     const stage = data?.stages[strike.theater.stage];

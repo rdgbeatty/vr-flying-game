@@ -110,16 +110,8 @@ test('rear gunner and pilot complete a two-wave bombing sortie with shared damag
   assert.equal(strike().defense!.wave, 2);
   assert.equal(strike().complete, true);
   assert.equal(strike().score, 850);
-  // Both seated players earn each of the four kills, then the first clear (which records the time) and any time bonus.
-  const kills = awards.filter(({ kind }) => kind === 'kills');
-  assert.deepEqual(kills.map(({ id }) => id), [1, 2, 3, 4].flatMap((n) => [`pilot/defense/kills/${n}`, `gunner/defense/kills/${n}`]));
-  const clears = awards.filter(({ kind }) => kind === 'clear');
-  assert.deepEqual(clears.map(({ profile, credits }) => [profile, credits]), [['pilot', 80], ['gunner', 80]]);
-  assert.ok(clears.every(({ cleared }) => cleared?.mission === 'defense' && cleared.seconds > 0));
-  const hull = strike().defense!.hull;
-  const met = [...(clears[0].cleared!.seconds < 60 ? ['time-60'] : []), 'drones', ...(hull >= 70 ? ['hull'] : [])];
-  assert.deepEqual(awards.filter(({ kind }) => kind === 'challenge').map(({ id }) => id),
-    ['pilot', 'gunner'].flatMap((profile) => met.map((id) => `${profile}/defense/challenge/${id}`)));
+  // Archived (ADR 90), so it records the clear and pays nothing.
+  assert.ok(awards.every(({ credits }) => credits === 0));
   assert.equal(room.phase, 'debrief');
   step(150);
   assert.equal(strike().score, 850);
@@ -187,8 +179,5 @@ test('endless defense repeats waves and replenishes gunner ammo while keeping th
   assert.equal(strike().score, 700);
   assert.equal(strike().complete, false);
   assert.equal(ship().crew!.ammo.burst, 4);
-  // Six kills for each seated player. Endless defense never completes and pays only for kills.
-  assert.equal(awards.length, 12);
-  assert.equal(new Set(awards.map(({ id }) => id)).size, 12);
-  assert.ok(awards.every(({ kind, credits }) => kind === 'kills' && credits === 5));
+  assert.equal(awards.length, 0);
 });

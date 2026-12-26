@@ -15,6 +15,8 @@ import {
 } from '../src/shared/missions/catalog.ts';
 import { weapons } from '../src/shared/weapons.ts';
 
+/** The Islands' training, in order (ADR 90). */
+const lessons: Activity[] = ['first-strike', 'line-up', 'time-on-target', 'first-bombs', 'first-flak', 'bomb-or-rearm'];
 /** The Standard Hollow Coast missions, in the picker's order. Each has a Veteran version after them all (ADR 64). */
 const coast: Activity[] = ['theater-strike', 'north-field-raid', 'valley-run', 'close-support', 'search', 'coast-escort', 'interdiction',
   'intercept', 'supply-run'];
@@ -46,7 +48,7 @@ test('the original crews keep their missions and spawn points', () => {
   assert.deepEqual(spawnPoints('flight', ['trainer', 'trainer']), [[-8, 282, 195], [8, 286, 195]]);
   assert.deepEqual(spawnPoints('flight', ['helicopter']), [[0, 94, 120]]);
   assert.deepEqual(spawnPoints('strike', ['trainer']), [[-81, 43, 55]], 'a lead alone keeps its formation slot');
-  assert.deepEqual(spawnPoints('escort', ['fortress']), [[-75, 62, 145]]);
+  assert.deepEqual(spawnPoints('escort', ['fortress']), [[-110, 62, 480]]);
 });
 
 test('loadouts, targets and weapons come from their catalogs', () => {
@@ -54,8 +56,6 @@ test('loadouts, targets and weapons come from their catalogs', () => {
   assert.equal(startingRounds('unlimited', 80), null);
   assert.equal(startingRounds('none', 80), 0);
   assert.equal(startingRounds(1, 4), 1);
-  assert.equal(missions.starter.targets.length, 2);
-  assert.deepEqual(missions.starter.targets, missions.strike.targets.slice(0, 2));
   assert.deepEqual(missions.crew.targets.map(({ health }) => health), [48, 48, 120, 120]);
   const bulwark = aircraftDefinitions.bulwark.crewMounts;
   assert.deepEqual(bulwark.order, ['turret', 'glide']);
@@ -73,41 +73,45 @@ test('aircraft carry no mission data', () => {
 
 test('missions open along the tree, and practice missions stay out of Arcade', () => {
   assert.deepEqual(arcadeMissions,
-    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'endless',
-      ...coast, ...coast.map((id) => `veteran-${id}`)]);
+    [...lessons, 'escort', 'outer-strike', 'rotor-strike', ...coast, ...coast.map((id) => `veteran-${id}`)]);
   const open = (cleared: Activity[]) => arcadeMissions.filter((id) => missionOpen(id, cleared));
-  assert.deepEqual(open([]), ['starter']);
-  assert.deepEqual(open(['starter']), ['starter', 'strike', 'crew']);
-  assert.deepEqual(open(['starter', 'strike']),
-    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew'], 'Hollow Coast needs Crew training too (ADR 64)');
-  assert.equal(missionOpen('theater-strike', ['starter', 'crew']), false, 'and Crew training alone is not enough');
-  assert.deepEqual(open(['starter', 'strike', 'crew']),
-    ['starter', 'strike', 'rotor-strike', 'outer-strike', 'crew', 'escort', 'defense', 'theater-strike']);
-  assert.equal(missionOpen('theater-strike', ['starter', 'strike', 'theater-strike']), true, 'a completed mission stays open');
-  assert.deepEqual(open(['starter', 'strike', 'crew', 'theater-strike']).slice(-9), [...coast.slice(0, -1), 'veteran-theater-strike']);
+  for (let done = 0; done < lessons.length; done++) {
+    assert.deepEqual(open(lessons.slice(0, done)).filter((id) => mission(id).lesson), lessons.slice(0, done + 1), 'each lesson opens the next');
+  }
+  assert.deepEqual(open(lessons.slice(0, 3)).slice(4), ['outer-strike', 'rotor-strike'], 'the third lesson opens the other two strikes');
+  assert.deepEqual(open(lessons), [...lessons, 'escort', 'outer-strike', 'rotor-strike', 'theater-strike'],
+    'the last lesson opens the convoy and Hollow Coast (ADR 90)');
+  assert.equal(missionOpen('theater-strike', ['theater-strike']), true, 'a completed mission stays open');
+  assert.deepEqual(open([...lessons, 'theater-strike']).slice(-9), [...coast.slice(0, -1), 'veteran-theater-strike']);
   assert.equal(missionOpen('supply-run', ['rotor-strike']), false);
-  assert.equal(missionOpen('supply-run', ['rotor-strike', 'crew']), true);
-  assert.deepEqual(open(['starter', 'crew', 'defense']),
-    ['starter', 'strike', 'crew', 'escort', 'defense', 'endless']);
-  assert.equal(missionOpen('range', ['starter']), false);
+  assert.equal(missionOpen('supply-run', ['rotor-strike', 'bomb-or-rearm']), true);
+  assert.equal(missionOpen('range', ['first-strike']), false);
   assert.match(planProblem(fromMission('flight'), 'arcade')!, /Arcade mission/);
   const gate = (cleared: Activity[]) => planProblem(fromMission('theater-strike'), 'arcade', { owned: [], cleared });
-  assert.match(gate(['starter'])!, /completed Island strike or Crew training\./);
-  assert.match(gate(['starter', 'strike'])!, /completed Crew training\./, 'names only what is missing');
-  assert.equal(gate(['starter', 'strike', 'crew']), undefined);
+  assert.match(gate(['first-strike'])!, /completed Bomb, gun or rearm\./);
+  assert.equal(gate(['bomb-or-rearm']), undefined);
   for (const id of activities) {
     const { rewards } = mission(id);
     assert.ok(missionsBefore(id).every((before) => arcadeMissions.includes(before)), `${id} opens from Arcade missions`);
     if (arcadeMissions.includes(id)) {
-      assert.equal(missionBlocker(id, 'trainer'), standardMission(id) === 'supply-run' ? 'needs a helicopter' : undefined, id);
+      assert.equal(missionBlocker(id, 'trainer'), ['supply-run', 'rotor-strike'].includes(standardMission(id)) ? 'needs a helicopter' : undefined, id);
       assert.ok(rewards.length, `${id} is scored`);
     }
   }
 });
 
+test('a crew that had opened a mission before the lessons keeps it open', () => {
+  const kept = (cleared: Activity[]) => arcadeMissions.filter((id) => !mission(id).lesson && missionOpen(id, cleared));
+  assert.deepEqual(kept(['strike']), ['outer-strike', 'rotor-strike']);
+  assert.deepEqual(kept(['crew']), ['escort']);
+  assert.deepEqual(kept(['strike', 'crew']), ['escort', 'outer-strike', 'rotor-strike', 'theater-strike']);
+  assert.ok(kept(['strike', 'crew', 'rotor-strike']).includes('supply-run'));
+  assert.ok(kept(['strike', 'crew', 'theater-strike']).includes('valley-run'));
+});
+
 test('the catalog keeps mission picker order and accepts the same wire IDs', () => {
-  assert.deepEqual(activities, ['flight', 'range', 'coast-flight', 'starter', 'strike', 'rotor-strike', 'outer-strike',
-    'crew', 'escort', 'defense', 'endless', ...coast, ...coast.map((id) => `veteran-${id}`), 'runtime-practice']);
+  assert.deepEqual(activities, ['flight', 'range', 'coast-flight', ...lessons, 'escort', 'outer-strike', 'rotor-strike',
+    ...coast, ...coast.map((id) => `veteran-${id}`), 'strike', 'crew', 'defense', 'endless', 'runtime-practice']);
   for (const id of activities) {
     const message = { v, type: 'plan', plan: fromMission(id) } satisfies ClientMessage;
     assert.deepEqual(readClientMessage(JSON.stringify(message)), message);
@@ -116,17 +120,17 @@ test('the catalog keeps mission picker order and accepts the same wire IDs', () 
 });
 
 test('reward buckets pay kills up to the target count, each challenge met, and a first clear', () => {
-  const { rewards } = missions.strike;
-  assert.deepEqual(killPayout('strike', rewards, 1, 4), { id: 'strike/kills/1', kind: 'kills', credits: 10 });
-  assert.equal(killPayout('strike', rewards, 5, 4), undefined, 'kills beyond every target pay nothing');
-  assert.equal(killPayout('endless', missions.endless.rewards, 24, 4)?.credits, 5);
-  assert.equal(killPayout('endless', missions.endless.rewards, 25, 4), undefined);
-  const ids = (seconds: number, losses = 1) => completionPayouts('strike', rewards, { seconds, losses, serviced: false,
-    objectives: new Set(), destroyed: new Set(), protectedShare: 1 }, missions.strike.targets).map(({ id, credits }) => [id, credits]);
-  assert.deepEqual(ids(100), [['strike/clear', 60], ['strike/challenge/time-150', 20]]);
-  assert.deepEqual(ids(80, 0), [['strike/clear', 60], ['strike/challenge/time-150', 20], ['strike/challenge/time-90', 20],
-    ['strike/challenge/no-crash', 20]]);
-  assert.deepEqual(ids(150), [['strike/clear', 60]], 'a time is strict');
+  const { rewards, targets } = missions['outer-strike'];
+  assert.deepEqual(killPayout('outer-strike', rewards, 1, 3), { id: 'outer-strike/kills/1', kind: 'kills', credits: 10 });
+  assert.equal(killPayout('outer-strike', rewards, 4, 3), undefined, 'kills beyond every target pay nothing');
+  assert.equal(killPayout('first-flak', missions['first-flak'].rewards, 6, 7)?.credits, 5);
+  assert.equal(killPayout('first-flak', missions['first-flak'].rewards, 7, 7), undefined, 'the bucket has its own limit');
+  const ids = (seconds: number, losses = 1) => completionPayouts('outer-strike', rewards, { seconds, losses, serviced: false,
+    objectives: new Set(), destroyed: new Set(), protectedShare: 1 }, targets).map(({ id, credits }) => [id, credits]);
+  assert.deepEqual(ids(150), [['outer-strike/clear', 110], ['outer-strike/challenge/time-180', 20]]);
+  assert.deepEqual(ids(110, 0), [['outer-strike/clear', 110], ['outer-strike/challenge/time-180', 20], ['outer-strike/challenge/time-120', 20],
+    ['outer-strike/challenge/no-crash', 20]]);
+  assert.deepEqual(ids(180), [['outer-strike/clear', 110]], 'a time is strict');
   assert.deepEqual(completionPayouts('endless', missions.endless.rewards, { seconds: 30, losses: 0, serviced: false,
     objectives: new Set(), destroyed: new Set(), protectedShare: 1 }, []), [{ id: 'endless/clear', kind: 'clear', credits: 0 }],
     'a completion is recorded even without a clear bonus');
@@ -141,9 +145,10 @@ test('each mission launches on the same invite in any aircraft once the crew has
   room.setProfile('host', 'pilot', { balance: 0, owned: [...owned], cleared });
   const send = (message: Extract<ClientMessage, { type: 'plan' | 'claim' | 'ready' | 'launch' | 'briefing' }>) =>
     assert.equal(room.handle('host', message, 0), undefined);
-  const flown: Activity[] = ['starter', 'rotor-strike', 'escort', 'defense', 'endless', 'outer-strike', 'crew', 'starter'];
+  const flown: Activity[] = ['first-strike', 'rotor-strike', 'escort', 'first-bombs', 'first-flak', 'outer-strike', 'theater-strike', 'first-strike'];
   const flownIn: Partial<Record<Activity, Archetype>> = {
-    'rotor-strike': 'helicopter', escort: 'fortress', defense: 'bomber', endless: 'bomber', 'outer-strike': 'swift', crew: 'bulwark',
+    'rotor-strike': 'helicopter', escort: 'fortress', 'first-bombs': 'bomber', 'first-flak': 'bomber', 'outer-strike': 'swift',
+    'theater-strike': 'bulwark',
   };
   for (const [run, id] of flown.entries()) {
     const plan = { mission: id, aircraft: [flownIn[id] ?? 'trainer' as const] };
@@ -156,7 +161,8 @@ test('each mission launches on the same invite in any aircraft once the crew has
     const snapshot = room.snapshot();
     assert.equal(snapshot.code, code);
     assert.equal(snapshot.strike?.run, run);
-    if (id === 'defense') assert.equal(snapshot.aircraft[0].weapons?.bomb, 1, 'mission payload comes with the aircraft');
+    if (id === 'first-bombs') assert.equal(snapshot.aircraft[0].weapons?.bomb, 4, 'the lesson lends its bombs');
+    if (id === 'first-flak') assert.equal(snapshot.aircraft[0].weapons?.bomb, 0, 'and no other mission does');
     if (id === 'outer-strike') assert.ok(Math.hypot(...snapshot.aircraft[0].velocity) > 60);
     send({ v, type: 'briefing' });
   }

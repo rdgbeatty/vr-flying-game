@@ -4,7 +4,7 @@ import { flyingRoom } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
 import { SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { arcadeMissions, fromMission, nextMission } from '../src/shared/missions/plan.ts';
-import { mission } from '../src/shared/missions/catalog.ts';
+import { mission, type Activity } from '../src/shared/missions/catalog.ts';
 import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
 import type { Profile } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type Snapshot } from '../src/shared/protocol.ts';
@@ -20,15 +20,17 @@ const fresh = (owned: Profile['owned'] = [], cleared: Profile['cleared'] = {}): 
 const steps = (room: Room, count: number) => { for (let i = 0; i < count; i++) room.step(room.tick * STEP * 1000); };
 
 test('Fly next offers the mission a completion opens, then the next one at the same place', () => {
-  assert.equal(nextMission('starter', []), 'strike');
-  assert.equal(nextMission('outer-strike', ['starter', 'strike', 'rotor-strike', 'escort', 'defense', 'endless']), 'crew',
-    'Hollow Coast still waits for Crew training');
-  assert.equal(nextMission('crew', ['starter', 'strike', 'escort', 'defense']), 'theater-strike', 'the last of the two opens it');
-  assert.equal(nextMission('strike', ['starter', 'crew', 'rotor-strike', 'outer-strike']), 'theater-strike', 'in either order');
-  assert.equal(nextMission('theater-strike', ['starter', 'strike']), 'north-field-raid', 'the second half of the old Theater strike');
-  assert.equal(nextMission('north-field-raid', ['starter', 'strike', 'theater-strike']), 'valley-run',
+  const lessons: Activity[] = ['first-strike', 'line-up', 'time-on-target', 'first-bombs', 'first-flak', 'bomb-or-rearm'];
+  for (let i = 0; i + 1 < lessons.length; i++) assert.equal(nextMission(lessons[i], lessons.slice(0, i)), lessons[i + 1]);
+  assert.equal(nextMission('bomb-or-rearm', lessons), 'escort', 'the convoy follows the last lesson');
+  assert.equal(nextMission('escort', lessons), 'outer-strike');
+  assert.equal(nextMission('outer-strike', [...lessons, 'escort']), 'theater-strike', 'on to Hollow Coast without a helicopter');
+  assert.equal(nextMission('outer-strike', [...lessons, 'escort'], ['kestrel']), 'rotor-strike', 'and the Islands first with one');
+  assert.equal(nextMission('rotor-strike', [...lessons, 'escort', 'outer-strike'], ['kestrel']), 'supply-run');
+  assert.equal(nextMission('theater-strike', ['strike', 'crew']), 'north-field-raid', 'the second half of the old Theater strike');
+  assert.equal(nextMission('north-field-raid', ['strike', 'crew', 'theater-strike']), 'valley-run',
     'nothing waits on North Field, so the next uncompleted Hollow Coast mission');
-  assert.equal(nextMission('valley-run', ['starter', 'strike', 'theater-strike', 'north-field-raid']), 'close-support');
+  assert.equal(nextMission('valley-run', ['strike', 'crew', 'theater-strike', 'north-field-raid']), 'close-support');
   const standard = arcadeMissions.filter((id) => !mission(id).veteran);
   assert.equal(nextMission('intercept', standard), 'veteran-intercept', 'Veteran missions once every Standard one is done');
   assert.equal(nextMission('veteran-intercept', standard), 'veteran-theater-strike');
@@ -40,7 +42,7 @@ function strikeCrew() {
   const room = new Room('ABC1234567', { mode: 'arcade' });
   room.join('host');
   room.join('guest');
-  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, crew: 80 }));
+  room.setProfile('host', 'host', fresh(['bulwark'], { strike: 90, crew: 80 }));
   room.setProfile('guest', 'guest', fresh());
   assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'theater-strike', aircraft: ['bulwark'] } }, 0), undefined);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
@@ -85,8 +87,10 @@ test('after a completed mission the host flies the next one with the same aircra
 test('Fly next waits in the briefing when the crew cannot fly the next mission yet', () => {
   const room = new Room('ABC1234567', { mode: 'arcade' });
   room.join('host');
-  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, crew: 80 }));
-  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'rotor-strike', aircraft: ['bulwark'] } }, 0), undefined);
+  // Only the two helicopter missions are left.
+  const cleared = Object.fromEntries(arcadeMissions.filter((id) => !['rotor-strike', 'supply-run', 'veteran-supply-run'].includes(id)).map((id) => [id, 90]));
+  room.setProfile('host', 'host', fresh(['bulwark'], cleared));
+  assert.equal(room.handle('host', { v, type: 'plan', plan: { mission: 'outer-strike', aircraft: ['bulwark'] } }, 0), undefined);
   room.handle('host', { v, type: 'claim', seat: 'blue/pilot' }, 0);
   room.handle('host', { v, type: 'ready', ready: true }, 0);
   assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
@@ -94,13 +98,11 @@ test('Fly next waits in the briefing when the crew cannot fly the next mission y
   const run = room.snapshot().strike!.run;
   room['strike']!['complete'] = true;
   steps(room, 1);
-  assert.equal(room.snapshot().next, 'supply-run');
-  // The server waits for the run's awards, which complete the Low-level strike on the profile.
-  room.setProfile('host', 'host', fresh(['bulwark'], { starter: 60, strike: 90, crew: 80, 'rotor-strike': 200 }));
+  assert.equal(room.snapshot().next, 'rotor-strike');
   assert.equal(room.handle('host', { v, type: 'fly-next', seq: 2, run }, 0), undefined);
   const briefing = room.snapshot();
-  assert.equal(briefing.phase, 'briefing', 'the Supply run needs a helicopter, which no one here has unlocked');
-  assert.equal(briefing.plan.mission, 'supply-run', 'the next mission is chosen for the crew');
+  assert.equal(briefing.phase, 'briefing', 'the Low-level strike needs a helicopter, which no one here has unlocked');
+  assert.equal(briefing.plan.mission, 'rotor-strike', 'the next mission is chosen for the crew');
   assert.deepEqual(briefing.plan.aircraft, ['bulwark'], 'the crew keeps its aircraft');
   assert.match(briefing.issue!, /needs a helicopter/, 'the briefing says what the mission needs, not which aircraft to buy');
 });
@@ -109,10 +111,10 @@ test('Fly next swaps an aircraft that cannot fly the mission for one the crew ow
   const room = new Room('ABC1234567', { mode: 'arcade' });
   room.join('host');
   room.join('guest');
-  const cleared = { starter: 60, strike: 90, crew: 80 };
+  const cleared = Object.fromEntries(arcadeMissions.filter((id) => mission(id).lesson || id === 'escort').map((id) => [id, 90]));
   room.setProfile('host', 'host', fresh([], cleared));
   room.setProfile('guest', 'guest', fresh(['kestrel']));
-  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('rotor-strike') }, 0), undefined);
+  assert.equal(room.handle('host', { v, type: 'plan', plan: fromMission('outer-strike') }, 0), undefined);
   assert.deepEqual(room.snapshot().plan.aircraft, ['trainer', 'trainer']);
   room.handle('guest', { v, type: 'ready', ready: true }, 0);
   assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
@@ -120,11 +122,10 @@ test('Fly next swaps an aircraft that cannot fly the mission for one the crew ow
   const run = room.snapshot().strike!.run;
   room['strike']!['complete'] = true;
   steps(room, 1);
-  room.setProfile('host', 'host', fresh([], { ...cleared, 'rotor-strike': 200 }));
   assert.equal(room.handle('host', { v, type: 'fly-next', seq: 1, run }, 0), undefined);
   const next = room.snapshot();
   assert.equal(next.phase, 'flying');
-  assert.equal(next.plan.mission, 'supply-run');
+  assert.equal(next.plan.mission, 'rotor-strike');
   assert.deepEqual(next.plan.aircraft, ['helicopter'], 'the guest\'s Kestrel carries the crew');
   assert.ok(next.seats.every(({ occupant }) => occupant));
 });

@@ -7,6 +7,7 @@ import { SIM_HZ } from '../src/shared/flight.ts';
 import type { Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission, missionBlocker } from '../src/shared/missions/catalog.ts';
+import { escortWaves } from '../src/shared/missions/escort.ts';
 import { coastAmbushes } from '../src/shared/missions/theater/coast-escort.ts';
 import { interdictionColumns, interdictionLeadCount } from '../src/shared/missions/theater/interdiction.ts';
 import { interceptWaves } from '../src/shared/missions/theater/intercept.ts';
@@ -45,7 +46,7 @@ for (const id of ['coast-escort', 'escort'] as const) {
   test(`${id} lets the crew destroy each ambush on the approach before it can attack`, () => {
     const { definition, targets, range, snapshot, rewards, until, step, kill, asset, elapsed } = sortie(id);
     const data = definition.theater!;
-    for (const group of id === 'escort' ? ['scouts'] : coastAmbushes.map(ambush => ambush.id)) {
+    for (const group of id === 'escort' ? escortWaves.map(wave => wave.id) : coastAmbushes.map(ambush => ambush.id)) {
       const progress = () => snapshot().theater!.groups.includes(group);
       until(progress);
       const indices = targets.flatMap((_, index) => data.units[index].group === group ? [index] : []);

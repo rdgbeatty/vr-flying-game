@@ -15,7 +15,7 @@ import { bankAngle } from '../src/shared/flight-math.ts';
 import { neutralFlight } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, SOCKET_PATH } from '../src/shared/protocol.ts';
 import type { HeadsetReport, ServerMessage, Snapshot } from '../src/shared/protocol.ts';
-import { rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
+import { firstStrike } from '../src/shared/missions/lessons.ts';
 import { trainerAim } from './trainer-aim.ts';
 import { plan } from './rooms.ts';
 import type { FlightPlan } from '../src/shared/missions/plan.ts';
@@ -28,15 +28,20 @@ async function connect(url: string, origin?: string) {
   const socket = new WebSocket(url, { origin });
   const messages: ServerMessage[] = [];
   let latestSnapshot: Snapshot | undefined;
+  /** Health of each unit the server has reported damaged on a scripted mission. */
+  const unitHealth = new Map<number, number>();
   socket.on('message', (raw) => {
     const message = JSON.parse(raw.toString()) as ServerMessage;
     messages.push(message);
-    if (message.type === 'snapshot') latestSnapshot = message;
+    if (message.type !== 'snapshot') return;
+    latestSnapshot = message;
+    for (const [unit, health] of message.strike?.theater?.health ?? []) unitHealth.set(unit, health);
   });
   await once(socket, 'open');
   return {
     socket,
     latestSnapshot: () => latestSnapshot,
+    unitHealth,
     received: () => messages.length,
     send: (type: string, data: object = {}) => socket.send(JSON.stringify({ v, type, ...data })),
     async wait<T extends ServerMessageType>(type: T, check = (_entry: Extract<ServerMessage, { type: T }>) => true, since = 0) {
@@ -218,7 +223,7 @@ if (workerSocket) {
     assert.ok(exported.batches.some(batch => batch.events.some(event => event.kind === 'stage')));
   });
 
-  test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for crew training', { timeout: 20_000 }, async (t) => {
+  test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for the second lesson', { timeout: 30_000 }, async (t) => {
     const joinWorker = async () => {
       const client = await connect(workerSocket, 'https://flight.ryanbeatty.net');
       t.after(() => client.socket.terminate());
@@ -232,8 +237,8 @@ if (workerSocket) {
     assert.notEqual((await wingman.wait('profile')).code, identity.code);
     pilot.send('create', { mode: 'arcade' });
     await pilot.wait('welcome');
-    pilot.send('plan', { plan: { mission: 'crew', aircraft: ['trainer'] } });
-    await pilot.wait('error', (message) => /completed Training strike/.test(message.message));
+    pilot.send('plan', { plan: { mission: 'line-up', aircraft: ['trainer'] } });
+    await pilot.wait('error', (message) => /completed First strike/.test(message.message));
     pilot.send('leave');
     await pilot.wait('left');
     const { code } = await launchRoom(pilot, { mode: 'arcade' });
@@ -242,17 +247,24 @@ if (workerSocket) {
     pilot.send('claim', { seat: 'blue/pilot' });
     wingman.send('claim', { seat: 'orange/pilot' });
     await pilot.wait('snapshot', (message) => message.seats.every((seat) => seat.occupant));
-    for (let seq = 0; seq < 135; seq++) {
+    // The lead walks its fire along the line of trucks, and the wingman flies straight on.
+    for (let seq = 0; seq < 260; seq++) {
+      const aircraft = pilot.latestSnapshot()?.aircraft ?? [];
+      const next = firstStrike.units.findIndex((_, unit) => pilot.unitHealth.get(unit) !== 0);
       for (const [index, client] of [pilot, wingman].entries()) {
-        const craft = client.latestSnapshot()?.aircraft[index];
-        if (craft) client.send('flight', { seq, generation: craft.generation, ...trainerAim(craft, strikeTargets[index].position) });
+        const craft = aircraft[index];
+        if (!craft) continue;
+        const { command, weapons } = trainerAim(craft, firstStrike.units[Math.max(0, next)].position);
+        client.send('flight', { seq, generation: craft.generation,
+          command: next < 0 || index ? neutralFlight(0.52) : command, weapons: { ...weapons, gun: weapons.gun && next >= 0 && !index } });
       }
       await delay(60);
     }
     for (const client of [pilot, wingman]) {
-      // Two kills, the three challenges and the first clear.
-      await client.wait('profile', (message) => message.profile.balance === 120 && message.profile.challenges?.length === 3 && message.profile.cleared.starter !== undefined);
-      await client.wait('earnings', ({ earnings }) => earnings.kills === 20 && earnings.challenge === 60 && earnings.clear === 40);
+      // Six kills, both challenges and the first clear.
+      await client.wait('profile', (message) => message.profile.balance === 100 && message.profile.challenges?.length === 2 &&
+        message.profile.cleared['first-strike'] !== undefined);
+      await client.wait('earnings', ({ earnings }) => earnings.kills === 30 && earnings.challenge === 40 && earnings.clear === 30);
       client.send('leave');
       await client.wait('left');
     }
@@ -264,18 +276,18 @@ if (workerSocket) {
     const saved = await restored.wait('profile');
     assert.equal(saved.profile.balance, 0);
     assert.deepEqual(saved.profile.owned, ['bombs']);
-    assert.deepEqual(Object.keys(saved.profile.cleared), ['starter']);
+    assert.deepEqual(Object.keys(saved.profile.cleared), ['first-strike']);
     restored.send('create', { mode: 'arcade' });
     await restored.wait('welcome');
-    restored.send('plan', { plan: { mission: 'crew', aircraft: ['trainer'] } });
+    restored.send('plan', { plan: { mission: 'line-up', aircraft: ['trainer'] } });
     wingman.send('profile-open');
     await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
     wingman.send('join', { code: (await restored.wait('welcome')).code });
     await wingman.wait('welcome', (message) => message.code !== code);
-    await restored.wait('snapshot', (message) => message.plan.mission === 'crew' && message.seats.length === 2 &&
+    await restored.wait('snapshot', (message) => message.plan.mission === 'line-up' && message.seats.length === 2 &&
       message.seats.every(({ occupant }) => occupant));
 
-    // Reverse the roles: the new player hosts and accepts the veteran guest's crew training.
+    // Reverse the roles: the new player hosts and accepts the veteran guest's second lesson.
     for (const client of [restored, wingman]) {
       client.send('leave');
       await client.wait('left');
@@ -285,11 +297,11 @@ if (workerSocket) {
     const reversed = await wingman.wait('welcome', () => true, since);
     restored.send('join', { code: reversed.code });
     await restored.wait('welcome', (message) => message.code === reversed.code);
-    restored.send('suggest', { plan: { mission: 'crew', aircraft: ['trainer'] } });
+    restored.send('suggest', { plan: { mission: 'line-up', aircraft: ['trainer'] } });
     const suggested = await wingman.wait('snapshot', (message) => message.code === reversed.code &&
-      message.suggestion?.plan.mission === 'crew', since);
+      message.suggestion?.plan.mission === 'line-up', since);
     wingman.send('plan', { plan: suggested.suggestion!.plan });
-    await restored.wait('snapshot', (message) => message.code === reversed.code && message.plan.mission === 'crew' && !message.issue);
+    await restored.wait('snapshot', (message) => message.code === reversed.code && message.plan.mission === 'line-up' && !message.issue);
   });
 }
 
@@ -299,7 +311,7 @@ test('a new host flies a veteran guest\'s convoy mission and needs its owner for
   const veteranCode = 'c'.repeat(64);
   const veteranId = await profileId(veteranCode);
   store.profiles.create(veteranId);
-  store.profiles.award([{ id: 'seed', profile: veteranId, kind: 'clear', credits: 600, cleared: { mission: 'crew', seconds: 60 } }]);
+  store.profiles.award([{ id: 'seed', profile: veteranId, kind: 'clear', credits: 600, cleared: { mission: 'bomb-or-rearm', seconds: 60 } }]);
   store.profiles.purchase(veteranId, 'gunship');
   const server = createServer();
   const flight = attachFlightServer(server, undefined, undefined, store.profiles);
@@ -324,7 +336,7 @@ test('a new host flies a veteran guest\'s convoy mission and needs its owner for
   const { code } = await host.wait('welcome');
   const convoy: FlightPlan = { mission: 'escort', aircraft: ['fortress'] };
   host.send('plan', { plan: convoy });
-  await host.wait('error', (reply) => /No one in this crew has completed Crew training/.test(reply.message));
+  await host.wait('error', (reply) => /No one in this crew has completed Bomb, gun or rearm/.test(reply.message));
   guest.send('join', { code });
   await guest.wait('welcome');
   guest.send('suggest', { plan: convoy });
@@ -343,7 +355,7 @@ test('a new host flies a veteran guest\'s convoy mission and needs its owner for
   guest.send('leave');
   await host.wait('snapshot', (snapshot) => snapshot.players === 1 && snapshot.phase === 'flying', beforeLeave);
   host.send('end-mission', { run: flying.strike!.run });
-  await host.wait('snapshot', (snapshot) => snapshot.phase === 'debrief' && /Crew training/.test(snapshot.issue ?? ''));
+  await host.wait('snapshot', (snapshot) => snapshot.phase === 'debrief' && /Bomb, gun or rearm/.test(snapshot.issue ?? ''));
   host.send('restart', { seq: 1, run: flying.strike!.run });
   await host.wait('error', (reply) => /Choose another mission/.test(reply.message), beforeLeave);
 });

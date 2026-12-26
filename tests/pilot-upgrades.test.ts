@@ -187,7 +187,7 @@ test('the rocket pipper turns green exactly when the pair would hurt a target', 
 /** An Arcade Kestrel or Bulwark crew in flight, with each player's items. */
 function crew(archetype: 'helicopter' | 'bulwark', mission: Activity, pilotOwns: Item[], gunnerOwns: Item[]) {
   const room = new Room('ABCDE12345', { mode: 'arcade' });
-  const profile = (owned: Item[]): Profile => ({ balance: 0, owned, cleared: { starter: 40, strike: 90, crew: 70 } });
+  const profile = (owned: Item[]): Profile => ({ balance: 0, owned, cleared: { 'time-on-target': 60, 'bomb-or-rearm': 90 } });
   const profiles: Record<string, Profile> = { pilot: profile([archetype === 'bulwark' ? 'bulwark' : 'kestrel', ...pilotOwns]), gunner: profile(gunnerOwns) };
   for (const id of ['pilot', 'gunner']) {
     room.join(id);
@@ -213,7 +213,7 @@ function crew(archetype: 'helicopter' | 'bulwark', mission: Activity, pilotOwns:
 }
 
 test('only a pilot who owns Rockets fires them, in every mission that loads the release trigger', () => {
-  for (const mission of ['strike', 'rotor-strike'] as Activity[]) {
+  for (const mission of ['outer-strike', 'rotor-strike'] as Activity[]) {
     const without = crew('helicopter', mission, ['bombs'], ['rockets']);
     assert.equal(without.state().weapons!.bomb, 0, 'Bombs do not fit the Kestrel');
     assert.ok(without.seat('pilot').capabilities.payloadLocked);
@@ -235,7 +235,7 @@ test('only a pilot who owns Rockets fires them, in every mission that loads the 
 });
 
 test('a new pilot\'s upgrades replace the last pilot\'s, and damage and spent rounds carry over', () => {
-  const { room, state, swap, seat } = crew('bulwark', 'strike', ['bulwark-armor', 'bombs'], []);
+  const { room, state, swap, seat } = crew('bulwark', 'outer-strike', ['bulwark-armor', 'bombs'], []);
   assert.equal(state().fit, fit('armor'));
   assert.equal(seat('pilot').definition!.health, 150);
   const craft = (room as unknown as { aircraft: Map<string, { health: number; config: { health: number }; weapons: { gun: number } }> }).aircraft.get('blue')!;
@@ -250,7 +250,7 @@ test('a new pilot\'s upgrades replace the last pilot\'s, and damage and spent ro
   assert.deepEqual([craft.config.health, craft.health], [150, 75], 'and back');
   assert.equal(pilotHealth({ ...state(), health: 75 }), 'Health 50%');
 
-  const kestrel = crew('helicopter', 'strike', ['kestrel-drum'], []);
+  const kestrel = crew('helicopter', 'outer-strike', ['kestrel-drum'], []);
   assert.equal(kestrel.state().weapons!.gun, 120);
   kestrel.swap();
   assert.equal(kestrel.state().weapons!.gun, 80, 'an unfired drum leaves with its pilot');
