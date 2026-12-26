@@ -1,4 +1,4 @@
-import type { World } from '@iwsdk/core';
+import type { Object3D, World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import type { FlightPlan } from '../shared/missions/plan.ts';
 import type { CockpitView } from './cockpit.ts';
@@ -40,8 +40,8 @@ export class FlightPrep {
     this.step = 0;
   }
 
-  /** Call every frame of the briefing. */
-  update(immersive: boolean) {
+  /** Call every frame of the briefing. `aside` is scenery that will be gone in flight, such as the dispatch desk. */
+  update(immersive: boolean, aside?: Object3D) {
     if (immersive !== this.immersive) {
       this.immersive = immersive;
       this.step = 0;
@@ -56,7 +56,11 @@ export class FlightPrep {
       this.planned.forEach((archetype, slot) => this.view(slot, archetype)?.prepare());
     } else if (step === 2) {
       const { renderer, camera, scene } = this.world;
-      renderer.compileAsync(scene, camera).then(() => { this.next = 0; }, () => undefined);
+      const parent = aside?.parent;
+      aside?.removeFromParent();
+      const compiled = renderer.compileAsync(scene, camera);
+      if (aside) parent?.add(aside);
+      compiled.then(() => { this.next = 0; }, () => undefined);
     } else {
       // The first look into a shader waits for the graphics process, so take one a frame.
       this.world.renderer.info.programs?.[this.next++]?.getUniforms();

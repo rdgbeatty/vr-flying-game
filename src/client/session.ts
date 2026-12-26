@@ -319,6 +319,7 @@ function roomViewChanged(previous: Snapshot, next: Snapshot) {
   if (!samePlan(previous.plan, next.plan)) return true;
   if ((previous.crewAircraft ?? []).join() !== (next.crewAircraft ?? []).join() ||
     (previous.crewMissions ?? []).join() !== (next.crewMissions ?? []).join()) return true;
+  if (previous.buyers?.join() !== next.buyers?.join() || previous.listed !== next.listed) return true;
   if (previous.issue !== next.issue || previous.next !== next.next || previous.suggestion?.by !== next.suggestion?.by ||
     (previous.suggestion && next.suggestion && !samePlan(previous.suggestion.plan, next.suggestion.plan))) return true;
   return next.seats.some((seat, index) => {

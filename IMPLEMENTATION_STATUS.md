@@ -8,6 +8,14 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
+- **Dispatch desk ([guide](docs/dispatch-handoff.md), [ADR 89](docs/adr/89-dispatch-lobby.md)).** Open `https://flight.ryanbeatty.net/?practice&desk` in the headset and enter VR. Leave off `practice&` for Arcade.
+  - **Reach and reading.** Can you read the signs, the aircraft plates and the lamps from your seat? Are the slips and the starter a comfortable turn away?
+  - **Pointing.** Does the beam stop where you expect? Can you carry a miniature to a sign and let go without missing?
+  - **Clarity.** With no instructions, can you host, choose a mission and aircraft, and launch? Can a friend join and get ready?
+  - **Frame rate.** Does looking around the hangar stay smooth, on Quest 3 and on Quest 2? Is there a hitch when you turn the key?
+  - **Default.** Would you rather start here than in the menu?
+  - **Controllers.** In both lobbies the controllers should look grey and shaded. They were solid black from 26 December until this release.
+
 - **The Islands as training ([ADR 90](docs/adr/90-islands-training.md)).** Fly the six lessons in order from a new profile, in the Trainer.
   - **Tips.** Do you notice the tip on the glare shield, and does it change at the right moment? Does it ever nag?
   - **Rudder.** In Line up and kick, does the tip get you to kick the nose from truck to truck? Is one kick about one truck?

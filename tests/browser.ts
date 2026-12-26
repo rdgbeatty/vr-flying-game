@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { chromium, type Page } from 'playwright';
@@ -12,6 +13,7 @@ import { maps } from '../src/shared/maps.ts';
 import { mission } from '../src/shared/missions/catalog.ts';
 import { missionPlace } from '../src/shared/missions/places.ts';
 import { items, type Item } from '../src/shared/progression.ts';
+import { signSheets, type Action } from '../src/client/lobby/dispatch/model.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 import { tracerSpeed } from '../src/shared/weapons.ts';
 import { trainerAim } from './trainer-aim.ts';
@@ -22,7 +24,7 @@ import { plan, type Preset } from './rooms.ts';
 const { values: { scenario } } = parseArgs({ options: { scenario: { type: 'string' } } });
 // The scenarios are independent, so they can also run side by side against one server.
 const scenarios = { 'separate-aircraft': separateAircraft, 'seat-swap': seatSwapScenario, missions: missionScenarios, arcade: arcadeScenario,
-  veteran: veteranScenario };
+  veteran: veteranScenario, dispatch: dispatchScenario, 'dispatch-vr': dispatchVrScenario };
 if (scenario !== undefined && !Object.hasOwn(scenarios, scenario)) {
   throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario with one of ${Object.keys(scenarios).join(', ')}.`);
 }
@@ -36,7 +38,7 @@ const contexts = await Promise.all(browsers.map((browser) => browser.newContext(
   deviceScaleFactor: 0.25,
 })));
 const pages = await Promise.all(contexts.map((context) => context.newPage()));
-await Promise.all(pages.map((page) => page.addInitScript(() => {
+const observe = (page: Page) => page.addInitScript(() => {
   // Observe actual draw calls so a successful hit alone cannot pass the Portside regression.
   const devtools = new EventTarget();
   Reflect.set(window, '__THREE_DEVTOOLS__', devtools);
@@ -45,6 +47,8 @@ await Promise.all(pages.map((page) => page.addInitScript(() => {
     if (!renderer.isWebGLRenderer) return;
     const draw = renderer.renderBufferDirect;
     renderer.renderBufferDirect = function (...args: unknown[]) {
+      // The dispatch desk has no elements to click, so its test finds the parts in the drawn scene.
+      if ((args[1] as { isScene?: boolean } | null)?.isScene) Reflect.set(window, 'drawn', { camera: args[0], scene: args[1] });
       const mesh = args[4] as { name: string; scale: { y: number }; geometry: { type: string } };
       if (mesh.name === 'Local first light' && Math.abs(mesh.scale.y - 2) < 1e-5) {
         Reflect.set(window, 'nearLaunches', (Reflect.get(window, 'nearLaunches') ?? 0) + 1);
@@ -65,7 +69,8 @@ await Promise.all(pages.map((page) => page.addInitScript(() => {
     }
     return send.call(this, payload);
   };
-})));
+});
+await Promise.all(pages.map(observe));
 const errors: string[] = [];
 for (const page of pages) page.setDefaultTimeout(12_000);
 
@@ -187,7 +192,8 @@ const leave = async (page: Page) => {
   if (await button(page, 'Return to Menu').isVisible()) await returnToMenu(page);
   else if (await lobby.isVisible()) await lobby.click();
   await button(page, 'Leave game').click();
-  await tile(page, 'start').waitFor();
+  // Home is the dispatch desk for a page that opted in.
+  await tile(page, 'start').or(page.locator('#lobby.dispatch')).locator('visible=true').first().waitFor();
 };
 
 async function aimTrainers(targets: (() => number | undefined)[], finished: () => boolean, label: string,
@@ -994,6 +1000,208 @@ async function veteranScenario() {
   await leave(a);
   await leave(b);
   console.log('Veteran: North Field raid launches from the place page, with hidden guns off the map and a moving gun both pilots see');
+}
+
+interface Node3D {
+  userData: { press?: Partial<Record<Action, [number, number, number]>> };
+  name: string; visible: boolean; parent: Node3D | null;
+  position: { clone(): Point3D };
+  traverse(visit: (node: Node3D) => void): void;
+  localToWorld(point: Point3D): Point3D;
+  worldToLocal(point: Point3D): Point3D;
+}
+interface Point3D { x: number; y: number; z: number; set(x: number, y: number, z: number): Point3D; project(camera: Node3D): Point3D }
+
+/** Where a part of the dispatch desk is: on the page, and in the player's own space for an emulated controller. */
+const deskPart = (page: Page, action: Action) => page.evaluate((action) => {
+  const { camera, scene } = Reflect.get(window, 'drawn') as { camera: Node3D; scene: Node3D };
+  let part: Node3D | undefined, player: Node3D | undefined;
+  scene.traverse((node) => {
+    if (node.userData.press?.[action]) part = node;
+    if ('raySpaces' in node) player = node;
+  });
+  if (!part) throw new Error(`The desk has no ${action}`);
+  const at = part.localToWorld(part.position.clone().set(...part.userData.press![action]!));
+  const { x, y, z } = player?.worldToLocal(at.set(at.x, at.y, at.z)) ?? at;
+  const reach = [x, y, z] as const;
+  const page = part.localToWorld(part.position.clone().set(...part.userData.press![action]!)).project(camera);
+  return { page: [(page.x + 1) / 2 * innerWidth, (1 - page.y) / 2 * innerHeight] as const, reach };
+}, action);
+/** One of the desk's three views, on a number key. */
+const deskView = async (page: Page, view: '1' | '2' | '3') => {
+  await page.keyboard.press(view);
+  await delay(300);
+};
+const deskPress = async (page: Page, action: Action) => {
+  await page.mouse.click(...(await deskPart(page, action)).page);
+  await delay(150);
+};
+/** Drags a miniature to a sign, leaving the button down. */
+const deskDrag = async (page: Page, from: Action, to: Action) => {
+  const [start, end] = [(await deskPart(page, from)).page, (await deskPart(page, to)).page];
+  await page.mouse.move(...start);
+  await page.mouse.down();
+  await page.mouse.move((start[0] + end[0]) / 2, (start[1] + end[1]) / 2);
+  await page.mouse.move(...end);
+};
+const deskShown = (page: Page) => page.locator('#lobby.dispatch').waitFor();
+const signFor = (activity: Activity) => {
+  const sheet = signSheets.sandbox.findIndex((ids) => ids.includes(activity));
+  return { turns: sheet, sign: `sign-${signSheets.sandbox[sheet].indexOf(activity)}` as Action };
+};
+
+/** The hangar dispatch desk (ADR 89): two players plan, ready and launch by its objects alone. */
+async function dispatchScenario() {
+  await Promise.all([a.goto(`${origin}/?practice&desk`), b.goto(`${origin}/?desk`)]);
+  await Promise.all([deskShown(a), deskShown(b)]);
+  await deskView(a, '1');
+  await deskPress(a, 'slip-0');
+  const host = await until('The left slip should host a game', () => aTrace.latest()?.seats[0].occupant);
+  await deskView(a, '2');
+  const { turns, sign } = signFor('crew');
+  for (let i = 0; i < turns; i++) await deskPress(a, 'later');
+  // Let go over nothing: the plan stays.
+  await deskDrag(a, 'bay-2', 'menu');
+  await a.mouse.up();
+  await delay(300);
+  assert.equal(aTrace.latest()?.plan.mission, 'flight', 'a miniature dropped off the signs changes nothing');
+  await deskDrag(a, 'bay-2', sign);
+  await a.mouse.up();
+  await until('Dropping the Kestrel on Crew training should plan both', () => {
+    const plan = aTrace.latest()?.plan;
+    return plan?.mission === 'crew' && plan.aircraft[0] === 'helicopter';
+  });
+
+  const code = aTrace.latest()!.code;
+  await deskView(b, '1');
+  await deskPress(b, 'slip-1');
+  await delay(700);
+  // The list is oldest or newest first, and other tests share this server, so join by the invite when it is not alone.
+  await b.goto(`${origin}/?desk&room=${code}`);
+  await deskShown(b);
+  const guest = await until('The guest should sit in the second seat', () => bTrace.latest()?.seats[1].occupant);
+  assert.notEqual(guest, host);
+  await deskView(a, '3');
+  await deskPress(a, 'launch');
+  await delay(300);
+  assert.equal(aTrace.latest()?.phase, 'briefing', 'the key waits for the guest');
+  await deskView(b, '3');
+  await deskPress(b, 'lamp-1');
+  await until('The guest\'s lamp should make them ready', () => aTrace.latest()?.seats[1].ready);
+  await deskPress(a, 'launch');
+  await Promise.all([a, b].map((page) => page.locator('#telemetry').waitFor()));
+  for (const page of [a, b]) {
+    assert.equal(await page.locator('#lobby.dispatch').count(), 0);
+    const seen = await page.evaluate(() => {
+      const found = { desk: false, cockpit: false };
+      (Reflect.get(window, 'drawn') as { scene: Node3D }).scene.traverse((node) => {
+        let shown = true;
+        for (let at: Node3D | null = node; at; at = at.parent) shown &&= at.visible;
+        if (node.name === 'Dispatch desk') found.desk = shown;
+        if (shown && /cockpit/i.test(node.name)) found.cockpit = true;
+      });
+      return found;
+    });
+    assert.deepEqual(seen, { desk: false, cockpit: true });
+  }
+
+  await crew(a, 'lobby').click();
+  await tile(a, 'briefing').click();
+  await until('The host should return the crew to the briefing', () => bTrace.latest()?.phase === 'briefing');
+  await Promise.all([deskShown(a), deskShown(b)]);
+  assert.deepEqual(aTrace.latest()?.seats.map(({ occupant }) => occupant), [host, guest]);
+  // A closed browser frees the guest's lamp, and the host can still fly alone.
+  await b.goto('about:blank');
+  await until('The desk should show the guest leaving', () => !aTrace.latest()?.seats[1].occupant, 20_000);
+  await deskView(a, '3');
+  await deskPress(a, 'launch');
+  await a.locator('#telemetry').waitFor();
+  await leave(a);
+  console.log('Dispatch desk: host from the slip, Kestrel dropped on Crew training, guest lamp, launch key, flight, briefing again, and a guest who leaves');
+}
+
+/** The same desk by an emulated headset's controllers. IWER stands in for the browser's XR device. */
+async function dispatchVrScenario() {
+  const page = await contexts[0].newPage(), seen = trace(page);
+  page.setDefaultTimeout(15_000);
+  await observe(page);
+  await page.addInitScript({ content: `${await readFile('node_modules/iwer/build/iwer.min.js', 'utf8')}
+    window.headset = new IWER.XRDevice(IWER.metaQuest3);
+    window.headset.installRuntime({ forceInstall: true });` });
+  await page.goto(`${origin}/?practice&desk`);
+  await deskShown(page);
+  await page.locator('#enter-vr, #enter-vr-lobby').locator('visible=true').first().click();
+  await page.waitForFunction(() => Boolean(Reflect.get(window, 'headset').activeSession));
+  await delay(1500);
+  /** Points the right controller at a part and sets its buttons, letting frames pass so each state is seen. */
+  const point = async (action: Action, trigger: number) => {
+    const { reach } = await deskPart(page, action);
+    await page.evaluate(async ({ reach: [x, y, z], trigger }) => {
+      const headset = Reflect.get(window, 'headset'), hand = headset.controllers.right;
+      const from = [headset.position.x + .12, headset.position.y - .2, headset.position.z - .05];
+      hand.position.set(...from);
+      const [dx, dy, dz] = [x - from[0], y - from[1], z - from[2]];
+      hand.quaternion.set(dy, -dx, 0, Math.hypot(dx, dy, dz) - dz).normalize();
+      const frames = async (count: number) => {
+        for (let i = 0; i < count; i++) await new Promise((next) => headset.activeSession.requestAnimationFrame(next));
+      };
+      await frames(3);
+      hand.updateButtonValue('trigger', trigger);
+      await frames(3);
+    }, { reach, trigger });
+  };
+  const press = async (action: Action) => { await point(action, 0); await point(action, 1); await point(action, 0); };
+  await press('slip-0');
+  await until('The trigger should host from the slip', () => seen.latest()?.seats[0].occupant);
+  const { turns, sign } = signFor('crew');
+  for (let i = 0; i < turns; i++) await press('later');
+  // Moved and turned in the room, then recentred: the desk is in front of the player again and the aim still lands.
+  const ahead = () => page.evaluate(() => {
+    const { camera, scene } = Reflect.get(window, 'drawn') as { camera: Node3D; scene: Node3D };
+    let plate: Node3D | undefined;
+    scene.traverse((node) => { if (node.userData.press?.brief) plate = node; });
+    const { x, y, z } = camera.worldToLocal(plate!.localToWorld(plate!.position.clone().set(0, 0, 0)));
+    return [x, y, z];
+  });
+  const away = (from: number[], to: number[]) => Math.hypot(...from.map((value, i) => value - to[i]));
+  const before = await ahead();
+  await page.evaluate(() => {
+    const headset = Reflect.get(window, 'headset');
+    headset.position.set(.5, headset.position.y, .4);
+    headset.quaternion.set(0, Math.sin(.35), 0, Math.cos(.35));
+  });
+  await delay(500);
+  assert.ok(away(before, await ahead()) > .3, 'walking moves the view, not the desk');
+  await page.evaluate(() => Reflect.get(window, 'headset').recenter());
+  await delay(1500);
+  assert.ok(away(before, await ahead()) < .03, 'recentring puts the desk back in front');
+  // B swaps the desk for the full menu.
+  await point('brief', 0);
+  await page.evaluate(async () => {
+    const headset = Reflect.get(window, 'headset');
+    headset.controllers.right.updateButtonValue('b-button', 1);
+    await new Promise((next) => setTimeout(next, 300));
+    headset.controllers.right.updateButtonValue('b-button', 0);
+  });
+  await page.locator('#lobby:not(.dispatch)').waitFor({ state: 'attached' });
+  await page.locator('#desk-toggle').evaluate((element: HTMLElement) => element.click());
+  await page.locator('#lobby.dispatch').waitFor({ state: 'attached' });
+  await delay(500);
+  await point('bay-2', 0);
+  await point('bay-2', 1);
+  await point(sign, 1);
+  await point(sign, 0);
+  await until('The trigger should carry the Kestrel to Crew training', () => {
+    const plan = seen.latest()?.plan;
+    return plan?.mission === 'crew' && plan.aircraft[0] === 'helicopter';
+  });
+  await press('launch');
+  await until('The key should launch', () => seen.latest()?.phase !== 'briefing');
+  await page.evaluate(() => Reflect.get(window, 'headset').activeSession.end());
+  await page.locator('#telemetry').waitFor();
+  await leave(page);
+  await page.close();
+  console.log('Dispatch desk in an emulated headset: host, carry a miniature, launch, leave VR');
 }
 
 try {

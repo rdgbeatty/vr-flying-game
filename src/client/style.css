@@ -86,4 +86,5 @@ main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
 #lobby.dispatch button { pointer-events: auto; background: #153a40ee; border-color: #e5b46a; color: #ffedc4; }
 body:has(#lobby.dispatch) #scene-container { cursor: grab; }
 body:has(#lobby.dispatch) #scene-container:active { cursor: grabbing; }
-
+body:has(#lobby.dispatch) #scene-container.on-target { cursor: pointer; }
+main:has(#lobby.dispatch) #status { width: fit-content; max-width: 420px; }

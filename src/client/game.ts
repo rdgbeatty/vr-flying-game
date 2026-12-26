@@ -1,4 +1,3 @@
-import type { Dispatch } from './lobby/dispatch/dispatch.ts';
 import { createSystem, Quaternion, Vector3, type Group, type Object3D, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import { ROOM_CODE, type AircraftSnapshot, type Snapshot } from '../shared/protocol.ts';
@@ -46,6 +45,7 @@ import { MapDisplay } from './map-display.ts';
 import { controlNames, MapModel, type MapContents } from './map-model.ts';
 import { CockpitInput } from './input.ts';
 import { DesktopLobby } from './lobby/desktop-lobby.ts';
+import type { Dispatch } from './lobby/dispatch/dispatch.ts';
 import { ImmersiveLobby } from './lobby/immersive-lobby.ts';
 import { PlayerRig } from './player-rig.ts';
 import { pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
@@ -284,7 +284,8 @@ class FlightGame {
     }, practice);
     if (new URL(location.href).searchParams.has('desk')) {
       void import('./lobby/dispatch/dispatch.ts').then(({ Dispatch }) => {
-        this.dispatch = new Dispatch(world, surface, this.session, practice, () => this.options.value.listed);
+        this.dispatch = new Dispatch(world, surface, this.session, this.options, practice,
+          { copyInvite: () => this.copyInvite(), changed: refresh });
         this.immersiveLobby.desk = () => this.dispatch?.toggle();
         this.render();
       }).catch(error => console.error('Could not open the dispatch desk', error));
@@ -381,9 +382,9 @@ class FlightGame {
   /** Refreshes every DOM view and marks the VR menu for redraw. */
   private render() {
     this.syncOutcome();
-    this.session.watchGames(this.xr.active ? this.immersiveLobby.menu.browsing : this.desktopLobby.joining);
     this.desktopLobby.render();
     this.dispatch?.render(this.xr.active ? this.immersiveLobby.menu : this.desktopLobby.menu, this.xr.active);
+    this.session.watchGames((this.xr.active ? this.immersiveLobby.menu.browsing : this.desktopLobby.joining) || Boolean(this.dispatch?.browsing));
     this.panel.render();
     this.renderLesson();
     this.xr.renderButtons(Boolean(this.session.seat.seat), this.returningToLobby || this.handoff.pending);
@@ -770,7 +771,7 @@ class FlightGame {
       this.cockpit.strike.setGunOnTarget(false);
       this.inputActive = false;
       this.light.update();
-      if (this.session.snapshot?.phase === 'briefing') this.prep.update(immersive);
+      if (this.session.snapshot?.phase === 'briefing') this.prep.update(immersive, desk?.root);
       if (immersive) {
         this.rig.seatInLobby();
         if (desk) this.rig.position.copy(desk.eye);

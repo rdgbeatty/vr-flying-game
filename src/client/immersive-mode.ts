@@ -1,4 +1,4 @@
-import type { World } from '@iwsdk/core';
+import { AnimatedController, type World } from '@iwsdk/core';
 import type { HeadsetReport } from '../shared/protocol.ts';
 import { element } from './dom.ts';
 import { FrameTiming } from './frame-timing.ts';
@@ -82,6 +82,8 @@ export class ImmersiveMode {
       resetGpu();
     });
     world.renderer.xr.setFramebufferScaleFactor(this.renderScale);
+    // The scene has no lights (ADR 87), and the SDK's own controller materials are black without one.
+    AnimatedController.useSimpleMaterial = true;
     for (const hand of ['left', 'right'] as const) {
       world.input.xr.visualAdapters.controller[hand].toggleVisual(false);
       world.input.xr.visualAdapters.hand[hand].toggleVisual(false);

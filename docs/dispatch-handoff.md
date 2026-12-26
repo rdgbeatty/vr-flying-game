@@ -1,13 +1,34 @@
-# Dispatch desk integration checkpoint
+# Dispatch desk
 
-The game loads this increment with `?desk` or `?practice&desk`. The existing lobby stays the default during verification. The desk runs in the game's world, using the same player rig, live session, aircraft and mission catalog. The Menu tab opens the full lobby. Desktop keys 1, 2 and 3 face the flight slips, map and starter. Drag the background to look around. A controller trigger uses the same targets. Hand tracking falls back to the existing panel.
+The hangar desk is an optional lobby. Add `?desk` to the address for Arcade or `?practice&desk` for practice. The existing lobby stays the default until the owner has tried the desk in a headset. [ADR 89](adr/89-dispatch-lobby.md) has the decisions.
 
-Start in [Dispatch](../src/client/lobby/dispatch/dispatch.ts). [The model](../src/client/lobby/dispatch/model.ts) holds the draft, unlocks and seat state. Game integration is in [FlightGame](../src/client/game.ts). Look for overlap there when merging the islands worktree. No protocol changes.
+## Using it
 
-## Next checks
+| Part | What it does |
+| --- | --- |
+| Left slips | Host, or list the open games and join one. In a room, copy the invite. |
+| Plate under the slips | Listed or invite only before hosting. Back while the games are listed. |
+| Signs on the map | Choose a mission. The ◀ and ▶ keys turn to the next three. |
+| Miniatures | Press one to fly it on the planned mission, or drag it to a sign to choose both. |
+| Plate at the front of the map | The goal of the mission, or why a choice was refused. For an aircraft the player does not own, it opens the Hangar shop. |
+| Yellow slip on the map | A guest's suggestion. The host presses it to accept, the guest to withdraw. |
+| Lamps | A guest presses their own to be ready. In a shared aircraft, any other lamp takes that seat. |
+| Key | The host launches. |
+| Menu | The full lobby, for settings, the shop and progress. |
 
-1. Run the project typecheck, Node tests, build and preview per AGENTS.md. Open `/?practice&desk` on the preview. Verify hosting via the left slip, dragging the Kestrel to Crew training, then joining via a second browser. Check guest readiness, host launch, cockpit visibility, return to briefing and disconnect. Add browser coverage for the new path.
-2. Check the desk in an active [XR session](https://iwsdk.dev/guides/02-testing-experience.html), the browser's headset view. Verify aiming, release and recentering. Measure frame cost and reduce geometry and draw calls before making this the default.
-3. Improve the physical directory, guest suggestions, seat selection, feedback for locked choices and the mission-specific geography. The directory, full briefing, settings, shop and seat details currently use the existing pages. The relief is illustrative. The in-flight intercom remains separate work.
-4. Run the five browser regressions. Verify remote main before pushing and verify Pages per AGENTS.md. Keep the opt-in until verified.
+Desktop keys 1, 2 and 3 face the slips, map and starter, and dragging the background looks around. In VR, either trigger presses and drags, and B or Y swaps the desk and the full menu. Hand tracking uses the full menu.
 
+## Code
+
+Everything is in `src/client/lobby/dispatch/`. `model.ts` decides what a press does and what each part says, without drawing. `desk.ts` draws that state, `targets.ts` finds what a pointer hits, and `dispatch.ts` reads the mouse and controllers. `relief-model.ts` and `relief.ts` carve the map, `hangar.ts` holds the building and aircraft, and `print.ts` is the shared picture for lettering. The desk uses the existing room messages.
+
+Two rules keep the cost down. Wrap a part in `moving()` only if it moves or changes, since `fuse()` joins the rest. Never add a light to the scene.
+
+`tests/dispatch.test.ts` covers the model and the map. The browser scenarios `dispatch` (two players) and `dispatch-vr` (an emulated headset, with [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime)) press the real parts.
+
+## Left before it becomes the default
+
+1. The owner's [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest), including frame time. In emulated VR the desk page draws about 125 calls and 400,000 triangles for both eyes together. No Quest has measured it.
+2. An owner decision to switch, after which the `?desk` flag and the old home page can be reviewed.
+
+The in-flight intercom is separate work.

@@ -1,38 +1,51 @@
-import { Group, InputComponent, Raycaster, Vector2, Vector3, type Object3D, type World } from '@iwsdk/core';
+import { Group, InputComponent, Mesh, MeshBasicMaterial, Raycaster, SphereGeometry, Vector2, Vector3, type World } from '@iwsdk/core';
 import type { ClientSession } from '../../session.ts';
+import type { LobbyOptions, Store } from '../../settings.ts';
 import type { LobbyMenu } from '../lobby-menu.ts';
-import { DispatchModel, type DispatchState } from './model.ts';
-import { desk, type Action } from './desk.ts';
-import { aircraft, fleet, hangar, type Plane } from './hangar.ts';
-import { box, deg, flat, group, pi } from './parts.ts';
+import { Desk } from './desk.ts';
+import { hangar } from './hangar.ts';
+import { aircraftRack, DispatchModel, type Action, type DispatchState } from './model.ts';
+import { box, deg, flat, group, moving, pi } from './parts.ts';
 
 const sides = ['left', 'right'] as const;
 type Side = typeof sides[number];
+type Rack = typeof aircraftRack[number];
+/** The hangar floats this far above the islands, whose scenery stays loaded for the flight. */
 const height = 512;
+/** Desktop views for keys 1, 2 and 3: the slips, the map and the starter. */
+const views = { 1: [-51, 29], 2: [0, 24], 3: [51, 29] } as const;
+
+/**
+ * The hangar dispatch desk (ADR 89): the lobby's home page and briefing as objects on a desk. Everything else opens in
+ * the full menu. `DispatchModel` decides what a press does; this places the desk in the world and reads the pointers.
+ */
 export class Dispatch {
   readonly root = new Group();
   readonly model: DispatchModel;
-  private readonly unit = desk(this.root);
-  private readonly outside = hangar(this.root);
+  readonly eye = new Vector3(0, height + 1.336, .043);
+  private readonly desk: Desk;
+  private readonly park: (plane: Rack) => void;
   private readonly rays = new Raycaster();
   private readonly mouse = new Vector2();
   private readonly point = new Vector3();
   private readonly direction = new Vector3();
-  private readonly carried = group(this.root);
-  private readonly toys = fleet.map(item => aircraft(item, .15));
-  private readonly lasers = sides.map(() => box(this.root, .002, .002, 1, flat(0xffbf52)));
+  private readonly carried: Group;
+  private readonly lasers;
   private readonly armed = { left: false, right: false };
+  /** The controller that holds the trigger. */
   private owner?: Side;
-  private state!: DispatchState;
-  private hits: Object3D[] = [];
-  private menu!: LobbyMenu;
+  private state?: DispatchState;
+  /** The session changed while a miniature was held. The desk redraws once it is put down. */
+  private stale = false;
+  private menu?: LobbyMenu;
+  /** The player opened the full menu in place of the desk. */
   private expanded = false;
   private immersive = false;
   private yaw = 0;
   private pitch = 24;
   private zoom?: number;
   private pressed?: Action;
-  private held?: Plane;
+  private held?: Rack;
   private over = -1;
   private pointer?: number;
   private x = 0;
@@ -40,155 +53,158 @@ export class Dispatch {
   private moved = false;
   private readonly world: World;
   private readonly session: ClientSession;
-  private readonly listed: () => boolean;
-  readonly eye = new Vector3(0, height + 1.336, .043);
+  private readonly surface: HTMLElement;
+  private readonly actions: { copyInvite(): void; changed(): void };
 
-  constructor(world: World, surface: HTMLElement, session: ClientSession, practice: boolean, listed: () => boolean) {
+  /** `changed` redraws the lobby and updates the game-directory subscription. */
+  constructor(world: World, surface: HTMLElement, session: ClientSession, options: Store<LobbyOptions>, practice: boolean,
+    actions: { copyInvite(): void; changed(): void }) {
     this.world = world;
+    this.surface = surface;
     this.session = session;
-    this.model = new DispatchModel(session, practice);
-    this.listed = listed;
+    this.actions = actions;
+    this.model = new DispatchModel(session, options, practice);
     this.root.name = 'Dispatch desk';
     this.root.position.y = height;
     this.root.visible = false;
     world.createTransformEntity(this.root);
-    this.cancel();
-    this.desktop(surface);
-    document.getElementById('desk-toggle')!.onclick = () => this.toggle();
+    this.desk = new Desk(this.root, this.model);
+    this.park = hangar(this.root);
+    this.carried = moving(group(this.root));
+    const beam = flat(0xffbf52), spot = new MeshBasicMaterial({ color: 0xfff0c8 }), dot = new SphereGeometry(.004, 10, 8);
+    this.lasers = sides.map(() => {
+      const laser = { beam: box(this.root, .002, .002, 1, beam), spot: new Mesh(dot, spot) };
+      this.root.add(laser.spot);
+      laser.beam.visible = laser.spot.visible = false;
+      return laser;
+    });
+    this.desktop();
+    this.toggleButton.onclick = () => this.toggle();
   }
 
+  private get toggleButton() { return document.getElementById('desk-toggle')!; }
+
+  /** Listed flights are on show, which needs the directory. */
+  get browsing() { return this.root.visible && this.model.browsing; }
+
+  /** Swaps the desk and the full menu. */
   toggle() {
     this.expanded = this.root.visible;
-    this.menu.open('home');
+    this.menu?.open('home');
   }
 
+  /** Call when the session, the menu or a setting changed. */
   render(menu: LobbyMenu, immersive: boolean) {
-    const s = this.session;
+    const { session, root } = this;
     this.menu = menu;
     this.model.sync();
-    const eligible = !s.code || s.snapshot?.phase === 'briefing';
+    const eligible = !session.code || session.snapshot?.phase === 'briefing';
     const show = eligible && menu.page === 'home' && !this.expanded;
     if (!show || immersive !== this.immersive) this.cancel();
     this.immersive = immersive;
-    this.root.visible = show;
-    const toggle = document.getElementById('desk-toggle')!;
-    toggle.hidden = !eligible || menu.page !== 'home';
-    toggle.textContent = show ? 'Menu' : 'Dispatch desk';
+    root.visible = show;
+    const button = this.toggleButton;
+    button.hidden = !eligible || menu.page !== 'home';
+    button.textContent = show ? 'Menu' : 'Dispatch desk';
     document.getElementById('lobby')!.classList.toggle('dispatch', show);
     if (!show || immersive) this.restoreCamera();
-    if (!show) return;
-    this.redraw();
+    if (show) this.redraw();
   }
 
   private redraw() {
-    const next = this.model.state(this.listed());
+    if (this.held) { this.stale = true; return; }
+    this.stale = false;
+    const next = this.model.state();
     if (this.state && JSON.stringify(this.state) === JSON.stringify(next)) return;
+    // What is under the pointer may have changed, so a press that began before this needs a fresh one.
     this.cancel();
     this.state = next;
-    this.unit.display(next);
-    this.outside.park(fleet.find(item => item.id === next.plane)!);
-    this.hits = [...this.unit.targets.keys()];
-    this.root.updateWorldMatrix(true, true);
+    this.desk.display(next);
+    this.park(next.plane as Rack);
   }
 
-  private action(a: Action, drop = -1) {
-    const s = this.session, state = this.state;
-    const post = this.unit.posts.findIndex(p => p.job === a);
-    if (typeof a !== 'string' || a === 'runway' || post >= 0) {
-      const id = state.signs[drop >= 0 ? drop : post] ?? state.mission;
-      const plane = typeof a !== 'string' ? a.id : a === 'runway' ? state.plane : undefined;
-      const error = this.model.choose(id, plane);
-      s.setNotice(error ?? '');
-      this.model.sync();
-      this.redraw();
-      return;
-    }
-    if (a === 'previous' || a === 'next') { this.model.rack = 1 - this.model.rack; this.redraw(); return; }
-    if (a === 'more') { this.model.turn(1); this.redraw(); return; }
-    if (a === 'host' && !state.inRoom) { this.model.host(this.listed()); return; }
-    if (a === 'menu' || (a === 'join' && state.inRoom)) { this.toggle(); return; }
-    if (a === 'missions' && !state.inRoom) { this.model.turn(1); this.redraw(); return; }
-    const id = a === 'host' ? 'invite' : a === 'missions' ? 'mission' :
-      a === 'pilot' || a === 'gunner' ? !state.hosting && state.mine === (a === 'pilot' ? 0 : 1) ? 'ready' : 'seat' : a;
-    const tile = this.menu.view().sections.flatMap(section => section.tiles).find(t => t.id === id);
-    if (tile?.run) tile.run();
-    else this.toggle();
+  private act(action: Action, drop?: number) {
+    const outcome = this.model.press(action, drop);
+    if (outcome === 'invite') this.actions.copyInvite();
+    else if (outcome === 'home') this.toggle();
+    else if (outcome) this.menu?.open(outcome);
+    this.actions.changed();
   }
 
-  private pick() {
-    for (const hit of this.rays.intersectObjects(this.hits, true)) {
-      let m: Object3D | null = hit.object;
-      while (m) {
-        const a = this.unit.targets.get(m);
-        if (a !== undefined && m.visible) return a;
-        m = m.parent;
-      }
-    }
-  }
   private start() {
-    this.pressed = this.pick();
+    this.pressed = this.desk.targets.pick(this.rays.ray);
     this.direction.copy(this.rays.ray.direction);
     this.moved = false;
   }
+
   private move() {
     this.moved = true;
-    const a = this.pressed;
-    if (!a || typeof a === 'string' && a !== 'runway') return;
+    const { pressed, state, desk } = this, { ray } = this.rays;
+    if (!state || !pressed || pressed !== 'runway' && !pressed.startsWith('bay-')) return;
     if (!this.held) {
-      const item = this.held = a === 'runway' ? fleet.find(p => p.id === this.state.plane)! : a;
-      const n = fleet.indexOf(item);
-      this.carried.add(this.toys[n]);
+      this.held = (pressed === 'runway' ? state.plane : state.bays[Number(pressed.slice(-1))].plane) as Rack;
+      this.carried.add(desk.miniature(this.held, .15, 'hand'));
       this.carried.rotation.y = .68 * pi;
-      this.unit.runway.visible = false;
-      if (a !== 'runway') this.unit.bays[n % 3].craft.visible = false;
+      desk.lift(pressed);
     }
-    const ray = this.rays.ray;
     ray.at(this.immersive ? .29 : .65, this.carried.position);
     this.carried.position.y = Math.max(.964, this.carried.position.y - height - .09);
     let best = .135, over = -1;
-    for (let i = 0; i < this.state.signs.length; i++) {
-      const post = this.unit.posts[i];
-      post.plate.getWorldPosition(this.point);
-      const distance = ray.distanceToPoint(this.point);
+    for (let i = 0; i < state.signs.length; i++) {
+      const distance = ray.distanceToPoint(desk.signs[i].getWorldPosition(this.point));
       if (distance < best) { best = distance; over = i; }
     }
-    if (this.over !== over) {
-      this.over = over;
-      this.unit.preview(this.state, this.unit.posts[over]?.job);
-    }
+    if (this.over === over) return;
+    this.over = over;
+    desk.preview(state, over, this.held);
+    desk.print.lay();
   }
+
   private finish() {
-    const a = this.pressed, over = this.over;
-    const commit = a && (this.held ? over >= 0 : !this.moved && this.pick() === a);
+    const { pressed, over, held } = this;
+    const commit = pressed && (held ? over >= 0 : !this.moved && this.desk.targets.pick(this.rays.ray) === pressed);
     this.cancel();
-    if (commit) this.action(a, over);
+    if (commit) this.act(pressed, held ? over : undefined);
+    else if (this.stale) this.redraw();
   }
+
   private cancel() {
-    if (this.held) {
+    if (this.held && this.state) {
       this.carried.clear();
-      this.unit.runway.visible = true;
-      for (const bay of this.unit.bays) bay.craft.visible = true;
-      this.unit.preview(this.state);
+      this.desk.lift();
+      this.desk.preview(this.state);
+      this.desk.print.lay();
     }
     this.pointer = this.held = this.pressed = this.owner = undefined;
     this.over = -1;
     this.armed.left = this.armed.right = false;
-    for (const laser of this.lasers) laser.visible = false;
+    for (const { beam, spot } of this.lasers) beam.visible = spot.visible = false;
   }
 
-  private desktop(surface: HTMLElement) {
+  private desktop() {
+    const { surface } = this;
     const aim = (event: PointerEvent) => {
       this.mouse.set(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2);
       this.rays.setFromCamera(this.mouse, this.world.camera);
     };
-    surface.addEventListener('pointerdown', event => {
+    const release = () => {
+      this.cancel();
+      if (this.stale && this.root.visible) this.redraw();
+    };
+    surface.addEventListener('pointerdown', (event) => {
       if (!this.root.visible || this.immersive || event.button !== 0 || this.pointer !== undefined) return;
       this.pointer = event.pointerId;
       surface.setPointerCapture(event.pointerId);
       this.x = event.clientX; this.y = event.clientY;
       aim(event); this.start();
     });
-    surface.addEventListener('pointermove', event => {
+    surface.addEventListener('pointermove', (event) => {
+      if (!this.root.visible || this.immersive) return;
+      if (this.pointer === undefined) {
+        aim(event);
+        surface.classList.toggle('on-target', this.desk.targets.pick(this.rays.ray) !== undefined);
+        return;
+      }
       if (event.pointerId !== this.pointer) return;
       const dx = event.clientX - this.x, dy = event.clientY - this.y;
       if (!this.moved && Math.hypot(dx, dy) < 5) return;
@@ -199,27 +215,30 @@ export class Dispatch {
       }
       this.x = event.clientX; this.y = event.clientY;
     });
-    surface.addEventListener('pointerup', event => {
+    surface.addEventListener('pointerup', (event) => {
       if (event.pointerId !== this.pointer) return;
-      aim(event); if (this.held) this.move(); this.finish();
+      aim(event);
+      if (this.held) this.move();
+      this.finish();
     });
-    surface.addEventListener('pointercancel', () => this.cancel());
-    window.addEventListener('blur', () => this.cancel());
-    window.addEventListener('keydown', event => {
+    surface.addEventListener('pointercancel', release);
+    window.addEventListener('blur', release);
+    window.addEventListener('keydown', (event) => {
       if (!this.root.visible || this.immersive) return;
-      if (event.key === 'Escape') { this.cancel(); return; }
-      if (this.pointer !== undefined) return;
-      if (['1', '2', '3'].includes(event.key)) {
-        this.yaw = (Number(event.key) - 2) * 51; this.pitch = this.yaw ? 29 : 24;
-      }
+      if (event.key === 'Escape') release();
+      const view = views[event.key as unknown as keyof typeof views];
+      if (view && this.pointer === undefined) [this.yaw, this.pitch] = view;
     });
   }
+
   private restoreCamera() {
+    this.surface.classList.remove('on-target');
     if (this.zoom === undefined) return;
     this.world.camera.zoom = this.zoom;
     this.world.camera.updateProjectionMatrix();
     this.zoom = undefined;
   }
+
   desktopView() {
     const { player, camera } = this.world;
     player.position.copy(this.eye);
@@ -230,34 +249,42 @@ export class Dispatch {
     const zoom = Math.tan(camera.fov * deg / 2) / Math.tan(73 * deg / 2);
     if (camera.zoom !== zoom) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
   }
+
   updateVR() {
-    const world = this.world;
+    const { world, desk } = this, { xr } = world.input;
     if (world.session?.visibilityState !== 'visible') { this.cancel(); return; }
     for (let i = 0; i < sides.length; i++) {
-      const side = sides[i], laser = this.lasers[i], xr = world.input.xr;
+      const side = sides[i], { beam, spot } = this.lasers[i];
       const pad = xr.gamepads[side], source = xr.getPrimaryInputSource(side);
-      laser.visible = false;
+      beam.visible = spot.visible = false;
       if (source?.hand) { this.toggle(); return; }
       if (!source || !pad || !world.xrReferenceSpace || !world.xrFrame?.getPose(source.targetRaySpace, world.xrReferenceSpace)) {
         if (this.owner === side) this.cancel();
         this.armed[side] = false;
         continue;
       }
-      const space = world.player.raySpaces[side];
+      const space = world.player.raySpaces[side], { ray } = this.rays;
       space.updateWorldMatrix(true, false);
-      const ray = this.rays.ray;
       ray.origin.setFromMatrixPosition(space.matrixWorld);
       ray.direction.set(0, 0, -1).transformDirection(space.matrixWorld);
-      ray.at(.5, laser.position);
-      laser.position.y -= height;
-      laser.quaternion.setFromRotationMatrix(space.matrixWorld);
-      laser.visible = true;
-      const down = pad.getButtonPressed(InputComponent.Trigger);
+      // The beam ends in a dot on whatever a press would choose.
+      const aimed = desk.targets.pick(ray) !== undefined, length = aimed ? desk.targets.distance : 1;
+      ray.at(length / 2, beam.position);
+      beam.position.y -= height;
+      beam.quaternion.setFromRotationMatrix(space.matrixWorld);
+      beam.scale.z = length;
+      ray.at(length, spot.position);
+      spot.position.y -= height;
+      beam.visible = true;
+      spot.visible = aimed;
       if (this.armed[side] && pad.getButtonDown(side === 'left' ? InputComponent.Y_Button : InputComponent.B_Button)) {
-        this.toggle(); return;
+        this.toggle();
+        return;
       }
+      const down = pad.getButtonPressed(InputComponent.Trigger);
       if (!this.owner && this.armed[side] && pad.getButtonDown(InputComponent.Trigger)) {
-        this.owner = side; this.start();
+        this.owner = side;
+        this.start();
       }
       this.armed[side] = !down;
       if (this.owner !== side) continue;
