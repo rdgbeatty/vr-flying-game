@@ -1,26 +1,48 @@
 import {
-  BufferAttribute, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
-  OctahedronGeometry, ShaderMaterial, type BufferGeometry, type Vector3,
+  BufferAttribute, ConeGeometry, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
+  OctahedronGeometry, ShaderMaterial, Vector3, type BufferGeometry,
 } from '@iwsdk/core';
 import { coastMapGlsl, coastMaps } from '../look/coast-ground.ts';
 import { lookGlsl } from '../look/light.ts';
 import { noiseTexture } from '../look/noise.ts';
 import { treeCell, unpackTrees } from '../look/coast-trees.ts';
 
-// Hollow Coast's woods: every tree from `public/coast/trees.bin` in square cells, one draw a cell. A cell shows 80, 20 or
-// 8 triangles a tree by its distance, and trees thin out and sink away towards the last of them, so none pops.
+// Hollow Coast's woods: every tree from `public/coast/trees.bin` in square cells, one draw a cell. A cell shows 15, 8 or 4
+// triangles a tree by its distance, and trees thin out and sink away towards the last of them, so none pops. The few
+// trees round the eye are drawn again at full detail over their plainer selves, which fit inside.
 
 /** Metres from the eye to a cell at which its trees change detail, and beyond which it is not drawn. */
-const near = 260, middle = 1000, far = 2600;
+const middle = 450, distant = 1200, far = 2600;
+/** Metres round the eye with full detail, and the most trees that get it. */
+const close = 140, closest = 480;
+/** The share of trees still standing at a distance: every tree has a number from 0 to 1, and those above this are gone. */
+const thinning = 1.0, full = 1.32;
 
-function crown(geometry: BufferGeometry) {
+/** A crown without the faces underneath, which nobody sees. */
+function crown(shape: BufferGeometry) {
+  const geometry = shape.index ? shape.toNonIndexed() : shape, position = geometry.getAttribute('position'), kept: number[] = [];
+  for (let i = 0; i < position.count; i += 3) {
+    const low = [0, 1, 2].filter((k) => position.getY(i + k) < -0.15).length;
+    if (low < 3) for (let k = 0; k < 3; k++) kept.push(position.getX(i + k), position.getY(i + k), position.getZ(i + k));
+  }
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(kept), 3));
   // Normals point out from the middle, so a handful of triangles shade like a round crown.
-  const position = geometry.getAttribute('position');
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(position.array).map((v) => v * 2), 3));
+  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(kept.map((v) => v * 2)), 3));
   geometry.deleteAttribute('uv');
+  geometry.computeBoundingSphere();
   return geometry;
 }
-const crowns = [new IcosahedronGeometry(0.5, 1), new IcosahedronGeometry(0.5, 0), new OctahedronGeometry(0.5, 0)].map(crown);
+const fullCrown = crown(new IcosahedronGeometry(0.5, 1));
+const crowns = [new IcosahedronGeometry(0.5, 0), new OctahedronGeometry(0.5, 0), new ConeGeometry(0.62, 0.9, 4, 1, true)].map(crown);
+
+function standOf(geometry: BufferGeometry, place: InstancedBufferAttribute, shape: InstancedBufferAttribute) {
+  const stand = new InstancedBufferGeometry();
+  stand.setAttribute('position', geometry.getAttribute('position'));
+  stand.setAttribute('normal', geometry.getAttribute('normal'));
+  stand.setAttribute('place', place);
+  stand.setAttribute('shape', shape);
+  return stand;
+}
 
 function treeMaterial() {
   const material = new ShaderMaterial({
@@ -36,7 +58,7 @@ void main() {
   // shape: height, width, roundness and a number of the tree's own.
   float up = position.y + 0.5, away = length(cameraPosition - place.xyz);
   // Far trees thin out, and the last ones sink into the ground.
-  float keep = smoothstep(0.0, 0.12, 1.32 - away / ${far}.0 * 0.86 - shape.w);
+  float keep = smoothstep(0.0, 0.12, ${full} - away / ${far}.0 * ${thinning.toFixed(2)} - shape.w);
   float taper = mix(1.25 * (1.0 - up * 0.85), 1.0, shape.z);
   float turn = shape.w * 40.0, c = cos(turn), s = sin(turn);
   vec3 p = vec3(position.x * taper * shape.y, (0.12 + up * 0.9) * shape.x * keep, position.z * taper * shape.y);
@@ -68,59 +90,113 @@ void main() {
   return material;
 }
 
-interface Stand { mesh: Mesh<InstancedBufferGeometry>; details: InstancedBufferGeometry[]; x: number; y: number; z: number }
+interface Stand {
+  mesh: Mesh<InstancedBufferGeometry>;
+  details: InstancedBufferGeometry[];
+  /** Four numbers a tree, in the order of the last of them. */
+  place: Float32Array;
+  shape: Float32Array;
+  x: number; y: number; z: number;
+}
 
 export class CoastWoods {
   readonly root = new Group();
   private readonly stands: Stand[] = [];
+  private readonly near;
+  private readonly gathered = new Vector3(Infinity, 0, 0);
 
-  constructor() { this.root.name = 'Woods'; }
+  constructor() {
+    this.root.name = 'Woods';
+    const place = new InstancedBufferAttribute(new Float32Array(closest * 4), 4).setUsage(DynamicDrawUsage);
+    const shape = new InstancedBufferAttribute(new Float32Array(closest * 4), 4).setUsage(DynamicDrawUsage);
+    this.near = new Mesh(standOf(fullCrown, place, shape), treeMaterial());
+    this.near.name = 'Woods close by';
+    this.near.geometry.instanceCount = 0;
+    this.near.frustumCulled = false;
+    this.near.matrixAutoUpdate = false;
+    this.root.add(this.near);
+  }
 
   /** Plants the trees from the baked file. */
   plant(data: Uint8Array) {
-    const material = treeMaterial();
     for (const { x, z, trees } of unpackTrees(data)) {
       const place = new Float32Array(trees.length * 4), shape = new Float32Array(trees.length * 4);
       let low = Infinity, high = -Infinity;
-      trees.forEach((tree, i) => {
+      const numbered = trees.map((tree) => ({ tree, seed: Math.abs(Math.sin(tree.x * 12.9898 + tree.z * 78.233) * 43758.5453) % 1 }));
+      numbered.sort((a, b) => a.seed - b.seed);
+      numbered.forEach(({ tree, seed }, i) => {
         low = Math.min(low, tree.y);
         high = Math.max(high, tree.y);
-
-        const seed = Math.abs(Math.sin(tree.x * 12.9898 + tree.z * 78.233) * 43758.5453) % 1;
         place.set([tree.x, tree.y - 0.3, tree.z, 0], i * 4);
         shape.set([tree.height, tree.width, tree.round ? 1 : 0, seed], i * 4);
       });
       const placed = new InstancedBufferAttribute(place, 4), shaped = new InstancedBufferAttribute(shape, 4);
       const details = crowns.map((geometry) => {
-        const stand = new InstancedBufferGeometry();
-        stand.setAttribute('position', geometry.getAttribute('position'));
-        stand.setAttribute('normal', geometry.getAttribute('normal'));
-        stand.setAttribute('place', placed);
-        stand.setAttribute('shape', shaped);
-        stand.instanceCount = trees.length;
-        const sphere = geometry.boundingSphere ?? (geometry.computeBoundingSphere(), geometry.boundingSphere!);
-        stand.boundingSphere = sphere.clone();
+        const stand = standOf(geometry, placed, shaped);
+        stand.boundingSphere = geometry.boundingSphere!.clone();
         stand.boundingSphere.center.set(x, (low + high) / 2 + 8, z);
         stand.boundingSphere.radius = Math.hypot(treeCell * Math.SQRT1_2, (high - low) / 2 + 14);
         return stand;
       });
-      const mesh = new Mesh(details[2], material);
+      const mesh = new Mesh(details[2], this.near.material);
       mesh.name = `Woods ${x},${z}`;
       mesh.matrixAutoUpdate = false;
       mesh.visible = false;
       this.root.add(mesh);
-      this.stands.push({ mesh, details, x, y: (low + high) / 2, z });
+      this.stands.push({ mesh, details, place, shape, x, y: (low + high) / 2, z });
     }
   }
 
   /** Shows the cells within reach of the eye, each at its own detail. Allocation-free. */
   update(eye: Vector3) {
-    const half = treeCell / 2;
     for (const stand of this.stands) {
-      const dx = Math.max(0, Math.abs(eye.x - stand.x) - half), dz = Math.max(0, Math.abs(eye.z - stand.z) - half);
-      const distance = Math.hypot(dx, dz, Math.max(0, Math.abs(eye.y - stand.y) - 60));
-      stand.mesh.visible = distance < far;
-      if (stand.mesh.visible) stand.mesh.geometry = stand.details[distance < near ? 0 : distance < middle ? 1 : 2];
+      const distance = away(stand, eye), { mesh } = stand;
+      mesh.visible = distance < far;
+      if (!mesh.visible) continue;
+      mesh.geometry = stand.details[distance < middle ? 0 : distance < distant ? 1 : 2];
+      mesh.geometry.instanceCount = standing(stand.shape, full - distance / far * thinning);
     }
+    if (eye.distanceToSquared(this.gathered) > 12 * 12) this.gather(eye);
   }
+
+  /** Finds the trees that deserve full detail. */
+  private gather(eye: Vector3) {
+    if (!this.stands.length) return;
+    this.gathered.copy(eye);
+    const { geometry } = this.near, place = geometry.getAttribute('place'), shape = geometry.getAttribute('shape');
+    let count = 0;
+    for (const stand of this.stands) {
+      if (away(stand, eye) > close) continue;
+      for (let i = 0; i < stand.place.length && count < closest; i += 4) {
+        const dx = stand.place[i] - eye.x, dy = stand.place[i + 1] - eye.y, dz = stand.place[i + 2] - eye.z;
+        if (dx * dx + dy * dy + dz * dz > close * close) continue;
+        for (let k = 0; k < 4; k++) {
+          place.array[count * 4 + k] = stand.place[i + k];
+          shape.array[count * 4 + k] = stand.shape[i + k];
+        }
+        count++;
+      }
+    }
+    geometry.instanceCount = count;
+    this.near.visible = count > 0;
+    if (count) place.needsUpdate = shape.needsUpdate = true;
+  }
+}
+
+/** Metres from the eye to the nearest edge of a cell, counting height above its trees. */
+function away({ x, y, z }: Stand, eye: Vector3) {
+  const half = treeCell / 2;
+  const dx = Math.max(0, Math.abs(eye.x - x) - half), dz = Math.max(0, Math.abs(eye.z - z) - half);
+  return Math.hypot(dx, dz, Math.max(0, Math.abs(eye.y - y) - 60));
+}
+
+/** How many of a cell's trees have a number below `limit`. */
+function standing(shape: Float32Array, limit: number) {
+  let low = 0, high = shape.length / 4;
+  while (low < high) {
+    const middle = low + high >> 1;
+    if (shape[middle * 4 + 3] < limit) low = middle + 1;
+    else high = middle;
+  }
+  return low;
 }
