@@ -1,3 +1,4 @@
+import { DispatchModel } from '../src/client/lobby/dispatch/model.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flyingRoom, type Preset } from './rooms.ts';
@@ -1203,4 +1204,53 @@ test('the pilot health plate leaves flak and the flight-area warning to the annu
   assert.equal(healthAlarm({ ...flight, health: 20 }), true);
   assert.equal(pilotHealth({ ...flight, health: 0, respawnAt: 900 }), 'Health 0% · Respawning');
   assert.equal(pilotHealth({ archetype: 'trainer' } as typeof flight), '');
+});
+
+test('dispatch prepares a draft locally and submits it once to the new host room', () => {
+  const { client, sent } = session();
+  const desk = new DispatchModel(client, true);
+  desk.sync();
+  assert.equal(desk.choose('crew', 'helicopter'), undefined);
+  assert.equal(sent.length, 0);
+  desk.host(false);
+  assert.deepEqual(sent.pop(), { type: 'create', mode: 'sandbox' });
+  client.receive({ type: 'welcome', v, playerId: 'host', code });
+  desk.sync();
+  assert.equal(sent.length, 0);
+  client.receive(briefing().snapshot());
+  desk.sync();
+  desk.sync();
+  assert.deepEqual(sent, [{ type: 'plan', plan: { mission: 'crew', aircraft: ['helicopter'] } }]);
+  assert.equal(desk.plan.mission, 'flight', 'wait for server confirmation');
+  assert.equal(desk.state(false).launch, false, 'a guest has not readied');
+});
+
+test('dispatch respects locks, guest permissions and room readiness', () => {
+  const { client, sent } = session();
+  const desk = new DispatchModel(client, false);
+  assert.ok(desk.choose('crew'));
+  assert.ok(desk.choose('starter', 'bulwark'));
+  assert.equal(sent.length, 0);
+  const room = briefing();
+  room.handle('host', { v, type: 'plan', plan: { mission: 'starter', aircraft: ['bulwark'] } }, 0);
+  client.receive({ type: 'welcome', v, playerId: 'guest', code });
+  client.receive(room.snapshot());
+  desk.sync();
+  assert.equal(desk.state(true).mine, 1);
+  assert.ok(desk.choose('starter', 'trainer'));
+  assert.equal(sent.length, 0);
+  desk.choose('crew', 'helicopter');
+  assert.deepEqual(sent.pop(), { type: 'suggest', plan: { mission: 'crew', aircraft: ['helicopter'] } });
+  room.handle('guest', { v, type: 'ready', ready: true }, 0);
+  client.receive(room.snapshot());
+  assert.equal(desk.state(true).lamps[1].lit, true);
+  assert.equal(desk.state(true).launch, false);
+  client.playerId = 'host';
+  assert.equal(desk.state(true).launch, true);
+  const offered = new Set<Activity>();
+  for (let i = 0; i < Math.ceil(activities.length / 3); i++) {
+    desk.signs.forEach(id => offered.add(id));
+    desk.turn(1);
+  }
+  assert.deepEqual(offered, new Set(activities));
 });
