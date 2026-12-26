@@ -86,6 +86,9 @@ kit.add(deck(cabinHull, floor, -2.25, back), cabinMaterials.floor);
 kit.add(bulkhead(cabinHull, back), cabinMaterials.structure);
 // A low console between the seats, clear of the line between the two crew.
 kit.add(slab(0.26, 0.9, 0.34, 0.05, 0.02), cabinMaterials.structure, [0, floor + 0.17, -1.3], [Math.PI / 2, 0, 0]);
+// A cover over the ring of the gunner's turret, which comes up through the nose.
+const [ringX, ringY, ringZ] = aircraftDefinitions.helicopter.aimMount.position;
+kit.add(new CylinderGeometry(0.245, 0.33, 0.20, 28), cabinMaterials.structure, [ringX, ringY - 0.145, ringZ]);
 const canopyHull = ellipsoidHull(canopy.scale, canopy.position);
 for (const z of [-0.25]) {
   const hoop = canopyFrame(canopyHull, cabinHull, z, 0.026);

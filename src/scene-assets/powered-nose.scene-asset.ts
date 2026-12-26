@@ -9,13 +9,16 @@ import { lathe, pipe, Skins } from './airframe.ts';
 import { noseBall } from './bulwark-shape.ts';
 import { cabinMaterials } from './cabin.ts';
 import { box } from './geometry.ts';
-import { PaintMaterial } from '../look/paint-material.ts';
+import { PaintMaterial, rolePaint } from '../look/paint-material.ts';
 
-const metal = new PaintMaterial({ color: 0x344741 });
-const steel = new PaintMaterial({ color: 0x4b524a });
-const rubber = new PaintMaterial({ color: 0x242725 });
-const fabric = new PaintMaterial({ color: 0x655b46 });
-const cream = new MeshBasicMaterial({ color: 0xdcd3af });
+const metal = rolePaint('frame', 0x344741);
+const steel = rolePaint('metal', 0x4b524a);
+const rubber = rolePaint('pad', 0x242725);
+const fabric = rolePaint('seat', 0x655b46);
+const wall = rolePaint('wall', 0x344741);
+const dash = rolePaint('dash', 0x344741);
+const black = rolePaint('dark', 0x161c1e);
+const cream = new PaintMaterial({ color: 0xe6dcb8, gloss: 0.6, shadowed: true });
 const lamp = new MeshBasicMaterial({ color: 0xb5c984 });
 const glazing = new MeshBasicMaterial({
   color: 0xafd0d3, transparent: true, opacity: 0.075, depthWrite: false, side: DoubleSide,
@@ -44,7 +47,7 @@ function barrels(parent: Group, width = 0.51, y = 0, length = 0.69, start = -0.5
   for (const side of [-1, 1]) {
     const x = side * width;
     oval(parent, 'Protective barrel boot', rubber, [0.11 * boot, 0.10 * boot, 0.18 * boot], x, y, start - 0.10 * boot);
-    const tube = new Mesh(barrel, steel);
+    const tube = new Mesh(barrel, black);
     tube.name = 'Arcade gun barrel';
     tube.position.set(x, y, start - length / 2 + 0.01);
     parent.add(tube);
@@ -171,7 +174,7 @@ for (const side of [-1, 1]) {
   }));
   rib(lowerCage, 'Lower moving sill', [[side * 0.60, -0.72, 0.02], [side * 0.68, -0.69, -0.45],
     [side * 0.44, -0.72, -0.86]], 0.035);
-  oval(poweredNoseInterior, 'Side bearing housing', metal, [0.10, 0.15, 0.20], side * 0.70, ballAt[1], ballAt[2]);
+  oval(poweredNoseInterior, 'Side bearing housing', wall, [0.10, 0.15, 0.20], side * 0.70, ballAt[1], ballAt[2]);
 }
 const hatch = new Mesh(new TorusGeometry(0.68, 0.028, 6, 28), metal);
 hatch.name = 'Rear entry ring';
@@ -180,7 +183,7 @@ poweredNoseInterior.add(hatch);
 oval(poweredNoseInterior, 'Padded seatback', fabric, [0.30, 0.46, 0.085], 0, -0.37, 0.29);
 oval(poweredNoseInterior, 'Seat cushion', fabric, [0.30, 0.07, 0.31], 0, -0.65, 0.04);
 box(poweredNoseInterior, [0.83, 0.08, 0.53], rubber, [0, -0.78, -0.14], 'Footwell');
-box(poweredNoseInterior, [0.48, 0.075, 0.17], metal, [0, -0.55, -0.49], 'Low station panel');
+box(poweredNoseInterior, [0.48, 0.075, 0.17], dash, [0, -0.55, -0.49], 'Low station panel');
 oval(poweredNoseInterior, 'Round status gauge', rubber, [0.058, 0.058, 0.028], -0.32, -0.43, -0.57);
 oval(poweredNoseInterior, 'Gauge face', cream, [0.037, 0.037, 0.004], -0.32, -0.43, -0.542);
 oval(poweredNoseInterior, 'Readiness lamp', lamp, [0.022, 0.022, 0.014], 0.31, -0.455, -0.53);
@@ -217,7 +220,7 @@ ballHatch.name = 'Rear hatch ring';
 ballHatch.position.set(0, -0.06, 0.55);
 ballTurretInterior.add(ballHatch);
 oval(ballTurretInterior, 'Padded backrest', fabric, [0.26, 0.34, 0.07], 0, -0.30, 0.38);
-box(ballTurretInterior, [0.30, 0.07, 0.15], metal, [0.30, -0.49, -0.50], 'Low station panel');
+box(ballTurretInterior, [0.30, 0.07, 0.15], dash, [0.30, -0.49, -0.50], 'Low station panel');
 oval(ballTurretInterior, 'Readiness lamp', lamp, [0.022, 0.022, 0.014], 0.31, -0.455, -0.53);
 const ballCage = new Group();
 ballCage.name = 'Moving lower cage';
@@ -274,8 +277,8 @@ poweredYoke.add(boot);
 const column = new Mesh(new CylinderGeometry(0.022, 0.034, yokeGripHeight, 10), steel);
 column.position.y = yokeGripHeight / 2;
 poweredYoke.add(column);
-box(poweredYoke, [0.11, 0.065, 0.07], metal, [0, yokeGripHeight + 0.005, 0.01], 'Control head');
-const bar = new Mesh(new CapsuleGeometry(0.02, 0.29, 3, 8).rotateZ(Math.PI / 2), metal);
+box(poweredYoke, [0.11, 0.065, 0.07], black, [0, yokeGripHeight + 0.005, 0.01], 'Control head');
+const bar = new Mesh(new CapsuleGeometry(0.02, 0.29, 4, 12).rotateZ(Math.PI / 2), steel);
 bar.position.y = yokeGripHeight;
 poweredYoke.add(bar);
 const handle = new CapsuleGeometry(0.026, 0.084, 4, 9);

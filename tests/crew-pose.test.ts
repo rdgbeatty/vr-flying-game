@@ -149,10 +149,10 @@ test('a tracked crewmate figure follows the head and reaches each tracked hand',
   assert.ok(wrist.distanceTo(new Vector3(grip.x, grip.y, grip.z + 0.075)) < 0.01);
   assert.ok(elbow.y < upper.position.y, 'the elbow hangs below the shoulder');
 
-  // Draw calls: one per mesh after merging by material. A figure with both hands costs 13; none while hidden.
+  // Draw calls: one per mesh after merging by material. A figure with both hands costs 10; none while hidden.
   let meshes = 0;
   model.traverse((node) => { if ((node as { isMesh?: boolean }).isMesh) meshes++; });
-  assert.equal(meshes, 13);
+  assert.equal(meshes, 10);
 
   view.hide();
   assert.equal(model.visible, false);

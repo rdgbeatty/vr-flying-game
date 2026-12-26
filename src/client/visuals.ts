@@ -1,5 +1,5 @@
 import {
-  DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, Quaternion, RingGeometry,
+  BufferAttribute, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial, Object3D, Quaternion, RingGeometry,
   Vector3, type World,
 } from '@iwsdk/core';
 import { aircraftDefinitions, archetypes, poweredStation, wrapAngle, type AircraftDefinition, type Archetype } from '../shared/aircraft.ts';
@@ -9,6 +9,10 @@ import { criticalHealth } from '../shared/missions/theater/damage.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { box } from '../scene-assets/geometry.ts';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
+import { isAirframePaint } from '../look/airframe-material.ts';
+import { trims } from '../look/trims.ts';
+import type { CornerShade } from './corner-shade.ts';
+import { dress } from './dress.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
@@ -81,6 +85,14 @@ export class AircraftView {
       }
       this.root.add(this.mount);
     }
+  }
+
+  /** What stands round a seat inside this aircraft: it shades the cockpit and takes its shade. */
+  cockpitParts() {
+    const parts: Mesh[] = [];
+    this.cabin?.traverse((node) => { if (node instanceof Mesh) parts.push(node); });
+    for (const child of this.exterior.children) if (child instanceof Mesh && isAirframePaint(child.material)) parts.push(child);
+    return parts;
   }
 
   receive(state: AircraftSnapshot, tick: number, now: number) {
@@ -185,24 +197,66 @@ export class AircraftView {
 /** The view for an aircraft in a snapshot: one per crew position and aircraft type. */
 export const viewKey = (aircraft: { id: string; archetype: Archetype }) => `${aircraft.id}:${aircraft.archetype}`;
 
-export async function createAircraftViews(world: World) {
+/** One aircraft's exterior in one livery, merged and trimmed. Every slot that flies it shares the geometry. */
+async function dressAircraft(world: World, archetype: Archetype, livery: number) {
+  const definition: AircraftDefinition = aircraftDefinitions[archetype];
+  const model = await world.assets.instantiate<Group>(definition.liveries[livery % definition.liveries.length]);
+  const cabin = model.getObjectByName('Cabin') as Group;
+  // One draw call per material for the static airframe; the cabin, the gear and the rotor stay separate.
+  mergeByMaterial(model, (node) => ['Cabin shell', 'Cabin', 'Main rotor', 'Landing gear'].includes(node.name));
+  const rotor = model.getObjectByName('Main rotor');
+  if (rotor) mergeByMaterial(rotor);
+  mergeByMaterial(model.getObjectByName('Cabin shell')!);
+  cabin.visible = true;
+  cabin.add(dress(cabin, trims[archetype], { eye: definition.stations[0].eye, take: true, name: 'Cabin interior' }));
+  cabin.visible = false;
+  // Room for the corner shading, which arrives a moment later.
+  model.traverse((node) => {
+    if (!(node instanceof Mesh) || !isAirframePaint(node.material)) return;
+    node.geometry.setAttribute('closed', new BufferAttribute(new Uint8Array(node.geometry.getAttribute('position').count), 1, true));
+  });
+  return model;
+}
+
+/** Every mesh of an exterior as other players see it, for shading its corners. */
+function outside(model: Group) {
+  const meshes: Mesh[] = [];
+  const visit = (node: Object3D) => {
+    if (node.name === 'Cabin' || node.name === 'Main rotor' || node.name === 'Landing gear') return;
+    if (node instanceof Mesh && isAirframePaint(node.material)) meshes.push(node);
+    for (const child of node.children) visit(child);
+  };
+  visit(model);
+  return meshes;
+}
+
+export async function createAircraftViews(world: World, corners: CornerShade) {
+  const models = new Map<string, Group>();
+  const modelKey = (archetype: Archetype, livery: number) => `${archetype}:${livery % aircraftDefinitions[archetype].liveries.length}`;
+  await Promise.all(archetypes.flatMap((archetype) => aircraftDefinitions[archetype].liveries.map(async (_, livery) => {
+    models.set(modelKey(archetype, livery), await dressAircraft(world, archetype, livery));
+  })));
+  for (const [key, model] of models) {
+    const parts = outside(model), span = key.startsWith('bomber') ? 12.4 : key.startsWith('fortress') ? 10.6 : 6;
+    corners.add({ parts, shaded: parts, center: [0, 0, 0], radius: span });
+  }
   // Any aircraft can fill any crew position, and each position wears its own livery when the type has several.
   const entries = aircraftSlots.flatMap((id, livery) => archetypes.map((archetype) => ({ id, archetype, livery })));
   const views = await Promise.all(entries.map(async (spawn) => {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
-    const exterior = await world.assets.instantiate<Group>(definition.liveries[spawn.livery % definition.liveries.length]);
-    // One draw call per material for the static airframe; the cabin parts and the rotor stay separate.
-    mergeByMaterial(exterior, (node) => node.name === 'Cabin shell' || node.name === 'Cabin' || node.name === 'Main rotor' ||
-      node.name === 'Landing gear');
-    const rotor = exterior.getObjectByName('Main rotor');
-    if (rotor) mergeByMaterial(rotor);
+    const exterior = models.get(modelKey(spawn.archetype, spawn.livery))!.clone();
     const turret = definition.gunner ? await world.assets.instantiate<Group>(definition.gunner.turret) : undefined;
     const swivel = turret?.getObjectByName('Turret swivel');
     if (turret && swivel) {
       const cheeks = turret.getObjectByName('Turret cheeks');
       mergeByMaterial(turret, (node) => node === swivel || node === cheeks);
-      mergeByMaterial(swivel);
-      if (cheeks) mergeByMaterial(cheeks);
+      for (const part of [swivel, cheeks]) {
+        if (!part) continue;
+        mergeByMaterial(part);
+        // The seat and linings inside a turret wear the cockpit's trim.
+        const inside = dress(part, trims[spawn.archetype], { take: true, name: 'Turret interior' });
+        if (inside.geometry.getAttribute('position').count) part.add(inside);
+      }
     }
     return [viewKey(spawn), new AircraftView(world, spawn, exterior, turret)] as const;
   }));

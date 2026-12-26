@@ -1,10 +1,17 @@
 import {
-  CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Object3D, Quaternion,
-  SphereGeometry, SRGBColorSpace, Vector3, type World,
+  CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion,
+  SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
+import { interiorMaterial } from '../look/interior-material.ts';
+import { liveries, type LiveryId } from '../look/liveries.ts';
+import { dialPaper, printMaterial } from '../look/print-material.ts';
+import { trims } from '../look/trims.ts';
+import { closedPanel, openPanel, switchPanel } from '../scene-assets/cockpit.scene-asset.ts';
+import { gloveGeometry, pointGlove } from '../scene-assets/gloves.ts';
+import { dress } from './dress.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { clamp } from '../shared/flight-math.ts';
-import { aircraftDefinitions, archetypes, type AimMount, type GunnerStation } from '../shared/aircraft.ts';
+import { aircraftDefinitions, archetypes, type AimMount, type Archetype, type GunnerStation } from '../shared/aircraft.ts';
 import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
 import { panelSwitches, switchVisible, type CockpitAction, type SeatControls, type SwitchAction } from './cockpit-actions.ts';
@@ -22,14 +29,14 @@ import { enemyFieldApproach, hudAlert, type AirfieldWarning } from './flight-tex
 import { HudAlert } from './hud-alert.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
-const paint = (color: number) => new PaintMaterial({ color });
+const paint = (color: number) => new PaintMaterial({ color, shadowed: true });
 const knob = paint(0x4eaaa9);
 const lever = paint(0xd29355);
 const highlight = new PaintMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
 const active = new PaintMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
 const rubber = paint(0x283235);
 const steel = paint(0x8b9997);
-const handGeometry = new SphereGeometry(0.037, 12, 8);
+const gloves = new PaintMaterial({ vertexColors: true, gloss: 0.15, shadowed: true });
 const noseReady = new MeshBasicMaterial({ color: 0xb5c984 });
 /** Names of the interiors in `scene-assets/gunner-stations.scene-asset.ts`. Powered turrets have their own models. */
 const gunnerInteriors: Record<GunnerStation, string | undefined> = {
@@ -73,6 +80,65 @@ function placardMaterial() {
   return new MeshBasicMaterial({ map: texture, toneMapped: false });
 }
 
+/** A strip of compass card in the housing at the top of the windscreen. */
+function compassFace() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ink = canvas.getContext('2d', { alpha: false })!;
+  ink.fillStyle = '#0d1214';
+  ink.fillRect(0, 0, 512, 128);
+  ink.fillStyle = '#eae6d2';
+  ink.textAlign = 'center';
+  ink.font = '700 50px system-ui, sans-serif';
+  ['N', '3', '6'].forEach((mark, i) => ink.fillText(mark, 96 + i * 160, 62));
+  for (let i = 0; i < 31; i++) ink.fillRect(12 + i * 16.2, i % 5 ? 92 : 80, 3, i % 5 ? 18 : 30);
+  ink.fillStyle = '#e24a2a';
+  ink.fillRect(253, 0, 6, 128);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  const face = new Mesh(new PlaneGeometry(0.052, 0.021), printMaterial('plate', { map }));
+  face.name = 'Compass face';
+  face.position.set(0, 0.535, -0.6985);
+  return face;
+}
+
+const plateOf: Record<Archetype, LiveryId> = {
+  trainer: 'trainer', bulwark: 'bulwark', swift: 'swift', fortress: 'gunship', bomber: 'bomber', helicopter: 'kestrel',
+};
+/** The maker's plate: the aircraft's name and its squadron. */
+function makersPlate(archetype: Archetype, open: boolean) {
+  const { title, number } = liveries[plateOf[archetype]], brass = trims[archetype].plate === 'brass';
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 160;
+  const ink = canvas.getContext('2d', { alpha: false })!;
+  ink.fillStyle = brass ? '#d8ab5e' : '#1b1f21';
+  ink.fillRect(0, 0, 640, 160);
+  ink.strokeStyle = ink.fillStyle = brass ? '#3a1d14' : '#efe6cc';
+  ink.lineWidth = 5;
+  ink.strokeRect(12, 12, 616, 136);
+  ink.textAlign = 'center';
+  ink.font = '700 62px system-ui, sans-serif';
+  // Two aircraft share the Trainer's cockpit, so its plate leaves the number out.
+  ink.fillText(archetype === 'trainer' ? title : `${title}  ${number}`, 320, 80);
+  ink.font = '600 32px system-ui, sans-serif';
+  ink.fillText('HOLLOW COAST AIR PATROL', 320, 124);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  const plate = new Mesh(new PlaneGeometry(0.24, 0.06), printMaterial('plate', { map }));
+  plate.name = 'Maker plate';
+  if (open) {
+    plate.scale.setScalar(0.66);
+    plate.position.set(0.50, -0.42, -0.888);
+    plate.rotation.x = -0.19;
+  } else {
+    plate.position.set(0, -0.445, -0.752);
+    plate.rotation.x = -0.29;
+  }
+  return plate;
+}
+
 const leverHeight = 0.16;
 
 function leverControl(parent: Group, name: string, location: Vector3, color: PaintMaterial, crossbar = false) {
@@ -108,8 +174,9 @@ export class CockpitView {
   private readonly stick = leverControl(this.root, 'Flight stick / cyclic', controlLocations.stick, knob);
   private readonly throttle = leverControl(this.root, 'Throttle / collective', controlLocations.throttle, lever, true);
   private readonly aiming = leverControl(this.root, 'Observer aiming grip', controlLocations.aim, lever);
-  private readonly left = new Mesh(handGeometry, knob);
-  private readonly right = new Mesh(handGeometry, lever);
+  private readonly gloveShapes = { left: [gloveGeometry(-1, false), gloveGeometry(-1, true)], right: [gloveGeometry(1, false), gloveGeometry(1, true)] };
+  private readonly left = new Mesh(this.gloveShapes.left[0], gloves);
+  private readonly right = new Mesh(this.gloveShapes.right[0], gloves);
   private readonly instruments: InstrumentPanel;
   readonly strike: StrikePanel;
   readonly scope = new GunnerScope(this.root);
@@ -137,6 +204,15 @@ export class CockpitView {
   private readonly leftGrip;
   private readonly rightGrip;
   private pressed?: { action: CockpitAction; until: number };
+  /** The instrument panel in each aircraft's trim, built when it is first flown, and the maker's plate on it. */
+  private readonly shells = new Map<Archetype, Mesh>();
+  private readonly plates = new Map<Archetype, Mesh>();
+  private readonly compass = compassFace();
+  private readonly boards: Record<'open' | 'closed', Object3D[]>;
+  private trimmed?: Archetype;
+  private panelMesh?: Mesh;
+  /** Goes up when the parts round the seat change, so their light can be worked out again. */
+  partsVersion = 0;
 
   constructor(world: World, private shell: Group, private gunnerStations: Group,
     nose: Group, ball: Group, private yoke: Group, private panelParts: Group) {
@@ -147,7 +223,21 @@ export class CockpitView {
     nose.visible = ball.visible = false;
     this.leftGrip = yoke.getObjectByName('Nose left grip') as Mesh;
     this.rightGrip = yoke.getObjectByName('Nose right grip') as Mesh;
+    this.leftGrip.material = this.rightGrip.material = rubber;
+    yoke.add(dress(yoke, trims.bulwark));
+    for (const [turret, trim] of [[this.turrets['powered-nose'], trims.bulwark], [this.turrets['ball-turret'], trims.bomber]] as const) {
+      // The guns and the lower cage move, so they are dressed apart from the rest.
+      for (const part of [turret.gimbal, turret.cage]) if (part.children.length) part.add(dress(part, trim, { take: true }));
+      turret.root.visible = true;
+      turret.root.add(dress(turret.root, trim, { take: true, skip: [turret.gimbal, turret.cage] }));
+      turret.root.visible = false;
+    }
+    for (const station of gunnerStations.children) {
+      station.add(dress(station, station.name === gunnerInteriors['port-window'] ? trims.fortress : trims.helicopter, { take: true }));
+    }
     this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
+    this.boards = { closed: [closedPanel, switchPanel].map((name) => shell.getObjectByName(name)!), open: [shell.getObjectByName(openPanel)!] };
+    shell.add(this.compass);
     this.strike = new StrikePanel(this.root, this.instruments);
     this.left.name = 'Left grip proxy';
     this.right.name = 'Right grip proxy';
@@ -203,6 +293,7 @@ export class CockpitView {
     const interiors = this.gunnerStations.children;
     for (let i = 0; i < interiors.length; i++) interiors[i].visible = interiors[i].name === interior;
     this.scope.screen.visible = seat.scopeAvailable;
+    this.wear(flight.archetype);
     this.renderPanel(controls, settings.mirror, flight, input, now);
     this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
     this.aiming.assembly.visible = !pilot && !seat.poweredTurret;
@@ -218,9 +309,9 @@ export class CockpitView {
       this.aiming.pivot.rotation.set(clamp(Math.atan2(z, height), -0.8, 0.8), 0,
         clamp(-Math.atan2(x, Math.hypot(height, z)), -0.8, 0.8));
     } else this.aiming.pivot.rotation.set(input.aim.pitch * 0.45, 0, -input.aim.yaw * 0.63);
-    this.stick.handle.material = left.held === 'Stick' || right.held === 'Stick' ? active :
+    this.stick.handle.material = left.held === 'Stick' || right.held === 'Stick' ? knob :
       left.hover === 'Stick' || right.hover === 'Stick' ? highlight : knob;
-    this.throttle.handle.material = left.held === 'Throttle' || right.held === 'Throttle' ? active :
+    this.throttle.handle.material = left.held === 'Throttle' || right.held === 'Throttle' ? lever :
       left.hover === 'Throttle' || right.hover === 'Throttle' ? highlight : lever;
     this.aiming.handle.material = left.held === 'Aim Grip' || right.held === 'Aim Grip' ? active :
       left.hover === 'Aim Grip' || right.hover === 'Aim Grip' ? highlight : lever;
@@ -246,12 +337,59 @@ export class CockpitView {
       if (right.held === 'Scope Handle') this.right.position.copy(handle);
       else if (right.held === 'Scope Grip') this.right.position.copy(grips[right.scopeGrip]);
     }
-    this.left.material = left.held ? active : knob;
-    this.right.material = right.held ? active : lever;
+    // A hand on a level bar closes over it; any other grip is upright.
+    const overBar = (held: string | null) => Number(held === 'Throttle' || held === 'Scope Handle');
+    this.left.geometry = this.gloveShapes.left[overBar(left.held)];
+    this.right.geometry = this.gloveShapes.right[overBar(right.held)];
+    pointGlove(this.left, -1);
+    pointGlove(this.right, 1);
     this.lineUpHovered = this.lineUpOffered && (left.hover === 'line-up' || right.hover === 'line-up');
     if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now,
       field === enemyFieldApproach ? field : '');
     this.alert.update(pilot ? hudAlert(flight, field) : '');
+  }
+
+  /** Puts the instrument panel, controls and dials in an aircraft's trim. */
+  private wear(archetype: Archetype) {
+    if (archetype === this.trimmed) return;
+    this.trimmed = archetype;
+    const trim = trims[archetype], open = archetype === 'bulwark';
+    for (const board of this.boards.open) board.visible = open;
+    for (const board of this.boards.closed) board.visible = !open;
+    let shell = this.shells.get(archetype);
+    if (!shell) {
+      const hidden = this.shell.visible;
+      this.shell.visible = true;
+      shell = dress(this.shell, trim, { name: 'Panel interior' });
+      this.shell.visible = hidden;
+      this.shell.add(shell);
+      this.shells.set(archetype, shell);
+      const plate = makersPlate(archetype, open);
+      this.shell.add(plate);
+      this.plates.set(archetype, plate);
+    }
+    for (const [key, mesh] of this.shells) mesh.visible = key === archetype;
+    for (const [key, mesh] of this.plates) mesh.visible = key === archetype;
+    // The windscreens of the small aircraft carry the compass.
+    this.compass.visible = archetype === 'trainer' || archetype === 'swift' || open;
+    dialPaper.value = trim.dials === 'cream' ? 1 : 0;
+    knob.color.setHex(trim.grip);
+    lever.color.setHex(trim.lever);
+    rubber.color.setHex(trim.parts.pad[0]);
+    steel.color.setHex(trim.parts.metal[0]);
+    this.partsVersion++;
+  }
+
+  /** The dressed parts that belong to the seat, for its light. */
+  seatParts() {
+    const parts: Mesh[] = [];
+    const add = (root: Object3D) => root.traverseVisible((node) => { if (node instanceof Mesh && node.material === interiorMaterial) parts.push(node); });
+    if (this.shell.visible) add(this.shell);
+    if (this.panel) add(this.panel.root);
+    if (this.turret) add(this.turret.root);
+    if (this.yoke.visible) add(this.yoke);
+    if (this.gunnerStations.visible) add(this.gunnerStations);
+    return parts;
   }
 
   /** Rebuilds the consoles when the seat, its switches or the Stick on left side change, then poses the switches. */
@@ -296,6 +434,10 @@ export class CockpitView {
     }
     const switches = panelSwitches.filter((_, index) => mask & (1 << index));
     const panel = this.panel = assemblePanel(this.panelParts, panelSpec(archetype, role, switches, mirror), this.placards);
+    this.panelMesh?.geometry.dispose();
+    this.panelMesh = dress(panel.root, trims[archetype], { take: true, name: 'Console interior' });
+    panel.root.add(this.panelMesh);
+    this.partsVersion++;
     if (this.screen) panel.screenMount.add(this.screen);
     if (this.mapScreen) {
       this.mapScreen.removeFromParent();

@@ -35,6 +35,8 @@ import { SeekerView } from './seeker-view.ts';
 import { GlideStickView } from './glide-stick-view.ts';
 import { lookTime } from '../look/water.ts';
 import { MapScenery } from './map-scenery.ts';
+import { CockpitLight } from './cockpit-light.ts';
+import { defaultShadows } from './headset-model.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
 import { ImmersiveMode } from './immersive-mode.ts';
 import { MapDisplay } from './map-display.ts';
@@ -46,7 +48,7 @@ import { PlayerRig } from './player-rig.ts';
 import { pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
 import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
-import { defaultLobbyOptions, savedCockpitSettings, soundRows, Store } from './settings.ts';
+import { defaultLobbyOptions, isShadowEdge, savedCockpitSettings, savedKey, soundRows, Store } from './settings.ts';
 import { AudioMixer } from './audio/mixer.ts';
 import { FlightAudio } from './audio/flight-audio.ts';
 import { createStrikeView, type StrikeView } from './strike-view.ts';
@@ -65,8 +67,9 @@ const noTargets: readonly GunTarget[] = [];
 type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
+  const light = new CockpitLight(world);
   const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate, hollowCoast, designator, seeker, glideStick, laserScope] = await Promise.all([
-    createAircraftViews(world), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
+    createAircraftViews(world, light.corners), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
     world.assets.instantiate<Group>('poweredYoke'),
@@ -78,7 +81,7 @@ export async function startGame(world: World, surface: HTMLElement) {
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const scenery = new MapScenery(world, world.scene.getObjectByName('Island airfield'), outerIsland, hollowCoast);
   const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), scenery,
-    new LaserView(world, designator), new SeekerView(seeker), new GlideStickView(glideStick), new LaserScope(world, laserScope));
+    new LaserView(world, designator), new SeekerView(seeker), new GlideStickView(glideStick), new LaserScope(world, laserScope), light);
   world.registerSystem(class FlightSystem extends createSystem({}) {
     update(dt: number) { game.update(Math.min(dt, 0.1)); }
   });
@@ -106,7 +109,7 @@ const savedProfile = {
  * player rig, and sends flight or aim input to the server. Each concern lives in its own module.
  */
 class FlightGame {
-  private readonly settings = new Store(savedCockpitSettings(localStorage));
+  private readonly settings = new Store(savedCockpitSettings(localStorage, defaultShadows(navigator.userAgent)));
   private readonly mixer = new AudioMixer(this.settings.value);
   private readonly audio = new FlightAudio(this.mixer);
   private readonly options = new Store(defaultLobbyOptions);
@@ -155,6 +158,7 @@ class FlightGame {
   private readonly range: StrikeView;
   private readonly crewmate: CrewFigure;
   private readonly scenery: MapScenery;
+  private readonly light: CockpitLight;
   /**
    * The gunner's handheld tools ([ADR 63](../../docs/adr/63-gunner-tools.md)): the laser designator, the Seeker and
    * the glide stick. `pointed` names the one whose ray goes out with this frame's input, and `stickHeld` says the
@@ -177,8 +181,9 @@ class FlightGame {
 
   constructor(world: World, surface: HTMLElement, views: AircraftViews, cockpit: CockpitView, range: StrikeView,
     crewmate: CrewFigure, scenery: MapScenery, laser: LaserView, seeker: SeekerView, glideStick: GlideStickView,
-    scope: LaserScope) {
+    scope: LaserScope, light: CockpitLight) {
     this.world = world;
+    this.light = light;
     this.scope = scope;
     this.laser = laser;
     this.seeker = seeker;
@@ -298,6 +303,10 @@ class FlightGame {
     // `?map=off` hides the cockpit's map screen for a frame-time A/B test on the headsets (ADR 68).
     this.map.screen.visible = new URL(location.href).searchParams.get('map') !== 'off';
     this.xr.mapHidden = !this.map.screen.visible;
+    // `?shadows=soft`, `hard` or `off` picks the Cockpit shadows for one visit, for the same kind of test (ADR 87).
+    const shadows = new URL(location.href).searchParams.get('shadows');
+    if (isShadowEdge(shadows)) this.settings.update({ cockpitShadows: shadows });
+    light.edge = this.settings.value.cockpitShadows;
     this.panel.showMap(this.map.canvas, false);
     this.panel.mapTiming = this.map;
     this.input.atScreen = this.crewScreen.near;
@@ -306,8 +315,12 @@ class FlightGame {
     this.settings.subscribe((changed) => {
       for (const { key } of soundRows) if (changed.has(key)) {
         this.mixer.settings(this.settings.value);
-        localStorage.setItem(`flight-${key}`, String(this.settings.value[key]));
+        localStorage.setItem(savedKey(key), String(this.settings.value[key]));
         this.desktopLobby.render();
+      }
+      if (changed.has('cockpitShadows')) {
+        this.light.edge = this.settings.value.cockpitShadows;
+        localStorage.setItem(savedKey('cockpitShadows'), this.settings.value.cockpitShadows);
       }
       if (changed.has('mirror') || changed.has('yokeReach')) this.suspend();
       this.input.noseReach = this.settings.value.yokeReach;
@@ -732,6 +745,7 @@ class FlightGame {
       this.preview.clear();
       this.cockpit.strike.setGunOnTarget(false);
       this.inputActive = false;
+      this.light.update();
       if (immersive) {
         this.rig.seatInLobby();
         this.rig.updateXR(this.input, dt, false, undefined);
@@ -832,6 +846,7 @@ class FlightGame {
     this.cockpit.offerLineUp(Boolean(lineUp));
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
       immersive, now, airfieldWarning ?? '');
+    this.light.update(seated && !glideRide ? craft : undefined, this.cockpit, station.eye);
     this.map.offerLineUp(lineUp, this.cockpit.lineUpHovered, immersive ? LINE_UP_HINT_VR : LINE_UP_HINT_DESKTOP, now);
     this.crewScreen.update(this.world, now, immersive && this.xr.visible && !this.outcome.active && this.lessonStep === undefined && seated);
     if (capabilities.scopeAvailable && mount) {

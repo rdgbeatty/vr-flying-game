@@ -69,7 +69,7 @@ export class ImmersiveMode {
     const applyFoveation = () => renderer.xr.setFoveation(settings.value.fixedFoveation ? 1 : 0);
     applyFoveation();
     const unsubscribe = settings.subscribe((changed) => {
-      if (!changed.has('fixedFoveation')) return;
+      if (!changed.has('fixedFoveation') && !changed.has('cockpitShadows')) return;
       applyFoveation();
       // Start a fresh measurement window for the new mode.
       this.timing.pause();
@@ -142,7 +142,7 @@ export class ImmersiveMode {
     const frames = this.timing.sample(now, this.active && report);
     if (!frames) return undefined;
     const headset: HeadsetReport = { ...frames, runtime: this.runtime, refreshHz, renderScale: this.renderScale,
-      fixedFoveation: this.settings.value.fixedFoveation, rttMs };
+      fixedFoveation: this.settings.value.fixedFoveation, cockpitShadows: this.settings.value.cockpitShadows, rttMs };
     if (this.model) headset.model = this.model;
     if (this.mapHidden) headset.mapHidden = true;
     return headset;

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group, PerspectiveCamera, Quaternion } from '@iwsdk/core';
-import { headsetModel } from '../src/client/headset-model.ts';
+import { defaultShadows, headsetModel } from '../src/client/headset-model.ts';
 import { contentsSignature, type MapContents } from '../src/client/map-model.ts';
+import { savedCockpitSettings } from '../src/client/settings.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type HeadsetReport } from '../src/shared/protocol.ts';
 
 // The moving map's skipped redraws and the headset model in timing reports (ADR 68).
@@ -122,6 +123,17 @@ test('the headset model comes from the Quest Browser user agent', () => {
   assert.equal(headsetModel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/132.0 Safari/537.36 Quest 3'), undefined);
 });
 
+test('Cockpit shadows start soft where they were measured, and a player keeps their choice', () => {
+  const quest = (device: string) => `Mozilla/5.0 (X11; Linux x86_64; ${device}) OculusBrowser/37.0 Chrome/132.0 VR Safari/537.36`;
+  assert.deepEqual(['Quest 3', 'Quest 3S', 'Quest 2', 'Quest Pro', 'Quest'].map((device) => defaultShadows(quest(device))),
+    ['soft', 'soft', 'off', 'off', 'off']);
+  assert.equal(defaultShadows('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/132.0'), 'soft');
+  const saved = (value: string | null) => savedCockpitSettings({ getItem: (key) => key === 'flight-cockpitShadows' ? value : null }, 'off');
+  assert.equal(saved(null).cockpitShadows, 'off');
+  assert.equal(saved('hard').cockpitShadows, 'hard');
+  assert.equal(saved('nonsense').cockpitShadows, 'off');
+});
+
 test('a headset report carries the model and the map A/B flag', () => {
   const report: HeadsetReport = {
     runtime: 'quest', windowMs: 10_000, frames: 720, p95Ms: 14, peakMs: 32, slowFrames: 2,
@@ -140,6 +152,12 @@ test('a headset report carries the model and the map A/B flag', () => {
   assert.equal(read({ model: 'Quest 3<script>' }), null);
   assert.equal(read({ model: 'x'.repeat(25) }), null);
   assert.equal(read({ mapHidden: false }), null);
+  for (const cockpitShadows of ['soft', 'hard', 'off']) {
+    const shaded = read({ cockpitShadows });
+    assert.ok(shaded?.type === 'headset-timing');
+    assert.equal(shaded.report.cockpitShadows, cockpitShadows);
+  }
+  assert.equal(read({ cockpitShadows: 'maybe' }), null);
 });
 
 test('numeric gauges share a static atlas across values, heading padding and large HUD', async () => {

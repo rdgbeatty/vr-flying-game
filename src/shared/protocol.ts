@@ -82,6 +82,8 @@ export interface HeadsetReport extends HeadsetFrameReport {
   renderScale: number;
   /** The fixed foveation mode requested by the client. */
   fixedFoveation?: boolean;
+  /** How the client draws the sun's shadow in its cockpit (ADR 87). */
+  cockpitShadows?: 'soft' | 'hard' | 'off';
   /** The headset model from the Quest Browser user agent, such as "Quest 2", where it names one (ADR 68). */
   model?: string;
   /** Set when the `?map=off` flag hides the moving map's cockpit screen, for an A/B test (ADR 68). */
@@ -283,6 +285,10 @@ function readHeadsetReport(value: unknown): HeadsetReport | null {
   if (data.fixedFoveation !== undefined) {
     if (typeof data.fixedFoveation !== 'boolean') return null;
     report.fixedFoveation = data.fixedFoveation;
+  }
+  if (data.cockpitShadows !== undefined) {
+    if (data.cockpitShadows !== 'soft' && data.cockpitShadows !== 'hard' && data.cockpitShadows !== 'off') return null;
+    report.cockpitShadows = data.cockpitShadows;
   }
   if (data.model !== undefined) {
     if (typeof data.model !== 'string' || !/^[A-Za-z0-9 ]{1,24}$/.test(data.model)) return null;

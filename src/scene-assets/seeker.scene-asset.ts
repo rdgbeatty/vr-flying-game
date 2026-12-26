@@ -9,10 +9,10 @@ import { PaintMaterial } from '../look/paint-material.ts';
 // the Seeker growls on a target and green once it has locked. The origin is the controller's grip point; the tube
 // points along -Z. `client/seeker-view.ts` draws one in its clip or in the gunner's hand, and one for the crewmate.
 
-const olive = new PaintMaterial({ color: 0x5a6449 });
-const grip = new PaintMaterial({ color: 0x24261f });
-const plate = new PaintMaterial({ color: 0x8fc3dc });
-const ink = new PaintMaterial({ color: 0x1c1d19 });
+const olive = new PaintMaterial({ color: 0x5a6449, shadowed: true });
+const grip = new PaintMaterial({ color: 0x24261f, shadowed: true });
+const plate = new PaintMaterial({ color: 0x8fc3dc, shadowed: true });
+const ink = new PaintMaterial({ color: 0x1c1d19, shadowed: true });
 const glass = new MeshBasicMaterial({ color: 0x2e6d7e });
 
 /** The centre of the seeker dome at the front of the tube: where the Seeker's ray starts. */

@@ -206,8 +206,7 @@ export function airframeMaterial(id: LiveryId) {
   if (material) return material;
   const livery = liveries[id], paint = (hex: number) => ({ value: new Color(hex) });
   material = castOn(new ShaderMaterial({
-    vertexShader, fragmentShader, defines: { [livery.type.toUpperCase()]: 1 }, side: DoubleSide,
-    uniforms: {
+    vertexShader, fragmentShader, defines: { [livery.type.toUpperCase()]: 1 }, uniforms: {
       uNoise: { value: null }, uMarks: { value: null }, uWear: { value: livery.wear },
       uTop: paint(livery.top), uBelly: paint(livery.belly), uBand: paint(livery.band), uTip: paint(livery.tip),
       uName: { value: new Vector3(...livery.name) }, uNameCell: { value: new Vector2(...nameCell(id)) },
@@ -224,6 +223,8 @@ export function airframeMaterial(id: LiveryId) {
   cache.set(id, material);
   return material;
 }
+
+export const isAirframePaint = (material: unknown) => [...cache.values()].includes(material as ShaderMaterial);
 
 /** Canopy and turret glass: a dark tint that mirrors the sky towards its edges. */
 export const canopyGlass = new ShaderMaterial({

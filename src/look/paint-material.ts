@@ -1,5 +1,7 @@
 import { Color, FrontSide, ShaderMaterial, type Side, type Texture } from '@iwsdk/core';
 import { lookGlsl } from './light.ts';
+import { castOn, ownShadowFragment, ownShadowVertex } from './own-shadow.ts';
+import type { Role } from './trims.ts';
 
 export interface PaintParameters {
   color?: number | Color;
@@ -14,8 +16,8 @@ export interface PaintParameters {
   baked?: boolean;
   /** How strongly the paint catches the sun and sky, from 0 (matt) to 1 (gloss). */
   gloss?: number;
-  /** The geometry has an `openness` attribute from `measureOpenness`. */
-  openness?: boolean;
+  /** The player's own aircraft can shade it: controls and tools in the cockpit. */
+  shadowed?: boolean;
   map?: Texture | null;
   side?: Side;
   transparent?: boolean;
@@ -26,7 +28,7 @@ export interface PaintParameters {
   polygonOffsetUnits?: number;
 }
 
-const vertexShader = lookGlsl + /* glsl */`
+const vertexShader = lookGlsl + '#ifdef SHADOWED\n' + ownShadowVertex + '#endif\n' + /* glsl */`
 uniform vec3 uColor;
 uniform float uGloss;
 varying vec3 vColor, vNormalW, vSheen;
@@ -36,10 +38,6 @@ varying vec3 vToEye;
 #endif
 #ifdef PAINT_MAP
 varying vec2 vUv;
-#endif
-#ifdef OPENNESS
-attribute float openness;
-varying float vOpen;
 #endif
 void main() {
   mat4 place = modelMatrix;
@@ -56,9 +54,6 @@ void main() {
 #ifdef PAINT_MAP
   vUv = uv;
 #endif
-#ifdef OPENNESS
-  vOpen = openness;
-#endif
   vec4 world = place * vec4(position, 1.0);
   vec3 toEye = cameraPosition - world.xyz;
   vHaze = hazeTo(world.xyz, cameraPosition);
@@ -71,6 +66,9 @@ void main() {
   vNormalW = normalize(turn * (normal / max(vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2])), 1e-12)));
 #endif
   vSheen = vec3(0.0);
+#ifdef SHADOWED
+  placeShadow(world.xyz, vNormalW);
+#endif
 #if !defined(FLAT_SHADING) && !defined(BAKED)
   vec3 v = normalize(toEye), n = dot(vNormalW, v) < 0.0 ? -vNormalW : vNormalW;
   float rim = 0.04 + 0.5 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
@@ -83,7 +81,7 @@ void main() {
 #endif
 }`;
 
-const fragmentShader = lookGlsl + /* glsl */`
+const fragmentShader = lookGlsl + '#ifdef SHADOWED\n' + ownShadowFragment + '#endif\n' + /* glsl */`
 uniform vec3 uGlow;
 uniform float uOpacity;
 varying vec3 vColor, vNormalW, vSheen;
@@ -94,9 +92,6 @@ varying vec3 vToEye;
 #ifdef PAINT_MAP
 uniform sampler2D uMap;
 varying vec2 vUv;
-#endif
-#ifdef OPENNESS
-varying float vOpen;
 #endif
 void main() {
   vec3 color = vColor;
@@ -113,9 +108,9 @@ void main() {
 #else
   vec3 n = normalize(vNormalW) * (gl_FrontFacing ? 1.0 : -1.0);
 #endif
-#ifdef OPENNESS
-  float open = 0.25 + 0.75 * vOpen;
-  vec3 c = color * (SUN_COLOR * SUN_SHARE * max(dot(n, SUN), 0.0) * (0.45 + 0.55 * open) + ambient(n, open)) + vSheen * vOpen;
+#ifdef SHADOWED
+  float lit = ownShadow(1.0);
+  vec3 c = color * (SUN_COLOR * (SUN_SHARE * lit * max(dot(n, SUN), 0.0)) + ambient(n, 0.8)) + vSheen * (0.4 + 0.6 * lit);
 #else
   vec3 c = color * (SUN_COLOR * SUN_SHARE * max(dot(n, SUN), 0.0) + ambient(n, 0.92)) + vSheen;
 #endif
@@ -139,13 +134,13 @@ export class PaintMaterial extends ShaderMaterial {
 
   constructor(parameters: PaintParameters = {}) {
     const { color = 0xffffff, emissive = 0, emissiveIntensity = 1, vertexColors = false, flatShading = false, baked = false,
-      gloss = 0.35, openness = false, map = null, side = FrontSide, opacity = 1, ...rest } = parameters;
+      gloss = 0.35, shadowed = false, map = null, side = FrontSide, opacity = 1, ...rest } = parameters;
     const base = new Color(color), glow = new Color(emissive);
     super({
       vertexShader, fragmentShader, vertexColors, side, ...rest,
       defines: {
         ...(flatShading ? { FLAT_SHADING: 1 } : {}), ...(baked ? { BAKED: 1 } : {}),
-        ...(openness ? { OPENNESS: 1 } : {}), ...(map ? { PAINT_MAP: 1 } : {}),
+        ...(shadowed ? { SHADOWED: 1 } : {}), ...(map ? { PAINT_MAP: 1 } : {}),
       },
       uniforms: {
         uColor: { value: base }, uGlow: { value: new Color() }, uGloss: { value: gloss },
@@ -157,6 +152,7 @@ export class PaintMaterial extends ShaderMaterial {
     this.glowStrength = emissiveIntensity;
     this.opacity = opacity;
     this.refreshGlow();
+    if (shadowed) castOn(this);
   }
 
   get emissiveIntensity() { return this.glowStrength; }
@@ -171,4 +167,11 @@ export class PaintMaterial extends ShaderMaterial {
   }
 
   setOpacity(value: number) { this.opacity = this.uniforms.uOpacity.value = value; }
+}
+
+/** Paint for a part built into a cabin or cockpit. `client/dress.ts` redraws it in the aircraft's trim. */
+export function rolePaint(role: Role, color: number, side: Side = FrontSide) {
+  const material = new PaintMaterial({ color, side });
+  material.userData.role = role;
+  return material;
 }

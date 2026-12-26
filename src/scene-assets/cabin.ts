@@ -4,7 +4,7 @@ import {
   type Material, type Object3D,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
-import { PaintMaterial } from '../look/paint-material.ts';
+import { rolePaint } from '../look/paint-material.ts';
 
 // Cabins seen from the seat. The exterior's enclosing shell parts (the fuselage and canopies, grouped under
 // `Cabin shell`) are hidden for the local crew and replaced by a `Cabin` group: the same hull surfaces with the
@@ -174,7 +174,9 @@ export function hullSkin(hull: Hull, cut: (p: Vector3) => boolean, rows: number,
     surfaceNormal(hull, b[0], b[1], n1);
     const corners = [p0.clone(), p1.clone(), p1.clone().addScaledVector(n1, -rimWidth), p0.clone().addScaledVector(n0, -rimWidth)];
     edge.subVectors(p1, p0).cross(n0).normalize();
-    for (const index of [0, 1, 2, 0, 2, 3]) {
+    // Wound to face the way it is lit.
+    face.subVectors(corners[1], corners[0]).cross(point.subVectors(corners[2], corners[0]));
+    for (const index of face.dot(edge) < 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) {
       rim.push(corners[index].x, corners[index].y, corners[index].z);
       rimNormals.push(edge.x, edge.y, edge.z);
     }
@@ -246,19 +248,20 @@ export function joinGeometry(parts: readonly BufferGeometry[]) {
 
 /** Interior materials shared by every cabin. */
 export const cabinMaterials = {
-  lining: new PaintMaterial({ color: 0x7d8b86, side: BackSide }),
-  structure: new PaintMaterial({ color: 0x5d6b69, side: DoubleSide }),
-  frame: new PaintMaterial({ color: 0x2d3739, side: DoubleSide }),
-  floor: new PaintMaterial({ color: 0x252d2e, side: DoubleSide }),
-  upholstery: new PaintMaterial({ color: 0x4d6664 }),
-  stitching: new PaintMaterial({ color: 0x718783 }),
-  metal: new PaintMaterial({ color: 0x919690 }),
-  rubber: new PaintMaterial({ color: 0x192329 }),
+  lining: rolePaint('lining', 0x7d8b86, BackSide),
+  structure: rolePaint('wall', 0x5d6b69, DoubleSide),
+  frame: rolePaint('frame', 0x2d3739, DoubleSide),
+  floor: rolePaint('floor', 0x252d2e, DoubleSide),
+  upholstery: rolePaint('seat', 0x4d6664),
+  stitching: rolePaint('stitch', 0x718783),
+  metal: rolePaint('metal', 0x919690),
+  rubber: rolePaint('pad', 0x192329),
+  brass: rolePaint('brass', 0xc9a264),
 };
 const materialNames = new Map<Material, string>([
   [cabinMaterials.structure, 'Cabin structure'], [cabinMaterials.frame, 'Cabin frames'],
   [cabinMaterials.floor, 'Cabin floor'], [cabinMaterials.upholstery, 'Seat upholstery'],
-  [cabinMaterials.stitching, 'Seat stitching'], [cabinMaterials.metal, 'Cabin fittings'], [cabinMaterials.rubber, 'Cabin padding'],
+  [cabinMaterials.stitching, 'Seat stitching'], [cabinMaterials.metal, 'Cabin fittings'], [cabinMaterials.rubber, 'Cabin padding'], [cabinMaterials.brass, 'Cabin brass'],
 ]);
 
 const placement = new Matrix4();
@@ -290,6 +293,8 @@ export class Kit {
     if (!placed.getAttribute('normal')) placed.computeVertexNormals();
     const list = this.parts.get(material) ?? [];
     list.push(placed);
+    // Flat sheets show from both sides.
+    if (part.type === 'ShapeGeometry') list.push(turnedOver(placed));
     this.parts.set(material, list);
     return this;
   }
@@ -320,6 +325,22 @@ export class Kit {
     }
     return parent;
   }
+}
+
+/** A non-indexed geometry facing the other way. */
+export function turnedOver(from: BufferGeometry) {
+  const result = from.clone();
+  for (const attribute of Object.values(result.attributes) as Float32BufferAttribute[]) {
+    const { array, itemSize } = attribute, size = itemSize;
+    for (let i = 0; i < attribute.count; i += 3) for (let k = 0; k < size; k++) {
+      const b = (i + 1) * size + k, c = (i + 2) * size + k, held = array[b];
+      array[b] = array[c];
+      array[c] = held;
+    }
+  }
+  const normal = result.getAttribute('normal');
+  for (let i = 0; i < normal.count * 3; i++) normal.array[i] *= -1;
+  return result;
 }
 
 /** A copy of a non-indexed geometry without the triangles whose middle `cut` holds for. */
@@ -403,7 +424,8 @@ export function cabin(model: Group, hull: Hull, cut: (p: Vector3) => boolean, pa
   outside.name = 'Hull skin';
   const inside = new Mesh(skin, cabinMaterials.lining);
   inside.name = 'Hull lining';
-  const edges = new Mesh(bare ? withoutTriangles(rim, bare) : rim, cabinMaterials.frame);
+  const strip = bare ? withoutTriangles(rim, bare) : rim;
+  const edges = new Mesh(joinGeometry([strip, turnedOver(strip)]), cabinMaterials.frame);
   edges.name = 'Opening rims';
   group.add(outside, inside, edges);
   kit.build(group);

@@ -264,7 +264,8 @@ test('each laser missile launcher fires clear of the airframe', () => {
 });
 
 /** Meshes that may cross the forward view: thin frames, clear glazing, moving rotors and the gunner's own weapon. */
-const frames = /Cabin frames|Opening rims|bow/;
+// The brass grab handles on the windscreen are thinner than its frame.
+const frames = /Cabin frames|Cabin brass|Opening rims|bow/;
 const clear = /Glazed ball|Clear|Propeller disc|Main rotor|Turret swivel/;
 /** The airframe's own wings and engines, seen from a side window, are the cues this view is for. */
 const flyingSurfaces = /wing|nacelle|intake|Tailplane|fin\b/i;

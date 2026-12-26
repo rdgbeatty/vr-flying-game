@@ -1,3 +1,5 @@
+import type { ShadowEdge } from '../look/own-shadow.ts';
+
 
 type Listener<T> = (changed: ReadonlySet<keyof T>) => void;
 
@@ -43,6 +45,8 @@ export interface CockpitSettings {
   vrRefresh: number;
   /** Lower the resolution at the edges of the headset view. */
   fixedFoveation: boolean;
+  /** How the sun's shadow is drawn inside the player's own cockpit (ADR 87). */
+  cockpitShadows: ShadowEdge;
   /** In VR, a powered-turret gunner's seat turns with the turret. Off keeps the seat fixed to the airframe. */
   rideTurret: boolean;
   /** In VR, a powered-turret gunner's view rolls against the aircraft's bank to keep the horizon level. */
@@ -57,7 +61,7 @@ export interface CockpitSettings {
 export const defaultCockpitSettings: CockpitSettings = {
   volume: 1, ambience: 0.65,
   mirror: false, sensitivity: 1, seatHeight: 0, largeHud: false, vrResolution: 0.82, vrRefresh: 72,
-  fixedFoveation: false, rideTurret: true, levelHorizon: true, yokeReach: 0, glideView: 'ride', flyByWire: false,
+  fixedFoveation: false, cockpitShadows: 'soft', rideTurret: true, levelHorizon: true, yokeReach: 0, glideView: 'ride', flyByWire: false,
 };
 
 export const sliders = {
@@ -72,6 +76,13 @@ export const vrResolutions = [
 export const vrRefreshRates = [
   { value: 72, label: '72 Hz' }, { value: 90, label: '90 Hz' }, { value: 0, label: 'Headset default' },
 ] as const;
+
+export const shadowChoices = [
+  { value: 'soft', label: 'Soft', detail: 'Smooth shadow edges' }, { value: 'hard', label: 'Hard', detail: 'Crisp edges · faster' },
+  { value: 'off', label: 'Off', detail: 'No moving shadow · fastest' },
+] as const satisfies readonly { value: ShadowEdge; label: string; detail: string }[];
+
+export const isShadowEdge = (value: unknown): value is ShadowEdge => shadowChoices.some((choice) => choice.value === value);
 
 /** The VR menu raises a slider by one menu step and wraps to its minimum. */
 export function stepSlider(key: keyof typeof sliders, value: number) {
@@ -117,11 +128,19 @@ export const soundRows = [
       { value: 1, label: 'Full' }] },
 ] as const satisfies readonly ComfortRow[];
 
-/** A muted game stays muted on the next visit, including during the first menu press. */
-export function savedCockpitSettings(storage: Pick<Storage, 'getItem'>): CockpitSettings {
-  const settings = { ...defaultCockpitSettings };
+/** The browser's saved key for a setting. */
+export const savedKey = (key: keyof CockpitSettings) => `flight-${key}`;
+
+/**
+ * A muted game stays muted on the next visit, including during the first menu press. `cockpitShadows` is what suits this
+ * headset, for a player who has not chosen.
+ */
+export function savedCockpitSettings(storage: Pick<Storage, 'getItem'>, cockpitShadows: ShadowEdge = 'soft'): CockpitSettings {
+  const settings = { ...defaultCockpitSettings, cockpitShadows };
+  const shadows = storage.getItem(savedKey('cockpitShadows'));
+  if (isShadowEdge(shadows)) settings.cockpitShadows = shadows;
   for (const row of soundRows) {
-    const saved = storage.getItem(`flight-${row.key}`);
+    const saved = storage.getItem(savedKey(row.key));
     if (saved !== null && row.choices.some(choice => String(choice.value) === saved)) settings[row.key] = Number(saved);
   }
   return settings;

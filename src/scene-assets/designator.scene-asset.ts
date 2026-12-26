@@ -9,10 +9,10 @@ import { PaintMaterial } from '../look/paint-material.ts';
 // the handle; the beam leaves the lens along -Z.
 // `client/laser-view.ts` draws one in its clip or in the gunner's hand, and one for the crewmate's figure.
 
-const housing = new PaintMaterial({ color: 0x4a5040 });
-const grip = new PaintMaterial({ color: 0x24261f });
-const plate = new PaintMaterial({ color: 0xd9b84a });
-const ink = new PaintMaterial({ color: 0x1c1d19 });
+const housing = new PaintMaterial({ color: 0x4a5040, shadowed: true });
+const grip = new PaintMaterial({ color: 0x24261f, shadowed: true });
+const plate = new PaintMaterial({ color: 0xd9b84a, shadowed: true });
+const ink = new PaintMaterial({ color: 0x1c1d19, shadowed: true });
 const glass = new MeshBasicMaterial({ color: 0xff3326 });
 
 /** The lens in the model's frame: where the beam starts. */

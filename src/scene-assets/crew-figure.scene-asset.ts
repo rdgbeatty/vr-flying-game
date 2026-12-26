@@ -1,5 +1,5 @@
 import {
-  CapsuleGeometry, CylinderGeometry, Group, Mesh, SphereGeometry, type BufferGeometry, type Material,
+  CapsuleGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, Mesh, SphereGeometry, TorusGeometry, type BufferGeometry,
 } from '@iwsdk/core';
 import { PaintMaterial } from '../look/paint-material.ts';
 
@@ -14,11 +14,24 @@ import { PaintMaterial } from '../look/paint-material.ts';
 //   `Crew upper arm L/R`, `Crew forearm L/R`: unit length along +Z from the joint, stretched between joints.
 //   `Crew glove L/R`: origin at the controller grip, follows the hand pose.
 
-const suit = new PaintMaterial({ color: 0x5d6a4e });
-const harness = new PaintMaterial({ color: 0x2c2d29 });
-const helmetShell = new PaintMaterial({ color: 0xd8d4c6 });
-const visor = new PaintMaterial({ color: 0x1b2730, emissive: 0x0a1a24 });
-const leather = new PaintMaterial({ color: 0x3b2c20 });
+// Squadron kit: a tan flying suit, brown leather and a cream helmet with a red stripe. The cockpit's shadow falls on it.
+// Cloth and leather are one draw a part, and the hard, shiny helmet another; each part's colour is in its corners.
+const cloth = new PaintMaterial({ vertexColors: true, gloss: 0.08, shadowed: true });
+const hard = new PaintMaterial({ vertexColors: true, gloss: 0.7, shadowed: true });
+const suit = [cloth, 0xa8804f] as const;
+const harness = [cloth, 0x33302a] as const;
+const leather = [cloth, 0x4a3122] as const;
+const helmetShell = [hard, 0xe9e2cc] as const;
+const stripe = [hard, 0xa8322c] as const;
+const visor = [hard, 0x141d24] as const;
+type Kit = readonly [PaintMaterial, number];
+
+/** A copy of a geometry with every corner in one colour. */
+function dyed(geometry: BufferGeometry, hex: number) {
+  const color = new Color(hex), result = geometry.clone(), { count } = result.getAttribute('position');
+  result.setAttribute('color', new Float32BufferAttribute(Array.from({ length: count }, () => [color.r, color.g, color.b]).flat(), 3));
+  return result;
+}
 
 /** The hip joint and each shoulder, seat-local, before the torso leans. */
 export const crewHip = [0, -0.58, 0.20] as const;
@@ -26,9 +39,9 @@ export const crewShoulder = [0.19, -0.19, 0.20] as const;
 export const crewUpperArm = 0.29;
 export const crewForearm = 0.29;
 
-function part(parent: Group, geometry: BufferGeometry, material: Material, position: [number, number, number],
+function part(parent: Group, geometry: BufferGeometry, [material, color]: Kit, position: [number, number, number],
   scale?: [number, number, number], rotation?: [number, number, number]) {
-  const mesh = new Mesh(geometry, material);
+  const mesh = new Mesh(dyed(geometry, color), material);
   mesh.position.set(...position);
   if (scale) mesh.scale.set(...scale);
   if (rotation) mesh.rotation.set(...rotation);
@@ -48,6 +61,9 @@ helmet.name = 'Crew helmet';
 part(helmet, sphere, helmetShell, [0, 0.035, 0.075], [0.135, 0.145, 0.155]);
 part(helmet, new SphereGeometry(1, 16, 8, Math.PI * 1.12, Math.PI * 0.76, Math.PI * 0.32, Math.PI * 0.36), visor,
   [0, 0.025, 0.07], [0.142, 0.150, 0.162]);
+// The stripe runs over the crown from the visor to the neck.
+part(helmet, new TorusGeometry(1, 0.13, 4, 28, Math.PI * 1.05).rotateY(Math.PI / 2), stripe,
+  [0, 0.035, 0.075], [0.105, 0.1405, 0.1505], [-0.35, 0, 0]);
 part(helmet, new CylinderGeometry(0.06, 0.065, 0.16, 10), suit, [0, -0.10, 0.11]);
 crewFigure.add(helmet);
 
@@ -92,10 +108,10 @@ part(fist, lowSphere, leather, [0, 0.025, -0.03], [0.02, 0.03, 0.035]);
 for (const side of ['L', 'R'] as const) {
   const upper = new Group();
   upper.name = `Crew upper arm ${side}`;
-  upper.add(new Mesh(upperArm, suit));
+  part(upper, upperArm, suit, [0, 0, 0]);
   const lower = new Group();
   lower.name = `Crew forearm ${side}`;
-  lower.add(new Mesh(forearm, suit));
+  part(lower, forearm, suit, [0, 0, 0]);
   const glove = fist.clone();
   glove.name = `Crew glove ${side}`;
   crewFigure.add(upper, lower, glove);

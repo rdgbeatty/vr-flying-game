@@ -666,6 +666,13 @@ test('the crew screen shows frame timing and toggles fixed foveation on its Perf
   assert.equal(foveation().detail, 'On · Lower detail at edges');
   foveation().run!();
   assert.equal(timed.settings.value.fixedFoveation, false);
+  const shadows = () => tile(timed.menu.view(), 'cockpit-shadows')!;
+  const seen = [0, 1, 2, 3].map(() => {
+    const { detail } = shadows();
+    shadows().run!();
+    return detail;
+  });
+  assert.deepEqual(seen, ['Soft · Smooth shadow edges', 'Hard · Crisp edges · faster', 'Off · No moving shadow · fastest', 'Soft · Smooth shadow edges']);
   timed.menu.reset();
   assert.equal(timed.menu.page, 'mission');
 });

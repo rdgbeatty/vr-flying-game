@@ -4,22 +4,22 @@ import {
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { mergeByMaterial } from './cabin.ts';
-import { PaintMaterial } from '../look/paint-material.ts';
+import { PaintMaterial, rolePaint } from '../look/paint-material.ts';
 
 // Cockpit consoles that carry the crew screen and the flush console switches (ADR 29). Every part is built with its
 // face at the origin and its outward normal along +Z; `assemblePanel` places them in a seat's frame, eye at the origin.
 
-const paint = (color: number) => new PaintMaterial({ color });
 /** Console body and side panels. */
-const housing = paint(0x2b3437);
-/** The lighter panel inserts the switches are set into. */
-const faceplate = paint(0x3d4a4c);
-const bezelPaint = paint(0x161c1e);
+const housing = rolePaint('lining', 0x2b3437);
+/** The panel inserts the switches are set into. */
+const faceplate = rolePaint('dash', 0x3d4a4c);
+const bezelPaint = rolePaint('dark', 0x161c1e);
 const glass = new MeshBasicMaterial({ color: 0x0b1418 });
-const fastener = paint(0x8c958f);
-const chrome = paint(0xb7c0bb);
-const guardRed = paint(0xb83a2c);
-const capPaint = paint(0x26302f);
+const fastener = rolePaint('metal', 0x8c958f);
+const fixedChrome = rolePaint('metal', 0xb7c0bb);
+/** Parts that move or light up keep their own paint. */
+const moving = (color: number) => new PaintMaterial({ color, shadowed: true });
+const chrome = moving(0xb7c0bb), guardRed = moving(0xb83a2c), capPaint = moving(0x26302f);
 export const panelMaterials = { housing, faceplate, bezelPaint, glass, fastener, chrome, guardRed, capPaint };
 /** Lamp colours, swapped at runtime to show a switch's state. */
 export const lampOff = new MeshBasicMaterial({ color: 0x2f3a33 });
@@ -150,7 +150,7 @@ function mapUnit() {
 function toggleSwitch() {
   const group = new Group();
   group.name = 'Toggle switch';
-  part(group, new CylinderGeometry(0.011, 0.012, 0.008, 14).rotateX(Math.PI / 2), chrome, [0, 0, 0.004], 'Switch boss');
+  part(group, new CylinderGeometry(0.011, 0.012, 0.008, 14).rotateX(Math.PI / 2), fixedChrome, [0, 0, 0.004], 'Switch boss');
   part(group, new CapsuleGeometry(0.0042, 0.02, 3, 8).rotateX(Math.PI / 2).translate(0, 0, 0.015), chrome, [0, 0, 0.007],
     'Switch lever');
   part(group, new CylinderGeometry(0.0055, 0.0055, 0.004, 12).rotateX(Math.PI / 2), lampOff, [0, 0.026, 0.002], 'Switch lamp');
@@ -375,7 +375,7 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     // A yoke-mounted arm: a clamp behind the unit, a post down to the turret floor and a foot plate.
     const drop = 0.24 / scale;
     part(unit, new BoxGeometry(0.12, 0.05, 0.05), housing, [0, -crewScreenHeight / 2 + 0.01, -0.06], 'Screen clamp');
-    part(unit, new CylinderGeometry(0.018, 0.022, drop, 10), chrome, [0, -crewScreenHeight / 2 - drop / 2, -0.06], 'Screen post');
+    part(unit, new CylinderGeometry(0.018, 0.022, drop, 10), fixedChrome, [0, -crewScreenHeight / 2 - drop / 2, -0.06], 'Screen post');
     part(unit, new CylinderGeometry(0.06, 0.07, 0.016, 16), housing, [0, -crewScreenHeight / 2 - drop, -0.06], 'Screen foot');
   } else if (spec.free) {
     riser(root, spec.free, spec.screen.position, 0.05, (crewScreenSize.width + 0.03) * scale, 'Screen riser');
@@ -416,7 +416,7 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     place(gate, at);
     root.add(gate);
     part(gate, plate(0.07, 0.30, 0.004, 0.012), bezelPaint, [0, 0, 0.003], 'Throttle gate');
-    for (const x of [-0.022, 0.022]) part(gate, new BoxGeometry(0.008, 0.28, 0.006), chrome, [x, 0, 0.005], 'Throttle rail');
+    for (const x of [-0.022, 0.022]) part(gate, new BoxGeometry(0.008, 0.28, 0.006), fixedChrome, [x, 0, 0.005], 'Throttle rail');
   }
   const toggles = spec.switches.filter((action) => action === 'assist' || action === 'hold');
   if (spec.free && spec.toggles) toggles.forEach((action, index) => fit(onTop(spec.free!, spec.toggles![index]), action));

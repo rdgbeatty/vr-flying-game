@@ -1,7 +1,8 @@
-import { Group, MeshBasicMaterial } from '@iwsdk/core';
+import { Group } from '@iwsdk/core';
+import { rolePaint } from '../look/paint-material.ts';
 import { box } from './geometry.ts';
 
-const consolePaint = new MeshBasicMaterial({ color: 0x172426 });
+const consolePaint = rolePaint('dash', 0x172426);
 
 // Seat-local fittings that hold the gunner's switches and scope: eyepoint at the origin, station forward along
 // negative Z. Each airframe's cabin, with its windows and frames, is part of its exterior model.

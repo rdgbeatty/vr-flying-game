@@ -9,11 +9,11 @@ import { PaintMaterial } from '../look/paint-material.ts';
 // leans the way the gunner steers it. The origin is the controller's grip point and the box faces along -Z.
 // `client/glide-stick-view.ts` draws it in its clip or in the gunner's hand.
 
-const shell = new PaintMaterial({ color: 0x3d4147 });
-const grip = new PaintMaterial({ color: 0x24261f });
-const plate = new PaintMaterial({ color: 0xe0a34a });
-const ink = new PaintMaterial({ color: 0x1c1d19 });
-const knob = new PaintMaterial({ color: 0xc9732e });
+const shell = new PaintMaterial({ color: 0x3d4147, shadowed: true });
+const grip = new PaintMaterial({ color: 0x24261f, shadowed: true });
+const plate = new PaintMaterial({ color: 0xe0a34a, shadowed: true });
+const ink = new PaintMaterial({ color: 0x1c1d19, shadowed: true });
+const knob = new PaintMaterial({ color: 0xc9732e, shadowed: true });
 
 /** The dark colour of an unlit lamp. */
 export const glideStickUnlit = 0x2b2e27;

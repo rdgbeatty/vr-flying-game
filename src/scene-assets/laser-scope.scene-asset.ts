@@ -11,14 +11,14 @@ import { PaintMaterial } from '../look/paint-material.ts';
 // its back shows; `client/laser-scope.ts` moves the parts. LASER is on the front of the plate for when the scope is
 // down and on its lower edge for when it is folded, and a lamp beside each shows every missile left.
 
-const housing = new PaintMaterial({ color: 0x4a5040 });
-const dark = new PaintMaterial({ color: 0x24261f });
-const steel = new PaintMaterial({ color: 0x8b9490 });
-const brass = new PaintMaterial({ color: 0xa98a48 });
-const yellow = new PaintMaterial({ color: 0xe0b83a });
-const rubber = new PaintMaterial({ color: 0x242725 });
-const label = new PaintMaterial({ color: 0xd9694d });
-const ink = new PaintMaterial({ color: 0x24100c });
+const housing = new PaintMaterial({ color: 0x4a5040, shadowed: true });
+const dark = new PaintMaterial({ color: 0x24261f, shadowed: true });
+const steel = new PaintMaterial({ color: 0x8b9490, shadowed: true });
+const brass = new PaintMaterial({ color: 0xa98a48, shadowed: true });
+const yellow = new PaintMaterial({ color: 0xe0b83a, shadowed: true });
+const rubber = new PaintMaterial({ color: 0x242725, shadowed: true });
+const label = new PaintMaterial({ color: 0xd9694d, shadowed: true });
+const ink = new PaintMaterial({ color: 0x24100c, shadowed: true });
 const red = new MeshBasicMaterial({ color: 0xff3326 });
 
 /** The glass, in metres, and its centre from the hinge while the head hangs straight down. */

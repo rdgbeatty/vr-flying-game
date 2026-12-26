@@ -6,7 +6,7 @@ import type { FrameTiming } from './frame-timing.ts';
 import type { MenuSection, MenuTile, MenuView } from './lobby/lobby-menu.ts';
 import { canEndMission } from './lobby/lobby-text.ts';
 import type { ClientSession } from './session.ts';
-import { comfortDetail, comfortRows, comfortStep, type CockpitSettings, type ComfortRow, type Store } from './settings.ts';
+import { nextOf, shadowChoices, comfortDetail, comfortRows, comfortStep, type CockpitSettings, type ComfortRow, type Store } from './settings.ts';
 
 // The crew screen: every seated choice that is not a console switch, as pages of tiles. The VR cockpit draws it on a
 // screen built into a side console with the lobby's tile renderer, and the desktop flight panel draws the same tiles
@@ -121,10 +121,14 @@ export class CrewMenu {
       case 'performance': {
         if (this.options.platform !== 'vr') return [];
         const { settings } = this;
+        const shadows = shadowChoices.find(({ value }) => value === settings.value.cockpitShadows) ?? shadowChoices[0];
         return [{ tiles: [{
           id: 'fixed-foveation', label: 'Fixed foveation', size: 'tile',
           detail: settings.value.fixedFoveation ? 'On · Lower detail at edges' : 'Off · Uniform resolution',
           run: () => settings.update({ fixedFoveation: !settings.value.fixedFoveation }),
+        }, {
+          id: 'cockpit-shadows', label: 'Cockpit shadows', size: 'tile', detail: `${shadows.label} · ${shadows.detail}`,
+          run: () => settings.update({ cockpitShadows: nextOf(shadowChoices, shadows).value }),
         }] }];
       }
       default: return this.missionSections();

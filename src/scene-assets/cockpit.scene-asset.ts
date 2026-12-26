@@ -1,17 +1,16 @@
 import {
-  BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, Shape, TorusGeometry,
+  BoxGeometry, CatmullRomCurve3, CylinderGeometry, ExtrudeGeometry, Group, InstancedMesh, Matrix4, Mesh, Shape, SphereGeometry, TorusGeometry,
   TubeGeometry, Vector3,
 } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { cabinMaterials, type Eye, type Kit } from './cabin.ts';
-import { PaintMaterial } from '../look/paint-material.ts';
+import { rolePaint, type PaintMaterial } from '../look/paint-material.ts';
 
-const material = (color: number) => new PaintMaterial({ color, flatShading: false });
-const padding = material(0x192329);
-const consolePaint = material(0x465759);
-const instrumentPaint = material(0x252e33);
-const trim = material(0x687a78);
-const metal = material(0x919690);
+const padding = rolePaint('pad', 0x192329);
+const consolePaint = rolePaint('plate', 0x465759);
+const instrumentPaint = rolePaint('dash', 0x252e33);
+const trim = rolePaint('bezel', 0x687a78);
+const metal = rolePaint('metal', 0x919690);
 
 function solid(parent: Group, name: string, shape: Shape, color: PaintMaterial, depth: number, bevel: number) {
   const mesh = new Mesh(new ExtrudeGeometry(shape, {
@@ -30,7 +29,8 @@ function line(parent: Group, name: string, points: Vec3[], radius: number, color
   return mesh;
 }
 
-function dashboardOutline() {
+/** The panel's outline. `open` leaves out the tongue in the middle, for a seat that looks down past the panel. */
+function dashboardOutline(open = false) {
   const outline = new Shape();
   outline.moveTo(-0.69, 0.02);
   outline.quadraticCurveTo(-0.63, 0.17, -0.47, 0.18);
@@ -38,10 +38,12 @@ function dashboardOutline() {
   outline.quadraticCurveTo(0.63, 0.17, 0.69, 0.02);
   outline.lineTo(0.65, -0.15);
   outline.quadraticCurveTo(0.64, -0.20, 0.53, -0.20);
-  outline.lineTo(0.33, -0.20);
-  outline.lineTo(0.24, -0.252);
-  outline.lineTo(-0.24, -0.252);
-  outline.lineTo(-0.33, -0.20);
+  if (!open) {
+    outline.lineTo(0.33, -0.20);
+    outline.lineTo(0.24, -0.252);
+    outline.lineTo(-0.24, -0.252);
+    outline.lineTo(-0.33, -0.20);
+  }
   outline.lineTo(-0.53, -0.20);
   outline.quadraticCurveTo(-0.64, -0.20, -0.65, -0.15);
   outline.closePath();
@@ -64,6 +66,9 @@ function roundedRectangle(width: number, height: number, corner: number) {
   return shape;
 }
 
+/** The two shapes of panel. The cockpit view shows one of them. */
+export const closedPanel = 'Closed panel', openPanel = 'Open panel', switchPanel = 'Switch panel';
+
 function addPanel(parent: Group) {
   // Origin is the pilot's eye, with the nose down -Z. The face group supplies
   // the mount coordinate system for the live instruments.
@@ -72,9 +77,14 @@ function addPanel(parent: Group) {
   dashboard.position.set(0, -0.32, -0.95);
   dashboard.rotation.x = -0.19;
   parent.add(dashboard);
-  solid(dashboard, 'Beveled panel shell', dashboardOutline(), trim, 0.07, 0.019).position.z = -0.10;
-  solid(dashboard, 'Recessed instrument plate', dashboardOutline(), instrumentPaint, 0.016, 0.012)
-    .scale.set(0.963, 0.91, 1);
+  for (const open of [false, true]) {
+    const board = new Group();
+    board.name = open ? openPanel : closedPanel;
+    board.visible = !open;
+    dashboard.add(board);
+    solid(board, 'Beveled panel shell', dashboardOutline(open), trim, 0.07, 0.019).position.z = -0.10;
+    solid(board, 'Recessed instrument plate', dashboardOutline(open), instrumentPaint, 0.016, 0.012).scale.set(0.963, 0.91, 1);
+  }
   line(dashboard, 'Padded glare shield', [
     [-0.68, 0.058, -0.005], [-0.56, 0.168, -0.015], [-0.34, 0.206, -0.10], [0, 0.215, -0.13],
     [0.34, 0.206, -0.10], [0.56, 0.168, -0.015], [0.68, 0.058, -0.005],
@@ -88,13 +98,13 @@ function addPanel(parent: Group) {
   const screw = new InstancedMesh(new CylinderGeometry(0.009, 0.009, 0.004, 8), metal, 6);
   screw.name = 'Panel fasteners';
   const matrix = new Matrix4().makeRotationX(Math.PI / 2);
-  const locations = [[-0.55, 0.134], [0.55, 0.134], [-0.54, -0.134], [0.54, -0.134], [-0.18, -0.191], [0.18, -0.191]];
+  const locations = [[-0.55, 0.134], [0.55, 0.134], [-0.54, -0.134], [0.54, -0.134], [-0.38, -0.158], [0.38, -0.158]];
   locations.forEach(([x, y], index) => {
     screw.setMatrixAt(index, matrix.setPosition(x, y, 0.024));
   });
   dashboard.add(screw);
 
-  const switchPlate = solid(parent, 'Switch panel', roundedRectangle(0.54, 0.11, 0.027),
+  const switchPlate = solid(parent, switchPanel, roundedRectangle(0.54, 0.11, 0.027),
     consolePaint, 0.056, 0.014);
   switchPlate.position.set(0, -0.462, -0.831);
   switchPlate.rotation.x = -0.29;
@@ -112,7 +122,7 @@ const seatTube = (points: Vec3[], radius: number, segments = 18) =>
  * floor between the pilot's feet is open to the crew below.
  */
 export function fighterCockpit(kit: Kit, eye: Eye, window = false) {
-  const { structure, frame, floor, upholstery: cushion, stitching, metal: fitting, rubber } = cabinMaterials;
+  const { structure, lining, frame, floor, upholstery: cushion, stitching, metal: fitting, rubber, brass } = cabinMaterials;
   const arch = (scale: number, offset: number): Vec3[] => [
     [-0.71, -0.33, -1.01], [-0.68, 0.10, -0.99], [-0.50, 0.44, -0.89],
     [-0.27, 0.56, -0.79], [0, 0.59, -0.76], [0.27, 0.56, -0.79],
@@ -121,6 +131,18 @@ export function fighterCockpit(kit: Kit, eye: Eye, window = false) {
   // Thin enough to stay under 4 cm at arm's length where its posts cross the forward view.
   kit.seat(eye, seatTube(arch(1, 0), 0.03, 32), frame);
   kit.seat(eye, seatTube(arch(0.956, 0.033), 0.014, 32), frame);
+
+  // Bolts round the arch, a compass at its top and a grab handle either side.
+  const line = arch(1, 0).slice(1, -1), bolt = new SphereGeometry(0.0062, 8, 6);
+  for (let i = 0; i < line.length - 1; i++) for (let k = 0; k < 4; k++) {
+    const [x, y, z] = [0, 1, 2].map((axis) => line[i][axis] + (line[i + 1][axis] - line[i][axis]) * k / 4);
+    const out = i === 0 || i === line.length - 2 ? 1 : 1.018, length = Math.hypot(x, y, z);
+    kit.seat(eye, bolt, fitting, [x * out - x / length * 0.030, y * out - y / length * 0.030, z - z / length * 0.030]);
+  }
+  kit.seat(eye, new CylinderGeometry(0.034, 0.038, 0.05, 24), brass, [0, 0.535, -0.735]);
+  kit.seat(eye, new CylinderGeometry(0.008, 0.008, 0.05, 8), brass, [0, 0.57, -0.75]);
+  for (const side of [-1, 1]) kit.seat(eye, seatTube([[side * 0.585, 0.255, -0.935], [side * 0.55, 0.265, -0.89],
+    [side * 0.505, 0.375, -0.86], [side * 0.50, 0.41, -0.885]], 0.0085, 12), brass);
 
   const sideShape = new Shape();
   sideShape.moveTo(-0.44, -0.38);
@@ -156,6 +178,8 @@ export function fighterCockpit(kit: Kit, eye: Eye, window = false) {
       [0.30, -0.735, -0.54], [0.355, -0.735, -0.66], [0.355, -0.735, -1.12]], 0.026, 48), rubber);
   } else {
     kit.seat(eye, extruded(roundedRectangle(1.13, 1.40, 0.17), 0.035, 0.02), floor, [0, -0.74, -0.30], [-Math.PI / 2, 0, 0]);
+    // The bulkhead behind the panel.
+    kit.seat(eye, new BoxGeometry(1.26, 0.52, 0.02), lining, [0, -0.52, -1.0]);
   }
   kit.seat(eye, extruded(roundedRectangle(0.52, 0.60, 0.12), 0.06, 0.038), cushion, [0, -0.66, 0.08], [-Math.PI / 2, 0, 0]);
   kit.seat(eye, extruded(roundedRectangle(0.48, 0.76, 0.12), 0.06, 0.036), cushion, [0, -0.18, 0.42], [-0.12, Math.PI, 0]);

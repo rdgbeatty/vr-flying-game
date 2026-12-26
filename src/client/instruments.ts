@@ -1,5 +1,6 @@
 import { Readout } from './readout.ts';
-import { CircleGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, Shape, ShapeGeometry } from '@iwsdk/core';
+import { CircleGeometry, Group, Mesh, Quaternion, Shape, ShapeGeometry, type ShaderMaterial } from '@iwsdk/core';
+import { printMaterial } from '../look/print-material.ts';
 import { addInstrumentBezel } from '../scene-assets/cockpit.scene-asset.ts';
 import { clamp, KNOTS_PER_MPS } from '../shared/flight-math.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
@@ -13,8 +14,8 @@ const faceDiameter = 0.245;
 const rad = Math.PI / 180;
 const muted = '#bccac3';
 const marker = '#ffd787';
-const needlePaint = new MeshBasicMaterial({ color: 0xffd993, toneMapped: false });
-const hubPaint = new MeshBasicMaterial({ color: 0x263236, toneMapped: false });
+const needlePaint = printMaterial('needle');
+const hubPaint = printMaterial('hub');
 
 function scaleMark(ctx: CanvasRenderingContext2D, angle: number, major: boolean) {
   const outer = 168;
@@ -35,6 +36,13 @@ function dial(name: string, x: number) {
   group.position.x = x;
   addInstrumentBezel(group, 0.132);
   return group;
+}
+
+/** A dial's canvas under glass, in the aircraft's choice of black or cream. */
+function printedDial(rasterScale = 1) {
+  const { context, texture, mesh } = surface(faceSize, faceSize, faceDiameter, faceDiameter, true, rasterScale);
+  mesh.material.dispose();
+  return { context, texture, mesh: new Mesh(mesh.geometry, printMaterial('dial', { map: texture })) };
 }
 
 interface DialScale {
@@ -62,9 +70,9 @@ const altitudeScale: DialScale = {
 
 class NeedleDial {
   readonly group: Group;
-  private readonly face = surface(faceSize, faceSize, faceDiameter, faceDiameter, true);
+  private readonly face = printedDial();
   private readonly readout: Readout;
-  private readonly needle: Mesh<ShapeGeometry, MeshBasicMaterial>;
+  private readonly needle: Mesh<ShapeGeometry, ShaderMaterial>;
   private scale?: DialScale;
 
   constructor(name: string, x: number) {
@@ -109,12 +117,14 @@ class NeedleDial {
       const major = tick % scale.majorEvery === 0;
       scaleMark(ctx, angle, major);
       if (major) {
+        // The first and last numbers sit smaller and higher, clear of the readout between them.
+        const end = !circular && (tick === 0 || tick === scale.segments), at = end ? angle * 0.95 : angle, out = end ? 128 : 119;
         text(ctx, String(fraction * scale.max / scale.divisor),
-          192 + 119 * Math.sin(angle), 192 - 119 * Math.cos(angle), 33);
+          192 + out * Math.sin(at), 192 - out * Math.cos(at), end ? 25 : 33);
       }
     }
-    text(ctx, scale.title, 192, 234, 30);
-    text(ctx, scale.units, 192, 262, 24, muted, font, 600);
+    text(ctx, scale.title, 192, 229, 25);
+    text(ctx, scale.units, 192, 253, 20, muted, font, 600);
     this.face.texture.needsUpdate = true;
   }
 
@@ -128,7 +138,7 @@ class NeedleDial {
 
 class AttitudeDial {
   readonly group = dial('Attitude indicator', 0);
-  private readonly face = surface(faceSize, faceSize, faceDiameter, faceDiameter, true, 2 / 3);
+  private readonly face = printedDial(2 / 3);
   private readonly heading = new Readout(this.group, -0.077, 'Heading in degrees', true);
   private pitch = Infinity;
   private bank = Infinity;
