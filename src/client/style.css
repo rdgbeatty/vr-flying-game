@@ -79,3 +79,11 @@ main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
 #map-overlay canvas { display: block; width: min(78vh, calc(100vw - 64px), 680px); aspect-ratio: 1; margin-top: 8px; border-radius: 6px; }
 #waypoint-status { color: #ffb8f2; }
 #outcome-stats { padding: 0; list-style: none; }
+
+/* The desk owns the view. Keep the accessible full menu and headset entry within reach. */
+#lobby.dispatch { background: none; border: 0; padding: 0; pointer-events: none; }
+#lobby.dispatch > :not(.lobby-head), #lobby.dispatch h1 { display: none; }
+#lobby.dispatch button { pointer-events: auto; background: #153a40ee; border-color: #e5b46a; color: #ffedc4; }
+body:has(#lobby.dispatch) #scene-container { cursor: grab; }
+body:has(#lobby.dispatch) #scene-container:active { cursor: grabbing; }
+

@@ -14,6 +14,7 @@ export type ImmersiveLobbyActions = Required<Pick<LobbyMenuActions, 'copyInvite'
 export class ImmersiveLobby {
   readonly menu: LobbyMenu;
   private dirty = true;
+  desk?: () => void;
   readonly panel = new ImmersiveMenu('Immersive flight lobby', {
     width: 0.64, pixels: [1024, 768], controllerLaser: true,
     hint: 'Point + trigger  ·  Stick + A/X  ·  B/Y: Back',
@@ -55,7 +56,10 @@ export class ImmersiveLobby {
   update(world: World, visible: boolean) {
     if (this.dirty) {
       this.dirty = false;
-      this.panel.show(this.menu.view());
+      const view = this.menu.view();
+      if (this.desk && this.page === 'home' && view.sections[0]?.tiles.some(t => t.id === 'start' || t.id === 'mission')) {
+        this.panel.show({ ...view, sections: [{ tiles: [{ id: 'desk', label: 'Dispatch desk', size: 'small', run: this.desk }] }, ...view.sections] });
+      } else this.panel.show(view);
     }
     this.panel.update(world, visible);
   }
