@@ -84,8 +84,9 @@ function trace(page: Page) {
         const previous = snapshot?.code === message.code ? snapshot : undefined;
         if (!previous) history.clear();
         const strike = message.strike as Snapshot['strike'];
-        if (strike?.activity === 'escort' && strike.theater) {
-          strike.targets = theaterTargets(strike, islandEscortTheater, (x, z) => maps.island.terrain.heightAt(x, z), previous?.strike);
+        const { theater, map } = mission(strike?.activity ?? message.plan.mission);
+        if (strike?.theater && theater && map === 'island') {
+          strike.targets = theaterTargets(strike, theater, (x, z) => maps.island.terrain.heightAt(x, z), previous?.strike);
           // The two connections can receive health deltas on different frames. Compare expanded state.
           strike.theater.health = [];
         }
@@ -511,7 +512,7 @@ async function missionScenarios() {
   const convoyMotion = await until('The convoy should move with Route Assist active', () => {
     const snap = bTrace.latest();
     const asset = snap?.strike?.theater?.assets?.[0];
-    return snap?.aircraft[0].headingHold && asset && asset[3] < convoyStart[2] - 16 ? snap : undefined;
+    return snap?.aircraft[0].headingHold && asset && asset[3] < convoyStart[2] - 32 ? snap : undefined;
   });
   const pilotMotion = await until('Both clients should receive the same moving-target tick', () =>
     aTrace.atTick(convoyMotion.tick));
@@ -571,7 +572,7 @@ async function missionScenarios() {
     if (!snap || !target?.active || !target.position) return false;
     const [x, , z] = snap.aircraft[0].position;
     return Math.hypot(target.position[0] - x, target.position[2] - z) < 260;
-  });
+  }, 20_000);
   await inReach(0);
   await trackWithTurret(0, pointScout);
   await b.waitForFunction(() => Reflect.get(window, 'drewGoldTracer') && Reflect.get(window, 'nearLaunches') >= 2, undefined, { timeout: 2000 });
@@ -844,7 +845,7 @@ async function arcadeScenario() {
   assert.equal(nextRun.plan.aircraft.join(), 'trainer,trainer');
   await until('The pilot should fly the second lesson too', () => aTrace.latest()?.strike?.activity === 'line-up');
   for (const page of pages) await page.getByRole('dialog', { name: 'Mission Complete' }).waitFor({ state: 'hidden' });
-  await a.getByText('Turn early, then wings level', { exact: true }).filter({ visible: true }).first().waitFor();
+  await a.getByText('Turn toward the trucks early', { exact: false }).filter({ visible: true }).first().waitFor();
   await Promise.all(pages.map((page) => crew(page, 'lobby').click()));
   console.log('Arcade progression: first clear, aircraft purchases, a replay pays nothing twice, and Fly next to the second lesson with its tip');
   await button(a, 'Back to briefing').click();

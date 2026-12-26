@@ -28,15 +28,20 @@ async function connect(url: string, origin?: string) {
   const socket = new WebSocket(url, { origin });
   const messages: ServerMessage[] = [];
   let latestSnapshot: Snapshot | undefined;
+  /** Health of each unit the server has reported damaged on a scripted mission. */
+  const unitHealth = new Map<number, number>();
   socket.on('message', (raw) => {
     const message = JSON.parse(raw.toString()) as ServerMessage;
     messages.push(message);
-    if (message.type === 'snapshot') latestSnapshot = message;
+    if (message.type !== 'snapshot') return;
+    latestSnapshot = message;
+    for (const [unit, health] of message.strike?.theater?.health ?? []) unitHealth.set(unit, health);
   });
   await once(socket, 'open');
   return {
     socket,
     latestSnapshot: () => latestSnapshot,
+    unitHealth,
     received: () => messages.length,
     send: (type: string, data: object = {}) => socket.send(JSON.stringify({ v, type, ...data })),
     async wait<T extends ServerMessageType>(type: T, check = (_entry: Extract<ServerMessage, { type: T }>) => true, since = 0) {
@@ -218,7 +223,7 @@ if (workerSocket) {
     assert.ok(exported.batches.some(batch => batch.events.some(event => event.kind === 'stage')));
   });
 
-  test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for crew training', { timeout: 20_000 }, async (t) => {
+  test('the Worker persists separate arcade wallets and accepts a guest\'s Bulwark for the second lesson', { timeout: 20_000 }, async (t) => {
     const joinWorker = async () => {
       const client = await connect(workerSocket, 'https://flight.ryanbeatty.net');
       t.after(() => client.socket.terminate());
@@ -244,10 +249,12 @@ if (workerSocket) {
     await pilot.wait('snapshot', (message) => message.seats.every((seat) => seat.occupant));
     // The lead walks its fire along the line of trucks, and the wingman flies straight on.
     for (let seq = 0; seq < 135; seq++) {
-      const { aircraft, strike } = pilot.latestSnapshot()!;
-      const next = strike!.targets.findIndex(({ health }) => health > 0);
+      const aircraft = pilot.latestSnapshot()?.aircraft ?? [];
+      const next = firstStrike.units.findIndex((_, unit) => pilot.unitHealth.get(unit) !== 0);
       for (const [index, client] of [pilot, wingman].entries()) {
-        const craft = aircraft[index], { command, weapons } = trainerAim(craft, firstStrike.units[Math.max(0, next)].position);
+        const craft = aircraft[index];
+        if (!craft) continue;
+        const { command, weapons } = trainerAim(craft, firstStrike.units[Math.max(0, next)].position);
         client.send('flight', { seq, generation: craft.generation,
           command: next < 0 || index ? neutralFlight(0.52) : command, weapons: { ...weapons, gun: weapons.gun && next >= 0 && !index } });
       }

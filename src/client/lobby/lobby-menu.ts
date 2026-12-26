@@ -491,7 +491,7 @@ export class LobbyMenu {
     };
     return {
       title: places[place].label,
-      detail: status || (hosting ? 'Each row opens from the mission before it. Any compatible aircraft can fly it.' :
+      detail: status || (hosting ? 'Any compatible aircraft can fly a mission. Locked ones say what opens them.' :
         'The host sees your suggestion and can accept it.'),
       notes: [], back: () => this.openPlace(undefined),
       sections: placeBranches(place, list).map((branch) => ({ heading: branchHeading(branch), tiles: branch.missions.map(tile) })),

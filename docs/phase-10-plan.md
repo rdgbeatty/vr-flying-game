@@ -22,7 +22,7 @@
 | [10.14 Fixed-wing handling](#1014-fixed-wing-handling) | Technical · Codex or Claude | — | 72, 73, 75 | Done; throttle-led trim and Assist flight-path hold (ADR 73); Direct fly-by-wire setting and damper fix (ADR 75); headset check open |
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
-| [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | next free | Open |
+| [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [89](adr/89-islands-training.md) | Live 26 December, headset check open |
 | [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark; headset check open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 
@@ -552,7 +552,7 @@ These are unlocks, so the progression interview prices and gates them:
   - By the Standard clear, a player owns all aircraft and weapons plus a few minor upgrades.
   - Veteran missions pay for the rest and all the upgrades.
   - 85–90% completion buys everything.
-- **The gate.** Hollow Coast opens after Island strike and Crew training. The Islands themselves get rethought as training in [10.15](#1015-islands-as-training).
+- **The gate.** Hollow Coast opened after Island strike and Crew training. Since [10.15](#1015-islands-as-training) it opens after the last Islands lesson.
 - **Aircraft.** The Suited badge and the preselected aircraft go. Each aircraft gets a job, and the Bulwark becomes the all-rounder.
 - **Profiles.** Hosted profiles are erased when the new shop ships.
 - **The Phase 7 pacing question.** Every player in the room keeps earning the full pay, once per profile. So a solo pilot, two wingmen and a crew all reach their first purchase after about two missions. A crew whose players buy for different seats equips faster.
@@ -1154,34 +1154,14 @@ if (knots > 155 || throttle < 1) {
 
 **Why.** From the 10.9 interview: "I think some of the Island missions need to be rethought … The idea is that the Island should be the tutorial / Training, and right now I'm not sure it fits that mark. The player should be comfortable with the game mechanics and what targets look [like] before moving on."
 
-**Facts.**
-- **The eight Islands missions all start in the air:**
-  - Training strike, Island strike and Crew training shoot the range's four robot targets.
-  - Low-level strike hits the rotor targets.
-  - Outer Island strike adds an armored target and a bunker.
-  - Convoy escort guards a convoy from scout vehicles.
-  - Bombing sortie and Endless defense fight drones.
-- **What none of them has:**
-  - AA
-  - a runway takeoff, or a landing to rearm
-  - the theater's look: AA guns, parked aircraft, sites, waypoints
-- **Constraints from ADR 63.** There are no help cards; tools carry labels. A practice range for each tool was deferred.
-- **New gunners.** After 10.9.3, a new gunner owns only the turret and buys each handheld tool.
-- **The price curve.** The Islands' pay feeds the 10.9 price curve, so `tests/economy.test.ts` must keep passing.
+**Live, 26 December.** The owner read a report, approved its redesign, and added a flak lesson. [ADR 89](adr/89-islands-training.md) records the design.
 
-**Ask the owner about:**
-- **What a player must be able to do before Hollow Coast.** Candidates:
-  - take off from a runway and land
-  - rearm
-  - read the map and waypoints
-  - recognise each target kind
-  - survive AA
-  - use each seat's tools
-- which Islands missions stay, change or go
-- how a gunner learns a tool they have just bought
-- how much training pays, within the 10.9 curve
+- Six lessons in order: First strike, Line up and kick, Time on target, First bombs, First flak, and Bomb, gun or rearm. Hollow Coast opens after the last.
+- Convoy escort is longer, comes in three waves, and has its own enemy gun trucks.
+- Crew training, Island strike, Bombing sortie and Endless defense are archived to practice games.
+- Protocol 41.
 
-**Done when.** The ADR records the design. Then either the Islands missions and the curve test are updated, or briefs are added to this plan.
+**Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest). The owner said more changes to the lessons may follow. Taking off from a runway, and how a gunner learns a tool they have just bought, are still not taught.
 
 ## 10.16 Gunner stations
 
@@ -1245,7 +1225,7 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Insta
 | 10.12 | `p10/enemy-field` | 8482 | 8212 |
 | 10.13 | `p10/frame-time` | 8483 | 8213 |
 | 10.14 | `p10/handling` | 8484 | 8214 |
-| 10.15 | `p10/islands` | 8485 | 8215 |
+| 10.15 | `p10/islands-training` | 8485 | 8215 |
 | 10.16 | `p10/gunner-stations` | 8487 | 8217–8219 |
 | 10.17 | `visual/pass` | 8443 | 8195 |
 | 10.9 Codex briefs | `p10/progression-<name>` | 8486 | 8216 |
