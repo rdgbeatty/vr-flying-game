@@ -1223,7 +1223,7 @@ The Kestrel and the Portside get the fittings that suit their cabins once the Bu
 
 **Done, 26 December.** Three rounds of mockups, then the whole game in one branch: land, sea, sky, six aircraft with a cockpit each, crew figures, enemies, effects and both training islands. Decisions, budgets and the bake are in [ADR 87](adr/87-visual-pass.md).
 
-**Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest), a frame-time measurement on a Quest 2, and the owner's view of the three aircraft that had no mockup.
+**Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest), and frame-time measurements on a Quest 2 and in the redrawn Portside, Lantern and Kestrel.
 
 ## Parallel runs and ports
 

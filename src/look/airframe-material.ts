@@ -109,7 +109,11 @@ void main() {
     line = max(rep(p.z + 0.12, 0.62, 0.005), max(ln(p.y - 0.30, 0.004), ln(p.y + 0.36, 0.004)) * step(-2.9, p.z));
 #endif
     if (abs(vNormalA.x) > 0.30) { mark = vec2(-side * (p.z - uName.y), -(p.y - uName.x)) / uName.z; square = uNameCell; }
+#if defined(GUNSHIP) || defined(BOMBER)
+    worn = 0.45 * smoothstep(-5.2, -7.0, p.z) * uWear;
+#else
     worn = 0.6 * smoothstep(-2.4, -2.9, p.z) * uWear;
+#endif
   } else if (kind == 1) {
     a = up ? uTop : uBelly;
 #ifdef BULWARK

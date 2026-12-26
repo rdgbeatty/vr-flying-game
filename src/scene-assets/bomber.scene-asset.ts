@@ -1,70 +1,99 @@
-import { CylinderGeometry, Group, Mesh, SphereGeometry } from '@iwsdk/core';
-import { airframeMaterial, canopyGlass, skin } from '../look/airframe-material.ts';
+import { CylinderGeometry, Group, Mesh, SphereGeometry, Vector3 } from '@iwsdk/core';
+import { airframeMaterial, skin } from '../look/airframe-material.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
 import {
-  canopyBars, canopyPane, gearLegs, lathe, muzzleMark, nacelle, ovalHull, pilotFigure, pipe, propellerDisc, radialEngine,
+  landingGear, lathe, muzzleMark, nacelle, ovalHull, pilotFigure, pipe, propellerDisc, radialEngine,
   roundedRibs, Skins, uprightFin, wingPair, type Rib,
 } from './airframe.ts';
 import {
-  bulkhead, cabin, cabinMaterials, cabinShell, canopyFrame, crewSeat, deck, ellipsoidHull, insideEllipsoid, Kit, slab,
+  bulkhead, cabin, cabinMaterials, cabinShell, crewSeat, deck, ellipsoidHull, hullSkin, insideHull, Kit, slab, turnedOver,
   type Eye,
 } from './cabin.ts';
+import { drawnHull, onHull, outsideSeat, pane, sheet } from './drawn-hull.ts';
 
-// The Lantern: four radial engines, a glazed nose, twin fins, and a gunner's ball under the belly.
+// The Lantern: four radial engines, a solid nose, twin fins, and a gunner's ball under the belly.
 
 const paint = airframeMaterial('bomber');
 export const bomber = new Group();
 bomber.name = 'Lantern Bomber';
 const fuselageScale: Vec3 = [1.68, 1.38, 7.75];
-// Tall enough for the pilot's head, who sits high enough to see over the nose.
-const glazing = { position: [0, 1.12, -3.77] as Vec3, scale: [1.15, 0.60, 1.70] as Vec3 };
+const body = ellipsoidHull(fuselageScale);
+// The canopy rises out of the back and fairs into it again. It is tall enough for the pilot's head.
+const canopy = drawnHull({
+  width: [[-5.5, 0.62], [-4.6, 0.80], [-3.6, 0.90], [-2.4, 0.88], [-1.2, 0.66], [0.2, 0.40]],
+  top: [[-5.5, 0.80], [-4.95, 1.06], [-4.45, 1.46], [-3.95, 1.80], [-3.3, 1.92], [-2.5, 1.90], [-1.6, 1.68], [-0.6, 1.42], [0.2, 1.28]],
+  bottom: [[-5.5, 0.35], [0.2, 0.35]],
+  nose: [-5.5, 0.4, 0.55], tail: [0.2, 0.3, 0.6],
+});
+const glassEnd = -2.25;
+const underCanopy = (p: Vector3) => insideHull(canopy, p);
+const onBody = (p: Vector3) => insideHull(body, p);
+/** The canopy's frames: hoops, and two lines each side running aft. */
+function canopyLines(grow: number, radius: number) {
+  const lines: ReturnType<typeof pipe>[] = [], probe = new Vector3();
+  const clear = (points: Vec3[]) => points.filter((p) => !onBody(probe.set(...p)));
+  // The first hoop is far enough aft to pass above the pilot's horizon.
+  for (const z of [-3.92, -3.10, glassEnd]) {
+    const hoop = Array.from({ length: 41 }, (_, i) => onHull(canopy, (i / 40 - 0.5) * Math.PI * 1.3, z, grow));
+    lines.push(pipe(clear(hoop), z === glassEnd ? radius * 1.4 : radius, 40, 6));
+  }
+  for (const side of [-1, 1]) lines.push(pipe(clear(Array.from({ length: 41 }, (_, i) => {
+    const z = -5.3 + (glassEnd + 5.3) * i / 40;
+    return onHull(canopy, side * (0.62 + 0.10 * Math.max(0, (z + 4.4) / 2)), z, grow);
+  })), radius, 40, 6));
+  return lines;
+}
 const pilotStation = aircraftDefinitions.bomber.stations[0];
-/** The nose ahead of here is glass. */
-const noseEnd = -6.55;
 {
   const hull = new Skins(), fittings = new Skins();
-  ovalHull(hull, skin.hull, fuselageScale, [0, 0, 0], noseEnd / fuselageScale[2], 1, 56, 52);
-  canopyBars(fittings, glazing.position, glazing.scale, [-0.72, -0.36, 0, 0.36, 0.72]);
+  const main = hullSkin(body, (p) => underCanopy(p) && p.z < glassEnd, 84, 64);
+  hull.add(main.skin, skin.hull);
+  // The fairing behind the glass is painted like the hull.
+  const cover = hullSkin(canopy, (p) => p.z < glassEnd || onBody(p), 64, 48);
+  hull.add(cover.skin, skin.hull);
+  const sill = hullSkin(canopy, (p) => p.z > glassEnd || onBody(p), 64, 48);
+  fittings.add(sill.rim, skin.frame).add(turnedOver(sill.rim), skin.frame);
+  for (const line of canopyLines(0.006, 0.020)) fittings.add(line, skin.frame);
+  // The rail where the glass meets the back.
+  for (const side of [-1, 1]) fittings.add(pipe(Array.from({ length: 31 }, (_, i): Vec3 => {
+    const t = i / 30, z = -5.02 + (glassEnd + 5.02) * t * t;
+    const probe = new Vector3();
+    let low = 0, high = Math.PI * 0.75;
+    for (let k = 0; k < 18; k++) {
+      const middle = (low + high) / 2;
+      if (onBody(probe.set(...onHull(canopy, middle, z)))) high = middle; else low = middle;
+    }
+    return onHull(canopy, side * low, z, 0.008);
+  }), 0.034, 44, 6), skin.frame);
+  // What shows through the glass: the side walls, a floor, the seat and its dials.
+  const walls = hullSkin(body, (p) => underCanopy(p) || p.z < -5.2 || p.z > glassEnd || p.y < 0.35, 40, 48).skin;
+  fittings.add(turnedOver(walls), skin.dark, [0, 0, 0], [0.98, 0.98, 1]);
+  for (const flat of [deck(body, 0.42, -5.1, glassEnd), bulkhead(body, glassEnd), bulkhead(canopy, glassEnd - 0.01)]) sheet(fittings, flat, skin.dark);
+  outsideSeat(fittings, pilotStation.eye);
   pilotFigure(fittings, pilotStation.eye);
   cabinShell(bomber, hull.mesh('Tapered fuselage', paint), fittings.mesh('Cockpit frame and pilot', paint),
-    canopyPane(glazing.position, glazing.scale));
+    pane(canopy, (p) => p.z > glassEnd || onBody(p), 64, 48));
 
-  // The nose: a glass cap in a cage of frames, with a dark cabin behind it.
-  const nose = new Skins(), share = Math.sqrt(1 - (noseEnd / fuselageScale[2]) ** 2);
-  const cap: Vec3 = [fuselageScale[0] * share, fuselageScale[1] * share, fuselageScale[2] + noseEnd];
-  const glass = new Mesh(new SphereGeometry(1, 36, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), canopyGlass);
-  glass.name = 'Glazed nose';
-  glass.scale.set(...cap);
-  glass.position.z = noseEnd;
-  glass.renderOrder = 6;
-  bomber.add(glass);
-  const arc = (count: number, at: (t: number) => Vec3) => Array.from({ length: count + 1 }, (_, i) => at(i / count));
-  for (const forward of [0, 0.5, 0.82]) {
-    const reach = Math.sqrt(1 - forward * forward) * 1.004;
-    nose.add(pipe(arc(40, (t) => [Math.sin(t * Math.PI * 2) * cap[0] * reach, Math.cos(t * Math.PI * 2) * cap[1] * reach, noseEnd - forward * cap[2]]),
-      forward ? 0.016 : 0.034, 60, 6), skin.frame);
-  }
-  for (let i = 0; i < 4; i++) {
-    const angle = i / 4 * Math.PI, x = Math.cos(angle) * cap[0], y = Math.sin(angle) * cap[1];
-    nose.add(pipe(arc(24, (t) => [Math.cos(t * Math.PI) * x, Math.cos(t * Math.PI) * y, noseEnd - Math.sin(t * Math.PI) * cap[2] * 1.004]), 0.014, 36, 5), skin.frame);
-  }
-  nose.add(new CylinderGeometry(1, 1, 0.02, 36).rotateX(Math.PI / 2), skin.dark, [0, 0, noseEnd + 0.04], [cap[0] * 0.98, cap[1] * 0.98, 1]);
-  // The pilot's gun fires from the low point of the glazed nose.
+  // A solid nose with a gold cap.
+  const nose = new Skins(), cap = -0.955;
+  ovalHull(nose, skin.shell, [fuselageScale[0] * 1.004, fuselageScale[1] * 1.004, fuselageScale[2] * 1.002], [0, 0, 0], -1, cap, 48, 10);
+  nose.add(pipe(Array.from({ length: 41 }, (_, i): Vec3 => onHull(body, i / 40 * Math.PI * 2, fuselageScale[2] * cap, 0.004)), 0.020, 60, 6), skin.frame);
+  // The pilot's gun fires from low in the nose.
   const [gunX, gunY, gunZ] = aircraftDefinitions.bomber.weaponMounts.gun.position;
   nose.add(new CylinderGeometry(0.030, 0.038, 0.9, 10).rotateX(Math.PI / 2), skin.dark, [gunX, gunY, gunZ + 0.455]);
   nose.add(new SphereGeometry(0.11, 16, 10), skin.shell, [gunX, gunY, -7.55]);
   muzzleMark(bomber, 'Pilot gun muzzle', [gunX, gunY, gunZ]);
   // A tail cone, an aerial and its wire.
-  ovalHull(nose, skin.nacelle, [0.60, 0.50, 0.92], [0, 0.26, 6.58], -0.4, 1, 28, 14);
+  ovalHull(nose, skin.shell, [0.60, 0.50, 0.92], [0, 0.26, 6.58], -0.4, 1, 28, 14);
   nose.add(new CylinderGeometry(0.014, 0.024, 0.7, 6), skin.steel, [0, 1.58, -0.6]);
   for (const side of [-1, 1]) nose.add(pipe([[0, 1.9, -0.6], [side * 1.4, 2.05, 2.6], [side * 2.82, 2.34, 5.6]], 0.006, 8, 4), skin.dark);
-  // Fixed tricycle gear, long enough to keep the belly ball turret clear of the runway.
-  gearLegs(nose, aircraftDefinitions.bomber.aerodynamics.gearHeight, [
+  // Tricycle gear that folds in flight, long enough to keep the belly ball turret clear of the runway.
+  landingGear(bomber, paint, aircraftDefinitions.bomber.aerodynamics.gearHeight, [
     { x: 3.58, z: -0.3, top: -0.75, radius: 0.55, width: 0.32 }, { x: 0, z: -4.6, top: -1.0, radius: 0.34, width: 0.2 },
   ]);
-  bomber.add(nose.mesh('Nose frames and landing gear', paint));
+  bomber.add(nose.mesh('Nose cap, gun and aerial', paint));
 }
 {
   const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -93,20 +122,19 @@ const noseEnd = -6.55;
 
 // The pilot's cockpit under the raised glazing. The belly ball is sealed off and keeps the whole exterior.
 const pilot: Eye = { position: pilotStation.eye, heading: pilotStation.heading };
-const hull = ellipsoidHull(fuselageScale);
+const hull = body;
 const back = pilot.position[2] + 0.7;
 const floor = pilot.position[1] - 1.1;
 const kit = new Kit();
 crewSeat(kit, pilot, floor);
 kit.add(deck(hull, floor, -5.6, back), cabinMaterials.floor);
 kit.add(bulkhead(hull, back), cabinMaterials.structure);
-const hoop = canopyFrame(ellipsoidHull(glazing.scale, glazing.position), hull, back + 0.03, 0.026);
-if (hoop) kit.add(hoop, cabinMaterials.frame);
+for (const line of canopyLines(-0.02, 0.016)) kit.add(line, cabinMaterials.frame);
 for (const side of [-1, 1]) {
   kit.add(slab(0.18, 0.70, 0.30, 0.04, 0.02), cabinMaterials.structure,
     [side * 0.46, pilot.position[1] - 0.62, pilot.position[2] - 0.10], [Math.PI / 2, 0, 0]);
 }
-cabin(bomber, hull, (p) => p.z < noseEnd || (insideEllipsoid(p, glazing.position, glazing.scale) && p.z < back), paint, kit, 96, 64);
+cabin(bomber, hull, (p) => underCanopy(p) && p.z < back, paint, kit, 96, 64);
 
 const dark = new PaintMaterial({ color: 0x3a4242 });
 const amber = new PaintMaterial({ color: 0xc6794a });

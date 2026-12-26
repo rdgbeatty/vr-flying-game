@@ -188,7 +188,7 @@ export const aircraftDefinitions = {
     ...trainer, name: 'Portside Gunship', health: 150, liveries: ['fortress'], weaponMounts: undefined,
     crewMounts: crewMounts({ turret: 'side-turret', burst: 'burst-cannon', laser: 'laser-missile' }),
     laserLaunch: { position: [-1.42, -0.67, 2.3], heading: Math.PI / 2 },
-    // The pilot sits in the glazed nose. The gunner sits well aft of the high wing, facing a wide port window,
+    // The pilot sits high behind the nose. The gunner sits well aft of the gull wing, facing a wide port window,
     // with the twin gun on a pintle at the sill just below eye level. The cabin between them is open.
     stations: [{ ...pilot, eye: [0, 1.0, -3.6] },
       { ...observer, eye: [-0.72, 0.55, 2.65], heading: Math.PI / 2, desktopView: { yaw: 1.15, pitch: 0.75 } }],
@@ -208,7 +208,7 @@ export const aircraftDefinitions = {
   bomber: {
     ...trainer, name: 'Lantern Bomber', health: 180, liveries: ['bomber'],
     crewMounts: crewMounts({ turret: 'side-turret', burst: 'burst-cannon' }),
-    // The pilot's gun fires from the low point of the glazed nose.
+    // The pilot's gun fires from low in the nose.
     weaponMounts: pilotGuns([0, -0.25, -8.05]),
     stations: [{ ...pilot, eye: [0, 1.52, -3.15] },
       { ...observer, eye: [...bellyBall], heading: Math.PI, desktopView: { yaw: 3.1, pitch: 1.5 } }],

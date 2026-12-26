@@ -6,6 +6,7 @@ import type { StrikeSnapshot } from '../shared/strike.ts';
 import {
   aircraftStatus, crewArsenal, defenseCue, healthAlarm, pilotGunLabel, pilotHealth, strikeProgress,
 } from './flight-text.ts';
+import { missionSign, missionSignWidth } from './cockpit-layout.ts';
 import type { SeatCapabilities } from './seat-context.ts';
 import type { GlareshieldText } from './glareshield.ts';
 import type { InstrumentPanel } from './instruments.ts';
@@ -15,7 +16,6 @@ const WIDTH = 512;
 /** Three rows; two-row text uses the top two thirds of the canvas, so letters keep their proportions. */
 const HEIGHT = 186;
 const TWO_ROWS = 124;
-const PANEL_WIDTH = 0.50;
 
 /**
  * Mission text for the seat. A pilot reads it on the glare shield and the annunciator (ADR 55); a gunner on a
@@ -26,7 +26,7 @@ export class StrikePanel {
   private readonly canvas = document.createElement('canvas');
   private readonly context = this.canvas.getContext('2d', { alpha: false })!;
   private readonly texture = new CanvasTexture(this.canvas);
-  private readonly display = new Mesh(new PlaneGeometry(PANEL_WIDTH, PANEL_WIDTH * HEIGHT / WIDTH), new MeshBasicMaterial({
+  private readonly display = new Mesh(new PlaneGeometry(missionSignWidth, missionSignWidth * HEIGHT / WIDTH), new MeshBasicMaterial({
     map: this.texture, toneMapped: false,
   }));
   private readonly pilotText: GlareshieldText = { objective: '', weapons: '', weaponsLit: false, health: '', healthAlarm: false };
@@ -104,12 +104,13 @@ export class StrikePanel {
     pilotPresent: boolean, seat: SeatCapabilities, direction: string, debrief: boolean, targetsLeft?: number) {
     const { poweredTurret } = seat;
     const takeControls = flight.autopilot === 'take-controls' && !debrief;
-    if (poweredTurret) this.display.position.set(this.besideScope ? -0.13 : -0.34, -0.42, -0.81);
-    else this.display.position.set(-0.32, -0.18, -0.78);
+    const place = missionSign(poweredTurret ? 'turret' : seat.windowGun ? 'window' : 'cabin', this.besideScope);
+    this.display.position.set(...place.position);
+    this.display.rotation.y = place.turn;
     const health = aircraftStatus(flight, direction).toUpperCase();
     const rows = health ? HEIGHT : TWO_ROWS;
     // Show only the rows in use, at the canvas's own aspect.
-    const scale = poweredTurret ? 0.74 : 1;
+    const { scale } = place;
     this.display.scale.set(scale, scale * rows / HEIGHT, scale);
     this.texture.repeat.y = rows / HEIGHT;
     this.texture.offset.y = 1 - rows / HEIGHT;

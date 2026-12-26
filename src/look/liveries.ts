@@ -44,7 +44,7 @@ export const liveries = {
   },
   gunship: {
     type: 'gunship', title: 'PORTSIDE', number: '14', top: 0x3d5c4c, belly: cream, band: 0xe0a52e, tip: 0xe0a52e, ink: 'cream', wear: 0.5,
-    name: [0.12, -1.3, 2.3], wingMark: [7.3, 0.15, 1.5], finMark: [5.95, 1.25, 0.95],
+    name: [-0.28, -1.0, 2.3], wingMark: [7.3, 0.15, 1.5], finMark: [6.35, 1.95, 1.0],
   },
   bomber: {
     type: 'bomber', title: 'LANTERN', number: '21', top: 0x6f2f35, belly: cream, band: 0xe0a52e, tip: 0xe0a52e, ink: 'cream', wear: 0.45,

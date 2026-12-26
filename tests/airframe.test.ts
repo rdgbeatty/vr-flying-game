@@ -13,9 +13,11 @@ import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior } fro
 import {
   assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, glideScreenSize, mapLineUpButton, mapScreenSize, type ConsoleSwitch,
 } from '../src/scene-assets/control-panel.scene-asset.ts';
-import { controlLocations, panelSpec, scopePlacement, toolClip } from '../src/client/cockpit-layout.ts';
+import { controlLocations, missionSign, missionSignWidth, panelSpec, scopePlacement, toolClip } from '../src/client/cockpit-layout.ts';
 import { HandTool } from '../src/client/hand-tool.ts';
 import { poseTurretGimbal } from '../src/client/turret-pose.ts';
+import { gearSpeed } from '../src/client/landing-gear.ts';
+import { trimFor } from '../src/shared/fixed-wing.ts';
 
 // Airframe geometry from the seats: every eye is inside its hull, every forward view is clear, crew can see
 // each other, and the drawn gun barrels are where the server fires from.
@@ -450,4 +452,26 @@ test('each crew screen sits inside its cabin or turret with a clear line from th
     }
   }
   assert.deepEqual(failures, []);
+});
+
+test('the window gun leaves the whole mission sign in view', () => {
+  const { position, turn, scale } = missionSign('window'), half = missionSignWidth * scale / 2;
+  const definition = aircraftDefinitions.fortress, station = definition.stations[1];
+  const eye = new Vector3(...station.eye), gun = visibleMeshes(placedTurret(definition));
+  for (const across of [-1, 0, 1]) for (const up of [-1, 0, 1]) {
+    const local: Vec3 = [position[0] + across * half * Math.cos(turn), position[1] + up * half * 0.36, position[2] - across * half * Math.sin(turn)];
+    const direction = seatPoint(station.eye, station.heading, local).sub(eye);
+    const hit = new Raycaster(eye, direction.clone().normalize(), 0, direction.length()).intersectObjects(gun, false)[0];
+    assert.equal(hit?.object.name, undefined, `the gun hides the sign at ${across}, ${up}`);
+  }
+});
+
+test('wheels are down for every approach and up at cruise', () => {
+  for (const archetype of archetypes) {
+    const definition: AircraftDefinition = aircraftDefinitions[archetype];
+    if (definition.model !== 'fixed-wing') continue;
+    const { stallSpeed } = trimFor(definition.aerodynamics), fold = gearSpeed(definition);
+    assert.ok(fold > 1.4 * stallSpeed, `${archetype} approaches with its wheels up`);
+    assert.ok(fold < 0.95 * definition.aerodynamics.cruiseSpeed, `${archetype} cruises with its wheels down`);
+  }
 });

@@ -15,12 +15,22 @@
 - **Woods stay within reach of a headset.** There are 224,000 trees. Cells drop from 15 to 8 to 4 triangles a tree with distance and thin out toward 2.6 km, and only trees within 140 m of the eye get full detail. North Field raid, the densest view at launch, went from 629,000 triangles to 268,000.
 - **A cockpit pixel is cheap.** The first mockup cockpit took 11.1 ms on a Quest 3. The game's needs one picture lookup and one shadow lookup a pixel, with the light worked out at the corners of the triangles. [`dress.ts`](../../src/client/dress.ts) merges each seat into a few draws, and [`corner-shade.ts`](../../src/client/corner-shade.ts) measures how closed-in each corner is, on the graphics card, as the aircraft loads.
 - **Shadow defaults.** Soft on a Quest 3, Quest 3S or desktop. Off on a Quest 2, Quest Pro or unknown headset, until someone measures one. A player's choice is remembered in that browser. Timing reports carry `cockpitShadows` (protocol 40).
-- **Aircraft without a mockup.** The Portside is green and gold, the Lantern burgundy and gold, the Kestrel orange and teal. Their cockpits follow those colours. The second Trainer is number 05, with orange bands.
-- **Landing gear.** Every aeroplane now stands on wheels, a little taller than before, because bellies and propellers used to sit in the runway. Gear folds away with airspeed, for show only.
+- **Aircraft without a mockup.** The Portside is green and gold, the Lantern burgundy and gold, the Kestrel orange and teal. Their cockpits follow those colours. The second Trainer is number 05, with orange bands. The owner approved these colours, the raiders and the haze on 26 December.
+- **Landing gear.** Every aeroplane now stands on wheels, a little taller than before, because bellies and propellers used to sit in the runway. Gear folds away with airspeed, for show only, at 1.45 times each aircraft's stall speed, so it is down for every approach.
 - **Enemies stay readable.** The enemy field keeps its colours and markings from [ADR 67](67-enemy-airfield-look.md). Raiders are now a charcoal and red bomber of their own, where they used to share the Lantern's model. Friendly runway bars and closed-runway crosses keep the meaning [ADR 58](58-airfield-identification.md) gave them.
 - **Pictures inside the game.** The laser scope, the glide monitor and the lobby tiles draw the world into textures. [`picture-target.ts`](../../src/client/picture-target.ts) makes Three.js write those in display colours too, so they match the view outside.
 - **A slow load never strands the pilot.** A try at a picture that takes 30 seconds counts as stalled and starts again. A flight waits up to 12 seconds for Hollow Coast's painted ground once the terrain is built, then flies over plain ground until it comes. The crew map's chart is drawn a few milliseconds a frame, because drawing it at once stopped a desktop for 1.1 seconds. A page that froze keeps its connection, and so its seat.
 - **A launch does no heavy work.** While the crew is in the briefing, [`flight-prep.ts`](../../src/client/flight-prep.ts) dresses the planned cockpit, shades the hulls' corners and compiles every shader, one step a frame. At launch these had frozen the first frame for about 0.5 seconds in a software renderer and halved the frame rate for six seconds.
+
+## Three aircraft redrawn
+
+**Owner decision, 26 December.** The first Portside, Lantern and Kestrel had canopies that did not fit their noses, and the Portside's wing looked strange. From two drawings of each, the owner chose:
+
+- **Portside: a gull wing.** The bend lifts the wing out of more of the gunner's view.
+- **Lantern: a solid nose.** The glass one looked like a seat for a third person, and the game is built for two.
+- **Kestrel: an open bubble**, for the view. The other drawing had a painted roof and doors.
+
+**AI decision.** [`drawn-hull.ts`](../../src/scene-assets/drawn-hull.ts) draws a hull from its roof, belly and side lines and cuts the glass from that same surface, so the two always meet. The Lantern's canopy is a second hull that rises out of the first, trimmed where they cross. Use this for new aircraft in place of a separate bubble. No frame crosses the view ahead, and [tests](../../tests/airframe.test.ts) check every seat, gun and sign. Each aircraft gained 5,000 to 8,400 triangles from outside and 2,000 to 7,000 from its seats. Their frame times are not measured yet.
 
 ## Measured on a Quest 3
 

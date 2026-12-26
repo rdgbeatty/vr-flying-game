@@ -174,3 +174,14 @@ export function laserScopePlace(archetype: Archetype, role: SeatRole, mirror: bo
 export function noseGrip(side: 'left' | 'right', reach: number, out: Vector3) {
   return out.set(side === 'left' ? -0.16 : 0.16, -0.36, -0.42 + reach);
 }
+
+/** The gunner's mission sign at full size, in metres. */
+export const missionSignWidth = 0.50;
+
+/** Where that sign stands in the seat's frame. It is clear of the guns with the turret at rest. */
+export function missionSign(station: 'turret' | 'window' | 'cabin', besideScope = false): { position: [number, number, number]; turn: number; scale: number } {
+  if (station === 'turret') return { position: [besideScope ? -0.13 : -0.34, -0.42, -0.81], turn: 0, scale: 0.74 };
+  // Beside the window gun's ammunition box, turned to face the gunner.
+  if (station === 'window') return { position: [-0.50, -0.16, -0.78], turn: 0.35, scale: 0.9 };
+  return { position: [-0.32, -0.18, -0.78], turn: 0, scale: 1 };
+}

@@ -14,6 +14,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Shadows.** Do the shadow edges look steady while you turn, or do they crawl?
   - **Gloves.** Do they close on the stick and throttle, and point the right way with your hands free?
   - **Reading.** Can you read the cream Trainer dials and the black Bulwark ones as easily as before?
+  - **New shapes.** The Portside, Lantern and Kestrel were redrawn on 26 December. Do their canopy frames stay out of your way, and does each still hold 72 Hz? From the Portside's gun, can you read the whole status sign?
   - **Wheels.** Every aeroplane stands taller. Does the ground come up where you expect on landing?
   - **Trees.** Do targets, convoys and landing zones stay easy to find? Trees don't stop bullets or aircraft.
 

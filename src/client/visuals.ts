@@ -14,6 +14,7 @@ import { PuffMaterial } from '../look/puff-material.ts';
 import { trims } from '../look/trims.ts';
 import type { CornerShade } from './corner-shade.ts';
 import { dress } from './dress.ts';
+import { gearSpeed } from './landing-gear.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
 
 const accent = new MeshBasicMaterial({ color: 0xffd775 });
@@ -23,8 +24,6 @@ const puffs = 14;
 /** Seconds between puffs. */
 const puffEvery = 0.075;
 const smokeLeft = new Color(1, 1, 1);
-/** Metres a second: above an approach, below a slow cruise. */
-const gearSpeed = 31;
 
 export class AircraftView {
   readonly root = new Group();
@@ -54,6 +53,7 @@ export class AircraftView {
   /** Shades the corners. Called once, in the briefing or when the aircraft first flies. */
   shade?: () => void;
   private gearAt = 0;
+  private readonly gearSpeed: number;
 
   constructor(world: World, spawn: { id: string; archetype: Archetype }, readonly exterior: Group, private turret?: Group) {
     const definition: AircraftDefinition = aircraftDefinitions[spawn.archetype];
@@ -71,6 +71,7 @@ export class AircraftView {
     this.shell = exterior.getObjectByName('Cabin shell');
     this.cabin = exterior.getObjectByName('Cabin');
     this.gear = exterior.getObjectByName('Landing gear');
+    this.gearSpeed = gearSpeed(definition);
     this.root.visible = false;
     world.createTransformEntity(this.root);
     if (definition.aimMount) {
@@ -145,7 +146,7 @@ export class AircraftView {
   /** The gear goes by airspeed alone: up while flying, down slow enough to land. It is only for show. */
   private moveGear(now: number) {
     if (!this.gear) return;
-    const [x, y, z] = this.velocity, up = Math.hypot(x, y, z) > gearSpeed;
+    const [x, y, z] = this.velocity, up = Math.hypot(x, y, z) > this.gearSpeed;
     const step = Math.min(0.1, Math.max(0, (now - this.gearAt) / 1000)) / 1.4;
     this.gearAt = now;
     this.raised = Math.max(0, Math.min(1, this.raised + (up ? step : -step)));

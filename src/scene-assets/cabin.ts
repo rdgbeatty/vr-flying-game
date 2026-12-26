@@ -92,7 +92,8 @@ function surfaceNormal(hull: Hull, u: number, v: number, out: Vector3) {
   const phi = v * Math.PI * 2;
   const c = Math.cos(phi);
   const s = Math.sin(phi);
-  const dz = -(c * c * (ahead[0] - rx) / step / rx + s * s * (ahead[1] - ry) / step / ry);
+  const lift = (middle(hull, z + step) - middle(hull, z)) / step;
+  const dz = -(c * c * (ahead[0] - rx) / step / rx + s * s * (ahead[1] - ry) / step / ry + s * lift / ry);
   return out.set(c / rx, s / ry, dz).normalize();
 }
 
