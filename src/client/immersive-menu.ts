@@ -3,6 +3,7 @@ import { CanvasTexture, CylinderGeometry, Group, InputComponent, LinearFilter, M
 import type { Archetype } from '../shared/aircraft.ts';
 import type { MenuTile, MenuView, TileSize } from './lobby/lobby-menu.ts';
 import { sendPicture } from './pictures.ts';
+import { gestureTargets } from './gesture-targets.ts';
 
 /** A plain list entry, drawn as a full-width tile. */
 export interface MenuRow {
@@ -118,6 +119,18 @@ export class ImmersiveMenu {
     this.root.name = name;
     this.root.visible = false;
     this.root.add(this.face);
+    if (import.meta.env.DEV) gestureTargets(this.face, add => {
+      const tile = (id: string, { x, y, w, h }: Rect) => {
+        const u = (x + w / 2) / this.canvas.width, v = (y + h / 2) / this.canvas.height;
+        add(`touch/${id}`, new Vector3((u - .5) * this.width, (.5 - v) * this.height, 0), new Vector3(0, 0, 1));
+      };
+      for (const entry of this.placed) {
+        if (entry.tile.run && (entry.page < 0 || entry.page === this.page)) tile(entry.tile.id, entry);
+      }
+      if (this.backRect) tile('back', this.backRect);
+      if (this.prevRect && this.page > 0) tile('previous-page', this.prevRect);
+      if (this.nextRect && this.page + 1 < this.pages) tile('next-page', this.nextRect);
+    });
     if (size.controllerLaser) {
       this.lasers = { left: makeLaser(this.root), right: makeLaser(this.root) };
     }

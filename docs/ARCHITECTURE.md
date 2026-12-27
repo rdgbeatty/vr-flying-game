@@ -15,6 +15,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `src/look/` | The materials, the light they share, aircraft liveries and cockpit trims ([ADR 87](adr/87-visual-pass.md)). |
 | `scripts/bake-coast.ts` | Bakes Hollow Coast's ground, light and trees into `public/coast/`. Run `npm run bake:coast` after changing its terrain, targets or routes. `public/look/` holds the sky, and `public/basis/` the decoder for the baked maps. |
 | `tests/` | Node tests (`*.test.ts`), benchmarks, and the two-browser Playwright regression (`browser.ts`). |
+| [Gesture testing](guides/gestures.md) | `tests/xr.ts` drives the emulator, `tests/gestures.ts` checks the game, and `src/client/gesture-targets.ts` exposes live targets to the IWSDK CLI during development. |
 | [`scripts/quest-probe/`](../scripts/quest-probe/) | [Quest GPU test runbook](guides/quest-probe.md#agent-quick-start). The runner launches the lobby with a light shader, a heavy shader and the light shader again. It matches headset GPU readings to each trial. |
 
 ## Client

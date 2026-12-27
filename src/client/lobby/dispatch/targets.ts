@@ -1,5 +1,6 @@
 import { Box3, Matrix4, Ray, Vector3, type Object3D } from '@iwsdk/core';
 import type { Action } from './model.ts';
+import { gestureTargets } from '../../gesture-targets.ts';
 
 interface Target { action: Action; node: Object3D; box: Box3; inverse: Matrix4; on: boolean }
 
@@ -16,7 +17,9 @@ export class Targets {
     const half = new Vector3(...size).multiplyScalar(.5), middle = new Vector3(...at);
     // The browser regression finds what to press by this.
     (node.userData.press ??= {})[action] = at;
-    this.list.push({ action, node, box: new Box3(middle.clone().sub(half), middle.clone().add(half)), inverse: new Matrix4(), on: true });
+    const target = { action, node, box: new Box3(middle.clone().sub(half), middle.clone().add(half)), inverse: new Matrix4(), on: true };
+    this.list.push(target);
+    if (import.meta.env.DEV) gestureTargets(node, add => { if (target.on) add(`ray/${action}`, middle); });
   }
 
   enable(action: Action, on: boolean) {

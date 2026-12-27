@@ -17,6 +17,7 @@ import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
 import { panelSwitches, switchVisible, type CockpitAction, type SeatControls, type SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, panelSpec, scopePlacement } from './cockpit-layout.ts';
+import { gestureTargets } from './gesture-targets.ts';
 import {
   assemblePanel, lampOff, lampOn, panelMaterials, placardLegends, type AssembledPanel,
 } from '../scene-assets/control-panel.scene-asset.ts';
@@ -226,6 +227,16 @@ export class CockpitView {
     nose.visible = ball.visible = false;
     this.leftGrip = yoke.getObjectByName('Nose left grip') as Mesh;
     this.rightGrip = yoke.getObjectByName('Nose right grip') as Mesh;
+    if (import.meta.env.DEV) {
+      gestureTargets(this.stick.handle, add => add('grip/stick'));
+      gestureTargets(this.throttle.handle, add => add('grip/throttle'));
+      gestureTargets(this.aiming.handle, add => add('grip/aim'));
+      gestureTargets(this.leftGrip, add => add('grip/yoke-left'));
+      gestureTargets(this.rightGrip, add => add('grip/yoke-right'));
+      gestureTargets(this.root, add => {
+        for (const { action, point } of this.switchPoints) add(`trigger/${action}`, point);
+      });
+    }
     this.leftGrip.material = this.rightGrip.material = rubber;
     this.leftTrigger = yoke.getObjectByName('Nose left trigger') as Mesh;
     this.rightTrigger = yoke.getObjectByName('Nose right trigger') as Mesh;

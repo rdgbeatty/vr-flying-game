@@ -16,7 +16,7 @@ The hangar desk is an optional lobby. Add `?desk` to the address for Arcade or `
 | Key | The host launches. |
 | Menu | The full lobby, for settings, the shop and progress. |
 
-Desktop keys 1, 2 and 3 face the slips, map and starter, and dragging the background looks around. In VR, either trigger presses and drags, and B or Y swaps the desk and the full menu. Hand tracking uses the full menu.
+Desktop keys 1, 2 and 3 face the slips, map and starter, and dragging the background looks around. In VR, aim a controller, hold its trigger and turn the beam to drag. B or Y swaps the desk and the full menu. The development emulator can supply tracked hands, which open the full menu for fingertip input. The published game does not request hand tracking.
 
 ## Code
 
@@ -25,6 +25,8 @@ Everything is in `src/client/lobby/dispatch/`. `model.ts` decides what a press d
 Two rules keep the cost down. Wrap a part in `moving()` only if it moves or changes, since `fuse()` joins the rest. Never add a light to the scene.
 
 `tests/dispatch.test.ts` covers the model and the map. The browser scenarios `dispatch` (two players) and `dispatch-vr` (an emulated headset, with [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime)) press the real parts.
+
+Run [`npm run test:gestures`](guides/gestures.md) for the seated reach measurements, squeeze and drag comparison, missed drop, carried model and server-confirmed plan. Keep these checks separate from judging comfort on a headset.
 
 ## Left before it becomes the default
 

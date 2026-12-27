@@ -2,6 +2,7 @@ import { AnimatedController, type World } from '@iwsdk/core';
 import type { HeadsetReport } from '../shared/protocol.ts';
 import { element } from './dom.ts';
 import { FrameTiming } from './frame-timing.ts';
+import { installGestureTargets } from './gesture-targets.ts';
 import { headsetModel } from './headset-model.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
@@ -39,6 +40,7 @@ export class ImmersiveMode {
     this.world = world;
     this.settings = settings;
     this.events = events;
+    if (import.meta.env.DEV) installGestureTargets(world);
     this.renderScale = settings.value.vrResolution;
     const { renderer } = world;
     const work = this.timing.work;
@@ -115,7 +117,9 @@ export class ImmersiveMode {
       this.renderScale = this.settings.value.vrResolution;
       this.world.renderer.xr.setFramebufferScaleFactor(this.renderScale);
       this.entry = 'starting';
-      this.world.launchXR();
+      // Allow the emulator to exercise fingertip input without changing native session permissions.
+      const emulator = import.meta.env.DEV && 'IWER_DEVICE' in window && !Reflect.get(window, 'IWER_NATIVE_OVERRIDE');
+      this.world.launchXR(emulator ? { features: { handTracking: true } } : undefined);
       this.events.entryChanged();
     }
   }

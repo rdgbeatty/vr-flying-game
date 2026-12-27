@@ -1,5 +1,6 @@
 import { Group, InputComponent, Mesh, MeshBasicMaterial, Raycaster, SphereGeometry, Vector2, Vector3, type World } from '@iwsdk/core';
 import type { ClientSession } from '../../session.ts';
+import { gestureTargets } from '../../gesture-targets.ts';
 import type { LobbyOptions, Store } from '../../settings.ts';
 import type { LobbyMenu } from '../lobby-menu.ts';
 import { Desk } from './desk.ts';
@@ -71,6 +72,9 @@ export class Dispatch {
     this.desk = new Desk(this.root, this.model);
     this.park = hangar(this.root);
     this.carried = moving(group(this.root));
+    if (import.meta.env.DEV) gestureTargets(this.carried, add => {
+      if (this.carried.children.length) add('carried/' + this.held);
+    });
     const beam = flat(0xffbf52), spot = new MeshBasicMaterial({ color: 0xfff0c8 }), dot = new SphereGeometry(.004, 10, 8);
     this.lasers = sides.map(() => {
       const laser = { beam: box(this.root, .002, .002, 1, beam), spot: new Mesh(dot, spot) };
