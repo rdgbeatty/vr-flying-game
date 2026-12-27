@@ -22,7 +22,7 @@ const repeat = (...tests: string[]) => ['full', ...tests, 'full', ...tests.rever
 const suites: Record<string, string[]> = {
   aircraft: repeat('moving-shadow', 'no-seat', 'combat'),
   look: repeat('moving-shadow', 'hard-shadow', 'no-shadow', 'no-woods', 'no-seat'),
-  plates: repeat('combat-turn', 'combat-turn-gun', 'combat-turn-label', 'combat-turn-hold', 'combat-turn-read-gun-only', 'combat-turn-read'),
+  plates: repeat('combat-turn', 'combat-turn-label', 'combat-turn-read'),
   matrix: repeat('both', 'both-scan', 'slot-scan', 'combat', 'combat-turn', 'combat-scan'),
   combined: repeat('delayed', 'frequent', 'both', 'digits', 'both-scan', 'digits-scan'),
   motion: repeat('turn', 'scan', 'scan-static', 'scan-foveated', 'batched', 'no-panel'),

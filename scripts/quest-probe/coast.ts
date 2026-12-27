@@ -19,7 +19,7 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   const update = game.update.bind(game);
   // These orders replay a battle for the combat windows and hold still over Millbridge for the rest.
   const matrix = order.includes('combat') && (order.includes('both') || order.includes('moving-shadow'));
-  const plates = order.includes('combat-turn-gun') ? plateTest(game) : undefined;
+  const plates = order.includes('combat-turn-label') ? plateTest(game) : undefined;
   const displays = order.includes('atlas') || order.includes('digits') ? displayTest(instruments, map) : undefined;
   const draw = instruments.update.bind(instruments);
   const mapUpdate = map.update.bind(map);

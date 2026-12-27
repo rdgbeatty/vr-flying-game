@@ -1203,7 +1203,7 @@ The Kestrel and the Portside get the fittings that suit their cabins once the Bu
 
 **Done, 26 December.** Three rounds of mockups, then the whole game in one branch: land, sea, sky, six aircraft with a cockpit each, crew figures, enemies, effects and both training islands. Decisions, budgets and the bake are in [ADR 87](adr/87-visual-pass.md).
 
-**Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest), a frame-time measurement on a Quest 2, and the ammunition display, which costs the Lantern and Kestrel about five frames a second in battle.
+**Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest), and a frame-time measurement on a Quest 2.
 
 ## Parallel runs and ports
 

@@ -1,6 +1,4 @@
-import {
-  CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
-} from '@iwsdk/core';
+import { Group } from '@iwsdk/core';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import {
@@ -10,10 +8,10 @@ import { missionSign, missionSignWidth } from './cockpit-layout.ts';
 import type { SeatCapabilities } from './seat-context.ts';
 import type { GlareshieldText } from './glareshield.ts';
 import type { InstrumentPanel } from './instruments.ts';
-import { fitText } from './panel-surface.ts';
+import { Lettering } from './lettering.ts';
 
 const WIDTH = 512;
-/** Three rows; two-row text uses the top two thirds of the canvas, so letters keep their proportions. */
+/** Three rows, or only the top two. */
 const HEIGHT = 186;
 const TWO_ROWS = 124;
 
@@ -23,12 +21,7 @@ const TWO_ROWS = 124;
  */
 export class StrikePanel {
   readonly root = new Group();
-  private readonly canvas = document.createElement('canvas');
-  private readonly context = this.canvas.getContext('2d', { alpha: false })!;
-  private readonly texture = new CanvasTexture(this.canvas);
-  private readonly display = new Mesh(new PlaneGeometry(missionSignWidth, missionSignWidth * HEIGHT / WIDTH), new MeshBasicMaterial({
-    map: this.texture, toneMapped: false,
-  }));
+  private readonly display = new Lettering(WIDTH, missionSignWidth, 180);
   private readonly pilotText: GlareshieldText = { objective: '', weapons: '', weaponsLit: false, health: '', healthAlarm: false };
   private readonly cue = { text: '', warning: false };
   private first = '';
@@ -41,11 +34,8 @@ export class StrikePanel {
   constructor(parent: Group, private readonly instruments: InstrumentPanel) {
     this.root.name = 'Strike instruments';
     this.root.visible = false;
-    this.canvas.width = WIDTH;
-    this.canvas.height = HEIGHT;
-    this.texture.colorSpace = SRGBColorSpace;
-    this.display.name = 'Gunner mission display';
-    this.root.add(this.display);
+    this.display.mesh.name = 'Gunner mission display';
+    this.root.add(this.display.mesh);
     parent.add(this.root);
   }
 
@@ -105,15 +95,11 @@ export class StrikePanel {
     const { poweredTurret } = seat;
     const takeControls = flight.autopilot === 'take-controls' && !debrief;
     const place = missionSign(poweredTurret ? 'turret' : seat.windowGun ? 'window' : 'cabin', this.besideScope);
-    this.display.position.set(...place.position);
-    this.display.rotation.y = place.turn;
+    const { mesh } = this.display;
+    mesh.position.set(...place.position);
+    mesh.rotation.y = place.turn;
+    mesh.scale.setScalar(place.scale);
     const health = aircraftStatus(flight, direction).toUpperCase();
-    const rows = health ? HEIGHT : TWO_ROWS;
-    // Show only the rows in use, at the canvas's own aspect.
-    const { scale } = place;
-    this.display.scale.set(scale, scale * rows / HEIGHT, scale);
-    this.texture.repeat.y = rows / HEIGHT;
-    this.texture.offset.y = 1 - rows / HEIGHT;
     const locked = flight.crew?.designation;
     const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
     const top = takeControls ? 'TAKE CONTROLS' : hit && !strike?.complete && !lost ? 'HIT CONFIRMED' :
@@ -129,12 +115,12 @@ export class StrikePanel {
     this.second = bottom;
     this.health = health;
     this.lit = lit;
-    const { context } = this;
-    context.fillStyle = takeControls ? '#61451c' : lost ? '#692e34' : lit ? '#164539' : '#172a30';
-    context.fillRect(0, 0, WIDTH, HEIGHT);
-    fitText(context, top, WIDTH / 2, 36, WIDTH - 38, 38, 28, '#f0efd9');
-    fitText(context, bottom, WIDTH / 2, 90, WIDTH - 38, 38, 28, lit ? '#bbffdc' : '#ffdb91');
-    if (health) fitText(context, health, WIDTH / 2, 148, WIDTH - 38, 38, 28, direction || flight.boundary ? '#ffc485' : '#f0efd9');
-    this.texture.needsUpdate = true;
+    const { display } = this, height = health ? HEIGHT : TWO_ROWS;
+    display.clear(height);
+    display.box(0, 0, WIDTH, height, takeControls ? '#61451c' : lost ? '#692e34' : lit ? '#164539' : '#172a30');
+    display.line(top, WIDTH / 2, 36, WIDTH - 38, 38, 28, '#f0efd9');
+    display.line(bottom, WIDTH / 2, 90, WIDTH - 38, 38, 28, lit ? '#bbffdc' : '#ffdb91');
+    if (health) display.line(health, WIDTH / 2, 148, WIDTH - 38, 38, 28, direction || flight.boundary ? '#ffc485' : '#f0efd9');
+    display.show();
   }
 }

@@ -26,7 +26,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Pace.** Does each lesson teach something new? Is any of them too long?
 
 - **Visual pass ([ADR 87](docs/adr/87-visual-pass.md)).** Start in the Bulwark, then fly each other aircraft for a minute.
-  - **Frame rate.** A Quest 3 held 72 Hz in level flight, at 6.6 to 7.2 ms a frame ([measurements](docs/adr/87-visual-pass.md#measured-on-a-quest-3)). In a recorded battle the Lantern and Kestrel dropped to 68. Do you notice it while firing? On a Quest 2, where shadows start off, does it hold 72 Hz at all?
+  - **Frame rate.** A Quest 3 held 72 Hz in level flight, at 6.6 to 7.2 ms a frame ([measurements](docs/adr/87-visual-pass.md#measured-on-a-quest-3)). Firing used to cost about four frames a second, and [ADR 91](docs/adr/91-painted-letters.md) removed most of that. Does it feel smooth while you fire, as pilot and as gunner? Is the ammunition count as easy to read? On a Quest 2, where shadows start off, does it hold 72 Hz at all?
   - **Seats.** The Bulwark's two seats moved. Can you see over the nose and through the footwell window without leaning? Do the yoke, throttle and stick sit where your hands expect them?
   - **Shadows.** Do the shadow edges look steady while you turn, or do they crawl?
   - **Gloves.** Do they close on the stick and throttle, and point the right way with your hands free?

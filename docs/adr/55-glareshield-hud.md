@@ -8,7 +8,7 @@
 - Mission failed keeps its own popup.
 - The autopilot's return reads "Autopilot · returning to flight area". It clears without a message when the pilot gets the controls back.
 
-**AI decision.** [`glareshield.ts`](../../src/client/glareshield.ts) adds three canvas faces to the instrument mount:
+**AI decision.** [`glareshield.ts`](../../src/client/glareshield.ts) adds three faces to the instrument mount (canvases until [ADR 91](91-painted-letters.md)):
 - an objective strip on top of the glare shield, about 5° below eye level
 - a weapons plate left of the annunciator
 - a health plate right of the annunciator

@@ -1,5 +1,6 @@
 import type { Group } from '@iwsdk/core';
-import { fitText, ink, surface } from './panel-surface.ts';
+import { Lettering } from './lettering.ts';
+import { ink } from './panel-surface.ts';
 
 /** The pilot's mission status along the glare shield, out of the forward view (ADR 55). */
 export interface GlareshieldText {
@@ -21,13 +22,19 @@ const amber = '#ffc485';
 const gold = '#ffdb91';
 
 class Plate {
-  private readonly display;
+  private readonly display: Lettering;
   private shown = '';
   private tone = '';
+  private readonly width: number;
+  private readonly height: number;
+  private readonly size: number;
 
-  constructor(parent: Group, name: string, private readonly width: number, private readonly height: number,
-    physicalWidth: number, x: number, y: number, private readonly size: number, drawOverWaypoint = false) {
-    this.display = surface(width, height, physicalWidth, physicalWidth * height / width);
+  constructor(parent: Group, name: string, width: number, height: number,
+    physicalWidth: number, x: number, y: number, size: number, drawOverWaypoint = false) {
+    this.width = width;
+    this.height = height;
+    this.size = size;
+    this.display = new Lettering(width, physicalWidth, 80);
     this.display.mesh.name = name;
     if (drawOverWaypoint) {
       // Keep the objective readable when the world waypoint draws through terrain and crosses the strip.
@@ -45,14 +52,13 @@ class Plate {
     this.shown = value;
     this.tone = tone;
     if (!value) return;
-    const { context, texture } = this.display;
-    context.fillStyle = tone === 'alarm' ? amber : frame;
-    context.fillRect(0, 0, this.width, this.height);
-    context.fillStyle = tone === 'lit' ? '#164539' : tone === 'alarm' ? '#5e2817' : face;
-    context.fillRect(5, 5, this.width - 10, this.height - 10);
+    const { display } = this;
+    display.clear(this.height);
+    display.box(0, 0, this.width, this.height, tone === 'alarm' ? amber : frame);
+    display.box(5, 5, this.width - 10, this.height - 10, tone === 'lit' ? '#164539' : tone === 'alarm' ? '#5e2817' : face);
     const color = tone === 'lit' ? '#bbffdc' : tone === 'alarm' ? '#fff5e5' : tone === 'gold' ? gold : ink;
-    fitText(context, value, this.width / 2, this.height / 2 + 2, this.width - 28, this.size, Math.round(this.size * 0.72), color);
-    texture.needsUpdate = true;
+    display.line(value, this.width / 2, this.height / 2 + 2, this.width - 28, this.size, Math.round(this.size * 0.72), color);
+    display.show();
   }
 }
 
