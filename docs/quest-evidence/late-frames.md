@@ -55,6 +55,26 @@ The game creates about 20 MB of throwaway objects a second in every mode, or 280
 
 The scene holds about 1,750 objects. About 260 are showing and 745 rebuild their position every frame, so most of that work is for objects that are hidden or never move. The walk takes 1.5 ms of the 6.6 ms of script in a frame. `CoastWoods.update` is described as allocation-free but creates 1.6 MB a second.
 
+## After the fixes
+
+27 December 2026 · Quest 3 at 72 Hz · Game revision 320f1d1 against 70155c5 · [Window measurements](less-work.csv)
+
+Both versions ran the same morning in a dark room, with the headset tracking rotation only. The old version was measured again there because the runs above had full tracking.
+
+| Headset misses in 11 seconds, every pass | Kestrel before | Kestrel after | Bulwark before | Bulwark after |
+| --- | --- | --- | --- | --- |
+| Level | 7–9 | 0–4 | 5–8 | 0–1 |
+| Battle | 24–36 | 3–6 | 20–34 | 3–4 |
+| Battle, no map sent | 3–4 | 3–5 | 6–15 | 4–14 |
+| Battle while rolling and climbing | 15–30 | 4–15 | 43–59 | 0–7 |
+
+- **Steady battle:** 27 of 3,436 frames took over 20 ms before, and 2 of 3,454 after. No frame now sends two pictures.
+- **Graphics time** is unchanged, within 0.15 ms in level flight and steady battle.
+- **Throwaway objects** fell from 20.5 to 12.9 MB a second on the Kestrel. Recalculating positions fell from 1.5 to 0.6 ms a frame. The "before" figure is from the night before.
+- **Memory cleanup is no better.** The long freeze lasted 159 ms on the Kestrel, 85 seconds in, and 173 ms on the Bulwark, 95 seconds in. The old Bulwark's lasted 188 ms at 90 seconds. The old Kestrel had none over 84 ms in that run. Shorter ones of 30 to 48 ms still came every 13 to 38 seconds. So making fewer objects doesn't delay them, and what is left to try is what loading leaves in memory.
+
+The raw reports of the old version's two runs were deleted by mistake. The CSV comes from their logs. Reports of the new version: `quest-probe-1798376309089.json` and `quest-probe-1798376560068.json`.
+
 ## Not established
 
 - The gunners' seats, a Quest 2 and 90 Hz.

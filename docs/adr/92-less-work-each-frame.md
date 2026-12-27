@@ -14,4 +14,11 @@
 
 **Checked.** Pictures of the cockpits, the gunner's seat and the aircraft from outside match the version before, apart from the edges of the redrawn letters and dial.
 
-**Not measured on a headset yet.** The aim is a battle near 72 fps and shorter, rarer memory cleanups. The long cleanup about 90 seconds in may remain, because it clears what loading left behind.
+**Result.** On a Quest 3 at 72 Hz, the old and new versions replayed the same battle in the same conditions. Each figure is the headset's count of missed frames in 11 seconds, for two passes.
+
+| | Kestrel before | Kestrel after | Bulwark before | Bulwark after |
+| --- | --- | --- | --- | --- |
+| Battle | 24, 36 | 3, 6 | 34, 20 | 4, 3 |
+| Battle while rolling and climbing | 30, 15 | 4, 15 | 43, 59 | 7, 0 |
+
+The Bulwark's rolling battle went from 69 to 72 fps. The game makes 37% fewer throwaway objects. **Memory cleanup still freezes a frame** as long and about as often as before. [Measurements](../quest-evidence/late-frames.md#after-the-fixes)
