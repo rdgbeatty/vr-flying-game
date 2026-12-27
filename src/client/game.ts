@@ -32,10 +32,12 @@ import { LaserView } from './laser-view.ts';
 import type { HandState } from './hand-state.ts';
 import { LaserScope } from './laser-scope.ts';
 import { SeekerLid } from './seeker-lid.ts';
-import { laserScopePlace, toolClip, type ScopePlacement } from './cockpit-layout.ts';
+import { GlideConsole } from './glide-console.ts';
+import { gestureTargets } from './gesture-targets.ts';
+import { glideConsolePlace, laserScopePlace, toolClip, type GlidePlacement, type ScopePlacement } from './cockpit-layout.ts';
+import type { LaunchFacts } from './scope-launch.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { SeekerView } from './seeker-view.ts';
-import { GlideStickView } from './glide-stick-view.ts';
 import { lookTime } from '../look/water.ts';
 import { MapScenery } from './map-scenery.ts';
 import { pictures } from './pictures.ts';
@@ -75,7 +77,7 @@ type AircraftViews = Awaited<ReturnType<typeof createAircraftViews>>;
 
 export async function startGame(world: World, surface: HTMLElement) {
   const light = new CockpitLight(world);
-  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate, hollowCoast, designator, seeker, glideStick, laserScope, seekerLid] = await Promise.all([
+  const [views, shell, range, gunnerStations, nose, ball, yoke, outerIsland, panelParts, crewmate, hollowCoast, designator, seeker, glideConsole, laserScope, seekerLid] = await Promise.all([
     createAircraftViews(world, light.corners), world.assets.instantiate<Group>('cockpitShell'), createStrikeView(world),
     world.assets.instantiate<Group>('gunnerStations'),
     world.assets.instantiate<Group>('poweredNoseInterior'), world.assets.instantiate<Group>('ballTurretInterior'),
@@ -83,14 +85,14 @@ export async function startGame(world: World, surface: HTMLElement) {
     world.assets.instantiate<Group>('outerIsland'), world.assets.instantiate<Group>('controlPanel'),
     world.assets.instantiate<Group>('crewFigure'), world.assets.instantiate<Group>('hollowCoast'),
     world.assets.instantiate<Group>('designator'), world.assets.instantiate<Group>('seeker'),
-    world.assets.instantiate<Group>('glideStick'), world.assets.instantiate<Group>('laserScope'),
+    world.assets.instantiate<Group>('glideConsole'), world.assets.instantiate<Group>('laserScope'),
     world.assets.instantiate<Group>('seekerLid'),
   ]);
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const scenery = new MapScenery(world, world.scene.getObjectByName('Island airfield'), outerIsland, hollowCoast);
   placeOnlyShown(hollowCoast.parent!);
   const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), scenery,
-    new LaserView(world, designator), new SeekerView(seeker), new GlideStickView(glideStick), new LaserScope(world, laserScope), new SeekerLid(seekerLid), light);
+    new LaserView(world, designator), new SeekerView(seeker), glideConsole, new LaserScope(world, laserScope), new SeekerLid(seekerLid), light);
   world.registerSystem(class FlightSystem extends createSystem({}) {
     update(dt: number) { game.update(Math.min(dt, 0.1)); }
   });
@@ -171,30 +173,33 @@ class FlightGame {
   private readonly light: CockpitLight;
   private readonly prep: FlightPrep;
   /**
-   * The gunner's handheld tools ([ADR 63](../../docs/adr/63-gunner-tools.md)): the laser designator, the Seeker and
-   * the glide stick. `pointed` names the one whose ray goes out with this frame's input, and `stickHeld` says the
-   * glide stick is in a VR hand, which the aim message tells the server.
+   * The gunner's handheld tools ([ADR 63](../../docs/adr/63-gunner-tools.md)): the laser designator and the Seeker.
+   * `pointed` names the one whose ray goes out with this frame's input.
    */
   private readonly laser: LaserView;
   private readonly seeker: SeekerView;
-  private readonly glideStick: GlideStickView;
   /** The Bulwark nose's laser, on a scope pulled down from the roof ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
   private readonly scope: LaserScope;
   /** Its Seeker, in a lid on the yoke. */
   private readonly lid: SeekerLid;
   private readonly lidFacts = { pilot: false, rounds: 0, cooling: false };
-  /** What the scope's picture leaves out. The last entry is the aircraft the gunner is in. */
-  private readonly unseenByScope: Object3D[];
+  /** Its glide bomb, on a console with a lever, a stick and a screen. */
+  private readonly console: GlideConsole;
+  private readonly bombFacts: LaunchFacts = { pilot: false, rounds: 0, guiding: false, cooling: false };
+  /** In VR the console's lever is at ARM, which the aim message tells the server. */
+  private bombArmed = false;
+  /** Where an armed bomb would leave from, in the world. */
+  private readonly bombEye = new Vector3();
+  /** What the pictures on the gunner's screens leave out. The last entry is the aircraft they are in. */
+  private readonly unseen: Object3D[];
   private pointed: HandheldTool | null = null;
-  private stickHeld = false;
   private readonly laserClip = new Vector3();
   private readonly seekerClip = new Vector3();
-  private readonly glideClip = new Vector3();
   private readonly desktopLens = new Vector3(0.09, -0.14, -0.28);
   private readonly pointing = new Vector3();
 
   constructor(world: World, surface: HTMLElement, views: AircraftViews, cockpit: CockpitView, range: StrikeView,
-    crewmate: CrewFigure, scenery: MapScenery, laser: LaserView, seeker: SeekerView, glideStick: GlideStickView,
+    crewmate: CrewFigure, scenery: MapScenery, laser: LaserView, seeker: SeekerView, glideConsole: Group,
     scope: LaserScope, lid: SeekerLid, light: CockpitLight) {
     this.world = world;
     this.light = light;
@@ -204,14 +209,13 @@ class FlightGame {
     this.lid = lid;
     this.laser = laser;
     this.seeker = seeker;
-    this.glideStick = glideStick;
     this.views = views;
     this.cockpit = cockpit;
     this.range = range;
     this.crewmate = crewmate;
     this.scenery = scenery;
     this.sight = new GunSight(world);
-    this.unseenByScope = [cockpit.root, laser.beam, this.sight.root, this.sight.lead, world.player.head, world.player.head];
+    this.unseen = [cockpit.root, laser.beam, this.sight.root, this.sight.lead, world.player.head, world.player.head];
     this.scope.pictureOff = new URL(location.href).searchParams.get('scope') === 'off';
     world.createTransformEntity(this.preview.mesh);
     range.onShot = (event) => this.preview.confirm(event);
@@ -259,7 +263,15 @@ class FlightGame {
       () => this.enabled() && !this.xr.active, (action) => this.action(action));
     this.rig = new PlayerRig(world, surface, this.settings);
     this.glideView = new GlideView(world);
-    cockpit.glideMonitor = this.glideView.monitor;
+    this.console = new GlideConsole(glideConsole, this.glideView.monitor);
+    // What each hand holds, or would take or press where it is.
+    if (import.meta.env.DEV) gestureTargets(cockpit.root, (add) => {
+      for (const side of ['left', 'right'] as const) {
+        const { held, hover, pose, tracked } = this.input.hands[side];
+        const at = held ?? hover;
+        if (tracked && at) add(`${held ? 'held' : 'near'}/${side}/${at.toLowerCase().replace(' ', '-')}`, pose);
+      }
+    });
     this.xr = new ImmersiveMode(world, this.settings, {
       started: () => {
         if (!this.session.code && this.desktopLobby.joining) this.immersiveLobby.show('join');
@@ -494,6 +506,15 @@ class FlightGame {
       case 'zoom-out':
         this.scope.pressZoom(action);
         return this.mixer.play('switch', 0.26, action === 'zoom-in' ? 1.25 : 1.1);
+      case 'ride-view': {
+        const ride = this.settings.value.glideView !== 'ride';
+        this.settings.update({ glideView: ride ? 'ride' : 'monitor' });
+        return this.mixer.play('switch', 0.33, ride ? 1.12 : 0.94);
+      }
+      case 'guns-off':
+      case 'bomb-safe':
+        this.console.refuse(action === 'guns-off');
+        return this.mixer.play('switch', 0.37, 0.72);
       case 'recenter':
         this.suspend();
         this.input.recenter();
@@ -519,8 +540,10 @@ class FlightGame {
           action === 'laser' || action === 'seeker' ? this.pointed === action : capabilities.gunner;
         if (!this.enabled() || !flight || !allowed) return;
         if (this.localGlide) return;
-        if (action === 'laser' && this.input.scope && !this.scope.ready || action === 'seeker' && this.input.lid && !this.lid.ready) {
-          (action === 'laser' ? this.scope : this.lid).refuse();
+        const fitting = action === 'laser' ? this.input.scope && this.scope : action === 'seeker' ? this.input.lid && this.lid :
+          action === 'launch' && this.input.bomb && this.console.haul.open ? this.console : null;
+        if (fitting && !fitting.ready) {
+          fitting.refuse();
           this.mixer.play('switch', 0.37, 0.72);
         }
         const generation = flight.generation;
@@ -635,7 +658,7 @@ class FlightGame {
     const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
     if (glide?.id !== this.localGlide?.id) {
       this.input.flyingGlide = Boolean(glide);
-      // A hand on the glide stick keeps it as its bomb launches and lands.
+      // Hands on the glide stick and the yoke keep them as the bomb launches and lands.
       this.input.resetTransient(true);
       this.panel.render();
     }
@@ -645,8 +668,7 @@ class FlightGame {
     this.audio.rightY = right[1];
     this.audio.rightZ = right[2];
     if (this.outcome.active && snapshot.strike?.complete) this.audio.rest(false);
-    else this.audio.receive(snapshot, this.session.seat, before, now,
-      Boolean(glide) && (!this.xr.active || this.settings.value.glideView === 'ride'));
+    else this.audio.receive(snapshot, this.session.seat, before, now, this.glideView.riding);
     this.glideView.receive(snapshot.strike, snapshot.tick, now);
     this.receiveMoment(previous, flight !== undefined && flight !== null, now);
     const wasReady = this.range.dropReady;
@@ -677,6 +699,7 @@ class FlightGame {
       this.input.aim.pitch = mount ? pitchCommand(mount, flight.aim.pitch) : 0;
       this.turretHold.release();
       this.scope.hide();
+      this.console.leave();
     }
     const hadOutcome = this.outcome.active;
     this.syncOutcome();
@@ -776,8 +799,9 @@ class FlightGame {
     // The chart reads the same heights the terrain is built from, so it costs little once that is done.
     if (!this.scenery.building) this.map.prepare(performance.now() + (this.scenery.covered ? 9 : 3));
     const immersive = this.xr.active;
-    const monitor = immersive && this.settings.value.glideView === 'monitor';
-    const glideRide = this.glideView.update(now, this.localGlide, !monitor, immersive);
+    // In VR a hand on the stick rides the bomb while the console's switch says RIDE, and letting go returns to the seat.
+    const ride = !immersive || this.settings.value.glideView === 'ride' && this.input.onGlideStick;
+    const glideRide = this.glideView.update(now, this.localGlide, ride, immersive);
     const desk = this.dispatch?.root.visible && !flight ? this.dispatch : undefined;
     const showLobby = immersive && !flight && !desk;
     if (this.immersiveLobby.root.visible && !showLobby) this.immersiveLobby.disarm();
@@ -857,7 +881,7 @@ class FlightGame {
     const pitch = mount ? aimPitch(mount, this.input.aim.pitch) : 0;
     if (!pilot && mount) craft.aim(yaw, pitch);
     this.range.render(now, craft.playback.view);
-    this.updateTools(dt, craft.root, definition, station, capabilities, flight, seated && !glideRide, yaw, pitch);
+    this.updateTools(dt, craft.root, definition, station, capabilities, flight, seated && !glideRide, Boolean(glideRide), yaw, pitch);
     if (mate && seated && mate.station.role === 'observer') {
       this.laser.drawMate(craft.root, mate.station, flight.laser, this.world.camera,
         laserScopePlace(flight.archetype, mate.station.role, false) !== undefined);
@@ -905,11 +929,13 @@ class FlightGame {
         this.sight.root.visible ? this.sight.root.position : undefined, this.sight.onTarget, this.range,
         this.sight.lead.visible ? this.sight.lead.position : undefined);
     }
-    if (this.input.scope && (this.xr.visible || !immersive)) {
-      this.unseenByScope[this.unseenByScope.length - 1] = craft.root;
-      this.scope.drawPicture(now, this.unseenByScope, craft.root);
+    if (seated && !glideRide && (this.xr.visible || !immersive)) {
+      this.unseen[this.unseen.length - 1] = craft.root;
+      if (this.input.scope) this.scope.drawPicture(now, this.unseen, craft.root);
+      if (this.input.bomb) {
+        this.glideView.updateMonitor(now, this.localGlide, this.console.haul.open, this.bombEye, this.pointing, this.unseen);
+      }
     }
-    this.glideView.updateMonitor(monitor && this.xr.visible && !glideRide ? this.localGlide : undefined, now, this.cockpit.root);
     // In VR the map draws for a seat with a map screen while its face is in view; on desktop it is always in the panel
     // or the overlay (ADR 68).
     const faceInView = this.cockpit.mapShown && this.map.inView(this.world.camera);
@@ -1009,21 +1035,21 @@ class FlightGame {
     }
   }
 
-  /** The held tool's ray for an aim message. */
+  /** The held tool's ray for an aim message, or word that the glide bomb is armed. */
   private toolRay() {
     return this.pointed === 'laser' ? { laser: this.laser.ray } : this.pointed === 'seeker' ? { seeker: this.seeker.ray } :
-      this.stickHeld ? { stick: true as const } : {};
+      this.bombArmed ? { stick: true as const } : {};
   }
 
   /**
    * The gunner's handheld tools: each in its clip, or the one in hand drawn with its ray ready to send. In VR a hand
-   * holds it; on desktop L or J takes it and it points from just below the eye along the turret's aim. The glide stick
-   * is held only in VR, and stays in the hand while its bomb flies; the pointed tools stay in their clips meanwhile.
+   * holds it; on desktop L or J takes it and it points from just below the eye along the turret's aim. The tools stay in
+   * their clips while a glide bomb flies. The Bulwark nose's fittings move here too (ADR 85).
    */
   private updateTools(dt: number, aircraft: Group, definition: AircraftDefinition, station: Station, seat: SeatCapabilities,
-    flight: AircraftSnapshot, seated: boolean, yaw: number, pitch: number) {
+    flight: AircraftSnapshot, seated: boolean, riding: boolean, yaw: number, pitch: number) {
     this.pointed = null;
-    this.stickHeld = false;
+    this.bombArmed = false;
     const snapshot = this.session.snapshot;
     const strike = snapshot?.strike;
     const mirror = this.settings.value.mirror;
@@ -1031,20 +1057,22 @@ class FlightGame {
     const scopePlace = role && seat.laserScope ? laserScopePlace(flight.archetype, role, mirror) : undefined;
     const laserClip = role && seat.designator ? toolClip('laser', flight.archetype, role, mirror, this.laserClip) : undefined;
     const seekerClip = role && seat.seeker && !seat.seekerLid ? toolClip('seeker', flight.archetype, role, mirror, this.seekerClip) : undefined;
-    const glideClip = role && seat.glideAvailable ? toolClip('glide', flight.archetype, role, mirror, this.glideClip) : undefined;
+    // The console stays as it is while the gunner is away riding its bomb.
+    const glidePlace = strike && seat.role && seat.glideAvailable && (seated || riding) ?
+      glideConsolePlace(flight.archetype, seat.role, mirror) : undefined;
     this.input.toolClips.laser = laserClip ?? null;
     this.input.toolClips.seeker = seekerClip ?? null;
-    this.input.toolClips.glide = glideClip ?? null;
     if (!laserClip) this.laser.hideOwn();
     if (!seekerClip) this.seeker.hideOwn();
-    if (!glideClip) this.glideStick.hideOwn();
     this.input.scope = scopePlace ? this.scope : null;
     if (!scopePlace) this.scope.hide();
     const hasLid = Boolean(role && seat.seekerLid);
     this.input.lid = hasLid ? this.lid : null;
     if (!hasLid) this.lid.hide();
+    this.input.bomb = glidePlace ? this.console : null;
+    if (!glidePlace) this.console.hide();
     this.cockpit.strike.besideScope = !mirror && this.scope.haul.travel > 0.5;
-    if (!snapshot || !strike || (!laserClip && !seekerClip && !glideClip && !scopePlace && !hasLid)) return;
+    if (!snapshot || !strike || (!laserClip && !seekerClip && !glidePlace && !scopePlace && !hasLid)) return;
     const immersive = this.xr.active;
     const crew = flight.crew;
     const flying = Boolean(this.localGlide);
@@ -1053,19 +1081,15 @@ class FlightGame {
       if (scopePlace) this.scope.showRounds(flownForGunner(this.pilotAboard, flight), crew.ammo.laser, guiding, cooling);
       else this.laser.showRounds(crew.ammo.laser, cooling || guiding);
       this.seeker.showRounds(crew.ammo.seeker, crew.readyAt.seeker > snapshot.tick);
-      this.glideStick.showRounds(crew.ammo.glide, crew.readyAt.glide > snapshot.tick || flying);
     }
     const tool = this.input.tool;
-    const clips = { laser: laserClip, seeker: seekerClip, glide: glideClip };
-    const inHand = tool && (immersive ? this.input.toolHand !== null : tool !== 'glide') && clips[tool] ? tool : null;
-    // While a glide bomb flies only the glide stick may stay in hand.
-    const held = flying && inHand !== 'glide' ? null : inHand;
+    const clips = { laser: laserClip, seeker: seekerClip };
+    const held = !flying && tool && (!immersive || this.input.toolHand !== null) && clips[tool] ? tool : null;
     if (laserClip && held !== 'laser') this.laser.stow(this.cockpit.root, laserClip);
     if (seekerClip && held !== 'seeker') this.seeker.stow(this.cockpit.root, seekerClip);
-    if (glideClip && held !== 'glide') this.glideStick.stow(this.cockpit.root, glideClip);
     const mount = definition.aimMount;
-    if ((!immersive || scopePlace || hasLid) && mount) {
-      // Along the guns, in the world: where a desktop tool points, and where the scope's beam starts.
+    if ((!immersive || scopePlace || hasLid || glidePlace) && mount) {
+      // Along the guns, in the world: where a desktop tool points, where the scope's beam starts and how a bomb leaves.
       const bearing = (mount.heading ?? 0) - yaw;
       const level = Math.cos(pitch);
       this.pointing.set(-Math.sin(bearing) * level, Math.sin(pitch), -Math.cos(bearing) * level).applyQuaternion(aircraft.quaternion);
@@ -1080,13 +1104,13 @@ class FlightGame {
       this.updateLid(dt, aircraft, station, flight, crew, snapshot.tick, immersive);
       if (this.lid.haul.open && this.inputActive && !flying) this.pointed = 'seeker';
     }
+    if (glidePlace && crew) {
+      if (mount) this.bombEye.set(...mount.position).applyQuaternion(aircraft.quaternion).add(aircraft.position);
+      this.updateConsole(dt, glidePlace, flight, crew, snapshot.tick, immersive);
+      this.bombArmed = immersive && this.inputActive && this.console.haul.open && this.pointed === null;
+    }
     if (!held) return;
     const pose = this.input.toolPose;
-    if (held === 'glide') {
-      this.glideStick.drawOwn(this.cockpit.root, aircraft, station, pose.position, pose.rotation, this.input.glide);
-      this.stickHeld = this.inputActive;
-      return;
-    }
     const position = immersive ? pose.position : this.desktopLens;
     const rotation = immersive ? pose.rotation : null;
     if (held === 'seeker') {
@@ -1114,6 +1138,7 @@ class FlightGame {
     if (change === 'out' && immersive) {
       input.dropTool();
       this.lid.haul.send(false);
+      this.console.haul.send(false);
     }
     scope.showHands(this.handAt('Scope Handle'), this.handAt('Scope Grip', 'left'), this.handAt('Scope Grip', 'right'));
     if (scope.haul.open) {
@@ -1143,6 +1168,7 @@ class FlightGame {
     if (change === 'out' && immersive) {
       input.dropTool();
       this.scope.haul.send(false);
+      this.console.haul.send(false);
     }
     const { left, right } = input.hands;
     lid.showHand(left.held === 'Lid Handle' || right.held === 'Lid Handle' ? 'held' :
@@ -1155,8 +1181,35 @@ class FlightGame {
     if (lid.haul.open) this.seeker.drawOwn(this.cockpit.root, aircraft, station, this.desktopLens, null, this.pointing, flight.seeker);
   }
 
-  /** Whether a hand is on part of the scope, or near it: its handle, or one of its two grips. */
-  private handAt(part: 'Scope Handle' | 'Scope Grip', grip?: 'left' | 'right'): HandState {
+  /**
+   * The Bulwark's glide bomb console ([ADR 85](../../docs/adr/85-gunner-stations.md)). In VR a hand throws its lever to arm
+   * the bomb, which puts the other fittings away. On desktop the lever follows G.
+   */
+  private updateConsole(dt: number, place: GlidePlacement, flight: AircraftSnapshot, crew: NonNullable<AircraftSnapshot['crew']>,
+    tick: number, immersive: boolean) {
+    const { console: station, input, bombFacts } = this;
+    const chosen = crew.weapon === 'glide' && !input.tool;
+    if (!immersive) station.haul.send(chosen);
+    const change = station.move(dt, this.cockpit.root, place, chosen, input.glide, this.settings.value.glideView === 'ride');
+    if (change === 'out') this.mixer.play('latch', 0.52, 0.66);
+    else if (change) this.mixer.play('switch', 0.4, 0.72);
+    if (change === 'out' && immersive) {
+      input.dropTool();
+      this.scope.haul.send(false);
+      this.lid.haul.send(false);
+    }
+    const { left, right } = input.hands;
+    station.showHands(this.handAt('Arm Lever'), this.handAt('Glide Stick'), left.hover === 'ride-view' || right.hover === 'ride-view',
+      left.held === 'Glide Stick' && left.trigger || right.held === 'Glide Stick' && right.trigger);
+    bombFacts.pilot = flownForGunner(this.pilotAboard, flight);
+    bombFacts.rounds = crew.ammo.glide;
+    bombFacts.guiding = this.localGlide !== undefined;
+    bombFacts.cooling = crew.readyAt.glide > tick;
+    station.show(dt, bombFacts, crew.weapon === 'glide' && crew.designation !== null);
+  }
+
+  /** Whether a hand is on part of a fitting, or near it. For the scope's grips, `grip` says which. */
+  private handAt(part: 'Scope Handle' | 'Scope Grip' | 'Arm Lever' | 'Glide Stick', grip?: 'left' | 'right'): HandState {
     const { left, right } = this.input.hands;
     const atLeft = !grip || left.scopeGrip === grip, atRight = !grip || right.scopeGrip === grip;
     return atLeft && left.held === part || atRight && right.held === part ? 'held' :

@@ -60,5 +60,5 @@ export function attachFlightServer(server: EventEmitter, diagnostics?: HeadsetDi
     diagnostics?.close();
   }
   server.once('close', close);
-  return { close };
+  return { close, rooms };
 }

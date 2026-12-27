@@ -2,6 +2,7 @@ import { type BufferGeometry, type Mesh, type MeshBasicMaterial, type Object3D, 
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
 import { lidHinge, lidScreen } from '../scene-assets/seeker-lid.scene-asset.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
+import { gestureTargets } from './gesture-targets.ts';
 import { lampOff, lampReady, lampWaiting } from './hand-tool.ts';
 import { Haul, type Fitting } from './haul.ts';
 import { handMaterial, type HandState } from './hand-state.ts';
@@ -81,6 +82,7 @@ export class SeekerLid implements Fitting {
     mergeByMaterial(this.lid, (node) => node === this.bar || Boolean(node.userData.lamp));
     mergeByMaterial(this.root, (node) => node === this.lid);
     this.draw('searching', 0, false);
+    if (import.meta.env?.DEV) gestureTargets(this.bar, (add) => add('grip/lid-handle'));
   }
 
   along(hand: Vector3) { return away * hand.z - upward * hand.y; }

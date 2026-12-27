@@ -23,7 +23,7 @@
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
-| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid built, headset check open |
+| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid live and 10.16.3 glide bomb console built, headset checks open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
@@ -1177,15 +1177,11 @@ if (knots > 155 || throttle < 1) {
 
 ### 10.16.2 Seeker lid
 
-**Built,** headset check open. Lift the yellow handle on the yoke, aim with the yoke, and pull its trigger once it locks. [How it works](adr/85-gunner-stations.md#the-seeker-lid) · [Design sheet](phase-10-evidence/gunner-station-design-seeker-lid.jpg)
+**Live,** headset check open. Lift the yellow handle on the yoke, aim with the yoke, and pull its trigger once it locks. [How it works](adr/85-gunner-stations.md#the-seeker-lid) · [Design sheet](phase-10-evidence/gunner-station-design-seeker-lid.jpg)
 
 ### 10.16.3 Glide station
 
-The console on the right of the Bulwark nose replaces the glide stick in its clip. [Design sheet](phase-10-evidence/gunner-station-design-glide.jpg)
-- Lamps for the bombs left, a big ARM lever, a stick fixed to the console, and its trigger to launch.
-- A RIDE/SCREEN switch left of the stick replaces the **Cockpit monitor** setting.
-- Letting go of the stick returns the gunner to the seat, and the bomb flies straight. Taking it again returns to the bomb.
-- **Check first:** the room reads `stick: true` as the bomb being selected, and B/Y still detonates.
+**Built,** headset check open. Throw the red lever to arm the bomb, launch with the trigger on the console's stick, and lean the stick to fly it. [How it works](adr/85-gunner-stations.md#the-glide-bomb-console) · [Design sheet](phase-10-evidence/gunner-station-design-glide.jpg)
 
 ### 10.16.4 The other stations
 

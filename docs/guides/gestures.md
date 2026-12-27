@@ -19,6 +19,8 @@ npm run typecheck
 npm run test:gestures
 # Alternative with a reach limit and runtime screenshots
 REACH_CM=65 SHOTS=.tmp/gestures npm run test:gestures
+# The Bulwark gunner's fittings
+REACH_CM=65 SHOTS=.tmp/gunner npm run test:gestures:gunner
 ```
 
 The test enters an immersive session (XR) on a Quest 3 simulated by [IWER, IWSDK's browser emulator](https://iwsdk.dev/guides/02-testing-experience.html). It checks the session status, waits for seated calibration, then drives the same input devices the game reads. Set `FLIGHT_DEV_PORT` to use a different port. `SHOTS` saves the carried aircraft, hovering fingertip and deflected stick.
@@ -43,7 +45,7 @@ The desk currently starts a drag when the pointing direction changes by about 6.
 
 ### What is not covered yet
 
-The suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The powered nose's `grip/aim`, `grip/yoke-left` and `grip/yoke-right` have named targets but no case. The laser scope's handle, grips and zoom keys, the Seeker lid and the tool clips have neither. [Register a target](#make-a-new-control-discoverable) before testing those. Other seats, helicopters and a mirrored stick are also untested here.
+The first suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The second covers the Bulwark gunner's yoke, laser scope, Seeker lid and glide bomb console. The handheld tools' clips have no targets, so [register one](#make-a-new-control-discoverable) before testing those. Steering the scope, the other seats and helicopters are also untested here.
 
 ### Seated baseline, 27 December 2026
 
@@ -54,6 +56,20 @@ In the default practice layout the centre miniature was 53.8 cm from either shou
 | [Bulwark held over the range](../phase-10-evidence/gesture-carry.png) | The 12 cm beam offset still previews the mission. The miniature sits closer to the player than the sign. |
 | [Left fingertip over Launch](../phase-10-evidence/gesture-hover.png) | 51.3 cm from the left shoulder to the tile centre. At 10 mm the tile is highlighted and the game is still in briefing. |
 | [Bulwark pilot moving the stick](../phase-10-evidence/gesture-deflection.png) | 57.8 cm from right shoulder to centred stick. The left shoulder to ASSIST and throttle distances were 56.1 and 54.0 cm. |
+
+## The Bulwark gunner's suite
+
+[`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts) plays three solo games at the same time, each in its own browser, with the aircraft held still over the range. Allow about 90 seconds. Don't run it beside `test:gestures`, because a checkout can host only one IWSDK server.
+
+| Case | What it answers |
+| --- | --- |
+| `hands` | How far each control is from the shoulder that uses it. Which control a hand catches 8 cm out from a handle on six sides. Whether a squeeze misses at 10.5 cm and catches at 9.5 cm. |
+| `swap` | Whether the lid, the scope and the ARM lever put each other away, and whether the zoom keys answer. Then the same reach with **Stick on left**. |
+| `bomb` | A nudge and a full throw of the lever, the quiet guns, one launch for one pull, steering, letting go, retaking the stick and flipping RIDE to SCREEN in flight. |
+
+`near/right/arm-lever` and `held/right/arm-lever` in the target list name what a hand would take or press where it is, and what it holds. Use them to find out which of two close controls wins. [The measurements](../adr/85-gunner-stations.md#the-glide-bomb-console) are in ADR 85.
+
+To add a gunner case, start from `board()` in [`tests/gunner-seat.ts`](../../tests/gunner-seat.ts) and pass the case to `run()`. `SHOT_SCALE=1` makes the screenshots sharp enough to read. The emulator draws its own controllers over them, which the game does not.
 
 ## Drive a hand interactively
 
@@ -159,7 +175,7 @@ Run typecheck and the gesture suite again. A successful input command tells you 
 | `xr.grip(side, point)`, `xr.button(side, 'squeeze', down)` | Move the controller grip. The helper compensates for the ray offset and checks the delivered pose to 1 mm. Start with the button released. Test a fresh squeeze just outside and just inside the grab radius. |
 | `xr.hand(side, steps)`, `xr.pose(side, 'index-tip')` | Use `press` for a complete poke. To test a boundary use `anchor: 'index-tip'` with `offset: { normal: gap }`. Use `anchor: 'grasp'` with `pinch` for a pinch. Head and body stay fixed. |
 | `reach(name, point, side)` | Include a direct control in the optional reach check. Omitting the side only prints distances. |
-| `fresh()`, `count(type)`, `latest`, `wait(label, predicate)` | Read a new pilot command, count outgoing requests, inspect the latest server snapshot, or wait for a response. Record a count before a gesture and check its change to catch double activations. |
+| `fresh()`, and `count(type)`, `latest`, `wait(label, predicate)` from [`trace(page)`](../../tests/gesture-run.ts) | Read a new pilot command, count outgoing requests, inspect the latest server snapshot, or wait for a response. Record a count before a gesture and check its change to catch double activations. |
 
 The [driver](../../tests/xr.ts) uses metres from the XR origin. Positive X points right, positive Y up and negative Z forward. Use `offset(point, dx, dy, dz)` for a displacement. Use a panel's normal for distance from a tilted surface. The [menu](../../src/client/immersive-menu.ts) arms a fingertip in front of the tile, over 25 mm and under 300 mm away. Start at 60 mm, stop short at 10 mm, press to 2 mm, withdraw past 25 mm and try again. Holding contact should produce only one press.
 

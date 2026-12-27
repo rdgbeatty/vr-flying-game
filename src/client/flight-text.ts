@@ -154,7 +154,7 @@ export function aircraftStatus(flight: AircraftSnapshot, direction: string) {
   return `Health ${Math.round(health * 100)}%${cue ? ` · ${cue}` : ''}`;
 }
 
-/** The gunner's first-use lesson. Its second step covers the glide bomb only for a gunner who has the stick. */
+/** The gunner's first-use lesson. Its second step covers the glide bomb only for a gunner who has it. */
 export const gunnerLesson = (step: 0 | 1, { glideAvailable }: SeatCapabilities) =>
   gunnerLessons[step === 0 ? 'aim' : glideAvailable ? 'glide' : 'fire'];
 
@@ -172,7 +172,7 @@ const gunnerLessons = {
   glide: {
     title: 'Fire the turret',
     desktop: 'Hold Space for turret fire. G cycles weapons. Wait for the lock box and tone, then press Space. Fly Glide with the mouse or arrow keys and press X to detonate.',
-    immersive: 'Trigger on the yoke fires. For a Glide bomb, take the glide stick from its clip by your other hand and keep the yoke on a target until the lock box and tone, then pull the stick’s trigger. Tilt the stick to fly the bomb, and let go to fly straight. B or Y detonates and returns you to your seat.',
+    immersive: 'Trigger on the yoke fires. For a Glide bomb, throw the red lever on its console toward you and keep the yoke on a target until the lock box and tone, then pull the trigger on the console’s stick. Lean the stick to fly the bomb. Let go and you are back in your seat while it flies straight. B or Y detonates it.',
   },
 } as const;
 
@@ -206,8 +206,8 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
   const lines = [seat.poweredTurret ? 'Hold either yoke handle and push it the way to turn.' : 'Grab the amber grip to aim.',
     `Squeeze the trigger to fire.${seat.gunChoice ? ' A or X cycles weapons.' : ''}`];
   if (seat.glideAvailable) {
-    lines.push('Squeeze at the glide stick\'s clip. Hold the yoke on a target for the box and tone, then pull the stick\'s trigger.',
-      'Tilt the glide stick to fly the bomb. Let go to fly straight.');
+    lines.push('Throw the red lever toward you to arm the Glide bomb. Hold the yoke on a target for the box and tone, then pull the trigger on the console\'s stick.',
+      'Lean the stick to fly the bomb, and let go to fly straight. RIDE puts you in its view, and SCREEN keeps you in your seat.');
   }
   if (seat.laserScope) {
     lines.push('Haul the yellow handle down for the laser scope. Push a grip to steer, and pull its trigger: missiles fly to the dot.',
@@ -268,7 +268,7 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
     seat.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
   const cycles = seat.glideAvailable || seat.gunChoice;
   const vrCycle = seat.gunChoice ? ' Press A or X in VR to cycle weapons.' :
-    seat.glideAvailable ? ' In VR, take the glide stick from its clip to select the Glide bomb, and tilt it to fly the bomb.' : '';
+    seat.glideAvailable ? ' In VR, throw the red lever on the console toward you to select the Glide bomb, pull its stick\'s trigger to launch, and lean the stick to fly the bomb.' : '';
   return `Mouse aims${cycles ? ' · G cycles weapons' : ''} · Space fires. ` + grip + vrCycle + lockHint + laserHint + seekerHint +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
 }

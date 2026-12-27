@@ -347,7 +347,7 @@ export class StrikeRange {
     this.select(crew, mounts, order[next]);
   }
 
-  /** Selects one of the station's cycled weapons, as the glide stick does when taken and put back (ADR 63). */
+  /** Selects one of the station's cycled weapons, as the glide bomb console's lever does (ADR 85). */
   select(crew: CrewReadout, mounts: CrewMounts, weapon: CrewWeapon) {
     if (!mounts.order.includes(weapon)) return;
     crew.weapon = weapon;

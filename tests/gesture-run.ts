@@ -1,0 +1,107 @@
+// Runs one gesture suite: the development build, a local room and a headless browser, with nothing saved or shared.
+import assert from 'node:assert/strict';
+import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
+import { chromium, type Page } from 'playwright';
+import { createServer } from 'vite';
+import { attachFlightServer } from '../src/server/socket.ts';
+import type { Room } from '../src/server/room.ts';
+import type { ClientMessage, Snapshot } from '../src/shared/protocol.ts';
+import { distance, offset, type Point } from './xr.ts';
+
+/** What the page sent and what the room last told it. */
+export function trace(page: Page) {
+  const sent = new Map<ClientMessage['type'], number>();
+  const last = new Map<ClientMessage['type'], ClientMessage>();
+  const errors: string[] = [];
+  let latest: Snapshot | undefined;
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('websocket', socket => {
+    if (new URL(socket.url()).pathname !== '/flight') return;
+    socket.on('framesent', ({ payload }) => {
+      const message: ClientMessage = JSON.parse(payload.toString());
+      sent.set(message.type, (sent.get(message.type) ?? 0) + 1);
+      last.set(message.type, message);
+    });
+    socket.on('framereceived', ({ payload }) => {
+      const message = JSON.parse(payload.toString());
+      if (message.type === 'snapshot') latest = message;
+    });
+  });
+  return {
+    errors,
+    get latest() { return latest; },
+    count: (type: ClientMessage['type']) => sent.get(type) ?? 0,
+    last: <T extends ClientMessage['type']>(type: T) => last.get(type) as Extract<ClientMessage, { type: T }> | undefined,
+    async wait(label: string, ready: () => boolean) {
+      const start = performance.now();
+      while (!ready()) {
+        assert.deepEqual(errors, []);
+        assert.ok(performance.now() - start < 15000, label);
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+    },
+  };
+}
+
+export const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+};
+
+/** Compares target centres to a seated reach of `REACH_CM` centimetres from the shoulder on `side`. */
+export function reachFrom(head: Point) {
+  const limit = Number(process.env.REACH_CM ?? Infinity);
+  assert.ok(limit > 0, 'REACH_CM must be positive');
+  return (name: string, position: Point, side?: 'left' | 'right') => {
+    const shoulder = (side: number) => offset(head, side * .18, -.20, 0);
+    const cm = (from: Point) => (100 * distance(position, from)).toFixed(1);
+    console.log(`${name} (cm)  eyes ${cm(head)}  left shoulder ${cm(shoulder(-1))}  right shoulder ${cm(shoulder(1))}`);
+    if (side) assert.ok(distance(position, shoulder(side === 'left' ? -1 : 1)) <= limit / 100,
+      `${name} is outside the ${limit} cm reach of the ${side} shoulder`);
+  };
+}
+
+/** One player's game. `room` reads it on the server, for a case that has to hold its aircraft still. */
+export type Exercise = (page: Page, url: string, room: () => Room) => Promise<void>;
+
+/** Plays the exercises at the same time, each in its own browser and room. */
+export async function run(...exercises: Exercise[]) {
+  // Use IWSDK's dev emulator (CockpitInput rejects estimated poses on native devices).
+  // No managed window, saved profile or production room server.
+  process.env.IWSDK_DEV_OPEN = 'false';
+  process.env.IWSDK_DEV_AI_MODE = 'agent';
+  const server = await createServer({
+    configFile: false, logLevel: 'error',
+    plugins: [iwsdkDev({ https: false })],
+    server: { host: '127.0.0.1', port: Number(process.env.FLIGHT_DEV_PORT) || 8218, strictPort: true, open: false },
+    resolve: { dedupe: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide'] },
+    optimizeDeps: { exclude: ['@babylonjs/havok'], esbuildOptions: { target: 'esnext' } },
+  });
+  try {
+    const { rooms } = attachFlightServer(server.httpServer!);
+    await server.listen();
+    const results = await Promise.allSettled(exercises.map(async (exercise, index) => {
+      const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+      try {
+        const page = await browser.newPage({ viewport: { width: 900, height: 800 }, deviceScaleFactor: Number(process.env.SHOT_SCALE) || .5 });
+        page.setDefaultTimeout(30000);
+        // Bound stalled XR frame callbacks as well as Playwright locators.
+        const watchdog = setTimeout(() => void page.close(), 150_000);
+        try {
+          await exercise(page, server.resolvedUrls!.local[0] + '?practice',
+            () => rooms.playing().find(({ code }) => code === new URL(page.url()).searchParams.get('room'))!);
+        } catch (error) {
+          await shot(page, `failure-${index + 1}`).catch(() => {});
+          throw error;
+        } finally {
+          clearTimeout(watchdog);
+        }
+      } finally {
+        await browser.close();
+      }
+    }));
+    const failures = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
+    if (failures.length) throw failures.length > 1 ? new AggregateError(failures, 'Several gesture cases failed') : failures[0];
+  } finally {
+    await server.close();
+  }
+}

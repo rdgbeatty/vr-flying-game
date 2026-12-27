@@ -1,7 +1,7 @@
 import { Euler, Vector3 } from '@iwsdk/core';
 import type { Archetype, SeatRole } from '../shared/aircraft.ts';
 import type { Vec3 } from '../shared/flight-math.ts';
-import type { GunnerTool } from '../shared/weapons.ts';
+import type { HandheldTool } from '../shared/weapons.ts';
 import type { ConsoleSwitch, PanelSpec, Placement, SideConsole } from '../scene-assets/control-panel.scene-asset.ts';
 
 // Seat-local positions of cockpit controls in metres, relative to the eye point, with the seat facing -Z.
@@ -23,7 +23,6 @@ function facing(position: Vec3, scale = 1): Placement {
 interface SeatPanel {
   /** The crew screen's centre, before mirroring: on the free hand's side, which is the left. */
   readonly screen: Vec3;
-  readonly glideScreen?: Vec3;
   readonly scale?: number;
   readonly mount: 'console' | 'bracket';
   /** The free hand's console (left) and the stick hand's (right), before mirroring. */
@@ -71,7 +70,7 @@ const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
   'swift/pilot': narrowPilot, 'swift/observer': gunnerPanel,
   'bulwark/pilot': narrowPilot,
   // The nose and ball gunners ride their turrets, so the screen is bracketed to the seat inside the glazing.
-  'bulwark/observer': { screen: [-0.43, -0.36, -0.08], glideScreen: [0.38, -0.40, -0.18], scale: 0.8, mount: 'bracket' },
+  'bulwark/observer': { screen: [-0.43, -0.36, -0.08], scale: 0.8, mount: 'bracket' },
   'fortress/pilot': widePilot, 'fortress/observer': gunnerPanel,
   'bomber/pilot': widePilot,
   'bomber/observer': { screen: [-0.34, -0.33, -0.06], scale: 0.62, mount: 'bracket' },
@@ -116,7 +115,6 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
   }
   return {
     screen: facing(flip(seat.screen), seat.scale ?? 1), mount: seat.mount, switches,
-    glideScreen: seat.glideScreen && facing(flip(seat.glideScreen)),
     free: flipConsole(seat.free), stick: flipConsole(seat.stick),
     toggles: seat.toggles?.map((entry) => flipPoint(entry)!), bomb: flipPoint(seat.bomb),
     gate: seat.gate ? flipPoint([controlLocations.throttle.x, controlLocations.throttle.z]) : undefined,
@@ -131,18 +129,15 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
  * keeps aiming the turret. In the Bulwark nose the laser is a scope (`laserScopePlace`) and the Seeker a lid on the yoke
  * (`SeekerLid`) rather than tools. In the Kestrel the designator hangs ahead of the map and above the Seeker.
  * In the Portside it hangs above the window sill, across from the scope and aim grip.
- * The Bulwark's glide stick hangs on the stick hand's side, outboard of the right yoke grip and ahead of the
- * glide monitor, so the hand that leaves the
- * yoke for it is not the one holding the lock. They ride with the seat like the screens.
+ * The Bulwark nose has none: its glide bomb is on a console (`glideConsolePlace`). They ride with the seat like the screens.
  */
-const toolClips: Partial<Record<`${Archetype}/${SeatRole}`, Partial<Record<GunnerTool, readonly [number, number, number]>>>> = {
-  'bulwark/observer': { glide: [0.34, -0.42, -0.36] },
+const toolClips: Partial<Record<`${Archetype}/${SeatRole}`, Partial<Record<HandheldTool, readonly [number, number, number]>>>> = {
   'helicopter/observer': { laser: [-0.32, -0.315, -0.52], seeker: [-0.30, -0.56, -0.20] },
   'fortress/observer': { laser: [-0.34, -0.24, -0.43] },
 };
 
 /** Where a station's `tool` hangs, seat-local, or undefined for a station without that tool. */
-export function toolClip(tool: GunnerTool, archetype: Archetype, role: SeatRole, mirror: boolean, out: Vector3) {
+export function toolClip(tool: HandheldTool, archetype: Archetype, role: SeatRole, mirror: boolean, out: Vector3) {
   const clip = toolClips[`${archetype}/${role}`]?.[tool];
   if (!clip) return undefined;
   return out.set(mirror ? -clip[0] : clip[0], clip[1], clip[2]);
@@ -168,6 +163,34 @@ const scopeRight: ScopePlacement = { ...scopeLeft, x: -scopeLeft.x };
 /** The laser scope of a station that has one fitted instead of a handheld designator: the Bulwark nose. */
 export function laserScopePlace(archetype: Archetype, role: SeatRole, mirror: boolean) {
   return archetype === 'bulwark' && role === 'observer' ? mirror ? scopeRight : scopeLeft : undefined;
+}
+
+/** Where a seat's glide bomb console stands ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
+export interface GlidePlacement {
+  /** The screen, facing the eye. */
+  readonly screen: Placement;
+  /** The middle of the shelf's top, and the shelf's tilt toward the gunner and turn, in radians. */
+  readonly shelf: Vec3;
+  readonly pitch: number;
+  readonly yaw: number;
+  /** 1 on the right, and -1 with Stick on left. */
+  readonly side: 1 | -1;
+}
+
+/**
+ * On the stick hand's side, so the hand that leaves the yoke for the stick is not the one that aims. Its stick is clear of
+ * the yoke's grip on that side, and the screen stays out of the view ahead.
+ */
+const glideRight: GlidePlacement = {
+  screen: facing([0.40, -0.325, -0.375]), shelf: [0.35, -0.54, -0.285], pitch: 0.42, yaw: -0.62, side: 1,
+};
+const glideLeft: GlidePlacement = {
+  ...glideRight, screen: facing([-0.40, -0.325, -0.375]), shelf: [-0.35, -0.54, -0.285], yaw: -glideRight.yaw, side: -1,
+};
+
+/** The glide bomb console of a station that has one: the Bulwark nose. */
+export function glideConsolePlace(archetype: Archetype, role: SeatRole, mirror: boolean) {
+  return archetype === 'bulwark' && role === 'observer' ? mirror ? glideLeft : glideRight : undefined;
 }
 
 /** The powered-nose yoke handle for one hand, moved fore or aft by the Reach setting. */

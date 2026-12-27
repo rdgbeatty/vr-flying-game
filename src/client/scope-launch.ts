@@ -1,11 +1,12 @@
-// What the laser scope's trigger would do, and its zoom ([ADR 85](../../docs/adr/85-gunner-stations.md)). The room
-// refuses a launch without a word, so the scope says why before the gunner pulls.
+// What the triggers of the laser scope and the glide bomb console would do, and the scope's zoom
+// ([ADR 85](../../docs/adr/85-gunner-stations.md)). The room refuses a launch without a word, so each says why before the
+// gunner pulls.
 
 export interface LaunchFacts {
   /** Someone is flying: a pilot, or the autopilot of a gunner alone in the air. */
   pilot: boolean;
   rounds: number;
-  /** One of this aircraft's laser missiles is in the air. Only one flies at a time. */
+  /** One of this weapon from this aircraft is in the air. Only one flies at a time. */
   guiding: boolean;
   cooling: boolean;
 }
@@ -20,6 +21,18 @@ export function launchState({ pilot, rounds, guiding, cooling }: LaunchFacts, st
   if (cooling) return 'cooling';
   if (!struck) return 'sky';
   return distance > reach ? 'far' : 'ready';
+}
+
+export type GlideState = 'ready' | 'flying' | 'safe' | 'no-pilot' | 'empty' | 'cooling' | 'searching';
+
+/** The same for the glide bomb: `armed` is its lever, and `locked` says the room has a lock on a target. */
+export function glideState({ pilot, rounds, guiding, cooling }: LaunchFacts, armed: boolean, locked: boolean): GlideState {
+  if (guiding) return 'flying';
+  if (!armed) return 'safe';
+  if (!pilot) return 'no-pilot';
+  if (rounds === 0) return 'empty';
+  if (cooling) return 'cooling';
+  return locked ? 'ready' : 'searching';
 }
 
 /** The stops of the scope's zoom. At 1 the picture frames the dot the same at any range. */

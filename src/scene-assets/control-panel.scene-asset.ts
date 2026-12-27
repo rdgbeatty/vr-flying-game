@@ -28,7 +28,6 @@ export const lampOn = new MeshBasicMaterial({ color: 0x8ff0a4, toneMapped: false
 /** The crew screen's face, in metres, and the canvas it carries in pixels. */
 export const crewScreenSize = { width: 0.36, pixels: [800, 560] as const };
 export const crewScreenHeight = crewScreenSize.width * crewScreenSize.pixels[1] / crewScreenSize.pixels[0];
-export const glideScreenSize = 0.235;
 /** The moving map's square face in metres and its canvas in pixels (ADR 38). */
 export const mapScreenSize = { width: 0.22, pixels: 512 } as const;
 /** Map unit geometry: the bezel margin round the face and the button strip below it, which carries MODE and RANGE. */
@@ -56,7 +55,7 @@ function roundedShape(width: number, height: number, corner: number) {
 }
 
 /** A rounded plate `depth` thick whose front face is at z = 0, optionally with a rectangular opening. */
-function plate(width: number, height: number, depth: number, corner = 0.012, opening?: [number, number]) {
+export function plate(width: number, height: number, depth: number, corner = 0.012, opening?: [number, number]) {
   const shape = roundedShape(width, height, corner);
   if (opening) {
     const [w, h] = opening;
@@ -218,7 +217,6 @@ export type ConsoleSwitch = 'assist' | 'hold' | 'drop' | 'zoom' | 'map-mode' | '
 export interface PanelSpec {
   /** The crew screen, raised on the free hand's console or bracketed to a turret seat. */
   readonly screen: Placement;
-  readonly glideScreen?: Placement;
   readonly mount: 'console' | 'bracket';
   /** The free hand's console, with the screen and toggles, and the stick hand's, with the bomb switch. */
   readonly free?: SideConsole;
@@ -239,7 +237,6 @@ export interface PanelSpec {
 export interface AssembledPanel {
   readonly root: Group;
   readonly screenMount: Object3D;
-  readonly glideMount?: Object3D;
   /** Where the moving map's canvas goes, at the centre of its face. */
   readonly mapMount?: Object3D;
   /** The moving part of each switch: the lever, or the button cap. */
@@ -258,7 +255,7 @@ const basis = new Matrix4();
 const axisX = new Vector3();
 const axisY = new Vector3();
 const axisZ = new Vector3();
-function place(object: Object3D, placement: Placement) {
+export function place(object: Object3D, placement: Placement) {
   axisZ.set(...placement.normal).normalize();
   axisX.set(...(placement.up ?? [0, 1, 0])).cross(axisZ).normalize();
   axisY.crossVectors(axisZ, axisX);
@@ -400,15 +397,6 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
   }
   if (spec.free) sideConsole(root, 'Free hand console', spec.free);
   if (spec.stick) sideConsole(root, 'Stick hand console', spec.stick);
-  const glideMount = spec.glideScreen && new Group();
-  if (glideMount && spec.glideScreen) {
-    glideMount.name = 'Glide monitor mount';
-    place(glideMount, spec.glideScreen);
-    root.add(glideMount);
-    const outer = glideScreenSize + 0.024;
-    part(glideMount, plate(outer, outer, 0.022), bezelPaint, undefined, 'Glide monitor bezel');
-    part(glideMount, new BoxGeometry(0.105, 0.15, 0.035), housing, [0, -0.13, -0.028], 'Glide monitor bracket');
-  }
   if (spec.free && spec.gate) {
     // The throttle runs in a slot along the console top, between two rails.
     const at = onTop(spec.free, spec.gate);
@@ -445,7 +433,7 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     root.add(mesh);
     geometries.push(placardMesh);
   }
-  return { root, screenMount: root.getObjectByName('Screen mount')!, glideMount, mapMount, levers, lamps, guard, points, mapLineUp,
+  return { root, screenMount: root.getObjectByName('Screen mount')!, mapMount, levers, lamps, guard, points, mapLineUp,
     geometries };
 }
 

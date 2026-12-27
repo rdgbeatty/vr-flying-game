@@ -51,6 +51,9 @@ export class RoomServer {
 
   get hasRooms() { return this.rooms.size > 0; }
 
+  /** Every room, oldest first. */
+  playing() { return [...this.rooms.values()]; }
+
   resetClock() {
     this.last = this.published = performance.now();
     this.carry = 0;

@@ -12,6 +12,19 @@ export function missileLamp(length: number) {
     [length * 0.10, body], [-length * 0.04, wing], [-length * 0.12, wing], [-length * 0.10, body],
     [back + length * 0.20, body], [back + length * 0.07, tail], [back, tail], [back + length * 0.02, body],
   ];
+  return silhouette(nose, upper);
+}
+
+/** A glide bomb the same way: a fat body tapering to a square tail. */
+export function bombLamp(length: number) {
+  const upper = ([
+    [0.47, 0.08], [0.40, 0.14], [0.28, 0.185], [0.12, 0.20], [-0.05, 0.17], [-0.20, 0.105], [-0.27, 0.075], [-0.33, 0.20], [-0.50, 0.20],
+  ] as const).map(([x, y]) => [x * length, y * length] as const);
+  return silhouette(length / 2, upper);
+}
+
+/** A shape with its nose at (`nose`, 0) and the same outline above and below. */
+function silhouette(nose: number, upper: readonly (readonly [number, number])[]) {
   const shape = new Shape();
   shape.moveTo(nose, 0);
   for (const [x, y] of upper) shape.lineTo(x, y);

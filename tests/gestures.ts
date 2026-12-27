@@ -1,10 +1,7 @@
 // A seated player, from the dispatch desk through a fingertip launch to both pilot controls.
 import assert from 'node:assert/strict';
-import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
-import { chromium, type Page } from 'playwright';
-import { createServer } from 'vite';
-import { attachFlightServer } from '../src/server/socket.ts';
-import type { ClientMessage, Snapshot } from '../src/shared/protocol.ts';
+import type { Page } from 'playwright';
+import { reachFrom, run, shot, trace } from './gesture-run.ts';
 import { distance, enterVR, offset, type Point } from './xr.ts';
 
 // Aim above the sign. The perpendicular distance from its centre to the beam
@@ -17,54 +14,17 @@ function above(from: Point, sign: Point, gap: number) {
 }
 
 async function exercise(page: Page, url: string) {
-  const errors: string[] = [];
-  const sent = new Map<ClientMessage['type'], number>();
-  const count = (type: ClientMessage['type']) => sent.get(type) ?? 0;
-  let lastFlight: Extract<ClientMessage, { type: 'flight' }> | undefined;
-  let latest: Snapshot | undefined;
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('websocket', socket => {
-    if (new URL(socket.url()).pathname !== '/flight') return;
-    socket.on('framesent', ({ payload }) => {
-      const message: ClientMessage = JSON.parse(payload.toString());
-      sent.set(message.type, count(message.type) + 1);
-      if (message.type === 'flight') lastFlight = message;
-    });
-    socket.on('framereceived', ({ payload }) => {
-      const message = JSON.parse(payload.toString());
-      if (message.type === 'snapshot') latest = message;
-    });
-  });
+  const game = trace(page), { count, errors, wait } = game;
   await page.goto(url);
   await page.locator('#lobby.dispatch').waitFor();
   const xr = await enterVR(page);
-  const wait = async (label: string, ready: () => boolean) => {
-    const start = performance.now();
-    while (!ready()) {
-      assert.deepEqual(errors, []);
-      assert.ok(performance.now() - start < 15000, label);
-      await xr.frames();
-    }
-  };
-  const shot = async (name: string) => {
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
-  };
-  // Compare target centres to an optional seated reach in centimetres.
-  const limit = Number(process.env.REACH_CM ?? Infinity);
-  assert.ok(limit > 0, 'REACH_CM must be positive');
-  const reach = (name: string, position: Point, side?: 'left' | 'right') => {
-    const shoulder = (side: number) => offset(xr.head, side * .18, -.20, 0);
-    const cm = (from: Point) => (100 * distance(position, from)).toFixed(1);
-    console.log(`${name} (cm)  eyes ${cm(xr.head)}  left shoulder ${cm(shoulder(-1))}  right shoulder ${cm(shoulder(1))}`);
-    if (side) assert.ok(distance(position, shoulder(side === 'left' ? -1 : 1)) <= limit / 100,
-      `${name} is outside the ${limit} cm reach of the ${side} shoulder`);
-  };
+  const reach = reachFrom(xr.head);
   for (const { name, position } of await xr.list()) if (name.startsWith('ray/')) reach(name, position);
   const bay = await xr.target('ray/bay-1'), sign = await xr.target('ray/sign-1');
   await xr.aim('left', await xr.target('ray/slip-0'));
   await xr.button('left', 'trigger', true);
   await xr.button('left', 'trigger', false);
-  await wait('The left slip did not host', () => latest?.phase === 'briefing');
+  await wait('The left slip did not host', () => game.latest?.phase === 'briefing');
   const plans = count('plan');
   const carried = async () => (await xr.list()).some(t => t.name.startsWith('carried/'));
 
@@ -89,13 +49,13 @@ async function exercise(page: Page, url: string) {
     const end = await xr.target('carried/bulwark');
     assert.ok(distance(mid, end) > .02, 'the carried miniature should follow the ray');
     assert.equal(count('plan'), plans, 'no plan while held');
-    if (drop) await shot('carry');
+    if (drop) await shot(page, 'carry');
     await xr.button('right', 'trigger', false);
     assert.equal(await carried(), false, 'release should clear the carried model');
     if (!drop) assert.equal(count('plan'), plans, 'a miss should cancel the drop');
   }
   await wait('Expected the server to confirm the Bulwark and Free play range',
-    () => latest?.plan.mission === 'range' && latest.plan.aircraft[0] === 'bulwark');
+    () => game.latest?.plan.mission === 'range' && game.latest.plan.aircraft[0] === 'bulwark');
   assert.equal(count('plan'), plans + 1);
   console.log('Desk passed. Squeeze, straight translation, trigger drag, 15 cm miss, 12 cm drop and one confirmed plan.');
 
@@ -120,20 +80,20 @@ async function exercise(page: Page, url: string) {
   await finger(.06);
   await finger(.010);
   assert.equal(count('launch'), 0, 'hovering must not launch');
-  await shot('hover');
+  await shot(page, 'hover');
   await finger(.002);
-  await wait('Touch should launch', () => latest?.phase === 'flying');
+  await wait('Touch should launch', () => game.latest?.phase === 'flying');
   assert.equal(count('launch'), 1);
   console.log('Hand tracking passed. Full menu, pinch in free space, 10 mm hover, 2 mm press and one launch.');
 
   await xr.mode('controller');
-  await wait('No pilot commands', () => !!lastFlight);
-  const generation = latest!.aircraft[0].generation;
+  await wait('No pilot commands', () => !!game.last('flight'));
+  const generation = game.latest!.aircraft[0].generation;
   const fresh = async () => {
-    const before = lastFlight;
-    await wait('No fresh pilot commands', () => lastFlight !== before);
-    assert.equal(lastFlight!.generation, generation, 'aircraft reset during the cockpit gestures');
-    return lastFlight!.command;
+    const before = game.last('flight');
+    await wait('No fresh pilot commands', () => game.last('flight') !== before);
+    assert.equal(game.last('flight')!.generation, generation, 'aircraft reset during the cockpit gestures');
+    return game.last('flight')!.command;
   };
   const stick = await xr.target('grip/stick');
   reach('grip/stick', stick, 'right');
@@ -157,7 +117,7 @@ async function exercise(page: Page, url: string) {
     else {
       assert.ok(roll > .5 && pitch > .35, `Expected right and back, saw ${roll}, ${pitch}`);
       assert.ok((await xr.target('grip/stick')).x > stick.x + .02, 'the rendered stick should tilt right');
-      await shot('deflection');
+      await shot(page, 'deflection');
     }
     await xr.button('right', 'squeeze', false);
     const neutral = await fresh();
@@ -182,34 +142,4 @@ async function exercise(page: Page, url: string) {
   assert.deepEqual(errors, []);
 }
 
-// Use IWSDK's dev emulator (CockpitInput rejects estimated poses on native devices).
-// No managed window, saved profile or production room server.
-process.env.IWSDK_DEV_OPEN = 'false';
-process.env.IWSDK_DEV_AI_MODE = 'agent';
-const server = await createServer({
-  configFile: false, logLevel: 'error',
-  plugins: [iwsdkDev({ https: false })],
-  server: { host: '127.0.0.1', port: Number(process.env.FLIGHT_DEV_PORT) || 8218, strictPort: true, open: false },
-  resolve: { dedupe: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide'] },
-  optimizeDeps: { exclude: ['@babylonjs/havok'], esbuildOptions: { target: 'esnext' } },
-});
-try {
-  attachFlightServer(server.httpServer!);
-  await server.listen();
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  try {
-    const page = await browser.newPage({ viewport: { width: 900, height: 800 }, deviceScaleFactor: .5 });
-    page.setDefaultTimeout(30000);
-    // Bound stalled XR frame callbacks as well as Playwright locators.
-    const watchdog = setTimeout(() => void page.close(), 150_000);
-    try {
-      await exercise(page, server.resolvedUrls!.local[0] + '?practice&desk');
-    } finally {
-      clearTimeout(watchdog);
-    }
-  } finally {
-    await browser.close();
-  }
-} finally {
-  await server.close();
-}
+await run((page, url) => exercise(page, url + '&desk'));

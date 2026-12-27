@@ -8,8 +8,8 @@ export const offset = (p: Point, x: number, y: number, z: number) => ({ x: p.x +
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** Drive the same IWER commands as the CLI. Read back the poses WebXR delivered to the app. */
-export async function enterVR(page: Page) {
-  await page.locator('#enter-vr-lobby').click();
+export async function enterVR(page: Page, entry = '#enter-vr-lobby') {
+  await page.locator(entry).click();
   await page.waitForFunction(() => !!Reflect.get(window, 'IWER_DEVICE')?.activeSession);
   const command = <T = unknown>(method: string, params: Record<string, unknown> = {}) =>
     page.evaluate(({ method, params }) => {

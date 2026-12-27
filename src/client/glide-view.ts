@@ -8,9 +8,10 @@ import { clamp } from '../shared/flight-math.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
 import type { GlidePose, StrikeSnapshot } from '../shared/strike.ts';
 import { glideFlight } from '../shared/weapons.ts';
-import { glideScreenSize } from '../scene-assets/control-panel.scene-asset.ts';
-import { pictureTarget } from './picture-target.ts';
+import { glideScreenSize } from '../scene-assets/glide-console.scene-asset.ts';
+import { drawPicture, pictureTarget } from './picture-target.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
+import { ViewCheck } from './view-check.ts';
 
 const bombShape = new IcosahedronGeometry(1, 0).scale(0.36, 0.24, 1.05);
 const bombPaint = new PaintMaterial({ color: 0xe3a0ff, emissive: 0x4a2a58 });
@@ -39,13 +40,6 @@ function sightTexture() {
   ink.strokeStyle = '#d3fff8';
   ink.lineWidth = 2.5;
   ink.stroke();
-  ink.font = 'bold 22px system-ui';
-  ink.textAlign = 'center';
-  ink.lineWidth = 4;
-  ink.strokeStyle = '#07151e';
-  ink.strokeText('GLIDE', 256, 184);
-  ink.fillStyle = '#d3fff8';
-  ink.fillText('GLIDE', 256, 184);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   return texture;
@@ -92,7 +86,7 @@ class GlideTrack {
   }
 }
 
-/** Interpolated world models, the ride transition and the gunner's offscreen video pass. */
+/** Interpolated world models, the ride transition and the picture on the gunner's console. */
 export class GlideView {
   private readonly world: World;
   private readonly tracks: ReadonlyMap<string, GlideTrack>;
@@ -138,12 +132,16 @@ export class GlideView {
       }
     `,
   }));
+  private readonly inView = new ViewCheck();
   private nextMonitor = 0;
-  private monitorId?: number;
+  /** Whether the picture is of what the screen should show now. */
+  private pictured = false;
+  private warmed = false;
   private switchAt = 0;
   private revealAt = -Infinity;
   private pending = false;
   private ride?: GlideTrack;
+  private readonly ahead = new Vector3();
 
   constructor(world: World) {
     this.world = world;
@@ -154,8 +152,10 @@ export class GlideView {
     this.rideOverlay.frustumCulled = false;
     this.rideOverlay.visible = false;
     this.monitor.name = 'Glide monitor display';
-    this.monitor.position.z = 0.002;
   }
+
+  /** Whether the viewer is in the bomb's view rather than their seat. */
+  get riding() { return this.ride !== undefined; }
 
   receive(strike: StrikeSnapshot | undefined, tick: number, now: number) {
     for (const [aircraftId, track] of this.tracks) {
@@ -193,38 +193,34 @@ export class GlideView {
     this.pending = false;
     this.revealAt = -Infinity;
     this.rideOverlay.visible = false;
-    this.monitorId = undefined;
+    this.pictured = false;
     this.monitor.material.uniforms.live.value = 0;
   }
 
-  /** In VR the monitor has one squared, mono view. Save the main render state around the offscreen pass. */
-  updateMonitor(flight: GlidePose | undefined, now: number, cockpit: Object3D) {
-    this.monitor.material.uniforms.live.value = flight && flight.id === this.monitorId ? 1 : 0;
-    if (!flight || now < this.nextMonitor) return;
+  /**
+   * Draws the picture on the console's screen, 30 times a second at most and only while the screen is in view: from the bomb
+   * while one flies, and along the guns from `eye` while one is armed, which is the line it will leave on. `hidden` is what
+   * the picture leaves out. The first call for a seat draws one picture early, so its shaders are built before the gunner
+   * first throws the lever.
+   */
+  updateMonitor(now: number, flight: GlidePose | undefined, armed: boolean, eye: Vector3, direction: Vector3, hidden: readonly Object3D[]) {
+    const live = this.monitor.material.uniforms.live;
+    const wanted = Boolean(flight) || armed;
+    if (!wanted) this.pictured = false;
+    live.value = this.pictured ? 1 : 0;
+    if (this.warmed && (!wanted || now < this.nextMonitor || !this.inView.sees(this.world.camera, this.monitor, glideScreenSize * 0.75))) return;
+    this.warmed = true;
     this.nextMonitor = now + monitorPeriod;
-    const track = this.tracks.get(flight.aircraftId)!;
-    this.camera.position.copy(track.eye);
-    this.camera.quaternion.copy(track.mesh.quaternion);
-    const { renderer, scene } = this.world;
-    const previous = renderer.getRenderTarget();
-    const face = renderer.getActiveCubeFace();
-    const level = renderer.getActiveMipmapLevel();
-    const xr = renderer.xr.enabled;
-    const shadows = renderer.shadowMap.autoUpdate;
-    const visible = cockpit.visible;
-    try {
-      cockpit.visible = false;
-      renderer.xr.enabled = false;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.setRenderTarget(this.target);
-      renderer.render(scene, this.camera);
-      this.monitorId = flight.id;
-      this.monitor.material.uniforms.live.value = 1;
-    } finally {
-      renderer.setRenderTarget(previous, face, level);
-      renderer.shadowMap.autoUpdate = shadows;
-      renderer.xr.enabled = xr;
-      cockpit.visible = visible;
+    const track = flight && this.tracks.get(flight.aircraftId);
+    if (track) {
+      this.camera.position.copy(track.eye);
+      this.camera.quaternion.copy(track.mesh.quaternion);
+    } else {
+      this.camera.position.copy(eye);
+      this.camera.lookAt(this.ahead.copy(eye).add(direction));
     }
+    drawPicture(this.world, this.target, this.camera, hidden);
+    this.pictured = wanted;
+    live.value = wanted ? 1 : 0;
   }
 }

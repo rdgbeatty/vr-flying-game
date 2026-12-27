@@ -19,6 +19,7 @@
     "test": "node --disable-warning=ExperimentalWarning --experimental-strip-types --test \"tests/*.test.ts\"",
     "test:browser": "node --experimental-strip-types tests/browser.ts",
     "test:gestures": "node --experimental-strip-types tests/gestures.ts",
+    "test:gestures:gunner": "node --experimental-strip-types tests/gunner-gestures.ts",
     "mission-runs": "node --experimental-strip-types scripts/mission-runs.ts",
     "quest:probe": "node --experimental-strip-types scripts/quest-probe/run.ts",
     "bake:coast": "node --disable-warning=ExperimentalWarning --experimental-strip-types scripts/bake-coast.ts"

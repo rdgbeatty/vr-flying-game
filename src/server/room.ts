@@ -61,7 +61,7 @@ interface Player {
   laser?: { ray: LaserRay; expires: number };
   /** A gunner's held Seeker, pointing along its ray, from their latest aim. */
   seeker?: { ray: LaserRay; expires: number };
-  /** Whether the gunner's latest aim held the glide stick, which selects the glide bomb while it is held. */
+  /** Whether the gunner's latest aim said the glide bomb is armed at its console, which selects it meanwhile (ADR 85). */
   glideStick?: boolean;
 }
 
@@ -857,7 +857,7 @@ export class Room {
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         player.laser = message.laser && aircraft.config.crewMounts?.laser ? { ray: message.laser, expires: now + INPUT_TIMEOUT_MS } : undefined;
         player.seeker = message.seeker && aircraft.config.crewMounts?.seeker ? { ray: message.seeker, expires: now + INPUT_TIMEOUT_MS } : undefined;
-        // Taking the glide stick selects the glide bomb, and putting it back returns to the turret. A desktop gunner
+        // Arming the glide bomb selects it, and making it safe returns to the turret. A desktop gunner
         // never sends it, so their G cycling is untouched.
         const crewMounts = aircraft.config.crewMounts;
         const stick = Boolean(message.stick && crewMounts?.glide);

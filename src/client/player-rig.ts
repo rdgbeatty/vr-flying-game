@@ -37,6 +37,7 @@ export class PlayerRig {
   private readonly yaw = new Quaternion();
   private readonly inverseSeat = new Quaternion();
   private readonly recenterOffset = new Vector3();
+  private readonly seatOffset = new Vector3();
   private readonly temp = new Vector3();
   private readonly direction = new Vector3();
   private readonly desktopRotation = new Euler(0, 0, 0, 'YXZ');
@@ -145,12 +146,14 @@ export class PlayerRig {
         this.recenterPending = false;
       }
     }
-    this.temp.copy(this.recenterOffset);
-    if (!ridingGlide) this.temp.y += this.settings.value.seatHeight;
+    // The controls stay where they are in the seat while the view rides a bomb, which has no seat height.
+    this.seatOffset.copy(this.recenterOffset);
+    this.seatOffset.y += this.settings.value.seatHeight;
+    this.temp.copy(ridingGlide ? this.recenterOffset : this.seatOffset);
     this.world.player.position.copy(this.temp).applyQuaternion(this.orientation).add(this.position);
     this.world.player.quaternion.copy(this.orientation).multiply(this.rigYaw);
     if (active && frame && reference && !this.recenterPending) {
-      input.xr(this.world, frame, reference, this.temp, this.rigYaw, dt, mount);
+      input.xr(this.world, frame, reference, this.seatOffset, this.rigYaw, dt, mount);
     } else if (active) input.resetTransient();
   }
 

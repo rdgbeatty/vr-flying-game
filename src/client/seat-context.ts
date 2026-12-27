@@ -30,7 +30,7 @@ export interface SeatCapabilities {
   readonly rotaryPilot: boolean;
   /** The observer seat of an aircraft with crew weapons. */
   readonly gunner: boolean;
-  /** A gunner who has the glide stick, at a station with a glide bomb. As with every tool, Arcade needs it bought. */
+  /** A gunner who has the glide bomb, at a station that carries it. As with every tool, Arcade needs it bought. */
   readonly glideAvailable: boolean;
   /**
    * A gunner choosing between two built-in guns, the Portside and Lantern's turret and Burst cannon. In VR only they

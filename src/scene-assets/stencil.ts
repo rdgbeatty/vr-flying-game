@@ -1,8 +1,8 @@
 import type { Group, Material } from '@iwsdk/core';
 import { box } from './geometry.ts';
 
-// Raised stencil letters for the gunner's handheld tools ([ADR 63](../../docs/adr/63-gunner-tools.md)), so each tool
-// names itself instead of needing a help card.
+// Raised stencil letters for the gunner's handheld tools ([ADR 63](../../docs/adr/63-gunner-tools.md)) and fittings
+// ([ADR 85](../../docs/adr/85-gunner-stations.md)), so each names itself instead of needing a help card.
 
 type Stroke = readonly [x1: number, y1: number, x2: number, y2: number];
 /** Stencil strokes for each letter in a unit box, x across and y up. */
@@ -16,6 +16,10 @@ const letters: Record<string, readonly Stroke[]> = {
   G: [[0, 1, 1, 1], [0, 0, 0, 1], [0, 0, 1, 0], [1, 0, 1, 0.5], [0.5, 0.5, 1, 0.5]],
   I: [[0.5, 0, 0.5, 1], [0.15, 1, 0.85, 1], [0.15, 0, 0.85, 0]],
   D: [[0, 0, 0, 1], [0, 1, 0.65, 1], [0.65, 1, 1, 0.7], [1, 0.7, 1, 0.3], [1, 0.3, 0.65, 0], [0.65, 0, 0, 0]],
+  C: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0, 1, 0]],
+  F: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.5, 0.8, 0.5]],
+  M: [[0, 0, 0, 1], [0, 1, 0.5, 0.45], [0.5, 0.45, 1, 1], [1, 0, 1, 1]],
+  N: [[0, 0, 0, 1], [0, 1, 1, 0], [1, 0, 1, 1]],
 };
 
 /**

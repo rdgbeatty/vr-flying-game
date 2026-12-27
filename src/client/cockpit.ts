@@ -196,7 +196,6 @@ export class CockpitView {
   lineUpHovered = false;
   /** The crew screen, mounted in the screen console of each seat's panel. */
   screen?: Object3D;
-  glideMonitor?: Object3D;
   /** The moving map's face, mounted on the map unit of seats whose consoles carry one. */
   mapScreen?: Object3D;
   /** Lights the map's MODE button while the map is north-up. */
@@ -369,8 +368,15 @@ export class CockpitView {
       if (left.held === 'Lid Handle') this.left.position.copy(input.lid.handle);
       if (right.held === 'Lid Handle') this.right.position.copy(input.lid.handle);
     }
+    if (input.bomb) {
+      const { handle, grip } = input.bomb;
+      if (left.held === 'Arm Lever') this.left.position.copy(handle);
+      else if (left.held === 'Glide Stick') this.left.position.copy(grip);
+      if (right.held === 'Arm Lever') this.right.position.copy(handle);
+      else if (right.held === 'Glide Stick') this.right.position.copy(grip);
+    }
     // A hand on a level bar closes over it; any other grip is upright.
-    const overBar = (held: string | null) => Number(held === 'Throttle' || held === 'Scope Handle' || held === 'Lid Handle');
+    const overBar = (held: string | null) => Number(held === 'Throttle' || held === 'Scope Handle' || held === 'Lid Handle' || held === 'Arm Lever');
     this.left.geometry = this.gloveShapes.left[overBar(left.held)];
     this.right.geometry = this.gloveShapes.right[overBar(right.held)];
     pointGlove(this.left, -1);
@@ -472,10 +478,6 @@ export class CockpitView {
     if (this.mapScreen) {
       this.mapScreen.removeFromParent();
       panel.mapMount?.add(this.mapScreen);
-    }
-    if (this.glideMonitor) {
-      this.glideMonitor.removeFromParent();
-      panel.glideMount?.add(this.glideMonitor);
     }
     this.root.add(panel.root);
     this.placeSwitches();

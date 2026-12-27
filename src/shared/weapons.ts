@@ -172,15 +172,12 @@ export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): Pilo
 
 // Gunner stations carry up to four weapon slots and cycle through them in mount order on desktop. Handheld tools are
 // picked up rather than cycled (ADR 63): the laser designator and the Seeker are live while the gunner holds them, and
-// in VR the glide bomb is selected while the gunner holds the glide stick.
+// in VR the glide bomb is selected while its console's lever is at ARM (ADR 85).
 
 export const crewWeapons = ['turret', 'glide', 'burst', 'laser', 'seeker'] as const;
 export type CrewWeapon = typeof crewWeapons[number];
 export const handheldTools = ['laser', 'seeker'] as const satisfies readonly CrewWeapon[];
 export type HandheldTool = typeof handheldTools[number];
-/** Everything a gunner takes from a clip: the pointed tools, and the glide stick, which selects the glide bomb. */
-export const gunnerTools = [...handheldTools, 'glide'] as const;
-export type GunnerTool = typeof gunnerTools[number];
 export const crewWeaponLabels: Record<CrewWeapon, string> = {
   turret: 'Turret', glide: 'Glide bomb', burst: 'Burst cannon', laser: 'Laser missile', seeker: 'Seeker',
 };

@@ -623,10 +623,7 @@ test('the crew screen gives gunners their turret comfort, the lesson and the sea
   assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['lobby', 'switch-seat']);
   const comfort = guest.page('comfort');
   assert.deepEqual(tiles(comfort).map(({ id }) => id),
-    ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach', 'glide-view']);
-  assert.equal(tile(comfort, 'glide-view')!.detail, 'Ride the bomb');
-  tile(comfort, 'glide-view')!.run!();
-  assert.equal(guest.settings.value.glideView, 'monitor');
+    ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach'], 'the glide bomb\'s view is a switch on its console (ADR 85)');
   assert.equal(tile(comfort, 'yoke-reach')!.detail, 'Standard');
   tile(comfort, 'yoke-reach')!.run!();
   assert.equal(guest.settings.value.yokeReach, 0.065);
@@ -701,7 +698,7 @@ test('one comfort row reaches the lobby, the crew screen and its scoped seats', 
   for (const row of comfortRows) {
     const shown = [comfortRowsFor(pilot), comfortRowsFor(turret), comfortRowsFor(rotor)].map((rows) => rows.includes(row));
     const expected = { any: [true, true, true], pilot: [true, false, true], wing: [true, false, false],
-      turret: [false, true, false], glide: [false, true, false], entry: [false, false, false] }[row.scope];
+      turret: [false, true, false], entry: [false, false, false] }[row.scope];
     assert.deepEqual(shown, expected, row.id);
   }
 });

@@ -3,7 +3,7 @@ import {
   ShaderMaterial, Vector2, Vector3, type World,
 } from '@iwsdk/core';
 import type { Station } from '../shared/aircraft.ts';
-import { pictureTarget } from './picture-target.ts';
+import { drawPicture, pictureTarget } from './picture-target.ts';
 import { clamp, radians } from '../shared/flight-math.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
@@ -11,6 +11,7 @@ import { scopeCentre, scopeGlass, zoomScale } from '../scene-assets/laser-scope.
 import type { ScopePlacement } from './cockpit-layout.ts';
 import { showTrigger } from './fire-trigger.ts';
 import type { GunTarget } from './gun-aim.ts';
+import { gestureTargets } from './gesture-targets.ts';
 import { handMaterial, type HandState } from './hand-state.ts';
 import { lampOff, lampReady, lampWaiting } from './hand-tool.ts';
 import { Haul, type ScopeControls } from './haul.ts';
@@ -182,6 +183,15 @@ export class LaserScope implements ScopeControls {
     mergeByMaterial(this.bar, (node) => node === this.handleMesh);
     mergeByMaterial(this.pointer, keep);
     mergeByMaterial(this.barrel);
+    if (import.meta.env?.DEV) {
+      gestureTargets(this.handleMesh, (add) => add('grip/scope-handle'));
+      gestureTargets(this.root, (add) => {
+        if (!this.haul.open) return;
+        const { root } = this, at = (part: Object3D) => root.worldToLocal(part.getWorldPosition(new Vector3()));
+        for (const side of ['left', 'right'] as const) add(`grip/scope-${side}`, at(this.gripMeshes[side]));
+        for (const key of ['zoom-in', 'zoom-out'] as const) add(`trigger/${key}`, at(this.keys[key].cap));
+      });
+    }
   }
 
   /** Folds the scope away and hides it: a seat without one, or a view from outside the cabin. */
@@ -332,9 +342,8 @@ export class LaserScope implements ScopeControls {
 
   /**
    * Draws the glass from the lens, 30 times a second at most and only while the glass is in view. `hidden` is what the
-   * lens must not see: the gunner's own aircraft, cockpit, beam and sight. The main render state is saved around the
-   * pass, as the glide monitor's is. The first call for a seat draws one wide picture early, so the shaders it needs
-   * are built before the gunner first pulls the scope down.
+   * lens must not see: the gunner's own aircraft, cockpit, beam and sight. The first call for a seat draws one wide
+   * picture early, so the shaders it needs are built before the gunner first pulls the scope down.
    */
   drawPicture(now: number, hidden: readonly Object3D[], aircraft: Object3D) {
     if (!this.root.visible || this.pictureOff) return;
@@ -351,29 +360,8 @@ export class LaserScope implements ScopeControls {
       camera.up.copy(this.aim.up);
       camera.lookAt(this.start.copy(this.lens).add(this.aim.direction));
     } else camera.quaternion.copy(aircraft.quaternion);
-    const { renderer, scene } = this.world;
-    const previous = renderer.getRenderTarget();
-    const face = renderer.getActiveCubeFace();
-    const level = renderer.getActiveMipmapLevel();
-    const xr = renderer.xr.enabled;
-    const shadows = renderer.shadowMap.autoUpdate;
-    let shown = 0;
-    for (let i = 0; i < hidden.length; i++) if (hidden[i].visible) {
-      shown |= 1 << i;
-      hidden[i].visible = false;
-    }
-    try {
-      renderer.xr.enabled = false;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.setRenderTarget(this.target);
-      renderer.render(scene, camera);
-      if (open) this.glass.material.uniforms.live.value = 1;
-    } finally {
-      renderer.setRenderTarget(previous, face, level);
-      renderer.shadowMap.autoUpdate = shadows;
-      renderer.xr.enabled = xr;
-      for (let i = 0; i < hidden.length; i++) if (shown & 1 << i) hidden[i].visible = true;
-    }
+    drawPicture(this.world, this.target, camera, hidden);
+    if (open) this.glass.material.uniforms.live.value = 1;
   }
 
   private seatPoint(cockpit: Object3D, part: Object3D, out: Vector3) {

@@ -51,11 +51,11 @@ export class Haul {
     this.goal = out ? 1 : 0;
   }
 
-  /** Stows the fitting at once, for a new seat or a new aircraft. */
-  reset() {
-    this.send(false);
-    this.travel = 0;
-    this.open = false;
+  /** Stows the fitting at once, for a new seat or a new aircraft, or puts it `out`. */
+  reset(out = false) {
+    this.send(out);
+    this.travel = out ? 1 : 0;
+    this.open = out;
   }
 
   /** Moves the fitting, and says when it has just locked out or been put away. */
@@ -81,6 +81,14 @@ export interface Fitting {
   along(hand: Vector3): number;
   /** Whether a pull of its trigger launches now. */
   readonly ready: boolean;
+}
+
+/** What the gunner's hands work on the glide bomb console. Its haul is the ARM lever's. */
+export interface GlideControls extends Fitting {
+  /** The grip of the stick, which leans with the steering. */
+  readonly grip: Vector3;
+  /** The RIDE and SCREEN switch. */
+  readonly rideSwitch: Vector3;
 }
 
 /** What the gunner's hands work on the laser scope. */

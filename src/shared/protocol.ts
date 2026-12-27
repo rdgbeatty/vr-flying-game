@@ -123,8 +123,9 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
    * A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. `view` is the server tick,
    * possibly fractional, of the aircraft pose the client was showing, so guns fire along the line the player saw.
    * `laser` is the beam of the designator a gunner holds, and `seeker` the pointing ray of their Seeker
-   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). `stick` says a VR gunner holds the glide stick, which selects the
-   * glide bomb until they put it back. A gunner holds one tool at a time.
+   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). `stick` says a VR gunner has the glide bomb
+   * armed at its console, which selects it until they make it safe ([ADR 85](../../docs/adr/85-gunner-stations.md)). A gunner
+   * has one of them out at a time.
    */
   { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose; view?: number } |
   { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose;
