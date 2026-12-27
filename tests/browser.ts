@@ -111,13 +111,14 @@ function trace(page: Page) {
     atTick: (tick: number) => history.get(tick) };
 }
 
+// Time limits use the steady clock. Under WSL the wall clock can jump forward by seconds, which cuts a limit short.
 async function until<T>(description: string, sample: () => T | undefined | false, ms = 8000): Promise<T> {
-  const expires = Date.now() + ms;
+  const expires = performance.now() + ms;
   do {
     const value = sample();
     if (value) return value;
     await delay(25);
-  } while (Date.now() < expires);
+  } while (performance.now() < expires);
   assert.fail(description);
 }
 
@@ -426,8 +427,8 @@ async function missionScenarios() {
     let steered = false;
     let commandSent = false;
     const untilTick = bTrace.latest()!.tick + 330;
-    const deadline = Date.now() + 12_000;
-    while (bTrace.latest()!.tick < untilTick && Date.now() < deadline) {
+    const deadline = performance.now() + 12_000;
+    while (bTrace.latest()!.tick < untilTick && performance.now() < deadline) {
       const glide = bTrace.latest()?.strike?.glides?.[0];
       if (!glide) {
         if (commandSent) break;
@@ -728,8 +729,8 @@ async function missionScenarios() {
   const [toughX, , toughZ] = rotorTargets[3].position;
   const toughBody = maps[mission('rotor-strike').map].terrain.heightAt(toughX, toughZ) + 1.5;
   await b.keyboard.down('Space');
-  const turretBy = Date.now() + 30_000;
-  while ((bTrace.latest()?.strike?.targets[3].health ?? 0) > 0 && Date.now() < turretBy) {
+  const turretBy = performance.now() + 30_000;
+  while ((bTrace.latest()?.strike?.targets[3].health ?? 0) > 0 && performance.now() < turretBy) {
     await pointGunner(rotorTargets[3].position, toughBody);
     await delay(150);
   }
