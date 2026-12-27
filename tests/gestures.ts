@@ -128,9 +128,11 @@ async function exercise(page: Page, url: string) {
 
   await xr.mode('controller');
   await wait('No pilot commands', () => !!lastFlight);
+  const generation = latest!.aircraft[0].generation;
   const fresh = async () => {
     const before = lastFlight;
     await wait('No fresh pilot commands', () => lastFlight !== before);
+    assert.equal(lastFlight!.generation, generation, 'aircraft reset during the cockpit gestures');
     return lastFlight!.command;
   };
   const stick = await xr.target('grip/stick');
@@ -147,11 +149,13 @@ async function exercise(page: Page, url: string) {
     const start = offset(stick, 0, 0, gap);
     await xr.grip('right', start);
     await xr.button('right', 'squeeze', true);
-    await xr.grip('right', offset(start, .09, 0, -.07));
+    // Move inside the radius after the miss. On a hit pull up, since a dive
+    // from the low range approach can reset the plane during the throttle test.
+    await xr.grip('right', offset(start, .09, 0, gap === .18 ? -.07 : .07));
     const { roll, pitch } = await fresh();
     if (gap === .18) assert.ok(!roll && !pitch, 'squeezing outside and moving inside must not take the stick');
     else {
-      assert.ok(roll > .5 && pitch < -.35, `Expected right and forward, saw ${roll}, ${pitch}`);
+      assert.ok(roll > .5 && pitch > .35, `Expected right and back, saw ${roll}, ${pitch}`);
       assert.ok((await xr.target('grip/stick')).x > stick.x + .02, 'the rendered stick should tilt right');
       await shot('deflection');
     }

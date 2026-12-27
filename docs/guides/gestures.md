@@ -20,7 +20,7 @@ The [controller's pointing ray](https://iwsdk.dev/concepts/xr-input/) is the lin
 | `ray/bay-1` to `ray/sign-1` | Point, hold trigger, turn, release. Check `carried/bulwark` moves during the drag. A miss cancels. A drop changes both briefing choices once. |
 | `touch/launch` | With hand tracking, the desk opens the full menu. Approach the tile with the index tip from in front. A pinch in free space and a 10 mm hover leave the room in briefing. At 2 mm it launches once. |
 | `trigger/assist` | Trigger with the controller grip 9 cm above the switch should miss. At 8 cm it should send one ASSIST request. |
-| `grip/stick` | Squeezing 18 cm away and moving closer should miss. Squeeze 16 cm away, move right and forward, check the stick and the outgoing roll and pitch. Release to centre. |
+| `grip/stick` | Squeezing 18 cm away and moving closer should miss. Squeeze 16 cm away, move right and back, check the stick and the outgoing roll and pitch. Release to centre. |
 | `grip/throttle` | Squeeze with the left hand, move 8 cm, release and move the hand back. The rendered lever and commanded power should stay where released. |
 
 The desk currently starts a drag when the pointing direction changes by about 6.3° while the trigger is down. A straight translation alone doesn't start one. A drop tests the **ray's** distance to a sign's centre (under 13.5 cm), independent of where the miniature is drawn. The regression tries 15 cm and 12 cm. Update these expectations when the interaction design changes.
