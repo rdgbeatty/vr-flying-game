@@ -6,9 +6,10 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). It maps the modules and
 
 ## Commands
 
+- Check `node -v` first. A non-interactive shell can pick up the system Node, which fails with `bad option: --experimental-strip-types`. Run `source ~/.nvm/nvm.sh && nvm use` in the same command as the npm script to get the version in `.nvmrc`.
 - `npm run typecheck`: run before testing. Type errors can stop IWSDK systems without a console error.
 - `npm test`: Node tests, including client lobby and seat logic in `tests/client.test.ts`.
-- For reach, grabs, touch or controller changes, run `npm run test:gestures` after typecheck. It starts and stops its own IWSDK emulator. [Gesture testing](docs/guides/gestures.md) covers named targets and how to add a case. Check a miss and a hit, the held state and the effect of release. Say which input you tested. A pointing ray can hit beyond arm's reach.
+- For reach, grabs, touch or controller changes, run `npm run test:gestures` after typecheck. It starts and stops its own browser emulator without a physical headset. See the [quick start](docs/guides/gestures.md#agent-quick-start), [example for adding tests](docs/guides/gestures.md#add-a-case) and [troubleshooting](docs/guides/gestures.md#troubleshooting). Check a miss and a hit, the held state and the effect of release. Say which input you tested. A pointing ray can hit beyond arm's reach.
 - `npm run build`, then `npm run preview:test` and `npm run test:browser` in a second terminal: the two-browser regression. Run its seven `--scenario` parts two or three at a time, with `missions` on its own: software rendering starves its timed flying. Stop the server afterwards.
 - `npm run quest:probe` runs a controlled shader test on an authorized headset over USB. Start with the [Quest GPU test runbook](docs/guides/quest-probe.md#agent-quick-start). The runner manages its own server and physical target. Use `-- --smoke` for a headset-free check.
 - `npm run dev` or `npx @iwsdk/cli dev up`: the IWSDK dev server with its managed browser and IWER emulator. Do not run plain `vite`. For managed browser commands, wait for `npx @iwsdk/cli dev status` to report `browserCommandReady: true`. Do not switch the managed window between headed and headless without announcing it.

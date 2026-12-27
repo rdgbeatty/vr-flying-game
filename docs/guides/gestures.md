@@ -1,15 +1,29 @@
 # Testing reach and gestures
 
-Run these from the repository root with the [browser dependencies](development.md#browser-tests-on-wsl) installed. Close any IWSDK dev session in this checkout first. The gesture test uses its own local server on port 8218, Chromium and an in-memory room. It needs no USB device, profile or production connection.
+**No physical headset is required.** Both the automated test and the interactive examples below run in Chromium. Leave the Quest switched off. They need no USB, ADB, headset pairing or credentials. The separate [Quest GPU probe](quest-probe.md) measures hardware performance.
+
+## Agent quick start
+
+From the repository root, use [Node 22.12+ on the 22 line and npm 11](../../README.md#run-locally-on-desktop). On a fresh Linux or WSL checkout, install the dependencies and browser once in the same environment that will run the test. Agent shells often skip the nvm setup in `.bashrc`, so select the version in `.nvmrc` first. Repeat that line in each new shell.
+
+```bash
+source ~/.nvm/nvm.sh && nvm use
+ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci
+npx playwright install chromium
+```
+
+For the automated run, use a checkout with no other IWSDK dev session running. The runner starts and stops its own IWSDK server on loopback port 8218, in-memory room and headless Chromium with software rendering. Skip the build, preview server and managed browser setup. If your environment sets `VITE_FLIGHT_SOCKET_URL`, prefix the test command with `VITE_FLIGHT_SOCKET_URL=` to keep the room local.
 
 ```bash
 npm run typecheck
 npm run test:gestures
-# Optional reach check and runtime screenshots
+# Alternative with a reach limit and runtime screenshots
 REACH_CM=65 SHOTS=.tmp/gestures npm run test:gestures
 ```
 
 The test enters an immersive session (XR) on a Quest 3 simulated by [IWER, IWSDK's browser emulator](https://iwsdk.dev/guides/02-testing-experience.html). It checks the session status, waits for seated calibration, then drives the same input devices the game reads. Set `FLIGHT_DEV_PORT` to use a different port. `SHOTS` saves the carried aircraft, hovering fingertip and deflected stick.
+
+A passing run exits with code 0 and prints `Desk passed`, `Hand tracking passed` and `Cockpit passed`. The screenshots are `carry.png`, `hover.png` and `deflection.png`. Use different directories for before and after runs. Allow about 90 seconds on WSL. Run this suite explicitly. Neither `npm test` nor `npm run test:browser` runs it.
 
 ## What to test
 
@@ -26,6 +40,10 @@ The [controller's pointing ray](https://iwsdk.dev/concepts/xr-input/) is the lin
 The desk currently starts a drag when the pointing direction changes by about 6.3° while the trigger is down. A straight translation alone doesn't start one. A drop tests the **ray's** distance to a sign's centre (under 13.5 cm), independent of where the miniature is drawn. The regression tries 15 cm and 12 cm. Update these expectations when the interaction design changes.
 
 **Read the reach report separately from the hit test.** Distances use a fixed seated head and assumed shoulders 18 cm to either side and 20 cm below the eyes. `REACH_CM` checks the tested fingertip, switch and lever centres against the corresponding shoulder. It leaves ray targets unrestricted. The dimensions are a repeatable comparison for layout changes. They do not model arm articulation, obstructions, tracking quality or individual comfort. Keep the [physical headset checks](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
+
+### What is not covered yet
+
+The suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The powered nose's `grip/aim`, `grip/yoke-left` and `grip/yoke-right` have named targets but no case. The laser scope's handle, grips and zoom keys, the Seeker lid and the tool clips have neither. [Register a target](#make-a-new-control-discoverable) before testing those. Other seats, helicopters and a mirrored stick are also untested here.
 
 ### Seated baseline, 27 December 2026
 
@@ -62,7 +80,17 @@ Confirm the session is active, visible and emulated, with `hand-tracking` enable
 
 ### Try a controller grab
 
-In a fresh session, launch a local game as pilot, open Diagnostics and enter VR. Check `xr status` first. With the default head at (0, 1.6, 0) and the stick on the right, the following moves the controller near the stick, squeezes, moves 9 cm right and releases. Check roll increases and then returns to zero. For a different seat, get the current `grip/stick` point from `xr list-targets`. Use the automated test for precise distances because `set-transform` places the ray origin.
+Reload to get a fresh session, then start a game as pilot of the Trainer and enter VR.
+
+```bash
+npx @iwsdk/cli browser reload
+npx @iwsdk/cli browser interact --input-json '{"steps":[{"action":"click","locator":{"role":"button","name":"Start game"}}]}'
+npx @iwsdk/cli browser interact --input-json '{"steps":[{"action":"click","locator":{"role":"button","name":"Launch"}}]}'
+npx @iwsdk/cli browser interact --input-json '{"steps":[{"action":"click","locator":{"role":"button","name":"Enter VR"}}]}'
+npx @iwsdk/cli xr status
+```
+
+If a click cannot find its button, the page is still loading. Check `browser snapshot` and try again. With the default head at (0, 1.6, 0) and the stick on the right, the following moves the controller near the stick, squeezes, moves 9 cm right and releases. For a different seat, get the current `grip/stick` point from `xr list-targets`. Use the automated test for precise distances because `set-transform` places the ray origin.
 
 ```bash
 npx @iwsdk/cli xr set-input-mode --input-json '{"mode":"controller"}'
@@ -70,17 +98,100 @@ npx @iwsdk/cli xr list-targets
 npx @iwsdk/cli xr set-transform --input-json '{"device":"controller-right","position":{"x":0.25,"y":1.18,"z":-0.53}}'
 npx @iwsdk/cli xr set-gamepad-state --input-json '{"device":"controller-right","buttons":[{"index":1,"value":1}]}'
 npx @iwsdk/cli xr animate-to --input-json '{"device":"controller-right","position":{"x":0.34,"y":1.18,"z":-0.53},"duration":0.4}'
+npx @iwsdk/cli xr list-targets
 npx @iwsdk/cli browser screenshot
 npx @iwsdk/cli xr set-gamepad-state --input-json '{"device":"controller-right","buttons":[{"index":1,"value":0}]}'
+npx @iwsdk/cli xr list-targets
 ```
 
-For a desk drag, use `xr look-at` with the position of a `ray/bay-*` target, hold button 0 (trigger), aim at a sign, check the `carried/` entry and release button 0. Verify the briefing changes. The automated scenario starts on `?practice&desk` for this purpose.
+`grip/stick` should move from x 0.25 to about 0.305 while held and return to 0.25 after release. The attitude indicator in the screenshot should show a bank. The desktop **Diagnostics** numbers do not appear in VR screenshots, so use the automated test to check commanded roll and pitch. The aircraft keeps flying between commands. Reload if it crashes.
+
+### Try a desk drag
+
+The desk only loads with `?desk` in the URL, and `browser interact` cannot open a URL. Stop the server and start it again with `--allow-browser-automation`.
+
+```bash
+IWSDK_GPU=swiftshader npx @iwsdk/cli dev up --ai-mode agent --foreground --allow-browser-automation
+```
+
+Save this as `.tmp/open-desk.mjs`. Git ignores that directory, and the script must be inside the checkout.
+
+```js
+export default async ({ frame }) => {
+  await frame.goto(new URL('/?practice&desk', frame.url()).href);
+  await frame.locator('#lobby.dispatch').waitFor();
+};
+```
+
+Run it with `npx @iwsdk/cli browser run .tmp/open-desk.mjs`, then click Enter VR as above. The controller only needs to turn. Take each position from `xr list-targets`.
+
+1. Put `controller-right` at (0.14, 1.4, -0.1) with `xr set-transform`.
+2. Use `xr look-at` on `ray/slip-0`, then press and release button 0 (trigger) to host a game.
+3. Look at `ray/bay-1` and press button 0. Look at `ray/brief` and check that `carried/bulwark` is listed.
+4. Look at `ray/sign-1`. Check that `carried/bulwark` has moved, then release button 0.
+5. Check that `carried/bulwark` is gone. A screenshot should show the Bulwark on the ramp and **Free play range** selected in red.
 
 ## Add a case
 
-1. Find the target again after changing seat, menu, handedness or recentering. Positions are in metres from the XR origin, +X right, +Y up, −Z forward. For a new part, register a reader with [`gestureTargets`](../../src/client/gesture-targets.ts) inside an `import.meta.env.DEV` guard. Supply the actual control object or its local hit point. For a touch surface also supply its outward normal.
-2. Use [`tests/xr.ts`](../../tests/xr.ts) in [the scenario](../../tests/gestures.ts). `xr.grip` compensates for the controller profile's offset and checks the delivered WebXR pose to 1 mm. `xr.hand` runs hand sequences without stepping or leaning toward unreachable targets. Use `anchor: 'index-tip'` for touch and `anchor: 'grasp'` with `pinch` for a pinch. Use `xr.button` for a controller squeeze or trigger.
-3. Check a miss, contact, movement while held, and release. Observe fresh commands, server snapshots or changes to the rendered parts. Record which hand, the distances and the result. For a visual claim keep a runtime screenshot.
+Start in [`exercise()` in tests/gestures.ts](../../tests/gestures.ts). It runs one continuous trip from the practice desk to the Bulwark pilot seat. Insert desk checks before `xr.mode('hand')`, menu checks before pressing Launch, and cockpit checks after `fresh` is defined. Restore any menu, hand, held button or setting the next check depends on. Use a fresh page and a separate setup for a different starting seat or mission.
+
+### Example — press Mission and return
+
+Insert this block immediately before `const launch = await xr.target('touch/launch')`. It checks that the game shows the place picker, that Done returns to the briefing, and that navigation leaves the plan alone.
+
+```ts
+const plansBefore = count('plan');
+await xr.hand('left', [{ target: 'touch/mission', press: { depth: .008, hold: .18 } }]);
+await xr.target('touch/place-islands');
+await xr.hand('left', [{ target: 'touch/done', press: { depth: .008, hold: .18 } }]);
+await xr.target('touch/launch');
+assert.equal(count('plan'), plansBefore);
+```
+
+Run typecheck and the gesture suite again. A successful input command tells you the emulator moved. The target lookups and message count are what verify the game responded.
+
+### Choose the input and evidence
+
+| Helper | How to use it |
+| --- | --- |
+| `xr.list()`, `xr.target(name)` | List live positions or get one by name. A missing target reports the available names. Query again after recentering or changing menu, seat or handedness. |
+| `xr.aim(side, point)`, `xr.button(side, 'trigger', down)` | Turn the beam. Aim before pressing, keep the trigger down through the move, then release. Check `carried/` movement and the server's plan. |
+| `xr.grip(side, point)`, `xr.button(side, 'squeeze', down)` | Move the controller grip. The helper compensates for the ray offset and checks the delivered pose to 1 mm. Start with the button released. Test a fresh squeeze just outside and just inside the grab radius. |
+| `xr.hand(side, steps)`, `xr.pose(side, 'index-tip')` | Use `press` for a complete poke. To test a boundary use `anchor: 'index-tip'` with `offset: { normal: gap }`. Use `anchor: 'grasp'` with `pinch` for a pinch. Head and body stay fixed. |
+| `reach(name, point, side)` | Include a direct control in the optional reach check. Omitting the side only prints distances. |
+| `fresh()`, `count(type)`, `latest`, `wait(label, predicate)` | Read a new pilot command, count outgoing requests, inspect the latest server snapshot, or wait for a response. Record a count before a gesture and check its change to catch double activations. |
+
+The [driver](../../tests/xr.ts) uses metres from the XR origin. Positive X points right, positive Y up and negative Z forward. Use `offset(point, dx, dy, dz)` for a displacement. Use a panel's normal for distance from a tilted surface. The [menu](../../src/client/immersive-menu.ts) arms a fingertip in front of the tile, over 25 mm and under 300 mm away. Start at 60 mm, stop short at 10 mm, press to 2 mm, withdraw past 25 mm and try again. Holding contact should produce only one press.
+
+For a grab, check what happens when squeezing outside and moving inside, then release and grab again inside. Measure the rendered part **while held**, then move the released hand away. Check whether the part returns or stays in place as designed. The [cockpit input code](../../src/client/input.ts) defines each radius. Check both the command and the visible part so an animation alone cannot pass the test.
+
+### Make a new control discoverable
+
+Register a reader once when constructing the view. For a handle whose origin is the grip centre, follow [the cockpit](../../src/client/cockpit.ts).
+
+```ts
+import { gestureTargets } from './gesture-targets.ts'; // from src/client/
+
+// Inside the constructor, after creating the handle
+if (import.meta.env.DEV) gestureTargets(handle, add => add('grip/example'));
+```
+
+Use a unique name, the actual rendered node and its local hit point. For an offset touch surface pass `add('touch/example', localPoint, outwardNormal)`. The [resolver](../../src/client/gesture-targets.ts) visits visible nodes and transforms local points and directions on demand. Skip disabled controls in the reader. The [desk](../../src/client/lobby/dispatch/targets.ts) and menu already expose their hit boxes and actionable tiles. Registration only lets agents locate a part. The game's input code still determines what happens.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| `bad option: --experimental-strip-types` | The shell is using the system Node. Run `source ~/.nvm/nvm.sh && nvm use` in the same command as the npm script. |
+| Chromium missing, shared library error or WebGL failure | Install Chromium in the same OS as Node and follow [the WSL notes](development.md#browser-tests-on-wsl). The automated runner already uses SwiftShader. |
+| Busy port or blocked socket | Set `FLIGHT_DEV_PORT=8219` for a port conflict. A sandbox denying local sockets needs permission to start the loopback test server. Connecting a headset won't help. |
+| Empty target list or hand is not live | For the managed CLI, check `dev status` and `xr status` in that order. Enter VR through the game and select hand mode. Confirm the correct screen and visible session. The automated runner checks its own session directly. |
+| Desk disappears after switching to hands | Expected today. The fallback opens the full menu. Test the desk with controllers and the tiles with fingertips. |
+| Button or touch ignored | Release first, let XR frames pass, then approach again. Use `await xr.frames()` for frame sampling and `wait` for server responses. A pinch and a poke use different inputs. |
+| Aircraft reset or unexpected power change | `fresh()` checks the aircraft generation. The range starts low. A sustained forward stick push can crash the plane and restore starting power during the next test. Keep the climb in the existing case or isolate the maneuver. |
+| Timeout or page closed | Run without other software-rendered tests competing for the CPU. The runner closes the page after 150 seconds. Inspect the last passing stage and the screenshots that were written. |
+
+In the handoff record the command, input type and side, target name, miss and hit distances, behavior during movement and release, and any remaining headset checks. Include a runtime screenshot for visible changes.
 
 ## Why other tests can pass
 
