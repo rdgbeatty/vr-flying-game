@@ -1,5 +1,8 @@
 import { Readout } from './readout.ts';
-import { CircleGeometry, Group, Mesh, Quaternion, Shape, ShapeGeometry, type ShaderMaterial } from '@iwsdk/core';
+import {
+  CanvasTexture, CircleGeometry, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, Quaternion, Shape, ShapeGeometry,
+  SRGBColorSpace, type ShaderMaterial,
+} from '@iwsdk/core';
 import { printMaterial } from '../look/print-material.ts';
 import { addInstrumentBezel } from '../scene-assets/cockpit.scene-asset.ts';
 import { clamp, KNOTS_PER_MPS } from '../shared/flight-math.ts';
@@ -7,7 +10,8 @@ import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { serviceStatus } from './flight-text.ts';
 import { GlareshieldStatus } from './glareshield.ts';
-import { fitText, font, ink, surface, text } from './panel-surface.ts';
+import { Lettering } from './lettering.ts';
+import { font, ink, surface, text } from './panel-surface.ts';
 
 const faceSize = 384;
 const faceDiameter = 0.245;
@@ -39,8 +43,8 @@ function dial(name: string, x: number) {
 }
 
 /** A dial's canvas under glass, in the aircraft's choice of black or cream. */
-function printedDial(rasterScale = 1) {
-  const { context, texture, mesh } = surface(faceSize, faceSize, faceDiameter, faceDiameter, true, rasterScale);
+function printedDial() {
+  const { context, texture, mesh } = surface(faceSize, faceSize, faceDiameter, faceDiameter, true);
   mesh.material.dispose();
   return { context, texture, mesh: new Mesh(mesh.geometry, printMaterial('dial', { map: texture })) };
 }
@@ -136,76 +140,90 @@ class NeedleDial {
   }
 }
 
+// The horizon's card, in the dial's pixels. Beyond it the sky, the earth and the line between them carry on.
+const cardWidth = 200, cardHeight = 512, pixelsPerRadian = 455;
+
+/** The sky, the earth and the pitch ladder, painted once. The dial's shader turns and slides them. */
+function horizonCard() {
+  const { context: ctx, texture, mesh } = surface(cardWidth, cardHeight, 1, 1);
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  texture.generateMipmaps = true;
+  texture.minFilter = LinearMipmapLinearFilter;
+  ctx.translate(cardWidth / 2, cardHeight / 2);
+  ctx.fillStyle = '#276d8b';
+  ctx.fillRect(-cardWidth, -cardHeight, cardWidth * 2, cardHeight);
+  ctx.fillStyle = '#754a37';
+  ctx.fillRect(-cardWidth, 0, cardWidth * 2, cardHeight);
+  ctx.fillStyle = ink;
+  ctx.fillRect(-cardWidth, -3, cardWidth * 2, 6);
+  for (const mark of [-30, -20, -10, 10, 20, 30]) {
+    const y = -mark * rad * pixelsPerRadian, width = Math.abs(mark) === 10 ? 54 : 38;
+    ctx.fillRect(-width, y - 2, width * 2, 4);
+    text(ctx, String(Math.abs(mark)), width + 25, y, 24);
+  }
+  return texture;
+}
+
+/** Everything on the attitude dial that stays still, with a hole for the horizon behind it. */
+function attitudeFace() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = faceSize;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#111a1e';
+  ctx.fillRect(0, 0, faceSize, faceSize);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.arc(192, 192, 154, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  for (const degrees of [-60, -30, -15, 0, 15, 30, 60]) scaleMark(ctx, degrees * rad, degrees % 30 === 0);
+  ctx.fillStyle = marker;
+  ctx.beginPath();
+  ctx.moveTo(192, 43);
+  ctx.lineTo(180, 61);
+  ctx.lineTo(204, 61);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#111a1e';
+  ctx.lineWidth = 11;
+  ctx.beginPath();
+  ctx.moveTo(84, 192);
+  ctx.lineTo(151, 192);
+  ctx.lineTo(151, 207);
+  ctx.moveTo(300, 192);
+  ctx.lineTo(233, 192);
+  ctx.lineTo(233, 207);
+  ctx.stroke();
+  ctx.strokeStyle = marker;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  ctx.fillRect(187, 187, 10, 10);
+  ctx.fillStyle = '#172023';
+  ctx.fillRect(149, 255, 86, 26);
+  text(ctx, 'HDG', 192, 269, 21, muted);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.generateMipmaps = false;
+  texture.minFilter = LinearFilter;
+  return texture;
+}
+
 class AttitudeDial {
   readonly group = dial('Attitude indicator', 0);
-  private readonly face = printedDial(2 / 3);
+  private readonly face = new Mesh(new CircleGeometry(faceDiameter / 2, 48), printMaterial('dial', { map: attitudeFace(), card: horizonCard() }));
   private readonly heading = new Readout(this.group, -0.077, 'Heading in degrees', true);
-  private pitch = Infinity;
-  private bank = Infinity;
 
   constructor() {
-    this.face.mesh.name = 'Artificial horizon';
-    this.face.mesh.position.z = 0.016;
-    this.group.add(this.face.mesh);
+    this.face.name = 'Artificial horizon';
+    this.face.position.z = 0.016;
+    this.group.add(this.face);
   }
 
   update(pitch: number, bank: number, heading: number, large: boolean) {
     this.heading.update(heading, large);
-    if (Math.abs(pitch - this.pitch) < 0.008 && Math.abs(bank - this.bank) < 0.008) return;
-    this.pitch = pitch;
-    this.bank = bank;
-    const ctx = this.face.context;
-    ctx.fillStyle = '#111a1e';
-    ctx.fillRect(0, 0, faceSize, faceSize);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(192, 192, 154, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.translate(192, 192);
-    ctx.rotate(bank);
-    const deflection = pitch * 455;
-    ctx.translate(0, deflection);
-    ctx.fillStyle = '#276d8b';
-    ctx.fillRect(-1000, -1500, 2000, 1500);
-    ctx.fillStyle = '#754a37';
-    ctx.fillRect(-1000, 0, 2000, 1500);
-    ctx.fillStyle = ink;
-    ctx.fillRect(-600, -3, 1200, 6);
-    for (const mark of [-30, -20, -10, 10, 20, 30]) {
-      const y = -mark * rad * 455;
-      if (Math.abs(y + deflection) > 154) continue;
-      const width = Math.abs(mark) === 10 ? 54 : 38;
-      ctx.fillRect(-width, y - 2, width * 2, 4);
-      text(ctx, String(Math.abs(mark)), width + 25, y, 24);
-    }
-    ctx.restore();
-
-    for (const degrees of [-60, -30, -15, 0, 15, 30, 60]) scaleMark(ctx, degrees * rad, degrees % 30 === 0);
-    ctx.fillStyle = marker;
-    ctx.beginPath();
-    ctx.moveTo(192, 43);
-    ctx.lineTo(180, 61);
-    ctx.lineTo(204, 61);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#111a1e';
-    ctx.lineWidth = 11;
-    ctx.beginPath();
-    ctx.moveTo(84, 192);
-    ctx.lineTo(151, 192);
-    ctx.lineTo(151, 207);
-    ctx.moveTo(300, 192);
-    ctx.lineTo(233, 192);
-    ctx.lineTo(233, 207);
-    ctx.stroke();
-    ctx.strokeStyle = marker;
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.fillRect(187, 187, 10, 10);
-    ctx.fillStyle = '#172023';
-    ctx.fillRect(149, 255, 86, 26);
-    text(ctx, 'HDG', 192, 269, 21, muted);
-    this.face.texture.needsUpdate = true;
+    // In card widths and heights, so the shader only turns, slides and scales the dial's own coordinates.
+    this.face.material.uniforms.uTurn.value.set(Math.cos(bank) * faceSize, Math.sin(bank) * faceSize, pitch * pixelsPerRadian);
   }
 }
 
@@ -216,7 +234,7 @@ export class InstrumentPanel {
   private readonly speed = new NeedleDial('Airspeed indicator', -0.323);
   private readonly attitude = new AttitudeDial();
   private readonly altitude = new NeedleDial('Altimeter', 0.323);
-  private readonly annunciator = surface(544, 84, 0.386, 0.054);
+  private readonly annunciator = new Lettering(544, 0.386, 80);
   readonly glareshield: GlareshieldStatus;
   private annunciation = '';
   private mode = '';
@@ -290,21 +308,19 @@ export class InstrumentPanel {
     if (content === this.annunciation && large === this.drawnLarge) return;
     this.annunciation = content;
     this.drawnLarge = large;
-    const { context, texture } = this.annunciator;
-    context.fillStyle = cue && warning ? '#ffbe78' : '#566461';
-    context.fillRect(0, 0, 544, 84);
-    context.fillStyle = !cue ? '#131f23' : warning ? '#5e2817' : '#164539';
-    context.fillRect(5, 5, 534, 74);
-    const size = large ? 47 : 39;
-    if (cue) fitText(context, cue, 272, 44, 510, size, 30, warning ? '#fff5e5' : '#bbffdc');
+    const { annunciator } = this, size = large ? 47 : 39;
+    annunciator.clear(76);
+    annunciator.box(0, 0, 544, 76, cue && warning ? '#ffbe78' : '#566461');
+    annunciator.box(5, 5, 534, 66, !cue ? '#131f23' : warning ? '#5e2817' : '#164539');
+    if (cue) annunciator.line(cue, 272, 40, 510, size, 30, warning ? '#fff5e5' : '#bbffdc');
     else {
-      text(context, mode, power ? 142 : 272, 44, size, '#d8e8dd');
+      annunciator.line(mode, power ? 142 : 272, 40, power ? 236 : 510, size, 30, '#d8e8dd');
       if (power) {
-        context.fillStyle = '#738b83';
-        context.fillRect(266, 22, 2, 40);
-        text(context, power, 401, 44, size);
+        annunciator.line(power, 401, 40, 250, size, 30, ink);
+        // Letters blend into the box drawn before them, so the divider comes last.
+        annunciator.box(266, 20, 2, 36, '#738b83');
       }
     }
-    texture.needsUpdate = true;
+    annunciator.show();
   }
 }

@@ -1,11 +1,14 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, LinearFilter, Mesh, MeshBasicMaterial, Sphere, SRGBColorSpace, Vector3,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, LinearFilter, Mesh, MeshBasicMaterial, Sphere, SpriteMaterial, SRGBColorSpace, Vector3,
 } from '@iwsdk/core';
 import { font } from './panel-surface.ts';
 
-// Letters are painted once at this size, white on black, near the size the displays show them.
-// A tile shows `body` pixels of a letter's row, so it stays inside the frame of a narrow sign.
-const em = 44, row = 60, body = 48, gap = 3, wide = 1024, high = 256;
+// Letters are painted once at this size, near the size the displays show them: the letter in red, and the letter with a
+// `border` around it in green. A tile shows `body` pixels of a letter's row, so it stays inside the frame of a narrow
+// sign. Outlined text stands on nothing and shows the whole row.
+const em = 44, row = 60, body = 48, border = 4, gap = border + 2, wide = 1024, high = 256;
+/** How solid an outline is. */
+const edgeStrength = 0.85;
 const usual = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ·∞%&/-–—.,:!?\'’()+';
 
 interface Letter { x: number; y: number; advance: number }
@@ -42,7 +45,11 @@ class Alphabet {
     if (this.y + row <= high) {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fff';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = border * 2;
+      ctx.strokeStyle = '#0f0';
+      ctx.strokeText(value, this.x, this.y + row / 2);
+      ctx.fillStyle = '#ff0';
       ctx.fillText(value, this.x, this.y + row / 2);
       this.x += Math.ceil(advance) + gap * 2;
       this.texture.needsUpdate = true;
@@ -61,6 +68,18 @@ function tint(shader: { vertexShader: string; fragmentShader: string }) {
     shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvInk = ink;\nvPaper = paper;');
   shader.fragmentShader = 'varying vec3 vInk;\nvarying vec3 vPaper;\n' + shader.fragmentShader.replace('#include <map_fragment>',
     'diffuseColor.rgb = sRGBTransferEOTF(vec4(mix(vPaper, vInk, texture2D(map, vMapUv).r), 1.)).rgb;');
+}
+
+/** For a sprite with a sign's geometry: outlined text over the world, with nothing behind it. */
+export function outlinedText() {
+  const material = new SpriteMaterial({ map: alphabet().texture, sizeAttenuation: false, toneMapped: false,
+    depthTest: false, depthWrite: false, transparent: true });
+  material.onBeforeCompile = (shader) => {
+    tint(shader);
+    shader.fragmentShader = shader.fragmentShader.replace(/diffuseColor\.rgb = .*;/,
+      'diffuseColor = vec4(sRGBTransferEOTF(vec4(vInk, 1.)).rgb, dot(texture2D(map, vMapUv).rg, vPaper.rg));');
+  };
+  return material;
 }
 
 const parsed = new Color();
@@ -122,19 +141,37 @@ export class Lettering {
     this.layer++;
   }
 
-  /** Centred text that fits `width`: it shrinks to `minimum` pixels before the letters are squeezed. */
-  line(value: string, x: number, y: number, width: number, size: number, minimum: number, color: string) {
+  /**
+   * Centred text that fits `width`: it shrinks to `minimum` pixels before the letters are squeezed. An `edge` colour
+   * outlines it, for a sprite of `outlinedText`.
+   */
+  line(value: string, x: number, y: number, width: number, size: number, minimum: number, color: string, edge = '') {
     const letters = alphabet();
     let natural = 0;
     for (const letter of value) natural += letters.find(letter).advance;
     const needed = natural * size / em;
     const fitted = needed > width ? Math.max(minimum, Math.floor(size * width / needed)) : size;
     const tall = fitted / em, across = Math.min(tall, width / Math.max(1, natural));
-    let left = x - natural * across / 2;
+    const left = x - natural * across / 2;
+    if (!edge) return this.letters(value, left, y, across, tall, color);
+    // An outlined sign has no paper. Its paper attribute picks the painted border, then the letter, instead.
+    this.paperTone.r = 0;
+    this.paperTone.g = edgeStrength;
+    this.letters(value, left, y, across, tall, edge, border + 1, row);
+    this.paperTone.r = 1;
+    this.paperTone.g = 0;
+    this.letters(value, left, y, across, tall, color, 0, row);
+  }
+
+  private letters(value: string, left: number, y: number, across: number, tall: number, color: string, around = 0, height = body) {
+    const letters = alphabet();
     displayTone(color, this.inkTone);
     for (const letter of value) {
       const { x: u, y: v, advance } = letters.find(letter);
-      if (letter !== ' ') this.tile(left, y - body * tall / 2, advance * across, body * tall, u, v + (row - body) / 2, advance, body);
+      if (letter !== ' ') {
+        this.tile(left - around * across, y - height * tall / 2, (advance + around * 2) * across, height * tall,
+          u - around, v + (row - height) / 2, advance + around * 2, height);
+      }
       left += advance * across;
     }
   }

@@ -1,4 +1,3 @@
-import { plateTest } from './plates.ts';
 import { frameTrace } from './trace.ts';
 import { flightView } from './view.ts';
 import { displayTest } from './displays.ts';
@@ -21,7 +20,6 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   const update = game.update.bind(game);
   // These orders replay a battle for the combat windows and hold still over Millbridge for the rest.
   const matrix = order.includes('combat') && (order.includes('both') || order.includes('moving-shadow') || order.includes('combat-fly'));
-  const plates = order.includes('combat-turn-label') ? plateTest(game) : undefined;
   const displays = order.includes('atlas') || order.includes('digits') ? displayTest(instruments, map) : undefined;
   const draw = instruments.update.bind(instruments);
   const mapUpdate = map.update.bind(map);
@@ -30,12 +28,9 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   let mode = 'warmup', index = -1, seconds = 0;
   const near: Mesh[] = [], far: Mesh[] = [];
   const bank = new Quaternion(), pose = new Quaternion();
-  const horizon = instruments['attitude']['face'].texture;
   const distances = terrain.distances;
   const medium = { ...distances, tile: 250, block: 550 };
   const coarse = { ...distances, tile: 0, block: 0 };
-  let horizonUploads = 0;
-  horizon.onUpdate = () => { horizonUploads++; };
   instruments.update = (flight, attitude, altitude, throttle, pilot, large, now, field) => {
     if (mode === 'no-instruments') return;
     // Exercise the real gauges without moving the camera or changing terrain coverage.
@@ -99,7 +94,6 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
       session.receive(reset);
     }
     view?.select(next);
-    plates?.select(next);
     trace?.select(next);
     displays?.select(next);
     mode = next;
@@ -129,6 +123,6 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
     const replayPeak = +replayMs.toFixed(1);
     replayMs = 0;
     return { index, seconds, mode, replayPeak, calls, triangles, uploads: map.uploads, redraws: map.draws, drawMs: map.drawMs,
-      ...view?.counters(), ...plates?.counters(), ...trace?.counters(), received, events, ...displays?.counters(), horizonUploads, levels: terrain.shown(), foveation: layer && Reflect.get(layer, 'fixedFoveation') };
+      ...view?.counters(), ...trace?.counters(), received, events, ...displays?.counters(), levels: terrain.shown(), foveation: layer && Reflect.get(layer, 'fixedFoveation') };
   };
 }

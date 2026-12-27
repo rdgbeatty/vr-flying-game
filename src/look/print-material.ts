@@ -1,4 +1,4 @@
-import { Color, DoubleSide, ShaderMaterial, type Texture } from '@iwsdk/core';
+import { Color, DoubleSide, ShaderMaterial, Vector3, type Texture } from '@iwsdk/core';
 import { lookGlsl, mediumPrecision } from './light.ts';
 
 // Printed faces in the cockpit: dials, needles, plates. The canvases draw every dial in the same dark colours, and this
@@ -9,19 +9,37 @@ export const dialPaper = { value: 0 };
 
 export type Print = 'dial' | 'plate' | 'needle' | 'hub';
 
-export function printMaterial(kind: Print, { map = null, color = 0xffffff }: { map?: Texture | null; color?: number } = {}) {
+interface PrintOptions {
+  map?: Texture | null;
+  color?: number;
+  /** An attitude dial's horizon, seen through the clear part of `map`. `uTurn` turns it by a bank and slides it by a pitch. */
+  card?: Texture;
+}
+
+export function printMaterial(kind: Print, { map = null, color = 0xffffff, card }: PrintOptions = {}) {
+  const picture = card?.image as { width: number; height: number } | undefined;
   return new ShaderMaterial({
     side: DoubleSide,
-    defines: { [kind.toUpperCase()]: 1 },
-    uniforms: { uMap: { value: map }, uInk: { value: new Color(color) }, uCream: dialPaper },
+    defines: { [kind.toUpperCase()]: 1, ...(picture ? { CARD: `vec2(${picture.width}.0, ${picture.height}.0)` } : {}) },
+    uniforms: { uMap: { value: map }, uInk: { value: new Color(color) }, uCream: dialPaper,
+      ...(card ? { uCard: { value: card }, uTurn: { value: new Vector3(1, 0, 0) } } : {}) },
     vertexShader: lookGlsl + /* glsl */`
 uniform highp float uCream;
 varying highp vec2 vPlace;
+#ifdef CARD
+uniform highp vec3 uTurn;
+varying highp vec2 vCard;
+#endif
 varying vec3 vLight;
 void main() {
   vec3 n = normalize(mat3(modelMatrix) * normal), v = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz);
   if (dot(n, v) < 0.0) n = -n;
   vPlace = uv;
+#ifdef CARD
+  // uTurn is the bank's cosine and sine in dial pixels, and how far the pitch has moved the horizon down.
+  highp vec2 at = uv - 0.5;
+  vCard = vec2(uTurn.x * at.x - uTurn.y * at.y, uTurn.y * at.x + uTurn.x * at.y + uTurn.z) / CARD + 0.5;
+#endif
 #if defined(NEEDLE) || defined(HUB)
   float lamp = 0.775;
 #else
@@ -36,9 +54,17 @@ uniform vec3 uInk;
 uniform highp float uCream;
 varying highp vec2 vPlace;
 varying vec3 vLight;
+#ifdef CARD
+uniform mediump sampler2D uCard;
+varying highp vec2 vCard;
+#endif
 void main() {
 #if defined(DIAL)
-  vec3 a = texture2D(uMap, vPlace).rgb;
+  vec4 face = texture2D(uMap, vPlace);
+#ifdef CARD
+  face.rgb = mix(texture2D(uCard, vCard).rgb, face.rgb, face.a);
+#endif
+  vec3 a = face.rgb;
   float level = dot(a, vec3(0.3, 0.6, 0.1)), most = max(a.r, max(a.g, a.b)), r = length(vPlace - 0.5) * 2.0;
   // The horizon's sky, earth and markers keep their own colours. Everything else is paper and ink.
   float colour = smoothstep(0.38, 0.60, (most - min(a.r, min(a.g, a.b))) / max(most, 0.001)) * smoothstep(0.03, 0.07, most);

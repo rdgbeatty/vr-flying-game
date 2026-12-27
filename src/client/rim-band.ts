@@ -1,5 +1,6 @@
 import { CanvasTexture, type Group, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from '@iwsdk/core';
 import { rimMargin, slotRim } from '../shared/missions/theater/valley-run.ts';
+import { sendPicture } from './pictures.ts';
 
 // The valley run's rim band on the head-up display (task 9.8): a vertical scale beside the waypoint cue with the canyon
 // rim across its middle, and a caret for the aircraft. Green below the rim, amber at the edge, red above. Redrawn only
@@ -74,6 +75,6 @@ export class RimBand {
     ctx.closePath();
     ctx.fill();
     ctx.fillText(labels[above + 2000] ??= `${above > 0 ? '+' : ''}${above}`, WIDTH / 2, HEIGHT - 9);
-    this.texture.needsUpdate = true;
+    sendPicture(this.texture);
   }
 }

@@ -4,12 +4,11 @@ export const ink = '#ecf2e7';
 export const font = 'system-ui, sans-serif';
 
 /** A canvas-backed face for an instrument or display, `physicalWidth` by `physicalHeight` metres. */
-export function surface(width: number, height: number, physicalWidth: number, physicalHeight: number, circular = false, rasterScale = 1) {
+export function surface(width: number, height: number, physicalWidth: number, physicalHeight: number, circular = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * rasterScale);
-  canvas.height = Math.round(height * rasterScale);
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext('2d', { alpha: false })!;
-  if (rasterScale !== 1) context.scale(rasterScale, rasterScale);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.generateMipmaps = false;

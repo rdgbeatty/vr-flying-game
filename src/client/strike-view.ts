@@ -30,6 +30,7 @@ import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './o
 import { lampReady, lampWaiting } from './hand-tool.ts';
 import { TheaterView, type UnitModel } from './theater-view.ts';
 import { distanceLabel, type MapWaypoint } from './map-model.ts';
+import { Lettering, outlinedText } from './lettering.ts';
 
 /** Enough target slots for the mission with the most targets. */
 const targetSlots = Math.max(...Object.values(missions).filter(m => m.objective !== 'scripted').map(({ targets }) => targets.length));
@@ -47,6 +48,7 @@ const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
 const cyan = 0x80eaff;
 /** Enemy fire at a friendly asset. */
+const labelEdge = '#14101c';
 const enemyRed = 0xff6c48;
 const noFlak: readonly FlakFlight[] = [];
 const waypointMagenta = 0xff7ae8;
@@ -56,27 +58,18 @@ const beamGeometry = new CylinderGeometry(2.2, 2.2, 1, 8, 1, true).translate(0, 
 const gateGeometry = new RingGeometry(28, 33, 40).rotateX(-Math.PI / 2);
 
 /** Two lines on a transparent canvas, outlined so they read against sky and ground (ADR 55). */
-class WaypointLabel {
-  private readonly canvas = document.createElement('canvas');
-  private readonly context: CanvasRenderingContext2D;
-  private readonly texture: CanvasTexture;
-  readonly sprite: Sprite;
+export class WaypointLabel {
+  private readonly sign = new Lettering(512, 1, 160);
+  readonly sprite = new Sprite(outlinedText());
   private label = '';
   private objective?: string;
   private distance = '';
 
   constructor() {
-    this.canvas.width = 512;
-    this.canvas.height = 128;
-    this.context = this.canvas.getContext('2d')!;
-    this.texture = new CanvasTexture(this.canvas);
-    this.texture.colorSpace = SRGBColorSpace;
-    this.sprite = new Sprite(new SpriteMaterial({ map: this.texture, sizeAttenuation: false, toneMapped: false,
-      depthTest: false, depthWrite: false, transparent: true }));
+    this.sprite.geometry = this.sign.mesh.geometry;
     this.sprite.name = 'Waypoint label';
     // A screen-sized sprite like the diamond, above it: waypoints sit near the horizon, just over the glare shield.
-    this.sprite.scale.set(0.26, 0.065, 1);
-    this.sprite.center.set(0.5, -0.3);
+    this.sprite.center.set(0.5, 0.3);
   }
 
   update(waypoint: MapWaypoint | undefined, x: number, z: number) {
@@ -87,26 +80,12 @@ class WaypointLabel {
     this.label = waypoint.label;
     this.objective = waypoint.objective;
     this.distance = distance;
-    this.sprite.scale.x = this.objective ? 0.32 : 0.26;
-    this.sprite.scale.y = this.objective ? 0.08 : 0.065;
-    const ctx = this.context;
-    ctx.clearRect(0, 0, 512, 128);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = 'rgba(20, 16, 28, 0.85)';
-    ctx.font = '700 44px system-ui, sans-serif';
-    const label = waypoint.label.toUpperCase();
-    ctx.strokeText(label, 256, 36, 496);
-    ctx.fillStyle = '#ff9bee';
-    ctx.fillText(label, 256, 36, 496);
-    ctx.font = '700 38px system-ui, sans-serif';
-    const detail = waypoint.objective ? `${waypoint.objective.toUpperCase()} · ${distance}` : distance;
-    ctx.strokeText(detail, 256, 92, 496);
-    ctx.fillStyle = '#f0efd9';
-    ctx.fillText(detail, 256, 92, 496);
-    this.texture.needsUpdate = true;
+    this.sprite.scale.setScalar(this.objective ? 0.32 : 0.26);
+    const { sign } = this;
+    sign.clear(128);
+    sign.line(waypoint.label.toUpperCase(), 256, 36, 496, 44, 44, '#ff9bee', labelEdge);
+    sign.line(waypoint.objective ? `${waypoint.objective.toUpperCase()} · ${distance}` : distance, 256, 92, 496, 38, 38, '#f0efd9', labelEdge);
+    sign.show();
   }
 }
 

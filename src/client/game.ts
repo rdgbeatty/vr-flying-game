@@ -36,6 +36,7 @@ import { SeekerView } from './seeker-view.ts';
 import { GlideStickView } from './glide-stick-view.ts';
 import { lookTime } from '../look/water.ts';
 import { MapScenery } from './map-scenery.ts';
+import { pictures } from './pictures.ts';
 import { CockpitLight } from './cockpit-light.ts';
 import { FlightPrep } from './flight-prep.ts';
 import { defaultShadows } from './headset-model.ts';
@@ -49,6 +50,7 @@ import type { Dispatch } from './lobby/dispatch/dispatch.ts';
 import { ImmersiveLobby } from './lobby/immersive-lobby.ts';
 import { PlayerRig } from './player-rig.ts';
 import { pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
+import { placeOnlyShown } from './scene-walk.ts';
 import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
 import { defaultLobbyOptions, isShadowEdge, savedCockpitSettings, savedKey, soundRows, Store } from './settings.ts';
@@ -83,6 +85,7 @@ export async function startGame(world: World, surface: HTMLElement) {
   ]);
   const cockpit = new CockpitView(world, shell, gunnerStations, nose, ball, yoke, panelParts);
   const scenery = new MapScenery(world, world.scene.getObjectByName('Island airfield'), outerIsland, hollowCoast);
+  placeOnlyShown(hollowCoast.parent!);
   const game = new FlightGame(world, surface, views, cockpit, range, new CrewFigure(crewmate), scenery,
     new LaserView(world, designator), new SeekerView(seeker), new GlideStickView(glideStick), new LaserScope(world, laserScope), light);
   world.registerSystem(class FlightSystem extends createSystem({}) {
@@ -737,6 +740,7 @@ class FlightGame {
     const work = this.xr.timing.work;
     const start = work.enabled ? performance.now() : 0;
     this.updateFrame(dt, now);
+    pictures.sent = false;
     if (work.enabled) work.cpuUpdate.add(performance.now() - start);
   }
 
@@ -892,8 +896,9 @@ class FlightGame {
     // In VR the map draws for a seat with a map screen while its face is in view; on desktop it is always in the panel
     // or the overlay (ADR 68).
     const faceInView = this.cockpit.mapShown && this.map.inView(this.world.camera);
+    // The displays below may send pictures of their own when they are due.
     this.map.update(now, craft.root.position.x, craft.root.position.z, craft.root.quaternion, faceInView || !immersive,
-      faceInView);
+      faceInView && now < this.refreshAt);
     if (!immersive) this.panel.cursor(!pilot && active && !this.localGlide && !glideRide, this.input.pointer);
     if (now >= this.refreshAt) {
       this.refreshAt = now + DISPLAY_MS;

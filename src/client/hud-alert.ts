@@ -1,6 +1,7 @@
 import type { Group } from '@iwsdk/core';
 import { enemyFieldGround, type HudAlertKind } from './flight-text.ts';
 import { fitText, surface } from './panel-surface.ts';
+import { sendPicture } from './pictures.ts';
 
 const WIDTH = 512;
 const HEIGHT = 136;
@@ -36,6 +37,6 @@ export class HudAlert {
     } else {
       fitText(context, 'STALL', WIDTH / 2, HEIGHT / 2 + 2, WIDTH - 40, 72, 36, '#fff5e5');
     }
-    texture.needsUpdate = true;
+    sendPicture(texture);
   }
 }

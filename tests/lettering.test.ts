@@ -4,12 +4,14 @@ import { Group, type BufferAttribute } from '@iwsdk/core';
 
 // Letters are 20 pixels wide at the painted size, except the narrow digit 1.
 const context = new Proxy({} as Record<string | symbol, unknown>, {
-  get: (target, key) => key === 'measureText' ? (value: string) => ({ width: value === '1' ? 10 : 20 }) : key in target ? target[key] : () => {},
+  get: (target, key) => key === 'measureText' ? (value: string) => ({ width: value === '1' ? 10 : 20 }) : key in target ? target[key] : () => ({ addColorStop() {} }),
   set: (target, key, value) => { target[key] = value; return true; },
 });
 Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } });
 const { Lettering } = await import('../src/client/lettering.ts');
 const { GlareshieldStatus } = await import('../src/client/glareshield.ts');
+const { InstrumentPanel } = await import('../src/client/instruments.ts');
+const { WaypointLabel } = await import('../src/client/strike-view.ts');
 
 function spread(sign: InstanceType<typeof Lettering>, from = 4) {
   const { geometry } = sign.mesh, { position } = geometry.attributes;
@@ -64,4 +66,45 @@ test('a sign holds the longest text the game shows, and drops what does not fit'
   sign.line('ABCDEFGHIJ', 256, 30, 480, 38, 28, '#ffffff');
   sign.show();
   assert.equal(sign.mesh.geometry.drawRange.count, 36);
+});
+
+test('flak warnings, hits and rolling never send a picture', () => {
+  const panel = new InstrumentPanel(new Group()), sign = panel['annunciator'], letters = sign.mesh.material.map!;
+  const { uMap, uCard, uTurn } = panel['attitude']['face'].material.uniforms;
+  const pictures = [letters, uMap.value, uCard.value], sent = pictures.map((picture) => picture.version);
+  const tiles = new Set<number>();
+  for (const cue of [{ text: 'FLAK REAR RIGHT', warning: true }, { text: 'HIT CONFIRMED', warning: false }, { text: 'LEAVING FLIGHT AREA', warning: true }]) {
+    panel.setCue(cue);
+    tiles.add(sign.mesh.geometry.drawRange.count / 6);
+  }
+  // Two boxes and the letters of each cue.
+  assert.deepEqual([...tiles], ['FLAKREARRIGHT', 'HITCONFIRMED', 'LEAVINGFLIGHTAREA'].map((cue) => cue.length + 2));
+  panel['attitude'].update(0.2, Math.PI / 2, 90, false);
+  assert.ok(Math.abs(uTurn.value.y - 384) < 1e-9 && Math.abs(uTurn.value.z - 91) < 1e-9, 'the shader turns the horizon');
+  assert.deepEqual(pictures.map((picture) => picture.version), sent);
+});
+
+test('the mode and the power stand on the face of the panel, not on the divider', () => {
+  const panel = new InstrumentPanel(new Group());
+  panel['mode'] = 'DIRECT';
+  panel['power'] = '46% PWR';
+  panel['drawAnnunciator']();
+  const { paper } = panel['annunciator'].mesh.geometry.attributes, tone = (tile: number) => paper.getX(tile * 4).toFixed(3);
+  const letters = 'DIRECT46%PWR'.length;
+  // The frame, the face, the letters and the divider.
+  for (let tile = 2; tile < 2 + letters; tile++) assert.equal(tone(tile), tone(1));
+  assert.notEqual(tone(2 + letters), tone(1));
+});
+
+test('the waypoint label changes its distance without sending a picture', () => {
+  const label = new WaypointLabel(), waypoint = { x: 0, z: 0, y: 0, label: 'Table bunkers', objective: 'Destroy' };
+  label.update(waypoint as Parameters<typeof label.update>[0], 3000, 0);
+  const { map } = label.sprite.material, sent = map!.version, uv = label.sprite.geometry.attributes.uv as BufferAttribute, first = uv.version;
+  for (let metres = 2990; metres > 100; metres -= 10) label.update(waypoint as Parameters<typeof label.update>[0], metres, 0);
+  assert.equal(map!.version, sent);
+  assert.ok(uv.version > first + 100);
+  // Every border is drawn before every letter, so no border covers its neighbour's letter.
+  const paper = label.sprite.geometry.attributes.paper, count = 'TABLEBUNKERS'.length;
+  const red = Array.from({ length: count * 2 }, (_, tile) => paper.getX(tile * 4));
+  assert.deepEqual(red, [...Array(count).fill(0), ...Array(count).fill(1)]);
 });

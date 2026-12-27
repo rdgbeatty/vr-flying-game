@@ -14,6 +14,8 @@
 
 The lower figure in the last column is one long stall in the first pass of each aircraft. Memory cleanup, below, explains it. A frame may take 13.9 ms, so graphics time is not the limit.
 
+These are the figures before [ADR 92](../adr/92-less-work-each-frame.md), which acts on them. The warning panel, the waypoint label and the horizon no longer send pictures, and hidden objects are no longer recalculated.
+
 ## Pictures painted and sent during flight
 
 The map, the artificial horizon, the waypoint label and the warning panel are canvases. Each change repaints one and sends the whole picture to the graphics chip.

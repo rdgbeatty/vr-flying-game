@@ -6,7 +6,7 @@
 
 **AI decision.** [`lettering.ts`](../../src/client/lettering.ts) paints each letter once into a picture that every sign shares. A sign is a set of tiles, and new text only changes the tiles, which is a few kilobytes. It extends the idea of [ADR 84](84-flight-readout-atlas.md) from digits to words, in proportional type. A letter outside the usual set is painted, and the picture sent again, the first time a sign needs it.
 
-The three glare-shield plates and the gunner's mission sign use it. Their layout, colours and type sizes stay the same, and each is still one draw call. Use it for any cockpit text that changes in flight. Canvases remain for the annunciator, the alerts, the map and the waypoint label.
+The three glare-shield plates and the gunner's mission sign use it. Their layout, colours and type sizes stay the same, and each is still one draw call. Use it for any cockpit text that changes in flight. [ADR 92](92-less-work-each-frame.md) added the annunciator and the waypoint label.
 
 **Result.** On a Quest 3 at 72 Hz, in the same recorded battle:
 
@@ -19,4 +19,4 @@ Level flight didn't change. One stall of 172 ms fell in the second pass. Stalls 
 
 A later run confirmed the other two gun aircraft. The Kestrel went from 67.8 to 71.6 fps in battle. The Bulwark reached 71.5, against 68.5 before the visual pass.
 
-**What remains.** The warning panel, the waypoint label, the horizon and the map still repaint whole pictures, and [they cause most of the late frames that are left](../quest-evidence/late-frames.md). The gunners' seats are not measured.
+**What remained.** The warning panel, the waypoint label, the horizon and the map still repainted whole pictures, and [they caused most of the late frames that were left](../quest-evidence/late-frames.md). [ADR 92](92-less-work-each-frame.md) fixes those. The gunners' seats are not measured.

@@ -150,9 +150,10 @@ export class CoastWoods {
   /** Shows the cells within reach of the eye, each at its own detail. Allocation-free. */
   update(eye: Vector3) {
     for (const stand of this.stands) {
-      const distance = away(stand, eye), { mesh } = stand;
-      mesh.visible = distance < far;
+      const squared = awaySquared(stand, eye), { mesh } = stand;
+      mesh.visible = squared < far * far;
       if (!mesh.visible) continue;
+      const distance = Math.sqrt(squared);
       mesh.geometry = stand.details[distance < middle ? 0 : distance < distant ? 1 : 2];
       mesh.geometry.instanceCount = standing(stand.shape, full - distance / far * thinning);
     }
@@ -166,7 +167,7 @@ export class CoastWoods {
     const { geometry } = this.near, place = geometry.getAttribute('place'), shape = geometry.getAttribute('shape');
     let count = 0;
     for (const stand of this.stands) {
-      if (away(stand, eye) > close) continue;
+      if (awaySquared(stand, eye) > close * close) continue;
       for (let i = 0; i < stand.place.length && count < closest; i += 4) {
         const dx = stand.place[i] - eye.x, dy = stand.place[i + 1] - eye.y, dz = stand.place[i + 2] - eye.z;
         if (dx * dx + dy * dy + dz * dz > close * close) continue;
@@ -183,11 +184,12 @@ export class CoastWoods {
   }
 }
 
-/** Metres from the eye to the nearest edge of a cell, counting height above its trees. */
-function away({ x, y, z }: Stand, eye: Vector3) {
+/** The square of the metres from the eye to the nearest edge of a cell, counting height above its trees. */
+function awaySquared({ x, y, z }: Stand, eye: Vector3) {
   const half = treeCell / 2;
   const dx = Math.max(0, Math.abs(eye.x - x) - half), dz = Math.max(0, Math.abs(eye.z - z) - half);
-  return Math.hypot(dx, dz, Math.max(0, Math.abs(eye.y - y) - 60));
+  const dy = Math.max(0, Math.abs(eye.y - y) - 60);
+  return dx * dx + dy * dy + dz * dz;
 }
 
 /** How many of a cell's trees have a number below `limit`. */

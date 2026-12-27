@@ -9,6 +9,7 @@ import { airMarkerHeight, type StrikeSnapshot } from '../shared/strike.ts';
 import type { StrikeView } from './strike-view.ts';
 import { crewWeaponLabels } from '../shared/weapons.ts';
 import { cueGold, cueReady } from './objective-views.ts';
+import { sendPicture } from './pictures.ts';
 
 const width = 384;
 const height = 216;
@@ -190,7 +191,7 @@ export class GunnerScope {
     ink.textAlign = 'right';
     ink.fillText(`${zoom}×`, width - 12, 25);
     ink.textAlign = 'left';
-    this.texture.needsUpdate = true;
+    sendPicture(this.texture);
   }
 
   /** Projects `this.point` (world space) into scope pixels in `px`/`py`. False when it is behind the lens. */

@@ -20,10 +20,9 @@ const { values } = parseArgs({ options: {
 } });
 const repeat = (...tests: string[]) => ['full', ...tests, 'full', ...tests.reverse(), 'full'];
 const suites: Record<string, string[]> = {
-  trace: repeat('combat', 'combat-label', 'combat-cue', 'combat-sound', 'combat-all', 'combat-fly'),
+  trace: repeat('combat', 'combat-map', 'combat-fly'),
   aircraft: repeat('moving-shadow', 'no-seat', 'combat'),
   look: repeat('moving-shadow', 'hard-shadow', 'no-shadow', 'no-woods', 'no-seat'),
-  plates: repeat('combat-turn', 'combat-turn-label', 'combat-turn-read'),
   matrix: repeat('both', 'both-scan', 'slot-scan', 'combat', 'combat-turn', 'combat-scan'),
   combined: repeat('delayed', 'frequent', 'both', 'digits', 'both-scan', 'digits-scan'),
   motion: repeat('turn', 'scan', 'scan-static', 'scan-foveated', 'batched', 'no-panel'),
@@ -179,7 +178,7 @@ async function main() {
       const matrix = selected?.includes('-balanced') || selected?.endsWith('-full');
       const profile = matrix ? { vrRefresh: Number(selected!.slice(0, 2)), vrResolution: selected!.endsWith('-full') ? 1 : 0.82 } : undefined;
       const modes = matrix ? suites.matrix : selected === 'reverse-displays' ? suites.displays.slice().reverse() : selected ? suites[selected] : standard;
-      const clip = matrix || fleet || selected === 'combat' || selected === 'plates' ? strikeClip(fleet?.[i]).map(frame => JSON.stringify(frame)) : undefined;
+      const clip = matrix || fleet || selected === 'combat' ? strikeClip(fleet?.[i]).map(frame => JSON.stringify(frame)) : undefined;
       check();
       const job = { ...workload(iterations), ...(coast ? { snapshot: pilot(fleet?.[i]), clip, profile, order: i && !suite ? modes.slice().reverse() : modes } : {}) };
       const beats: Heartbeat[] = [];

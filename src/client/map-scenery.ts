@@ -4,6 +4,7 @@ import { createSky, paintSky } from '../look/sky.ts';
 import { CoastWoods } from './coast-woods.ts';
 import { loadCoast, loadSkyPicture } from './look-files.ts';
 import { MapLoadingView } from './map-loading.ts';
+import { holdStill } from './scene-walk.ts';
 import { createHollowCoastTerrain, type TerrainView } from './terrain-view.ts';
 
 /** Hollow Coast has only light haze (ADR 87), so the far plane covers the expanded flight area. */
@@ -69,6 +70,7 @@ export class MapScenery {
     world.createTransformEntity(outer);
     world.createTransformEntity(coast);
     coast.add(this.woods.root);
+    for (const land of [outer, coast]) land.traverse(holdStill);
     const sky = createSky();
     world.createTransformEntity(sky);
     loadSkyPicture().then((picture) => paintSky(sky, picture))
@@ -82,6 +84,7 @@ export class MapScenery {
       this.terrain = createHollowCoastTerrain();
       this.terrain.root.visible = false;
       this.world.createTransformEntity(this.terrain.root);
+      holdStill(this.terrain.root);
     }
     if (map === 'hollow-coast' && this.files === 'no') {
       this.files = 'loading';

@@ -13,6 +13,7 @@ import { designatorLens } from '../scene-assets/designator.scene-asset.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { HandTool } from './hand-tool.ts';
 import { cueReady } from './objective-views.ts';
+import { sendPicture } from './pictures.ts';
 
 // The laser designator ([ADR 63](../../docs/adr/63-gunner-tools.md)) as both crew see it: a `HandTool` with a beam.
 // Held, its beam leaves the lens along the controller's pointing ray, and a dot with the range marks where it
@@ -141,7 +142,7 @@ export class RangeLabel {
     context.strokeText(labels[step], 6, 34);
     context.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
     context.fillText(labels[step], 6, 34);
-    this.texture.needsUpdate = true;
+    sendPicture(this.texture);
   }
 }
 
@@ -182,7 +183,7 @@ export class CountLabel {
     context.strokeText(text, 128, 34);
     context.fillStyle = '#ffdf99';
     context.fillText(text, 128, 34);
-    this.texture.needsUpdate = true;
+    sendPicture(this.texture);
   }
 }
 

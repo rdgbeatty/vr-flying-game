@@ -2,12 +2,12 @@ import { CanvasTexture, type World } from '@iwsdk/core';
 import type { startGame } from '../../src/client/game.ts';
 
 /**
- * Writes down what every frame did, so late frames can be compared with the rest, and holds one kind of work at a time.
+ * Writes down what every frame did, so late frames can be compared with the rest, and holds the map's pictures back in combat-map.
  * A frame is [interval, wait before the update, update, render, kilobytes of buffers, heap change in kilobytes, work…],
  * in tenths of a millisecond, where each work entry is an index into `names`.
  */
 export function frameTrace(world: World, game: Awaited<ReturnType<typeof startGame>>) {
-  const gl = world.renderer.getContext(), instruments = game['cockpit']['instruments'];
+  const gl = world.renderer.getContext(), map = game['map'];
   const names: string[] = [], seen = new Map<string, number>();
   let work: number[] = [], bytes = 0, frames: number[][] = [], last = 0, updateStart = 0, updateEnd = 0, heap = 0, mode = '';
   function note(name: string) {
@@ -19,13 +19,9 @@ export function frameTrace(world: World, game: Awaited<ReturnType<typeof startGa
     const original = Reflect.get(gl, name) as (...args: unknown[]) => unknown;
     Reflect.set(gl, name, (...args: unknown[]) => { before(args); return original.apply(gl, args); });
   }
-  const labels = new Map<unknown, string>([
-    [game['map']['canvas'], 'map'], [game['range']['waypointLabel']['canvas'], 'waypoint label'],
-    [instruments['annunciator'].context.canvas, 'annunciator'], [instruments['attitude']['face'].context.canvas, 'horizon'],
-  ]);
   for (const name of ['texImage2D', 'texSubImage2D']) wrap(name, (args) => {
     const source = args.at(-1);
-    note(source instanceof HTMLCanvasElement ? 'picture: ' + (labels.get(source) ?? source.width + 'x' + source.height) : 'other texture');
+    note(source instanceof HTMLCanvasElement ? 'picture: ' + (source === map.canvas ? 'map' : source.width + 'x' + source.height) : 'other texture');
   });
   for (const name of ['bufferData', 'bufferSubData']) wrap(name, (args) => {
     const data = args.find((arg) => ArrayBuffer.isView(arg)) as Uint8Array | undefined;
@@ -36,7 +32,6 @@ export function frameTrace(world: World, game: Awaited<ReturnType<typeof startGa
 
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...args) {
-    if (mode.endsWith('-sound') || mode.endsWith('-all')) return;
     note('sound');
     start.apply(this, args);
   };
@@ -49,15 +44,9 @@ export function frameTrace(world: World, game: Awaited<ReturnType<typeof startGa
   };
 
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(CanvasTexture.prototype), 'needsUpdate')!.set!;
-  function hold(texture: CanvasTexture, ...modes: string[]) {
-    Object.defineProperty(texture, 'needsUpdate', {
-      set(value) { if (!modes.some((held) => mode.endsWith(held))) setter.call(texture, value); },
-    });
-  }
-  hold(game['range']['waypointLabel']['texture'], '-label', '-all');
-  hold(instruments['annunciator'].texture, '-cue', '-all');
-  hold(instruments['attitude']['face'].texture, '-all');
-  hold(game['map']['texture'], '-all');
+  Object.defineProperty(map.texture, 'needsUpdate', {
+    set(value) { if (mode !== 'combat-map') setter.call(map.texture, value); },
+  });
 
   const update = game.update.bind(game);
   game.update = (dt) => { updateStart = performance.now(); update(dt); updateEnd = performance.now(); };

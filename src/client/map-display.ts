@@ -8,6 +8,7 @@ import {
   type MapContents, type Relief,
 } from './map-model.ts';
 import { ViewCheck } from './view-check.ts';
+import { pictures, sendPicture } from './pictures.ts';
 
 // The moving map (ADR 38): a canvas drawn a few times a second, shown on a console screen in the cockpit and as a
 // desktop overlay. The terrain is shaded once per map into its own canvas; each redraw only places that image and draws
@@ -256,9 +257,9 @@ export class MapDisplay {
 
   /**
    * Redraws when due, centred on the aircraft at `x`, `z` with the attitude `orientation`, unless nothing on the screen
-   * has changed. Returns true after a redraw. `upload` marks the texture for the cockpit screen, now or after the next
-   * redraw. With `draw` false, as while the cockpit face is out of view, it skips the redraw and redraws at once when
-   * called with `draw` again.
+   * has changed. Returns true after a redraw. `upload` lets a redraw go to the cockpit screen, in the first later update
+   * where no other picture was sent. With `draw` false, as while the cockpit face is out of view, it skips the redraw and
+   * redraws at once when called with `draw` again.
    */
   update(now: number, x: number, z: number, orientation: Quaternion, draw: boolean, upload: boolean) {
     if (!draw) {
@@ -266,11 +267,7 @@ export class MapDisplay {
       return false;
     }
     if (!this.chart || !this.contents) return false;
-    if (upload && this.uploadPending) {
-      this.uploadPending = false;
-      this.texture.needsUpdate = true;
-    }
-    if (now < this.drawAt) return false;
+    if (now < this.drawAt) return this.send(upload);
     this.drawAt = now + MAP_REDRAW_MS;
     const { x: qx, y: qy, z: qz, w: qw } = orientation;
     const heading = Math.atan2(-2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy));
@@ -283,7 +280,7 @@ export class MapDisplay {
     if (!this.dirty && keyX === this.drawnX && keyZ === this.drawnZ && keyHeading === this.drawnHeading &&
       this.contentsKey === this.drawnContents && flash === this.drawnFlash) {
       this.unchanged++;
-      return false;
+      return this.send(upload);
     }
     this.dirty = false;
     this.drawnX = keyX;
@@ -294,11 +291,19 @@ export class MapDisplay {
     this.drawnAt = now;
     const start = performance.now();
     this.draw(x, z, heading);
-    if (upload) this.texture.needsUpdate = true;
-    this.uploadPending = !upload;
+    this.uploadPending = true;
     const spent = performance.now() - start;
     this.drawMs = this.draws++ ? this.drawMs + (spent - this.drawMs) * 0.1 : spent;
     return true;
+  }
+
+  /** Sends the last redraw, once, in a frame with no other picture. It never repaints, so it returns false. */
+  private send(allowed: boolean) {
+    if (allowed && this.uploadPending && !pictures.sent) {
+      this.uploadPending = false;
+      sendPicture(this.texture);
+    }
+    return false;
   }
 
   private sx(x: number, z: number) {

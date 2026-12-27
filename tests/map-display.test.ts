@@ -22,6 +22,7 @@ Object.assign(globalThis, {
   ImageData: class {},
 });
 const { MapDisplay } = await import('../src/client/map-display.ts');
+const { pictures, sendPicture } = await import('../src/client/pictures.ts');
 
 function contents(alive = true, objective = 'Strike the battery'): MapContents {
   return {
@@ -34,6 +35,7 @@ function contents(alive = true, objective = 'Strike the battery'): MapContents {
 const level = new Quaternion();
 
 function display() {
+  pictures.sent = false;
   const map = new MapDisplay();
   map.setMap('island');
   map.receive(contents());
@@ -75,6 +77,21 @@ test('the map skips redraws while its face is out of view and catches up when it
   assert.equal(map.texture.version, version);
   assert.equal(map.update(820, 600, 0, level, true, true), false);
   assert.equal(map.texture.version, version + 1, 'the waiting redraw is uploaded');
+});
+
+test('the map goes to the screen in a frame of its own', () => {
+  const map = display(), { version } = map.texture, alert = new MapDisplay().texture;
+  assert.equal(map.update(0, 0, 0, level, true, true), true);
+  assert.equal(map.texture.version, version, 'not in the frame that paints it');
+  sendPicture(alert);
+  map.update(14, 0, 0, level, true, true);
+  assert.equal(map.texture.version, version, 'nor in a frame that sends an alert');
+  pictures.sent = false;
+  map.update(28, 0, 0, level, true, true);
+  assert.equal(map.texture.version, version + 1);
+  pictures.sent = false;
+  map.update(42, 0, 0, level, true, true);
+  assert.equal(map.texture.version, version + 1, 'and only once');
 });
 
 test('the map face is in view only inside the camera frustum', () => {

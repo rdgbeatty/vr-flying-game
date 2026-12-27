@@ -2,6 +2,7 @@ import { CanvasTexture, CylinderGeometry, Group, InputComponent, LinearFilter, M
   PlaneGeometry, RingGeometry, SRGBColorSpace, Vector3, type World } from '@iwsdk/core';
 import type { Archetype } from '../shared/aircraft.ts';
 import type { MenuTile, MenuView, TileSize } from './lobby/lobby-menu.ts';
+import { sendPicture } from './pictures.ts';
 
 /** A plain list entry, drawn as a full-width tile. */
 export interface MenuRow {
@@ -454,7 +455,7 @@ export class ImmersiveMenu {
     }
     for (const entry of this.placed) if (entry.page === this.page || entry.page < 0) this.drawTile(entry);
     this.drawFooter();
-    this.texture.needsUpdate = true;
+    sendPicture(this.texture);
   }
 
   private drawTile(entry: Placed) {

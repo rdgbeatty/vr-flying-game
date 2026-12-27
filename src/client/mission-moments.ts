@@ -5,6 +5,7 @@ import { mission } from '../shared/missions/catalog.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import { siteProgress, targetsLeft } from './map-model.ts';
 import { fitText } from './panel-surface.ts';
+import { sendPicture } from './pictures.ts';
 
 // Mission moments ([ADR 65](../../docs/adr/65-mission-pacing.md)): a young crewmate needs to feel progress. Each
 // objective kill gets a chime and a banner with the targets left, a site that falls gets a double chime, a banner and a
@@ -159,6 +160,6 @@ export class MomentBanner {
     const big = kind === 'site' || kind === 'complete';
     fitText(context, title, WIDTH / 2, detail ? 78 : HEIGHT / 2, WIDTH - 64, big ? 84 : 70, 44, palette.title);
     if (detail) fitText(context, detail, WIDTH / 2, 154, WIDTH - 64, 52, 34, palette.detail);
-    this.texture.needsUpdate = true;
+    sendPicture(this.texture);
   }
 }
