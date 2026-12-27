@@ -12,6 +12,10 @@ In the briefing hub, the host chooses the mission and aircraft; the guest can su
 
 Look down at the crew screen on the free hand's console and touch **Return to lobby** to release your seat and open the room lobby inside VR. From there, choose another seat, leave the room, or select **Exit VR**. Using the headset system menu to exit while flying keeps your seat.
 
+### If Enter VR fails
+
+Check for a permission prompt, then choose **Retry VR**. If the browser keeps refusing, save any work in other tabs, fully quit Quest Browser and reopen the game. On 26 December 2026 a Quest 3 reported VR support but rejected even a bare `immersive-vr` request with `NotSupportedError`. The browser log reported a runtime initialization failure. Restarting Quest Browser restored both the normal lobby and the dispatch desk on the same build.
+
 ### Record frame timing
 
 Before entering VR, choose **Balanced** (default), **Performance**, or **Full resolution** in **Controls and comfort**. Choose **72 Hz**, **90 Hz**, or the headset's default there as well. The browser uses its default if it cannot apply the requested rate. Changes take effect on the next VR entry.

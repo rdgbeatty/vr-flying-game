@@ -10,8 +10,8 @@ export interface ImmersiveModeEvents {
   ended(): void;
   /** The headset hid the page, for example for the system menu. */
   hidden(): void;
-  /** The browser finished checking VR support. */
-  checked(): void;
+  /** VR availability or the pending launch changed. */
+  entryChanged(): void;
 }
 
 /**
@@ -27,6 +27,7 @@ export class ImmersiveMode {
   private readonly model = headsetModel(navigator.userAgent);
   private checked = false;
   private launchBlocked = false;
+  private entry: 'idle' | 'starting' | 'failed' = 'idle';
   private runtime: HeadsetReport['runtime'] = 'webxr';
   private renderScale: number;
   private reportedRefresh: number | null = null;
@@ -95,7 +96,7 @@ export class ImmersiveMode {
       void navigator.xr.isSessionSupported('immersive-vr').then((supported) => { this.supported = supported; })
         .catch(() => {}).finally(() => {
           this.checked = true;
-          this.events.checked();
+          this.events.entryChanged();
         });
     } else {
       this.checked = true;
@@ -110,10 +111,12 @@ export class ImmersiveMode {
 
   toggle() {
     if (this.active) this.world.exitXR();
-    else if (this.supported && !this.launchBlocked) {
+    else if (this.supported && !this.launchBlocked && this.entry !== 'starting') {
       this.renderScale = this.settings.value.vrResolution;
       this.world.renderer.xr.setFramebufferScaleFactor(this.renderScale);
+      this.entry = 'starting';
       this.world.launchXR();
+      this.events.entryChanged();
     }
   }
 
@@ -123,15 +126,29 @@ export class ImmersiveMode {
   renderButtons(seated: boolean, blocked: boolean) {
     this.launchBlocked = blocked;
     const enter = element<HTMLButtonElement>('enter-vr');
-    enter.textContent = this.active ? 'Exit VR' : 'Enter VR';
-    enter.disabled = !this.supported || !seated || blocked;
-    element<HTMLButtonElement>('enter-vr-lobby').disabled = !this.supported || this.active;
-    element('vr-status').textContent = this.supported || !this.checked ? '' : window.isSecureContext ?
+    const lobby = element<HTMLButtonElement>('enter-vr-lobby');
+    const disabled = !this.supported || blocked || this.entry === 'starting';
+    const label = this.entry === 'starting' ? 'Starting VR…' : this.entry === 'failed' ? 'Retry VR' : 'Enter VR';
+    enter.textContent = this.active ? 'Exit VR' : label;
+    enter.disabled = disabled || !seated;
+    lobby.textContent = label;
+    lobby.disabled = disabled || this.active;
+    const failure = this.entry === 'failed'
+      ? 'VR could not start. Check site permissions and retry. If it keeps failing, fully quit the browser and reopen the game.'
+      : '';
+    element('vr-status-lobby').textContent = failure;
+    element('vr-status').textContent = this.supported || !this.checked ? failure : window.isSecureContext ?
       'Immersive VR is unavailable in this browser.' : 'A trusted HTTPS URL is required for VR on a headset.';
   }
 
   /** Samples frame timing. Returns a headset report about every 10 seconds when `report` is set. */
   sample(now: number, report: boolean, rttMs: number | null): HeadsetReport | undefined {
+    // IWSDK 1.1 logs request failures and returns void. On success sessionstart fires
+    // before the SDK clears sessionRequestPending, even for a slow permission prompt.
+    if (this.entry === 'starting' && !this.world.sessionRequestPending) {
+      this.entry = 'failed';
+      this.events.entryChanged();
+    }
     const refreshHz = this.active ? this.world.session?.frameRate ?? null : null;
     if (this.active && refreshHz !== this.reportedRefresh) {
       this.reportedRefresh = refreshHz;
@@ -151,6 +168,7 @@ export class ImmersiveMode {
   }
 
   private start() {
+    this.entry = 'idle';
     this.active = true;
     const session = this.world.renderer.xr.getSession();
     this.timing.reset(session?.frameRate ?? 72);

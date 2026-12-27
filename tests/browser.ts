@@ -1130,8 +1130,33 @@ async function dispatchVrScenario() {
     window.headset.installRuntime({ forceInstall: true });` });
   await page.goto(`${origin}/?practice&desk`);
   await deskShown(page);
-  await page.locator('#enter-vr, #enter-vr-lobby').locator('visible=true').first().click();
+  // A Quest can report VR support but fail to initialize the runtime on entry.
+  // Hold that first request open like a permission prompt, then reject it.
+  const enter = page.locator('#enter-vr-lobby');
+  const status = page.locator('#vr-status-lobby');
+  await page.evaluate(() => {
+    const xr = navigator.xr!;
+    const request = xr.requestSession;
+    xr.requestSession = () => new Promise<XRSession>((_, reject) => {
+      xr.requestSession = request;
+      Reflect.set(window, 'failEntry', () => reject(new DOMException('Session unavailable', 'NotSupportedError')));
+    });
+  });
+  await enter.click();
+  assert.equal(await enter.isDisabled(), true);
+  assert.equal(await enter.innerText(), 'Starting VR…');
+  await page.evaluate(() => Reflect.get(window, 'failEntry')());
+  await status.waitFor();
+  assert.match(await status.innerText(), /quit the browser/);
+  assert.equal(await enter.innerText(), 'Retry VR');
+  await page.locator('#desk-toggle').click();
+  await page.locator('#lobby:not(.dispatch)').waitFor();
+  assert.ok(await status.isVisible());
+  await page.locator('#desk-toggle').click();
+  await deskShown(page);
+  await enter.click();
   await page.waitForFunction(() => Boolean(Reflect.get(window, 'headset').activeSession));
+  await status.waitFor({ state: 'hidden' });
   await delay(1500);
   /** Points the right controller at a part and sets its buttons, letting frames pass so each state is seen. */
   const point = async (action: Action, trigger: number) => {
@@ -1199,6 +1224,7 @@ async function dispatchVrScenario() {
   await until('The key should launch', () => seen.latest()?.phase !== 'briefing');
   await page.evaluate(() => Reflect.get(window, 'headset').activeSession.end());
   await page.locator('#telemetry').waitFor();
+  assert.equal(await page.locator('#enter-vr').innerText(), 'Enter VR');
   await leave(page);
   await page.close();
   console.log('Dispatch desk in an emulated headset: host, carry a miniature, launch, leave VR');

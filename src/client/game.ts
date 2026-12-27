@@ -269,7 +269,7 @@ class FlightGame {
         this.mixer.setVisible(false);
         this.suspend();
       },
-      checked: () => this.render(),
+      entryChanged: () => this.render(),
     });
     const refresh = () => this.render();
     // Unscored Sandbox games are for automated tests and are only offered with `?practice` in the URL.

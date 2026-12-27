@@ -28,8 +28,9 @@
           <button id="lobby-back" type="button" hidden>◂ Back</button>
           <h1 id="title">Flight Sandbox</h1>
           <button id="desk-toggle" type="button" hidden>Dispatch desk</button>
-          <button id="enter-vr-lobby" type="button" disabled>Enter VR</button>
+          <button id="enter-vr-lobby" type="button" aria-describedby="vr-status-lobby" disabled>Enter VR</button>
         </div>
+        <p id="vr-status-lobby" role="status"></p>
         <p id="lobby-detail"></p>
         <div id="lobby-notes"></div>
         <form id="code-entry" hidden>
@@ -45,8 +46,9 @@
       <section id="flight-panel" hidden aria-label="Flight controls">
         <div class="row">
           <strong id="station"></strong>
-          <button id="enter-vr" type="button" disabled>Enter VR</button>
+          <button id="enter-vr" type="button" aria-describedby="vr-status" disabled>Enter VR</button>
         </div>
+        <p id="vr-status" role="status"></p>
         <div id="crew-actions" class="row" role="group" aria-label="Crew actions"></div>
         <div id="gunner-lesson" role="group" aria-labelledby="gunner-lesson-title" hidden>
           <div aria-live="polite">
@@ -74,7 +76,6 @@
             <button id="zoom" type="button" hidden>Scope 1×</button>
           </div>
         </div>
-        <p id="vr-status"></p>
         <details id="help">
           <summary>Controls and comfort</summary>
           <p id="control-guide"></p>
