@@ -21,4 +21,4 @@
 | Battle | 24, 36 | 3, 6 | 34, 20 | 4, 3 |
 | Battle while rolling and climbing | 30, 15 | 4, 15 | 43, 59 | 7, 0 |
 
-The Bulwark's rolling battle went from 69 to 72 fps. The game makes 37% fewer throwaway objects. **Memory cleanup still freezes a frame** as long and about as often as before. [Measurements](../quest-evidence/late-frames.md#after-the-fixes)
+The Bulwark's rolling battle went from 69 to 72 fps. The game makes 37% fewer throwaway objects. That didn't shorten the probe's memory-cleanup freeze, but the freeze belongs to the probe's development copy. In [the published build](../quest-evidence/late-frames.md#the-published-build) cleanups take 6 to 16 ms. [Measurements](../quest-evidence/late-frames.md#after-the-fixes)

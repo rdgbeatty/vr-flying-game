@@ -34,6 +34,8 @@ The map, the artificial horizon, the waypoint label and the warning panel are ca
 
 ## Memory cleanup
 
+**The published game doesn't have these stalls.** The probe runs a development copy, and they come from that. [The published build's cleanups](#the-published-build) take 6 to 16 ms. The rest of this section describes the probe.
+
 A browser trace of the Kestrel tied the long stalls to JavaScript memory cleanup.
 
 | Seconds into measuring | Cleanup | Frame |
@@ -71,12 +73,27 @@ Both versions ran the same morning in a dark room, with the headset tracking rot
 - **Steady battle:** 27 of 3,436 frames took over 20 ms before, and 2 of 3,454 after. No frame now sends two pictures.
 - **Graphics time** is unchanged, within 0.15 ms in level flight and steady battle.
 - **Throwaway objects** fell from 20.5 to 12.9 MB a second on the Kestrel. Recalculating positions fell from 1.5 to 0.6 ms a frame. The "before" figure is from the night before.
-- **Memory cleanup is no better.** The long freeze lasted 159 ms on the Kestrel, 85 seconds in, and 173 ms on the Bulwark, 95 seconds in. The old Bulwark's lasted 188 ms at 90 seconds. The old Kestrel had none over 84 ms in that run. Shorter ones of 30 to 48 ms still came every 13 to 38 seconds. So making fewer objects doesn't delay them, and what is left to try is what loading leaves in memory.
+- **Memory cleanup is no better.** The long freeze lasted 159 ms on the Kestrel, 85 seconds in, and 173 ms on the Bulwark, 95 seconds in. The old Bulwark's lasted 188 ms at 90 seconds. The old Kestrel had none over 84 ms in that run. Shorter ones of 30 to 48 ms still came every 13 to 38 seconds. So making fewer objects doesn't delay them.
 
 The raw reports of the old version's two runs were deleted by mistake. The CSV comes from their logs. Reports of the new version: `quest-probe-1798376309089.json` and `quest-probe-1798376560068.json`.
+
+## The published build
+
+27 December 2026 · Quest 3 at 72 Hz · Game revision db22ad5, built for release · Practice flight over Hollow Coast, in the dark, rotation-only tracking
+
+| | Development copy, Kestrel | Published, Kestrel | Published, Bulwark |
+| --- | --- | --- | --- |
+| Time recorded in VR | 72 s | 115 s | 150 s |
+| In use after a cleanup | 66 MB | 34 MB | 35 MB |
+| Cleanups, longest first | 148, 34, 21 ms | 12, 10, 7, 6 ms | 16, 14, 9 ms |
+
+The Bulwark's longest cleared 74 MB, more than the 70 MB in the probe's 148 ms one. So the amount left over from loading isn't what makes a cleanup slow. Dressing the aircraft in `dress.ts` creates about half of everything made while loading, and there is no need to change it for this.
+
+Most frames of the first four seconds in VR took 25 to 65 ms. That is the terrain being built behind the **Loading Hollow Coast** room, which takes most of each frame on purpose. The Kestrel then had one frame of 236 ms, at about the moment the room goes away. After that, two frames on the Kestrel and seven on the Bulwark took over 25 ms, the longest 85 ms, most of them in the next ten seconds.
 
 ## Not established
 
 - The gunners' seats, a Quest 2 and 90 Hz.
-- How often the long cleanup lands during play. It depends on when loading ends.
+- Why the development copy's cleanup takes so long. It holds twice as much in memory. Two thirds of its 148 ms went on finding what was still in use, in about 20 repeated passes.
+- The published build in the recorded battle. Its two flights were a practice raid with nobody at the controls.
 - The first second of battle had frames of 45 to 125 ms while shaders were prepared. The probe drops the battle in without warning, so a real mission may prepare them earlier.

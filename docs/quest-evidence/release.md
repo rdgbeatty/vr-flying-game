@@ -12,6 +12,8 @@ Full resolution increased layer pixels by 49%. At 72 Hz the steady control rose 
 
 ## Rare stalls
 
+**Update, 27 December 2026.** The longest of these are *likely* [memory cleanup in the probe's development copy](late-frames.md#memory-cleanup). The published build didn't show them.
+
 The four launches recorded 896 GPU readings, 224 per launch, with no power limiting or cleanup errors. The settled comparison retains 601 runtime readings across 60 windows. Fifty-seven windows had a median GPU clock of 456 MHz and three had 492 MHz. Callback rates count actual frames divided by elapsed time. Each long interval counts once even if several refreshes passed. The short-gap threshold scales with refresh to allow comparison. The older fixed 20 ms count remains in the CSV.
 
 | Profile | Settled case | Worst interval | Before game update | Game update | Through render end |
