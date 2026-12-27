@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { foundPosition, freshTarget, selectQuest, type Page } from '../scripts/quest-probe/device.ts';
+import { freshTarget, selectQuest, trackingStatus, type Page } from '../scripts/quest-probe/device.ts';
+import { continueButton, continueWithoutTracking, deskTimer, deskWindow } from '../scripts/quest-probe/desk.ts';
 import { calibration, checkBeat, flightWindows, parseMetrics, summarize, type Heartbeat } from '../scripts/quest-probe/measure.ts';
 
 test('selects only an authorized Quest and preserves the complete new physical target', () => {
@@ -77,10 +78,21 @@ import { strikeClip } from '../scripts/quest-probe/replay.ts';
 test('a launch waits until the headset knows its position and its dialog has closed', () => {
   const [lost, found] = ['Mode=DescriptorVega,3DoF,Agg=2s', 'Mode=DescriptorVega,6DoF,Agg=24s'];
   const dialog = 'Hist #0: com.oculus.guardian/.GuardianDialogActivity', browser = 'Hist #0: com.oculus.browser/.BrowserActivity';
-  assert.equal(foundPosition('', browser), false);
-  assert.equal(foundPosition([found, lost].join('\n'), browser), false);
-  assert.equal(foundPosition([lost, found].join('\n'), dialog), false);
-  assert.equal(foundPosition([lost, found].join('\n'), browser), true);
+  assert.equal(trackingStatus('', browser, false), undefined);
+  assert.equal(trackingStatus(found, '', false), undefined);
+  assert.equal(trackingStatus([found, lost].join('\n'), browser, false), undefined);
+  assert.equal(trackingStatus([lost, found].join('\n'), dialog, false), undefined);
+  assert.equal(trackingStatus([lost, found].join('\n'), browser, false), '6DoF');
+  const dark = lost + '\nImages too dark\nGUARDIAN_TRACKING_TOO_DARK_CONTINUE';
+  const confirmed = dark + '\nGetIsIn3DofMode() 1';
+  assert.equal(trackingStatus(lost, dialog, false), undefined);
+  assert.equal(trackingStatus(dark, dialog, false), 'dark');
+  assert.equal(trackingStatus(dark, dialog, true), undefined);
+  assert.equal(trackingStatus(dark, browser, true), undefined);
+  assert.equal(trackingStatus(confirmed, dialog, true), undefined);
+  assert.equal(trackingStatus(confirmed, browser, false), undefined);
+  assert.equal(trackingStatus(confirmed, browser, true), '3DoF');
+  assert.equal(trackingStatus(confirmed + '\nGetIsIn3DofMode() 0', browser, true), undefined);
 });
 
 test('combat clip holds flight while traversing the Table under fire', () => {
@@ -90,4 +102,170 @@ test('combat clip holds flight while traversing the Table under fire', () => {
   assert.ok(frames[0].aircraft[0].position[2] - frames.at(-1)!.aircraft[0].position[2] > 700);
   const events = new Set(frames.flatMap(f => f.strike!.events.map(e => e.kind)));
   for (const kind of ['aa-fire', 'gun', 'flak-burst'] as const) assert.ok(events.has(kind));
+});
+
+const asleep = 'Virtual proximity state: DISABLED\r\nState: STANDBY\r\nMountWakeLock count: 0\r\n';
+const override = 'Virtual proximity state: CLOSE\r\nState: HEADSET_MOUNTED\r\n' +
+  '  07:25:09.825 (0.20s ago) - received com.oculus.vrpowermanager.prox_close broadcast: duration=300000\r\n';
+
+test('desk windows are opt-in, mutually exclusive and bounded in whole minutes', () => {
+  assert.equal(deskWindow({}), undefined);
+  assert.equal(deskWindow({ desk: true }), 5);
+  assert.equal(deskWindow({ desk: true, 'desk-rolling': true }), 'rolling');
+  for (const minutes of [1, 8, 30]) assert.equal(deskWindow({ desk: true, 'desk-minutes': String(minutes) }), minutes);
+  for (const minutes of ['', '0', '-1', '1.5', '31', '1e1', '10m', 'Infinity']) {
+    assert.throws(() => deskWindow({ desk: true, 'desk-minutes': minutes }));
+  }
+  assert.throws(() => deskWindow({ 'desk-minutes': '10' }));
+  assert.throws(() => deskWindow({ 'desk-rolling': true }));
+  assert.throws(() => deskWindow({ desk: true, 'desk-rolling': true, 'desk-minutes': '10' }));
+});
+
+function simulatedQuest() {
+  const durations: number[] = [];
+  const controller = new AbortController();
+  const quest = { time: 0, state: asleep, durations, controller, onRead: () => {} };
+  const desk = deskTimer(async command => {
+    if (command === 'dumpsys vrpowermanager') {
+      quest.onRead();
+      return quest.state;
+    }
+    if (command.endsWith('automation_disable')) return quest.state = asleep;
+    const duration = Number(command.match(/prox_close --ei duration (\d+)$/)?.[1]);
+    assert.ok(duration > 0 && duration <= 1_800_000);
+    durations.push(duration);
+    return quest.state = override.replace('300000', String(duration)).replace('.825', '.' + (100 + durations.length));
+  }, () => quest.time);
+  return { quest, desk, progress: () => desk.progress(controller.signal) };
+}
+
+test('a fixed 30-minute window never refreshes, even during a long suite', async () => {
+  const { quest, desk, progress } = simulatedQuest();
+  await assert.rejects(desk.start(31));
+  await assert.rejects(desk.start(0));
+  await desk.start(30);
+  quest.time = 1_799_999;
+  await progress();
+  assert.throws(() => desk.check(1));
+  assert.deepEqual(quest.durations, [1_800_000]);
+  await desk.restore();
+  assert.equal(quest.state, asleep);
+});
+
+test('rolling mode renews on progress and shortens its last timer at 30 minutes', async () => {
+  const { quest, desk, progress } = simulatedQuest();
+  await desk.start('rolling');
+  quest.time = 119_999;
+  assert.equal(await progress(), undefined);
+  desk.check(230_000); // A launch may span the current five-minute timer.
+  for (let i = 1; i <= 12; i++) {
+    quest.time = i * 120_000;
+    assert.equal(await progress(), 300_000);
+    assert.equal(await progress(), undefined);
+  }
+  quest.time = 1_560_000.25;
+  assert.equal(await progress(), 239_999);
+  quest.time = 1_799_999;
+  assert.equal(await progress(), undefined);
+  quest.time = 1_800_000;
+  await assert.rejects(progress(), /expired/);
+  assert.equal(quest.durations.length, 14);
+  await desk.restore();
+  assert.equal(quest.state, asleep);
+});
+
+test('a stalled, aborted or superseded run cannot renew a timer', async () => {
+  for (const failure of ['stalled', 'aborted', 'replaced', 'released', 'expired during read']) {
+    const { quest, desk, progress } = simulatedQuest();
+    await desk.start('rolling');
+    quest.time = failure === 'stalled' ? 300_000 : 120_000;
+    if (failure === 'aborted') quest.onRead = () => quest.controller.abort();
+    if (failure === 'replaced') quest.state = override;
+    if (failure === 'released') quest.state = asleep;
+    if (failure === 'expired during read') quest.onRead = () => { quest.time = 300_000; };
+    await assert.rejects(progress());
+    assert.deepEqual(quest.durations, [300_000]);
+    if (failure === 'replaced') {
+      await assert.rejects(desk.restore(), /changed/);
+      assert.equal(quest.state, override);
+    } else await desk.restore();
+  }
+});
+
+test('one Quest-side timer covers all launches and is released early on cleanup', async () => {
+  let time = 100, state = asleep;
+  const writes: string[] = [];
+  const desk = deskTimer(async command => {
+    if (command === 'dumpsys vrpowermanager') return state;
+    writes.push(command);
+    state = command.endsWith('automation_disable') ? asleep : override;
+    return '';
+  }, () => time);
+  await desk.start();
+  await assert.rejects(desk.start());
+  time += 290_000;
+  desk.check();
+  assert.throws(() => desk.check(20_000));
+  time += 10_000;
+  assert.throws(() => desk.check());
+  await desk.restore();
+  await desk.restore();
+  assert.deepEqual(writes, ['am broadcast --user 0 -a com.oculus.vrpowermanager.prox_close --ei duration 300000',
+    'am broadcast --user 0 -a com.oculus.vrpowermanager.automation_disable']);
+});
+
+test('desk mode refuses mounted, overridden or unknown states and respects expiry or a newer override', async () => {
+  for (const before of ['', override, asleep.replace('STANDBY', 'HEADSET_MOUNTED'), asleep.replace('count: 0', 'count: 1')]) {
+    const desk = deskTimer(async command => { assert.equal(command, 'dumpsys vrpowermanager'); return before; });
+    await assert.rejects(desk.start(), /unworn/);
+    await desk.restore();
+  }
+  let state = asleep;
+  const desk = deskTimer(async command => {
+    if (command === 'dumpsys vrpowermanager') return state;
+    assert.match(command, /prox_close/);
+    return state = override;
+  });
+  await desk.start();
+  state = override.replace('07:25', '07:26') + override;
+  await assert.rejects(desk.restore(), /changed/);
+  state = asleep;
+  await desk.restore();
+});
+
+test('a missing or stale timer confirmation aborts launch and still allows cleanup', async () => {
+  for (const after of [override.replace('300000', '0'), override]) {
+    let state = asleep + override.split('State: HEADSET_MOUNTED')[1];
+    const desk = deskTimer(async command => {
+      if (command === 'dumpsys vrpowermanager') return state;
+      return state = command.endsWith('automation_disable') ? asleep : after;
+    });
+    await assert.rejects(desk.start(), /did not confirm/);
+    await desk.restore();
+    assert.equal(state, asleep);
+  }
+});
+
+test('only a unique enabled Guardian label in the focused position dialog can receive a tap', async () => {
+  const title = 'text="Finding position in room" package="com.oculus.guardian"\r\n';
+  const button = 'text="Continue without tracking" package="com.oculus.guardian" enabled="true" bounds="[126,529][355,552]"\r\n';
+  const labels = title + button + button.replace('Continue without tracking', 'Turn on travel mode').replace('529', '538');
+  assert.deepEqual(continueButton(labels), [240, 540]);
+  for (const invalid of [button, title, labels + button, labels.replaceAll('com.oculus.guardian', 'other'),
+    labels.replace('true', 'false'), labels.replace('529', '600')]) assert.equal(continueButton(invalid), undefined);
+  const focus = 'mTopFocusedDisplayId=0\r\nmCurrentFocus=Window{abc u0 com.oculus.guardian/' +
+    'com.oculus.vrguardianservice.guardiandialog.GuardianDialogActivity}\r\n';
+  const taps: string[] = [];
+  const shell = async (command: string) => {
+    if (command.startsWith('dumpsys window')) return focus;
+    if (command.includes('uiautomator')) return labels;
+    taps.push(command);
+    return '';
+  };
+  await assert.rejects(continueWithoutTracking(async () => focus.replace('Id=0', 'Id=2'), () => {}), /focus/);
+  await assert.rejects(continueWithoutTracking(shell, () => { throw new Error('cancelled'); }), /cancelled/);
+  assert.equal(taps.length, 0);
+  await continueWithoutTracking(shell, () => {});
+  assert.equal(taps.length, 1);
+  assert.match(taps[0], /Window\{abc u0 com\.oculus\.guardian\/.*&&\ninput -d 0 tap 240 540$/);
 });

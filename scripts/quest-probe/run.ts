@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs, promisify } from 'node:util';
 import type { Browser } from 'playwright';
 import { connect, freshTarget, type Page, type Target } from './device.ts';
+import { deskLimitMs, deskWindow } from './desk.ts';
 import { calibration, checkBeat, flightWindows, summarize, type FlightBeat, type Heartbeat, type Metrics } from './measure.ts';
 
 import { strikeClip } from './replay.ts';
@@ -17,6 +18,7 @@ import { orientationFromEuler } from '../../src/shared/flight-math.ts';
 const { values } = parseArgs({ options: {
   suite: { type: 'string' }, gauges: { type: 'boolean' }, detail: { type: 'boolean' }, coast: { type: 'boolean' }, smoke: { type: 'boolean' },
   check: { type: 'boolean' }, serial: { type: 'string' }, aircraft: { type: 'string' }, trace: { type: 'boolean' },
+  desk: { type: 'boolean' }, 'desk-minutes': { type: 'string' }, 'desk-rolling': { type: 'boolean' }, 'allow-3dof': { type: 'boolean' },
 } });
 const repeat = (...tests: string[]) => ['full', ...tests, 'full', ...tests.reverse(), 'full'];
 const suites: Record<string, string[]> = {
@@ -96,12 +98,41 @@ function workload(iterations: number) {
 }
 
 async function main() {
+  const window = deskWindow(values);
+  const allow3dof = !!values['allow-3dof'];
+  if (allow3dof && !values.desk) throw new Error('--allow-3dof requires a timed --desk run.');
+  if (values.desk && (smoke || values.check)) throw new Error('--desk is only for a physical run. Use --check or --smoke separately.');
   if (values.check) {
     await connect(values.serial);
     console.log('One authorized Quest selected. No session launched.');
     return;
   }
+  const sequence = suite?.flatMap(key => key === 'matrix' ? ['72-balanced', '90-balanced', '90-full', '72-full'] :
+    key === 'displays' ? [key, 'reverse-displays'] : [key]);
+  const workloads = sequence ? sequence.map(() => 0) : values.detail || values.gauges ? [0] : coast ? [0, 0] : [1, 32, 1];
+  const warmupMs = smoke ? 1800 : 6000;
+  const launches = workloads.map((iterations, i) => {
+    const selected = sequence?.[i];
+    const matrix = selected?.includes('-balanced') || selected?.endsWith('-full');
+    const modes = matrix ? suites.matrix : selected === 'reverse-displays' ? suites.displays.slice().reverse() : selected ? suites[selected] : standard;
+    const duration = coast ? modes.length * 15000 : smoke ? 2000 : i ? 20000 : 120000;
+    return { iterations, selected, matrix, modes, duration };
+  });
+  const minimumMs = launches.reduce((sum, launch) => sum + warmupMs + launch.duration, 0);
+  if (window !== undefined && minimumMs >= deskLimitMs(window)) {
+    throw new Error(`Warmup and measurements alone need ${minimumMs / 1000}s. Allow a margin for launches with --desk-minutes or split the run.`);
+  }
   const device = smoke ? undefined : await connect(values.serial);
+  const desk = values.desk ? device?.desk : undefined;
+  let deskMs: number | undefined;
+  const deskRefreshesMs: number[] = [];
+  async function progress() {
+    const duration = await desk?.progress(controller.signal);
+    if (duration) {
+      deskRefreshesMs.push(duration);
+      console.log('Quest proximity timer refreshed for', Math.ceil(duration / 1000), 'seconds.');
+    }
+  }
   const directory = mkdtempSync(join(tmpdir(), 'flight-quest-'));
   const root = join(directory, 'app');
   const env = { ...process.env, FLIGHT_DEV_PORT: port, FLIGHT_PROBE_DIR: directory, VITE_FLIGHT_SOCKET_URL: '' };
@@ -148,7 +179,10 @@ async function main() {
     await xr('exit');
     target = undefined;
   }
-  const check = () => controller.signal.throwIfAborted();
+  const check = () => {
+    controller.signal.throwIfAborted();
+    desk?.check();
+  };
   try {
     prepare(root);
     console.log('Starting a private IWSDK copy on loopback…');
@@ -170,14 +204,8 @@ async function main() {
       browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-certificate-errors'] });
     }
 
-    const sequence = suite?.flatMap(key => key === 'matrix' ? ['72-balanced', '90-balanced', '90-full', '72-full'] :
-      key === 'displays' ? [key, 'reverse-displays'] : [key]);
-    const launches = sequence ? sequence.map(() => 0) : values.detail || values.gauges ? [0] : coast ? [0, 0] : [1, 32, 1];
-    for (const [i, iterations] of launches.entries()) {
-      const selected = sequence?.[i];
-      const matrix = selected?.includes('-balanced') || selected?.endsWith('-full');
+    for (const [i, { iterations, selected, matrix, modes, duration }] of launches.entries()) {
       const profile = matrix ? { vrRefresh: Number(selected!.slice(0, 2)), vrResolution: selected!.endsWith('-full') ? 1 : 0.82 } : undefined;
-      const modes = matrix ? suites.matrix : selected === 'reverse-displays' ? suites.displays.slice().reverse() : selected ? suites[selected] : standard;
       const clip = matrix || fleet || selected === 'combat' ? strikeClip(fleet?.[i]).map(frame => JSON.stringify(frame)) : undefined;
       check();
       const job = { ...workload(iterations), ...(coast ? { snapshot: pilot(fleet?.[i]), clip, profile, order: i && !suite ? modes.slice().reverse() : modes } : {}) };
@@ -201,7 +229,20 @@ async function main() {
       }
       if (device) {
         const before = await targets();
-        await device.wake(check);
+        check();
+        if (desk && i === 0) {
+          deskMs = await desk.start(window);
+          console.log('Quest proximity override confirmed for', deskMs / 60000, 'minutes.',
+            window === 'rolling' ? 'Rolling mode, 30 minutes maximum.' : 'Fixed window.');
+        }
+        desk?.check(warmupMs + duration);
+        await progress();
+        const tracking = await device.wake(check, allow3dof);
+        Object.assign(run, { tracking });
+        console.log('Quest ready:', tracking);
+        check();
+        desk?.check(warmupMs + duration);
+        await progress();
         await device.launch(url);
         const until = Date.now() + 150000;
         while (Date.now() < until) {
@@ -214,22 +255,24 @@ async function main() {
               (!state.sessionMode || state.sessionMode === 'immersive-vr')) break;
         }
         if (!target || Date.now() >= until) throw new Error('No visible native session. Check headset permission, USB and Windows localhost access.');
+        desk?.check(warmupMs + duration);
+        await progress();
         const pitch = coast ? -0.26 : 0;
         await xr('set-transform', { device: 'headset', position: { x: 0, y: 1.6, z: 0 },
           orientation: { x: Math.sin(pitch / 2), y: 0, z: 0, w: Math.cos(pitch / 2) } });
       }
       console.log('Warming up…');
-      await delay(smoke ? 1800 : 6000, undefined, { signal: controller.signal });
+      await delay(warmupMs, undefined, { signal: controller.signal });
       const warmup = readFileSync(file, 'utf8').split('\n').filter(Boolean);
       if (warmup.some(line => JSON.parse(line).error)) throw new Error('Page or shader initialization failed');
       let seen = warmup.length;
-      const duration = coast ? 240000 : smoke ? 2000 : i ? 20000 : 120000;
-      const deadline = Date.now() + duration + 12000;
+      const deadline = Date.now() + (coast ? 240000 : duration) + 12000;
       let last = Date.now();
-      console.log('Measuring visible frames for', coast ? modes.length * 15 : duration / 1000, 'seconds');
+      console.log('Measuring visible frames for', duration / 1000, 'seconds');
       while (true) {
         check();
         const lines = readFileSync(file, 'utf8').split('\n');
+        const previous = beats.length;
         while (seen < lines.length - 1) {
           const beat: Heartbeat = JSON.parse(lines[seen++]);
           if (coast) {
@@ -244,6 +287,7 @@ async function main() {
         if (Date.now() - last > 5500 || Date.now() > deadline) throw new Error('No sustained XR heartbeats. Check browser visibility and proximity setting.');
         if (coast && (beats.at(-1) as FlightBeat | undefined)?.index === modes.length) break;
         if (!coast && beats.length && beats.at(-1)!.time - beats[0].time >= duration) break;
+        if (beats.length > previous && window === 'rolling') await progress();
         await delay(250);
       }
       await exit();
@@ -259,6 +303,7 @@ async function main() {
     passed = true;
   } finally {
     await cleanup('Exit immersive mode in the test tab', exit);
+    if (desk) await cleanup('Check Proximity Sensor in Developer Hub', desk.restore);
     stopTrace?.();
     if (reverse) await cleanup('Remove the probe reverse on tcp:' + port, () => device!.remove(port));
     await cleanup('Close smoke browser', async () => browser?.close());
@@ -273,7 +318,9 @@ async function main() {
     const signal = coast ? (passed ? 'Compare flight windows at matching GPU clocks' : 'incomplete') :
       smoke ? 'emulation only' : calibration(runs.flatMap(r => r.summary ? [r.summary] : []));
     mkdirSync(reportDir, { recursive: true });
-    writeFileSync(path, JSON.stringify({ smoke, completed: passed, signal, cleanupErrors, runs, metrics }, null, 2), { mode: 0o600 });
+    writeFileSync(path, JSON.stringify({ smoke, completed: passed, signal, cleanupErrors,
+      ...(window === undefined ? {} : { deskMs, deskLimitMs: deskLimitMs(window), deskRolling: window === 'rolling', deskRefreshesMs, allow3dof }),
+      runs, metrics }, null, 2), { mode: 0o600 });
     console.log(signal, '\nReport:', path);
     if (cleanupErrors.length) {
       console.error('Cleanup required:', cleanupErrors.join(', '));

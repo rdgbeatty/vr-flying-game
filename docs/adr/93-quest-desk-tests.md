@@ -1,0 +1,5 @@
+# ADR 93 — Timed Quest tests on a desk
+
+**Owner decision, 27 December 2026.** Keep the personal Quest usable after a test, including if the computer crashes. The owner requested a five-minute default, a selectable fixed window up to 30 minutes for predictable tests and a rolling five-minute timeout for uncertain ones. The owner approved testing **Continue without tracking** on the stationary headset in the dark. Keep persistent settings intact.
+
+**AI decision.** Have the Quest time every override and release it early at cleanup. Renew only on progress, check ownership before renewal and cap the whole run at 30 minutes even in rolling mode. A separate option lets [the probe](81-quest-probe.md) choose **Continue without tracking** on the verified dark-room dialog and wait for confirmation from Guardian, the Quest boundary system. A simulated camera takes effect only after session startup. The runner still requires a visible native session and counts actual draws. [Procedure, evidence and limits](../guides/quest-probe.md#timed-desk-tests)

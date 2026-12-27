@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
+import { continueWithoutTracking, deskTimer } from './desk.ts';
 import { parseMetrics, type Metrics } from './measure.ts';
 
 const execute = promisify(execFile);
@@ -59,9 +60,17 @@ async function findAdb() {
   throw new Error('ADB unavailable. Install Meta VR Developer Hub or point FLIGHT_ADB at its resources/bin/adb.exe.');
 }
 
-/** Whether the headset knows where it is, from its log and its open windows since it woke. */
-export function foundPosition(log: string, windows: string) {
-  return log.match(/Mode=\w+,\dDoF/g)?.at(-1)?.endsWith('6DoF') === true && !windows.includes('GuardianDialogActivity');
+/** A raw 3DoF sample also occurs while Guardian is still asking for a position. */
+export function trackingStatus(log: string, windows: string, choseContinue: boolean) {
+  const mode = log.match(/Mode=\w+,\dDoF/g)?.at(-1);
+  if (!/Hist\s+#/.test(windows)) return;
+  if (windows.includes('GuardianDialogActivity')) {
+    if (!choseContinue && mode?.endsWith('3DoF') && log.includes('Images too dark') &&
+        log.includes('GUARDIAN_TRACKING_TOO_DARK_CONTINUE')) return 'dark';
+    return;
+  }
+  if (mode?.endsWith('6DoF')) return '6DoF';
+  if (choseContinue && mode?.endsWith('3DoF') && log.match(/GetIsIn3DofMode\(\) [01]/g)?.at(-1)?.endsWith('1')) return '3DoF';
 }
 
 export async function connect(requested?: string) {
@@ -69,35 +78,44 @@ export async function connect(requested?: string) {
   const run = async (...args: string[]) => (await execute(adb, args, { timeout: 12000 })).stdout;
   const serial = selectQuest(await run('devices', '-l'), requested);
   const device = (...args: string[]) => run('-s', serial, ...args);
+  const shell = (command: string) => device('shell', command);
   return {
     serial,
+    desk: deskTimer(shell),
     forward: (port: string) => device('reverse', '--no-rebind', 'tcp:' + port, 'tcp:' + port),
     remove: (port: string) => device('reverse', '--remove', 'tcp:' + port),
-    /**
-     * The headset calls itself idle 60 seconds after it wakes or is last moved, and an idle headset never starts VR.
-     * Sleeping and waking it restarts that minute, so a headset on a desk can launch.
-     * It then looks for its position behind a dialog, and drops any request for VR until that closes. Lying still,
-     * it finds one soon after waking or hardly at all, so wake it again if it has none.
-     */
-    async wake(check: () => void) {
-      const power = await device('shell', 'dumpsys vrpowermanager');
-      if (/Virtual proximity state: DISABLED/.test(power)) {
-        throw new Error('The proximity sensor is on, so an unworn headset falls asleep after 15 seconds. Turn Proximity Sensor off in Developer Hub.');
+    // A fresh wake resets the idle timer and the previous wake's rotation-only choice.
+    // Quest Browser can lose a launch while Guardian has focus.
+    async wake(check: () => void, allow3dof: boolean) {
+      const power = await shell('dumpsys vrpowermanager');
+      if (!/^Virtual proximity state: CLOSE$/m.test(power)) {
+        throw new Error('No proximity override. For an unworn headset use --desk or turn Proximity Sensor off in Developer Hub.');
       }
       for (let attempt = 0; attempt < 3; attempt++) {
+        check();
         await device('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
         await delay(2000);
-        const since = (await device('shell', 'date +%s')).trim();
+        const since = (await shell('date +%s.%3N')).trim();
+        if (!/^\d+\.\d{3}$/.test(since)) throw new Error('Cannot read the Quest clock.');
         await device('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
-        for (const until = Date.now() + 45000; Date.now() < until;) {
+        let choseContinue = false;
+        for (const until = performance.now() + 45000; performance.now() < until;) {
           await delay(2000);
           check();
           const [log, windows] = await Promise.all([
-            device('shell', `logcat -d -v epoch -T ${since}.000 | grep DoF | tail -5`),
-            device('shell', 'dumpsys activity activities | grep Hist'),
+            shell(`logcat -d -v epoch -T ${since} -s Tracking:V GuardianDialogMgr:I GuardianLifecycleMgr:I | grep -E 'Mode=|Images too dark|GUARDIAN_TRACKING_TOO_DARK_CONTINUE|GetIsIn3DofMode' | tail -60`),
+            shell('dumpsys activity activities | sed -n "/Hist/p"'),
           ]);
-          if (foundPosition(log, windows)) return;
+          const status = trackingStatus(log, windows, choseContinue);
+          if (status === '3DoF' || status === '6DoF') return status;
+          if (status === 'dark') {
+            if (!allow3dof) throw new Error('Quest reports Images too dark. Add light or use --desk --allow-3dof on an unworn headset.');
+            console.log('Selecting Continue without tracking for this wake…');
+            await continueWithoutTracking(shell, check);
+            choseContinue = true;
+          }
         }
+        if (choseContinue) throw new Error('Quest did not confirm rotation-only mode and a clear dialog. No launch attempted.');
       }
       throw new Error('The headset woke three times and never found its position, so nothing was launched. Pick it up, move it for a few seconds and set it down in a lit room.');
     },

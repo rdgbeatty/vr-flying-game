@@ -4,20 +4,45 @@ Use this to run a controlled GPU test on the owner's Quest over USB. The agent c
 
 ## Agent quick start
 
-1. **Check readiness.** If the owner says the headset is ready for this session, proceed. Otherwise share [Owner setup](#owner-setup). The Quest should be awake, standalone and connected by USB, with casting off and **Proximity Sensor** temporarily off. The owner can leave it on the desk and stay nearby for a possible permission prompt. Before the first launch, read [Launch traps](#launch-traps): most of a session was lost to them on 26 December 2026.
+1. **Check readiness.** If the owner says the headset is ready for this session, proceed. Otherwise share [Owner setup](#owner-setup). The Quest should be standalone and connected by USB, with casting off. For a [timed desk test](#timed-desk-tests) leave **Proximity Sensor** on and let the unworn Quest sleep. For manual sessions turn it off in Developer Hub. Read [Launch traps](#launch-traps) before the first launch.
 2. **Use WSL from the repository root.** Use Linux Node 22.12+ on the 22 line and npm 11 with Windows Developer Hub. On a fresh checkout [install dependencies](../../README.md#run-locally-on-desktop) with `ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci`. Leave port 8721 free. The runner handles IWSDK, serving, pairing, launching and logging. Skip the normal build, dev server, deployment and manual browser steps.
 3. **Run the following in order.** With multiple devices use the [serial-specific commands](#usb-and-device-selection) instead. Stop at the first failure and use [Recovery](#recovery).
 
 ```sh
 npm run typecheck &&
 npm run quest:probe -- --check &&
-npm run quest:probe
+npm run quest:probe -- --desk --desk-minutes 7
 ```
 
-The check verifies device selection through Android Debug Bridge (ADB). Expect `One authorized Quest selected. No session launched.` The last command then starts the physical test.
+The check verifies device selection through Android Debug Bridge (ADB). Expect `One authorized Quest selected. No session launched.` The last command allows seven minutes for the roughly five-minute calibration. In the dark, with the owner's approval, add `--allow-3dof`. Omit all desk options for a manual session.
 
-4. **Stay with the same process.** Budget about five minutes for a typical session. Allow extra time for a cold start or permission prompt. Poll the original terminal if it yields. A quiet two-minute measurement is normal. If the owner sees a permission prompt, have them approve it and set the headset down **while the runner waits**.
+4. **Stay with the same process.** Budget about five minutes for a typical session. Allow extra time for a cold start. Poll the original terminal if it yields. A quiet two-minute measurement is normal. Handle browser permission prompts in a lit, tracked session with manual setup.
 5. **Read the exact `Report:` file** and [verify the outcome](#read-the-report). For another iteration, edit the working tree and rerun the commands after cleanup. When finished, [restore the headset](#finish-and-restore).
+
+## Timed desk tests
+
+Use a stationary, **unworn** headset with its tracking cameras clear and room for ventilation. Keep it on the desk until the test is over. With USB debugging already authorized and the normal proximity sensor on, choose one command after the USB check.
+
+**Choose the window.** When you know roughly how long the test will take, use that duration plus a margin. Count every wake, dialog, browser launch, warmup and measurement from the first wake onward. Server setup happens before the timer starts. Round up to whole minutes and allow extra time for slow launches. For an uncertain duration, use the rolling five-minute timer.
+
+| Situation | Command |
+| --- | --- |
+| Short run, default five-minute fixed window | `npm run quest:probe -- --desk` |
+| Expected five minutes plus two minutes of margin, in the dark | `npm run quest:probe -- --desk --desk-minutes 7 --allow-3dof` |
+| Expected ten minutes plus two minutes of margin | `npm run quest:probe -- --desk --desk-minutes 12 --coast` |
+| Uncertain duration, multiple launches | `npm run quest:probe -- --desk --desk-rolling --aircraft helicopter,bulwark` |
+
+- **Fixed.** `--desk` defaults to five minutes. `--desk-minutes N` accepts whole minutes from 1 through 30. One timer covers all launches and never renews. After a crash the remaining window can be as long as the requested duration.
+- **Rolling.** Use `--desk-rolling` instead of `--desk-minutes`. After two minutes, the next launch milestone or validated frame report refreshes the timer to five minutes. A stalled process cannot keep it alive. The Quest releases the override within five minutes of the last request even if the computer stops responding.
+- **Both.** Keep `--desk` in the command. The 30-minute ceiling applies to the whole invocation, including rolling mode. The runner shortens the last refresh to fit. Split longer suites into separate runs and allow the headset to cool between them. The runner rejects a window too short for the scheduled warmups and measurements alone. You still need to budget launch time.
+
+**Proximity.** The Quest normally sleeps after 15 seconds off the head. The runner checks for an unworn headset with normal sensing, verifies each timed override on the Quest and releases its override early at cleanup. If another tool changes proximity control, the runner stops on detecting the change and leaves the other override alone.
+
+**Tracking.** [Meta describes two modes](https://www.meta.com/en-gb/help/quest/598701621088668/). With 6DoF the headset tracks both rotation and position. With 3DoF it tracks rotation alone. The Quest can report 3DoF while its **Finding position in room** dialog still has focus. The browser needs to start an [immersive XR session](https://iwsdk.dev/guides/02-testing-experience.html), drawing both eye views, before the probe can set a fixed camera. The system dialog comes first.
+
+`--allow-3dof` requires `--desk`. On each wake, if the Quest reports darkness and that specific dialog, the runner checks the focused Guardian window and reads the English button label and its current bounds. It verifies the window again before tapping once. It waits for Guardian to confirm rotation-only mode and the dialog to close. A different prompt, missing confirmation or changed layout can stop the test. The runner leaves Travel Mode, tracking settings and boundary settings alone. **Room boundaries are unavailable while using 3DoF.** Keep the headset off your head. For a permission prompt, stop this run and grant access in a lit, tracked session. Before playing again, confirm normal tracking and boundaries in a lit room.
+
+**Reports.** `deskMs` is the initial timeout, `deskLimitMs` the overall limit, `deskRolling` the mode flag and `deskRefreshesMs` the confirmed refresh durations in order. All durations are milliseconds. Check `runs[].tracking` for the launch mode and compare runs with matching modes. The same visibility, draw, frame and GPU checks apply. These tests measure rendering. They cannot validate physical tracking or how an interaction feels.
 
 ## What to expect
 
@@ -77,7 +102,7 @@ Look for a Quest model in state `device`. For `unauthorized` have the owner appr
 serial='QUEST_SERIAL'
 npm run typecheck &&
 npm run quest:probe -- --check --serial "$serial" &&
-npm run quest:probe -- --serial "$serial"
+npm run quest:probe -- --serial "$serial" --desk --desk-minutes 7
 ```
 
 ### Launch and measurement failures
@@ -87,7 +112,7 @@ npm run quest:probe -- --serial "$serial"
 | `cmd.exe` or `adb.exe` cannot run, or IWSDK reports `EPERM` on a local socket | Use a WSL shell with Windows interop and permission to run subprocesses, bind loopback and use local sockets. In a sandbox request the required execution permission for the failed command. |
 | Port 8721 busy or ADB reverse fails | Check for a still-running probe. Wait for it or [clean up a known stale test](#finish-and-restore). The runner refuses to replace an existing mapping. |
 | Slow first `Launching A` | IWSDK can take time to prepare modules on WSL. Startup has a 90 s budget and each native launch waits up to 150 s for visible VR. The runner retries read-only queries. Keep polling, without launching a second copy. |
-| Blank headset, permission dialog or `No visible native session` | While waiting, ask the owner to clear any boundary or VR permission prompt. Check USB and Windows localhost access below. Let the current attempt continue. On timeout, confirm cleanup before retrying. |
+| Blank headset, permission dialog or `No visible native session` | Check USB and Windows localhost access below. If the owner needs to clear a prompt, use a lit, tracked session with manual setup. Confirm cleanup before retrying. |
 | Multiple new pages or wrong build/runtime | Close duplicate probe tabs, verify the selected Quest and start a fresh run. Avoid manually opening the paired URL or sending extra enter-VR commands. |
 | Lost visibility, missing frames, changed refresh or buffer, or gap in heartbeats | Discard the interrupted comparison. A gap over three seconds between samples fails validation. On Quest check proximity, tracking, USB and foreground visibility. For `--smoke`, retry after cleanup with the host idle. A smoke failure alone says nothing about the USB connection. |
 
@@ -101,12 +126,12 @@ These were found on 25 and 26 December 2026 with Quest Browser 158 and a standal
 
 | What you see | Cause | What to do |
 | --- | --- | --- |
-| The page never loads and the log shows no metrics | The headset was asleep. `KEYCODE_WAKEUP` woke it for under 20 seconds. | Have the owner turn **Proximity Sensor** off in Developer Hub first. Confirm with the state check below. |
+| The page never loads and the log shows no metrics | The headset was asleep. `KEYCODE_WAKEUP` woke it for under 20 seconds. | Use `--desk` for a [timed desk test](#timed-desk-tests) or have the owner turn **Proximity Sensor** off in Developer Hub for a manual session. |
 | The launch is accepted, but the server gets no connection, even for an ordinary tab | Quest Browser was stuck. Nothing showed in the headset. | Test the USB route first. If it works, [check the tabs and restart Quest Browser](#restart-quest-browser). |
 | **Enter VR** is enabled but repeatedly fails on an awake headset | Quest Browser can report VR support while its VR runtime fails to start. | Check the page is in focus and there is no permission or boundary prompt. If the browser reports a runtime initialization failure, [restart Quest Browser](#restart-quest-browser). |
-| The page loads and asks for VR at once, but VR never starts, and the log shows only one `START` of `WebVRActivity` where a good launch shows two | The "Finding position in room" dialog was still open. The headset dropped the request and told nobody. | The runner now waits for `6DoF` and for the dialog to close before it opens the page. By hand, wait for both before you launch. |
+| The page loads and asks for VR at once, but VR never starts, and the log shows only one `START` of `WebVRActivity` where a good launch shows two | The "Finding position in room" dialog was still open. The headset dropped the request and told nobody. | Wait for the dialog to close and for `6DoF` or the [confirmed rotation-only mode](#timed-desk-tests) before launching. |
 | The page loads, but VR never starts, with no dialog open | *Likely:* the headset calls itself idle 60 seconds after it wakes or is last moved (`dumpsys vrpowermanager` shows `Device idle state: Idle`). VR started 30 seconds after the last movement, and never after about 100 seconds. | The runner puts it to sleep and wakes it just before each launch, which restarts that minute. By hand, send `KEYCODE_SLEEP`, then `KEYCODE_WAKEUP`, and launch at once. |
-| The launch is accepted, the USB route works, and no page loads, not even an ordinary one | The headset has no position yet, so a "Finding position in room" dialog (`GuardianDialogActivity`) covers the browser. The log says `3DoF`. | In a lit room, wait. On 26 December tracking returned by itself 20 to 75 seconds after waking, with the headset lying still, and the page then loaded. On other wakes it found nothing in over two minutes, while the log repeated `VioInitialization: Skipping: Device is static`: it needs some movement to work out where it is. The runner gives it 45 seconds, wakes it again up to twice, and launches only once it has a position. If that fails, ask someone to pick it up and move it for a few seconds. If the log also says `Images too dark`, turn on a light. The dialog also offers **Continue without tracking**, which someone wearing the headset can press. Nobody has tested a run that way. Leave the boundary on, because it protects whoever wears the headset next. Check with `logcat -d -t 2000 \| grep "Tracking.*DoF" \| tail -1`. |
+| The launch is accepted and the USB route works, but even an ordinary tab fails to load | The Quest dialog (`GuardianDialogActivity`) covers the browser. The log says `3DoF`. | In a lit room, wait. On 26 December tracking returned by itself 20 to 75 seconds after waking. Other wakes repeated `VioInitialization: Skipping: Device is static`. The runner waits 45 seconds and retries up to twice. If that fails, move the headset for a few seconds before the next run. For `Images too dark`, add light or use [timed desk tests](#timed-desk-tests). Leave boundary settings alone. |
 | The page loads, never asks for VR, and the browser log says `no navigation - no activation` right after `forceExitVR` | *Likely:* an old test tab still held the VR session, left over from a launch that the dialog blocked. | Close leftover test tabs before you launch again. Each test page now closes itself when its session ends, but one that never reached VR stays open. |
 | `The page is not visible`, or timers run about once a second | Each browser restart reopens old windows. Only some can show at once, so the new one was hidden. | Close old test windows and tabs before you launch. |
 | `The requested session requires user activation` | The page asked for VR before the browser offered it. | Wait for `sessiongranted` on `navigator.xr`, call `requestSession` in that handler, and only then build the scene. |
@@ -130,7 +155,7 @@ Four habits prevent most of the trouble:
 - **Capture the game canvas.** A Quest `screencap` captured the owner's room through the passthrough cameras. Use the game's own canvas for screenshots. Ask before testing a new headset capture method and delete any picture that shows the room.
 - **Launch once.** If it fails, find out why before launching again. Repeated launches left the owner with several browser windows full of test tabs.
 - **Save metrics as they arrive**, and clean up on `SIGTERM`. A shell time limit killed one run, which lost its GPU readings and left the USB route open. The headset's own log had already rolled over.
-- **Watch the heat.** Staying awake on the charger took the battery from 30 to 44 °C in about 30 minutes. Have the owner turn Proximity Sensor back on between sessions.
+- **Watch the heat.** Staying awake on the charger took the battery from 30 to 44 °C in about 30 minutes. Let the headset sleep between sessions.
 
 A later run on 26 December followed these steps and worked on its first launch, about 80 seconds after the headset last moved.
 
@@ -181,11 +206,13 @@ On 26 December 2026, Quest Browser 158 on a Quest 3 reported support for `immers
 
 **Agent** — On success, error or Ctrl+C, let the runner finish. It attempts to exit the test session, stop the log reader, remove its USB route and stop its private server. Confirm `cleanupErrors: []` before the next run. If cleanup failed or the process was killed, address only resources belonging to that probe.
 
+- With `--desk` the runner also releases its own override. After an interruption, allow the fixed window from the first wake or up to five minutes from the last rolling refresh, plus normal sleep time. Check the first lines of `"$FLIGHT_ADB" -s "$serial" shell dumpsys vrpowermanager`. Expect `Virtual proximity state: DISABLED` (override off), `MountWakeLock count: 0` and eventually `State: STANDBY`. If another tool owns an override, leave it alone. [Meta documents the two proximity broadcasts](https://developers.meta.com/vr/documentation/unity/meta-xr-operator/quest/). The duration in milliseconds comes from the installed Developer Hub and was verified on this Quest 3.
+- **After a crash**, if the headset stays dark when picked up, press the power button briefly to wake it. On this Quest, automatic timeout alone left `ProxDonDetector` reporting `Enabled: false` in standby. One normal wake restored `Enabled: true` and the usual off-head sleep behavior. A completed run restored the listener immediately.
 - For a surviving server, use the specific temporary app path printed in the cleanup error or verified above. In that directory run `npx @iwsdk/cli dev status`, then `npx @iwsdk/cli dev down` if running. Verify it stopped.
 - For a leftover route, use the [ADB and serial variables](#usb-and-device-selection) and inspect `"$FLIGHT_ADB" -s "$serial" reverse --list`. Only if this test created the stale mapping, run `"$FLIGHT_ADB" -s "$serial" reverse --remove tcp:8721` and check the list again. Never remove all routes.
 - Tell the owner when the last iteration is done and the USB connection is no longer needed.
 
-**Owner** — Close leftover test tabs. In Developer Hub turn **Proximity Sensor** back on before unplugging. Disconnect USB. In the phone app return to the same headset's **Headset Settings → Developer Mode** and switch it off. Restore MTP Notification if you changed it. The next play session uses the normal game URL.
+**Owner** — Close leftover test tabs. If you manually turned **Proximity Sensor** off in Developer Hub, turn it back on before unplugging. Disconnect USB. In the phone app return to the same headset's **Headset Settings → Developer Mode** and switch it off. Restore MTP Notification if you changed it. The next play session uses the normal game URL.
 
 ## Headset-free check
 
@@ -214,12 +241,32 @@ If Developer Hub is already installed and your account is set up, skip those ins
 1. In the [Meta developer dashboard](https://developers.meta.com/vr/manage/organizations/create/) create or join a developer organization and [verify your account](https://developers.meta.com/vr/manage/verify/) if needed. Meta requires an eligible adult account. Use the account paired with your Quest. [Meta's device setup](https://developers.meta.com/vr/documentation/native/android/mobile-device-setup/)
 2. Power on the Quest. In the **Meta Horizon** phone app tap the headset icon, choose the connected headset, open **Headset Settings → Developer Mode** and switch it on.
 3. Install [Meta VR Developer Hub for Windows](https://developers.meta.com/vr/downloads/package/meta-vr-developer-hub-for-windows/) on the PC. It includes Android Debug Bridge (ADB), the utility the PC uses to talk to the headset. Keep the headset running standalone. Connect it with a USB-C data cable. Approve the **USB debugging** prompt for this PC. A file-access prompt is separate. If the debugging prompt is missing, check **Settings → Developer → MTP Notification** and reconnect. Meta's device setup guide links the Windows ADB driver.
-4. In [Developer Hub's Device Manager](https://developers.meta.com/vr/documentation/native/android/ts-mqdh-basic-usage/) select the Quest. Under **Device Actions** temporarily turn **Proximity Sensor** off. Keep the hub open, casting off and the USB cable connected. Set the headset down in a lit space with clear tracking cameras and ventilation.
-5. Tell the agent the Quest is ready. Stay nearby in case Quest Browser asks for immersive access. Approve permissions yourself, then put the headset back down. The runner will keep waiting while you do this. Leave the headset off your head during measurements. The agent sets the test view.
+4. Keep casting off and USB connected. Set the Quest down with clear cameras and ventilation. For [timed desk tests](#timed-desk-tests) leave **Proximity Sensor** on and let it sleep. For manual sessions, select the Quest in [Developer Hub's Device Manager](https://developers.meta.com/vr/documentation/native/android/ts-mqdh-basic-usage/), temporarily turn **Proximity Sensor** off under **Device Actions** and keep the hub open.
+5. Tell the agent the Quest is ready and which setup you chose. Use a lit room and manual setup for the first browser permission grant. Approve permissions yourself and set the headset down. Leave the headset off your head during measurements. The agent sets the test view.
 
 No headset app, published URL, wireless debugging or game login is needed. When the agent confirms testing is complete, [restore the headset](#finish-and-restore).
 
 ## Quest 3 results
+
+### Fixed and rolling timers, 27 December 2026
+
+The Quest accepted a six-minute request and released it on early cleanup. With two 20-second requests eight seconds apart, it stayed mounted past the original deadline, kept one wake lock and released it 20 seconds after the second request. The rolling timer code then refreshed a five-minute override on progress after two minutes. Cleanup released the single wake lock, restored the physical sensor and left the headset in standby. These were timer checks without a browser launch. Automated tests with a simulated clock covered the 30-minute ceiling and shortened final refresh.
+
+### Dark-room desk test, 27 December 2026
+
+On a stationary Quest 3 with the lights off, the system logged `Images too dark` and kept the Guardian dialog in front for at least 70 seconds. Selecting **Continue without tracking** allowed a 20-second trial to render 1,440 visible frames. Sleeping and waking the headset brought the dialog back. With the controlling command already finished, the headset released a five-minute override after 300 seconds, including time across sleep and wake cycles.
+
+The full `--desk --allow-3dof` calibration on Quest Browser 158 used one timer. All three launches reported 3DoF and visible native frames at 72 Hz, 1377 × 1443, with a median GPU clock of 456 MHz and no power limiting.
+
+| Shader | Frames | Callback FPS | GPU samples | Median App GPU time |
+| --- | ---: | ---: | ---: | ---: |
+| Light | 8,701 | 71.9 | 120 | 1.895 ms |
+| Heavy | 1,438 | 71.9 | 19 | 4.62 ms |
+| Light repeat | 1,512 | 72.0 | 20 | 1.86 ms |
+
+Cleanup released the override at 276 seconds. The headset slept 15 seconds later. At the next simulated mount, Guardian resumed and requested tracking. At unmount the system reported the rotation-only flag and both Guardian pause flags clear. The room remained dark, so reacquisition of a physical position was not tested. [Decision](../adr/93-quest-desk-tests.md)
+
+### Lit-room calibration, 20 December 2026
 
 On 20 December 2026, Quest Browser 158.0.0.43.14.1137530722 ran the probe over USB with Windows Developer Hub and IWSDK 1.1.0 in WSL. The owner approved the first successful immersive launch. Five subsequent launches entered VR without another reported prompt. Each launch changed the test ID in the URL. Restarting IWSDK for the second session also changed the pairing token. Keep the [origin](https://developer.mozilla.org/en-US/docs/Glossary/Origin) stable at `http://127.0.0.1:8721`. Changing the hostname, port or scheme changes the origin. The [duration of a grant](https://www.w3.org/TR/permissions/) depends on the browser. Persistence across headset reboots was not tested.
 
