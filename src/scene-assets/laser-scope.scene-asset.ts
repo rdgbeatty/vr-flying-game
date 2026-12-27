@@ -2,6 +2,7 @@ import {
   CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Object3D, SphereGeometry, TorusGeometry,
 } from '@iwsdk/core';
 import { box } from './geometry.ts';
+import { missileLamp } from './missile-lamp.ts';
 import { stencil } from './stencil.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
@@ -9,7 +10,7 @@ import { PaintMaterial } from '../look/paint-material.ts';
 // the roof, with two steering grips and a yellow handle to haul it down by. The origin is the hinge at the head's top
 // edge, with +Z toward the gunner. Folded, the head swings up under the roof with its glass away from the gunner, so only
 // its back shows; `client/laser-scope.ts` moves the parts. LASER is on the front of the plate for when the scope is
-// down and on its lower edge for when it is folded, and a lamp beside each shows every missile left.
+// down and on its lower edge for when it is folded, and beside each a lit missile stands for every one left.
 
 const housing = new PaintMaterial({ color: 0x4a5040, shadowed: true });
 const dark = new PaintMaterial({ color: 0x24261f, shadowed: true });
@@ -60,22 +61,25 @@ face.add(mount);
 const plate = new Group();
 plate.position.set(0, -0.146, -0.006);
 face.add(plate);
-box(plate, [0.136, 0.036, 0.034], dark, [0, 0, 0]);
-box(plate, [0.066, 0.022, 0.0016], label, [-0.026, 0, 0.0174]);
-box(plate, [0.066, 0.0016, 0.022], label, [-0.026, -0.0184, 0]);
-for (const [turn, x, y, z] of [[quarter, -0.026, 0, 0.0176], [Math.PI, -0.026, -0.0186, 0]] as const) {
+box(plate, [0.192, 0.036, 0.034], dark, [0, 0, 0]);
+box(plate, [0.066, 0.022, 0.0016], label, [-0.056, 0, 0.0174]);
+box(plate, [0.066, 0.0016, 0.022], label, [-0.056, -0.0184, 0]);
+for (const [turn, x, y, z] of [[quarter, -0.056, 0, 0.0176], [Math.PI, -0.056, -0.0186, 0]] as const) {
   const words = new Group();
   words.position.set(x, y, z);
   words.rotation.x = turn;
   plate.add(words);
   stencil(words, 'LASER', 0.0085, 0.013, 0.0025, 0.0065, 0, ink);
 }
-const lamp = new SphereGeometry(0.0072, 10, 8);
+const lamp = missileLamp(0.045);
 for (let i = 0; i < 2; i++) {
-  const x = 0.028 + i * 0.024;
-  for (const [name, y, z] of [[`Scope lamp ${i + 1}`, 0, 0.018], [`Scope lamp ${i + 1} folded`, -0.019, 0]] as const) {
-    part(plate, lamp, new MeshBasicMaterial({ color: 0x7dff8a }), [x, y, z], name).userData.lamp = true;
-  }
+  const x = 0.008 + i * 0.053;
+  box(plate, [0.050, 0.027, 0.0012], ink, [x, 0, 0.0172]);
+  box(plate, [0.050, 0.0012, 0.027], ink, [x, -0.0182, 0]);
+  part(plate, lamp, new MeshBasicMaterial({ color: 0x7dff8a }), [x, 0, 0.0184], `Scope lamp ${i + 1}`).userData.lamp = true;
+  const folded = part(plate, lamp, new MeshBasicMaterial({ color: 0x7dff8a }), [x, -0.0194, 0], `Scope lamp ${i + 1} folded`);
+  folded.rotation.x = quarter;
+  folded.userData.lamp = true;
 }
 
 // Each grip swings on its bracket across the glass when the head folds.

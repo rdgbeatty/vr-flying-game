@@ -78,4 +78,10 @@ export interface ScopeControls {
   readonly grips: { readonly left: Vector3; readonly right: Vector3 };
   /** How far the grips are pushed, -1 to 1: positive is right and up in the picture. */
   readonly steer: { yaw: number; pitch: number };
+  /** Where the hands hold the grips, for the glass to show: right and up from the middle, 1 at full push. */
+  readonly push: { x: number; y: number; held: boolean };
+  /** Whether a pull of the trigger launches now. */
+  readonly ready: boolean;
+  /** Turns the zoom one stop in, or out for -1. Says whether it changed. */
+  turnZoom(step: number): boolean;
 }

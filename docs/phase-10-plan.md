@@ -23,7 +23,7 @@
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
-| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark; headset check open |
+| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
@@ -1173,16 +1173,17 @@ if (knots > 155 || throttle < 1) {
 
 ### 10.16.1 Laser scope in the Bulwark
 
-**Live.** Pull the yellow handle down, steer with a grip, fire with its trigger, let go and the beam stays. The playtest decides the reach, the haul's weight, the steering rate, and whether the live picture is smooth enough on a Quest 2.
+**Live.** Pull the yellow handle down, steer with a grip, fire with its trigger, let go and the beam stays. The owner flew it on 27 December: "excellent". A launch line, missile shapes, zoom and a push marker followed from [their notes](adr/85-gunner-stations.md#after-the-first-headset-flight).
 
 ### 10.16.2 Seeker lid
 
 A lid on the Bulwark yoke, folded flat between the hands. [Design sheet](phase-10-evidence/gunner-station-design-seeker-lid.jpg)
 - A yellow handle lifts it, and it opens like a laptop. It uses the scope's haul code with a shorter travel.
-- Three square windows show side-on missile silhouettes, which turn to dashes when fired. A bar fills as the lock builds.
+- Three square windows show side-on missile silhouettes, which go dark when fired. Use the scope's `missileLamp`. A bar fills as the lock builds.
 - Three small lamps on the hinge show the missiles while the lid is shut.
 - The turret's aim points the Seeker, and the yoke's trigger fires it. The guns are quiet while the lid is open.
 - Opening the lid sends the scope up, and hauling the scope shuts the lid.
+- The panel says what the trigger will do and why not, as the scope's glass does.
 - **Check first:** the room builds the Seeker's lock from a seat-local ray, so the client can send the turret's line as that ray without a protocol change.
 
 ### 10.16.3 Glide station

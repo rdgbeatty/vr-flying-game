@@ -59,13 +59,15 @@ interface Hand {
   thumbY: number;
   /** The laser scope grip this hand is at or holding. */
   scopeGrip: 'left' | 'right';
+  /** The thumbstick is away from its middle, so it has already turned the scope's zoom. */
+  flicked: boolean;
 }
 
 function makeHand(): Hand {
   return {
     pose: new Vector3(), origin: new Vector3(), aimAtGrab: { yaw: 0, pitch: 0 },
     held: null, hover: null, tracked: false, armed: false, stickReady: false, squeeze: false,
-    trigger: false, triggerDown: false, thumbX: 0, thumbY: 0, scopeGrip: 'left',
+    trigger: false, triggerDown: false, thumbX: 0, thumbY: 0, scopeGrip: 'left', flicked: false,
   };
 }
 
@@ -285,7 +287,8 @@ export class CockpitInput {
     this.scopeOwners = 0;
     if (this.scope) {
       this.scope.haul.release();
-      this.scope.steer.yaw = this.scope.steer.pitch = 0;
+      this.scope.steer.yaw = this.scope.steer.pitch = this.scope.push.x = this.scope.push.y = 0;
+      this.scope.push.held = false;
     }
     for (const side of SIDES) if (side !== stickHand) this.loseHand(this.hands[side]);
     this.neutral();
@@ -493,6 +496,8 @@ export class CockpitInput {
         (hand.hover === 'Scope Handle' || hand.hover === 'Scope Grip')) {
         hand.held = hand.hover;
         if (hand.held === 'Scope Handle') this.scope.haul.grab(hand.pose.y);
+        // A thumb already on the stick must let it centre first.
+        hand.flicked = true;
         pulse(pad, 0.3, 45);
       }
       hand.squeeze = squeeze;
@@ -517,7 +522,13 @@ export class CockpitInput {
         if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action(holding === 'glide' ? 'launch' : holding);
       } else if (hand.held === 'Scope Grip') {
         // The guns' trigger is on the yoke, so this one launches at the beam's dot.
-        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action('laser');
+        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) {
+          pulse(pad, this.scope?.ready ? 0.9 : 0.2, this.scope?.ready ? 140 : 35);
+          this.action('laser');
+        }
+        const flick = Math.abs(hand.thumbY) > 0.6 ? -Math.sign(hand.thumbY) : 0;
+        if (flick && !hand.flicked && this.scope?.turnZoom(flick)) pulse(pad, 0.25, 30);
+        if (flick || hand.thumbY === 0) hand.flicked = flick !== 0;
       } else if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
@@ -587,7 +598,7 @@ export class CockpitInput {
   }
 
   /** Moves the scope with the hand on its handle, and steers it by how far the hands on its grips have pushed. */
-  private updateScope(world: World, { haul, steer }: ScopeControls, sensitivity: number) {
+  private updateScope(world: World, { haul, steer, push }: ScopeControls, sensitivity: number) {
     const { left, right } = this.hands;
     const side = left.held === 'Scope Handle' ? 'left' : right.held === 'Scope Handle' ? 'right' : undefined;
     if (side) {
@@ -610,8 +621,13 @@ export class CockpitInput {
     const count = Math.max(1, Number(leftHeld) + Number(rightHeld));
     const lateral = (leftHeld ? left.pose.x - left.origin.x : 0) + (rightHeld ? right.pose.x - right.origin.x : 0);
     const vertical = (leftHeld ? left.pose.y - left.origin.y : 0) + (rightHeld ? right.pose.y - right.origin.y : 0);
-    steer.yaw = clamp(deadZone(lateral / count * sensitivity / fullPush, 0.13));
-    steer.pitch = clamp(deadZone(vertical / count * sensitivity / fullPush, 0.13));
+    const across = lateral / count * sensitivity / fullPush, up = vertical / count * sensitivity / fullPush;
+    steer.yaw = clamp(deadZone(across, 0.13));
+    steer.pitch = clamp(deadZone(up, 0.13));
+    const beyond = Math.max(1, Math.hypot(across, up));
+    push.x = across / beyond;
+    push.y = up / beyond;
+    push.held = owners !== 0;
   }
 
   private updatePoweredYoke(dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number, mount: AimMount | undefined) {

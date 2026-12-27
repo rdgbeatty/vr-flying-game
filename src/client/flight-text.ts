@@ -210,8 +210,8 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
       'Tilt the glide stick to fly the bomb. Let go to fly straight.');
   }
   if (seat.laserScope) {
-    lines.push('Haul the yellow handle down for the laser scope. Push its grips to steer, and pull a grip\'s trigger: missiles fly to its dot.',
-      'Let go and the beam stays on its spot. Push the handle up to fold it away.');
+    lines.push('Haul the yellow handle down for the laser scope. Push a grip to steer, and pull its trigger: missiles fly to the dot.',
+      'Flick that hand\'s thumbstick to zoom. Let go and the beam stays on its spot. Push the handle up to fold it away.');
   } else if (seat.designator) lines.push('Squeeze at the designator\'s clip and point: missiles fly to its dot.');
   if (seat.seeker) lines.push('Squeeze at the Seeker\'s clip and point at a target. When the growl turns steady, pull the trigger.');
   lines.push('B or Y recenters the view.');
@@ -260,7 +260,7 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
     : 'In VR, grab the amber grip to aim and squeeze the trigger to fire.';
   const lockHint = seat.glideAvailable ?
     ' Guide the sight onto a target and wait for the lock box and tone before launching the Glide bomb.' : '';
-  const laserHint = seat.laserScope ? ' L pulls the laser scope down: Space then launches a laser missile at its dot. In VR, haul its yellow handle down, push the grips to steer the beam and pull a grip\'s trigger.' :
+  const laserHint = seat.laserScope ? ' L pulls the laser scope down: Space then launches a laser missile at its dot, and Z zooms. In VR, haul its yellow handle down, push a grip to steer the beam, pull its trigger to launch and flick its thumbstick to zoom.' :
     seat.designator ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
   const seekerHint = seat.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
   const cycles = seat.glideAvailable || seat.gunChoice;

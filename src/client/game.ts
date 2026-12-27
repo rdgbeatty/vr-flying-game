@@ -49,7 +49,7 @@ import { DesktopLobby } from './lobby/desktop-lobby.ts';
 import type { Dispatch } from './lobby/dispatch/dispatch.ts';
 import { ImmersiveLobby } from './lobby/immersive-lobby.ts';
 import { PlayerRig } from './player-rig.ts';
-import { pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
+import { flownForGunner, pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
 import { placeOnlyShown } from './scene-walk.ts';
 import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
@@ -479,6 +479,7 @@ class FlightGame {
         this.mapOverlay = !this.mapOverlay;
         return this.panel.showMap(this.map.canvas, this.mapOverlay);
       case 'zoom':
+        if (capabilities.laserScope) return this.scope.cycleZoom();
         if (!capabilities.scopeAvailable) return;
         this.input.cycleScopeZoom();
         return this.panel.setZoom(this.input.scopeZoom);
@@ -507,6 +508,7 @@ class FlightGame {
           action === 'laser' || action === 'seeker' ? this.pointed === action : capabilities.gunner;
         if (!this.enabled() || !flight || !allowed) return;
         if (this.localGlide) return;
+        if (action === 'laser' && this.input.scope && !this.scope.ready) this.scope.refuse();
         const generation = flight.generation;
         if (action !== 'cycle' && action !== 'hold') {
           if (!this.xr.active) this.rig.aimAtPointer(this.input, definition?.aimMount);
@@ -1029,9 +1031,9 @@ class FlightGame {
     const crew = flight.crew;
     const flying = Boolean(this.localGlide);
     if (crew) {
-      const waiting = crew.readyAt.laser > snapshot.tick || this.missileFlying(strike, flight.id);
-      if (scopePlace) this.scope.showRounds(crew.ammo.laser, waiting);
-      else this.laser.showRounds(crew.ammo.laser, waiting);
+      const cooling = crew.readyAt.laser > snapshot.tick, guiding = this.missileFlying(strike, flight.id);
+      if (scopePlace) this.scope.showRounds(flownForGunner(this.pilotAboard, flight), crew.ammo.laser, guiding, cooling);
+      else this.laser.showRounds(crew.ammo.laser, cooling || guiding);
       this.seeker.showRounds(crew.ammo.seeker, crew.readyAt.seeker > snapshot.tick);
       this.glideStick.showRounds(crew.ammo.glide, crew.readyAt.glide > snapshot.tick || flying);
     }

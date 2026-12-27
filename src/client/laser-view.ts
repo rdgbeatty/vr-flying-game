@@ -29,6 +29,8 @@ const beamSpread = 0.0009;
 const referenceDistance = 2.8;
 const labelStep = 10;
 const labels = Array.from({ length: laserFlight.designatorRange / labelStep + 1 }, (_, i) => `${i * labelStep} m`);
+/** A range to the gunner, in 10 m steps. */
+export const rangeText = (distance: number) => labels[Math.min(labels.length - 1, Math.round(distance / labelStep))];
 const vertical = new Vector3(0, 1, 0);
 
 /** The local cast's result: how far the beam runs, and whether it struck terrain or a live target before its range. */

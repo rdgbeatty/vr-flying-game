@@ -1,6 +1,6 @@
 import {
-  type BufferGeometry, CanvasTexture, CircleGeometry, Color, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera,
-  PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type World,
+  type BufferGeometry, CircleGeometry, Color, Mesh, type MeshBasicMaterial, Object3D, PerspectiveCamera, Quaternion,
+  ShaderMaterial, Vector2, Vector3, type World,
 } from '@iwsdk/core';
 import type { Station } from '../shared/aircraft.ts';
 import { pictureTarget } from './picture-target.ts';
@@ -11,9 +11,11 @@ import { scopeCentre, scopeGlass } from '../scene-assets/laser-scope.scene-asset
 import type { ScopePlacement } from './cockpit-layout.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { lampOff, lampReady, lampWaiting } from './hand-tool.ts';
-import { beyondReach, laserCue, RangeLabel, type LaserView } from './laser-view.ts';
+import { laserCue, type LaserView } from './laser-view.ts';
 import { ScopeAim } from './scope-aim.ts';
 import { ScopeHaul, type ScopeControls } from './scope-haul.ts';
+import { launchState, ScopeZoom, type LaunchFacts } from './scope-launch.ts';
+import { ScopeReadout } from './scope-readout.ts';
 import { ViewCheck } from './view-check.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
@@ -34,28 +36,6 @@ const forward = new Vector3(0, 0, -1);
 const highlight = new PaintMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
 const active = new PaintMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
 
-function limitLabel() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const ink = canvas.getContext('2d')!;
-  ink.font = 'bold 50px system-ui, sans-serif';
-  ink.textAlign = 'center';
-  ink.textBaseline = 'middle';
-  ink.lineWidth = 9;
-  ink.strokeStyle = 'rgba(0, 0, 0, 0.8)';
-  ink.strokeText('LIMIT', 128, 34);
-  ink.fillStyle = '#ffb35c';
-  ink.fillText('LIMIT', 128, 34);
-  const label = new Mesh(new PlaneGeometry(0.10, 0.025), new MeshBasicMaterial({
-    map: new CanvasTexture(canvas), transparent: true, depthWrite: false, toneMapped: false, fog: false,
-  }));
-  label.name = 'Scope limit';
-  label.position.set(0, 0.056, 0.004);
-  label.visible = false;
-  return label;
-}
-
 export type HandState = 'idle' | 'near' | 'held';
 
 export class LaserScope implements ScopeControls {
@@ -64,6 +44,8 @@ export class LaserScope implements ScopeControls {
   readonly handle = new Vector3();
   readonly grips = { left: new Vector3(), right: new Vector3() };
   readonly steer = { yaw: 0, pitch: 0 };
+  readonly push = { x: 0, y: 0, held: false };
+  ready = false;
   /** `?scope=off` keeps the glass dark, for a frame-time A/B test on the headsets, as `?map=off` does for the map. */
   pictureOff = false;
   private readonly world: World;
@@ -83,8 +65,11 @@ export class LaserScope implements ScopeControls {
   private readonly lamps: readonly (readonly [Mesh<BufferGeometry, MeshBasicMaterial>, Mesh<BufferGeometry, MeshBasicMaterial>])[];
   private lampState = -1;
   private readonly glass: Mesh<CircleGeometry, ShaderMaterial>;
-  private readonly range = new RangeLabel('Scope range');
-  private readonly limit = limitLabel();
+  private readonly readout = new ScopeReadout();
+  private readonly zoom = new ScopeZoom();
+  private readonly facts: LaunchFacts = { pilot: false, rounds: 0, guiding: false, cooling: false };
+  /** How long the readout still answers a trigger pull that launched nothing, in seconds. */
+  private refused = 0;
   private readonly target = pictureTarget(512, 512);
   private readonly camera = new PerspectiveCamera(10, 1, 1, 5000);
   private readonly inView = new ViewCheck();
@@ -122,7 +107,7 @@ export class LaserScope implements ScopeControls {
       toneMapped: false,
       uniforms: {
         feed: { value: this.target.texture }, live: { value: 0 }, limited: { value: 0 }, rim: { value: 0 },
-        cue: { value: new Color(0xffffff) },
+        cue: { value: new Color(0xffffff) }, push: { value: new Vector2() }, hands: { value: 0 },
       },
       vertexShader: /* glsl */ `
         varying vec2 glass;
@@ -137,17 +122,30 @@ export class LaserScope implements ScopeControls {
         uniform float limited;
         uniform float rim;
         uniform vec3 cue;
+        uniform vec2 push;
+        uniform float hands;
         varying vec2 glass;
-        float line(float across, float along) {
+        const float fullPush = 0.42;
+        float ring(float radius, float at, float thick) {
+          return 1.0 - smoothstep(thick, thick + fwidth(radius), abs(radius - at));
+        }
+        float line(float across, float along, float end) {
           float soft = fwidth(across);
-          return (1.0 - smoothstep(0.006, 0.006 + soft, abs(across))) * step(0.16, abs(along)) * step(abs(along), 0.80);
+          return (1.0 - smoothstep(0.006, 0.006 + soft, abs(across))) * step(0.16, abs(along)) * step(abs(along), end);
         }
         void main() {
           float radius = length(glass);
           vec3 color = mix(vec3(0.006, 0.012, 0.010), sRGBTransferEOTF(texture2D(feed, glass * 0.5 + 0.5)).rgb, live);
           color *= 1.0 - 0.85 * smoothstep(0.84, 1.0, radius);
-          color = mix(color, vec3(0.90, 1.0, 0.92), live * 0.85 * max(line(glass.x, glass.y), line(glass.y, glass.x)));
+          color = mix(color, vec3(0.90, 1.0, 0.92), live * 0.85 * max(line(glass.x, glass.y, 0.42), line(glass.y, glass.x, 0.80)));
           float soft = fwidth(radius);
+          // The hand on the grips: a ring that leaves the middle as far as it pushes, inside the circle of a full push.
+          vec2 hand = push * fullPush;
+          float along = clamp(dot(glass, hand) / max(dot(hand, hand), 1e-5), 0.0, 1.0);
+          float stem = (1.0 - smoothstep(0.008, 0.008 + soft, length(glass - hand * along))) * step(0.05, length(glass - hand));
+          float held = max(max(stem, ring(length(glass - hand), 0.056, 0.009)),
+            mix(0.28, 0.9, smoothstep(0.9, 1.0, length(push))) * ring(radius, fullPush, 0.004));
+          color = mix(color, vec3(1.0, 0.72, 0.16), live * hands * 0.9 * held);
           color = mix(color, vec3(0.0), live * (1.0 - smoothstep(0.034, 0.034 + soft, radius)));
           color = mix(color, cue, live * (1.0 - smoothstep(0.024, 0.024 + soft, radius)));
           float off = abs(mod(atan(glass.y, glass.x) - rim + 3.14159265, 6.28318531) - 3.14159265);
@@ -160,13 +158,7 @@ export class LaserScope implements ScopeControls {
     }));
     this.glass.name = 'Scope picture';
     this.glass.position.z = 0.001;
-    // The range sits on the glass rather than in the world, so it is hidden by whatever is in front of the scope.
-    const label = this.range.mesh;
-    (label.material as MeshBasicMaterial).depthTest = true;
-    label.renderOrder = 0;
-    label.scale.setScalar(0.55);
-    label.position.set(-0.055, -0.074, 0.004);
-    mount.add(this.glass, label, this.limit);
+    mount.add(this.glass, this.readout.mesh);
     const keep = (node: Object3D) => Boolean(node.userData.lamp || node.userData.moving || node === mount);
     mergeByMaterial(this.head, keep);
     mergeByMaterial(this.bar, (node) => node === this.handleMesh);
@@ -177,12 +169,27 @@ export class LaserScope implements ScopeControls {
   /** Folds the scope away and hides it: a seat without one, or a view from outside the cabin. */
   hide() {
     this.haul.reset();
-    this.steer.yaw = this.steer.pitch = 0;
+    this.steer.yaw = this.steer.pitch = this.push.x = this.push.y = 0;
+    this.push.held = this.ready = false;
     this.root.visible = false;
   }
 
-  /** Lights one lamp for each missile left; the next one shows amber while it cannot launch yet. */
-  showRounds(rounds: number, waiting: boolean) {
+  turnZoom(step: number) { return this.haul.open && this.zoom.turn(step); }
+
+  /** The desktop's one zoom key. */
+  cycleZoom() { if (this.haul.open) this.zoom.cycle(); }
+
+  /** The trigger was pulled and nothing will launch: the readout says why, larger for a moment. */
+  refuse() { this.refused = 0.5; }
+
+  /** Lights one missile for each one left; the next one shows amber while it cannot launch yet. */
+  showRounds(pilot: boolean, rounds: number, guiding: boolean, cooling: boolean) {
+    const { facts } = this;
+    facts.pilot = pilot;
+    facts.rounds = rounds;
+    facts.guiding = guiding;
+    facts.cooling = cooling;
+    const waiting = guiding || cooling;
     const state = rounds * 2 + Number(waiting);
     if (state === this.lampState) return;
     this.lampState = state;
@@ -205,6 +212,7 @@ export class LaserScope implements ScopeControls {
     if (change === 'down') {
       this.aim.begin(spot ? this.start.subVectors(spot, this.lens) : bearing);
       this.view = openSky;
+      this.zoom.reset();
     }
     const { travel, open } = this.haul;
     const hinge = place.folded + (place.down - place.folded) * travel;
@@ -230,9 +238,11 @@ export class LaserScope implements ScopeControls {
     const pointerSize = clamp((travel - 0.75) / 0.25, 0, 1);
     this.pointer.visible = pointerSize > 0;
     this.pointer.scale.setScalar(Math.max(0.01, pointerSize));
-    this.limit.visible = open && this.aim.limited;
-    this.range.mesh.visible = false;
-    if (!open) this.glass.material.uniforms.live.value = 0;
+    this.readout.mesh.visible = open;
+    if (!open) {
+      this.glass.material.uniforms.live.value = 0;
+      this.ready = false;
+    }
     cockpit.updateWorldMatrix(true, false);
     this.seatPoint(cockpit, this.handleMesh, this.handle);
     this.seatPoint(cockpit, this.gripMeshes.left, this.grips.left);
@@ -257,18 +267,23 @@ export class LaserScope implements ScopeControls {
     targets: readonly GunTarget[], camera: Object3D, reach: number, follow?: Vector3) {
     const { aim } = this;
     if (follow) aim.begin(follow);
-    aim.update(dt, this.lens, aircraft.quaternion, this.steer, this.view);
+    const { times } = this.zoom;
+    aim.update(dt, this.lens, aircraft.quaternion, this.steer, this.view, times);
     const cast = laser.drawFitted(aircraft, station, this.lens, aim.direction, terrain, targets, camera, reach);
     aim.track(this.lens, cast.distance, cast.struck);
-    this.view += (viewFor(cast.distance, cast.struck) - this.view) * (1 - Math.exp(-6 * dt));
+    this.view += (viewFor(cast.distance, cast.struck) / times - this.view) * (1 - Math.exp(-6 * dt));
     const color = laserCue(cast, reach);
     const { uniforms } = this.glass.material;
     (uniforms.cue.value as Color).setHex(color);
     uniforms.limited.value = aim.limited ? 1 : 0;
     uniforms.rim.value = aim.rimAngle;
-    this.limit.visible = aim.limited;
-    this.range.mesh.visible = cast.struck;
-    if (cast.struck) this.range.show(cast.distance, color === beyondReach ? beyondReach : lampReady);
+    (uniforms.push.value as Vector2).set(this.push.x, this.push.y);
+    uniforms.hands.value += (Number(this.push.held) - uniforms.hands.value) * (1 - Math.exp(-10 * dt));
+    const state = launchState(this.facts, cast.struck, cast.distance, reach);
+    this.ready = state === 'ready';
+    this.refused = Math.max(0, this.refused - dt);
+    this.readout.show(state, aim.limited, follow ? 'desktop' : this.push.held ? 'hands' : 'none',
+      cast.struck ? cast.distance : undefined, times, this.refused > 0);
     this.barrel.quaternion.setFromUnitVectors(forward,
       this.start.copy(aim.direction).applyQuaternion(this.root.getWorldQuaternion(this.turn).invert()));
   }

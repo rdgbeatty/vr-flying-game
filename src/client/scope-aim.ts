@@ -16,9 +16,9 @@ const vertical = new Vector3(0, 1, 0);
 
 /**
  * How fast a push steers the beam, in radians a second. A light push moves a fixed share of the picture, so fine aim
- * works at any zoom, and a full push sweeps across the ground.
+ * works at any zoom, and a full push sweeps across the ground, more slowly while `zoom` brings it closer.
  */
-export const steerRate = (push: number, view: number) => push * 0.35 * view + push ** 3 * 0.5;
+export const steerRate = (push: number, view: number, zoom = 1) => push * 0.35 * view + push ** 3 * 0.5 / Math.max(1, zoom);
 
 export class ScopeAim {
   /** Where the beam points, and which way is up in the picture, in the world. */
@@ -43,7 +43,7 @@ export class ScopeAim {
   }
 
   /** Points from `lens` at the held spot, then steers by the push on the grips. `view` is the picture's width in radians. */
-  update(dt: number, lens: Vector3, aircraft: Quaternion, steer: { readonly yaw: number; readonly pitch: number }, view: number) {
+  update(dt: number, lens: Vector3, aircraft: Quaternion, steer: { readonly yaw: number; readonly pitch: number }, view: number, zoom = 1) {
     const { direction, up, right } = this;
     this.airframe.copy(aircraft).invert();
     if (this.holding) direction.subVectors(this.point, lens).normalize();
@@ -52,7 +52,7 @@ export class ScopeAim {
     this.steering = steer.yaw !== 0 || steer.pitch !== 0;
     if (this.steering) {
       right.crossVectors(direction, up).normalize();
-      direction.applyAxisAngle(up, -steerRate(steer.yaw, view) * dt).applyAxisAngle(right, steerRate(steer.pitch, view) * dt).normalize();
+      direction.applyAxisAngle(up, -steerRate(steer.yaw, view, zoom) * dt).applyAxisAngle(right, steerRate(steer.pitch, view, zoom) * dt).normalize();
       this.limited = this.keepInReach(aircraft);
       up.addScaledVector(direction, -up.dot(direction)).normalize();
     }

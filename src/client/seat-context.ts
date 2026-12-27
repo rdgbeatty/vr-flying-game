@@ -176,3 +176,8 @@ export function pilotPresent(snapshot: Snapshot, flight: AircraftSnapshot) {
   return Boolean(flight.autopilot) ||
     snapshot.seats.some((seat) => seat.aircraftId === flight.id && seat.role === 'pilot' && seat.occupant);
 }
+
+/** Whether the room lets the gunner launch: with a pilot aboard, or with the autopilot flying. It cannot take off. */
+export function flownForGunner(present: boolean, flight: AircraftSnapshot) {
+  return present && !(flight.autopilot && (flight.landed || flight.aero?.onRunway));
+}

@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { Quaternion, Vector3 } from '@iwsdk/core';
 import { flyingRoom } from './rooms.ts';
 import { laserScopePlace, toolClip } from '../src/client/cockpit-layout.ts';
+import { flownForGunner, pilotPresent } from '../src/client/seat-context.ts';
 import { ScopeAim, scopeRim, steerRate } from '../src/client/scope-aim.ts';
+import { launchState, ScopeZoom, zoomStops } from '../src/client/scope-launch.ts';
 import { haulLength, ScopeHaul } from '../src/client/scope-haul.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { POSITION_RANGE, POSITION_SCALE } from '../src/shared/crew-pose.ts';
@@ -11,6 +13,7 @@ import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler, radians, type Orientation, type Vec3 } from '../src/shared/flight-math.ts';
 import { quantizeLaser } from '../src/shared/laser.ts';
 import { maps } from '../src/shared/maps.ts';
+import { standardReach } from '../src/shared/weapons.ts';
 import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 
 // The Bulwark nose's laser scope ([ADR 85](../docs/adr/85-gunner-stations.md)).
@@ -156,6 +159,8 @@ test('a push steers in the picture\'s own directions, finely at first', () => {
   assert.ok(steerRate(0.2, view) < radians(0.8), 'a light push creeps');
   assert.ok(steerRate(1, view) > radians(25), 'a full push sweeps');
   assert.equal(steerRate(-0.5, view), -steerRate(0.5, view));
+  for (const push of [0.2, 0.6, 1]) assert.equal(steerRate(push, view, 0.5), steerRate(push, view), 'zooming out steers as before');
+  assert.ok(steerRate(1, view / 4, 4) < steerRate(1, view) / 3, 'a full push is slower up close');
 });
 
 test('the picture stays level and turns smoothly as a spot passes below', () => {
@@ -171,6 +176,77 @@ test('the picture stays level and turns smoothly as a spot passes below', () => 
   });
   assert.ok(fastest < 4, `the picture turned at ${fastest.toFixed(1)} rad/s at most`);
   assert.ok(aim.direction.z > 0 && aim.up.y > 0.9, 'level again behind');
+});
+
+test('the zoom starts at the usual picture and stops at each end', () => {
+  const zoom = new ScopeZoom();
+  assert.equal(zoom.times, 1);
+  assert.deepEqual([zoom.turn(1), zoom.times, zoom.turn(1), zoom.times, zoom.turn(1), zoom.times], [true, 2, true, 4, false, 4]);
+  zoom.reset();
+  assert.deepEqual([zoom.turn(-1), zoom.times, zoom.turn(-1)], [true, 0.5, false]);
+  const seen = new Set<number>();
+  for (const _ of zoomStops) { seen.add(zoom.times); zoom.cycle(); }
+  assert.equal(seen.size, zoomStops.length, 'one key passes every stop');
+  assert.equal(zoom.times, 0.5);
+});
+
+test('the scope says a launch will go exactly when the room launches one', () => {
+  const { bulwark } = aircraftDefinitions;
+  const terrain = maps.island.terrain;
+  const reach = standardReach.laser;
+  const cases = [
+    { name: 'ready', pilot: true, distance: 300, rounds: 2 },
+    { name: 'ready', pilot: false, distance: 300, rounds: 2 },
+    { name: 'no-pilot', pilot: false, distance: 300, rounds: 2, grounded: true },
+    { name: 'far', pilot: true, distance: 900, rounds: 2 },
+    { name: 'sky', pilot: true, distance: 0, rounds: 2 },
+    { name: 'empty', pilot: true, distance: 300, rounds: 0 },
+    { name: 'guiding', pilot: true, distance: 300, rounds: 2, again: 8 },
+  ];
+  for (const { name, pilot, distance, rounds, again, grounded } of cases) {
+    const room = flyingRoom('ABCDE12345', 'shared', 'crew');
+    const time = () => room.tick * STEP * 1000;
+    const send = (id: string, message: Parameters<typeof room.handle>[1]) => room.handle(id, message, time());
+    for (const [id, role] of [['pilot', 'pilot'], ['gunner', 'observer']]) {
+      if (id === 'pilot' && !pilot) continue;
+      room.join(id);
+      send(id, { v, type: 'claim', seat: 'blue/' + role });
+    }
+    const craft = () => room.snapshot().aircraft[0];
+    const inside = (room as unknown as { aircraft: Map<string, { crew: { ammo: { laser: number } }; state: { aero: { onRunway: boolean } } }> }).aircraft.get('blue')!;
+    inside.crew.ammo.laser = rounds;
+    let seq = 0;
+    const { eye } = bulwark.stations[1];
+    const aim = () => {
+      const { position, orientation, generation } = craft();
+      if (pilot) send('pilot', { v, type: 'flight', seq: ++seq, generation, command: neutralFlight(0.5) });
+      const lens = new Vector3(...place.lens).applyQuaternion(new Quaternion(...orientation)).add(new Vector3(...position));
+      // Down to the ground `distance` away, or up at the sky.
+      const drop = lens.y - terrain.heightAt(lens.x, lens.z - distance);
+      const direction = (distance ? new Vector3(0, -drop, -Math.sqrt(distance ** 2 - drop ** 2)) : new Vector3(0, 0.08, -1))
+        .applyQuaternion(new Quaternion(...orientation).invert());
+      send('gunner', { v, type: 'aim', seq: ++seq, generation, command: { yaw: 0, pitch: 0 },
+        laser: quantizeLaser(place.lens[0] - eye[0], place.lens[1] - eye[1], place.lens[2] - eye[2], direction.x, direction.y, direction.z) });
+      room.step(time() + STEP * 1000);
+    };
+    const pull = () => {
+      const { crew, laser, position, orientation, generation } = craft();
+      const missiles = room.snapshot().strike!.missiles ?? [];
+      const lens = new Vector3(...place.lens).applyQuaternion(new Quaternion(...orientation)).add(new Vector3(...position));
+      const state = launchState({ pilot: flownForGunner(pilotPresent(room.snapshot(), craft()), craft()), rounds: crew!.ammo.laser, guiding: missiles.length > 0,
+        cooling: crew!.readyAt.laser > room.tick }, Boolean(laser?.spot), laser?.spot ? lens.distanceTo(new Vector3(...laser.spot)) : 0, reach);
+      send('gunner', { v, type: 'crew', seq: ++seq, generation, action: 'laser' });
+      return { state, launched: craft().crew!.ammo.laser < crew!.ammo.laser };
+    };
+    for (let i = 0; i < 3; i++) aim();
+    if (grounded) inside.state.aero.onRunway = true;
+    let result = pull();
+    if (again) {
+      for (let i = 0; i < again; i++) aim();
+      result = pull();
+    }
+    assert.deepEqual(result, { state: name, launched: name === 'ready' }, name);
+  }
 });
 
 test('in a hard roll the room keeps the dot on the spot, and the guns fire meanwhile', () => {

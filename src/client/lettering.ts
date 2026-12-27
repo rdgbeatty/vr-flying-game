@@ -70,15 +70,31 @@ function tint(shader: { vertexShader: string; fragmentShader: string }) {
     'diffuseColor.rgb = sRGBTransferEOTF(vec4(mix(vPaper, vInk, texture2D(map, vMapUv).r), 1.)).rgb;');
 }
 
+function plainSign() {
+  const material = new MeshBasicMaterial({ map: alphabet().texture, toneMapped: false });
+  material.onBeforeCompile = tint;
+  return material;
+}
+
+/** Draws each letter and its painted border with nothing behind them. */
+function outline(shader: { vertexShader: string; fragmentShader: string }) {
+  tint(shader);
+  shader.fragmentShader = shader.fragmentShader.replace(/diffuseColor\.rgb = .*;/,
+    'diffuseColor = vec4(sRGBTransferEOTF(vec4(vInk, 1.)).rgb, dot(texture2D(map, vMapUv).rg, vPaper.rg));');
+}
+
 /** For a sprite with a sign's geometry: outlined text over the world, with nothing behind it. */
 export function outlinedText() {
   const material = new SpriteMaterial({ map: alphabet().texture, sizeAttenuation: false, toneMapped: false,
     depthTest: false, depthWrite: false, transparent: true });
-  material.onBeforeCompile = (shader) => {
-    tint(shader);
-    shader.fragmentShader = shader.fragmentShader.replace(/diffuseColor\.rgb = .*;/,
-      'diffuseColor = vec4(sRGBTransferEOTF(vec4(vInk, 1.)).rgb, dot(texture2D(map, vMapUv).rg, vPaper.rg));');
-  };
+  material.onBeforeCompile = outline;
+  return material;
+}
+
+/** For a sign of outlined text fixed to something, such as the laser scope's glass. */
+export function outlinedSign() {
+  const material = new MeshBasicMaterial({ map: alphabet().texture, toneMapped: false, depthWrite: false, transparent: true, fog: false });
+  material.onBeforeCompile = outline;
   return material;
 }
 
@@ -103,7 +119,7 @@ export class Lettering {
   private readonly width: number;
   private readonly capacity: number;
 
-  constructor(width: number, physicalWidth: number, capacity: number) {
+  constructor(width: number, physicalWidth: number, capacity: number, material = plainSign()) {
     this.width = width;
     this.capacity = capacity;
     this.metres = physicalWidth / width;
@@ -123,8 +139,6 @@ export class Lettering {
     // The tiles move, so the bounds are the whole sign's.
     geometry.boundingSphere = new Sphere(new Vector3(), physicalWidth * 0.75);
     geometry.setDrawRange(0, 0);
-    const material = new MeshBasicMaterial({ map: alphabet().texture, toneMapped: false });
-    material.onBeforeCompile = tint;
     this.mesh = new Mesh(geometry, material);
   }
 
@@ -143,7 +157,7 @@ export class Lettering {
 
   /**
    * Centred text that fits `width`: it shrinks to `minimum` pixels before the letters are squeezed. An `edge` colour
-   * outlines it, for a sprite of `outlinedText`.
+   * outlines it, for `outlinedText` or `outlinedSign`.
    */
   line(value: string, x: number, y: number, width: number, size: number, minimum: number, color: string, edge = '') {
     const letters = alphabet();

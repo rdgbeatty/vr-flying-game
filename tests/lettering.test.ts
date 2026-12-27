@@ -12,6 +12,7 @@ const { Lettering } = await import('../src/client/lettering.ts');
 const { GlareshieldStatus } = await import('../src/client/glareshield.ts');
 const { InstrumentPanel } = await import('../src/client/instruments.ts');
 const { WaypointLabel } = await import('../src/client/strike-view.ts');
+const { ScopeReadout } = await import('../src/client/scope-readout.ts');
 
 function spread(sign: InstanceType<typeof Lettering>, from = 4) {
   const { geometry } = sign.mesh, { position } = geometry.attributes;
@@ -107,4 +108,27 @@ test('the waypoint label changes its distance without sending a picture', () => 
   const paper = label.sprite.geometry.attributes.paper, count = 'TABLEBUNKERS'.length;
   const red = Array.from({ length: count * 2 }, (_, tile) => paper.getX(tile * 4));
   assert.deepEqual(red, [...Array(count).fill(0), ...Array(count).fill(1)]);
+});
+
+test('the laser scope\'s glass redraws only when its words change, and never sends a picture', () => {
+  const readout = new ScopeReadout(), { mesh } = readout, letters = mesh.material.map!, uv = mesh.geometry.attributes.uv as BufferAttribute;
+  const painted = letters.version, tiles = () => mesh.geometry.drawRange.count / 6;
+  const outlined = (text: string) => 2 * text.replaceAll(' ', '').length;
+  readout.show('ready', false, 'none', 312, 1, false);
+  assert.equal(tiles(), outlined('310 m'), 'a parked beam shows only its range');
+  const sent = uv.version;
+  readout.show('ready', false, 'none', 308, 1, false);
+  assert.equal(uv.version, sent, 'within the same 10 m');
+  readout.show('ready', false, 'hands', 308, 1, false);
+  assert.equal(tiles(), outlined('PULL TRIGGER' + '310 m' + '1×'));
+  readout.show('ready', false, 'desktop', 308, 0.5, false);
+  assert.equal(tiles(), outlined('PRESS SPACE' + '310 m' + '½×'));
+  readout.show('far', true, 'hands', 900, 4, false);
+  assert.equal(tiles(), outlined('LIMIT' + '900 m' + '4×'), 'at the rim it says LIMIT');
+  readout.show('far', true, 'hands', 900, 4, true);
+  assert.equal(tiles(), outlined('TOO FAR' + '900 m' + '4×'), 'until a pull of the trigger asks why');
+  for (const state of ['guiding', 'no-pilot', 'empty', 'cooling', 'sky', 'far'] as const) {
+    for (let distance = 0; distance < 2000; distance += 90) readout.show(state, false, 'hands', distance, 2, false);
+  }
+  assert.equal(letters.version, painted, 'every letter was painted before the flight');
 });

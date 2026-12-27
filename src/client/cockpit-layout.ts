@@ -180,7 +180,7 @@ export const missionSignWidth = 0.50;
 
 /** Where that sign stands in the seat's frame. It is clear of the guns with the turret at rest. */
 export function missionSign(station: 'turret' | 'window' | 'cabin', besideScope = false): { position: [number, number, number]; turn: number; scale: number } {
-  if (station === 'turret') return { position: [besideScope ? -0.13 : -0.34, -0.42, -0.81], turn: 0, scale: 0.74 };
+  if (station === 'turret') return { position: [besideScope ? -0.085 : -0.34, -0.42, -0.81], turn: 0, scale: 0.74 };
   // Beside the window gun's ammunition box, turned to face the gunner.
   if (station === 'window') return { position: [-0.50, -0.16, -0.78], turn: 0.35, scale: 0.9 };
   return { position: [-0.32, -0.18, -0.78], turn: 0, scale: 1 };
