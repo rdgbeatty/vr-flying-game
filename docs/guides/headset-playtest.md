@@ -14,7 +14,9 @@ Look down at the crew screen on the free hand's console and touch **Return to lo
 
 ### If Enter VR fails
 
-Check for a permission prompt, then choose **Retry VR**. If the browser keeps refusing, save any work in other tabs, fully quit Quest Browser and reopen the game. On 26 December 2026 a Quest 3 reported VR support but rejected even a bare `immersive-vr` request with `NotSupportedError`. The browser log reported a runtime initialization failure. Restarting Quest Browser restored both the normal lobby and the dispatch desk on the same build.
+Check for a permission prompt, then choose **Retry VR**. If the browser keeps refusing, save any work in other tabs, fully quit Quest Browser and reopen the game. This restored VR in both the lobby and the dispatch desk on a Quest 3 on 26 December 2026.
+
+Agents can [check the tabs and restart Quest Browser over USB](quest-probe.md#restart-quest-browser) without asking when every open tab is Flight Sandbox.
 
 ### Record frame timing
 

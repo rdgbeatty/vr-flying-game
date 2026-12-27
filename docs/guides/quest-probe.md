@@ -102,7 +102,8 @@ These were found on 25 and 26 December 2026 with Quest Browser 158 and a standal
 | What you see | Cause | What to do |
 | --- | --- | --- |
 | The page never loads and the log shows no metrics | The headset was asleep. `KEYCODE_WAKEUP` woke it for under 20 seconds. | Have the owner turn **Proximity Sensor** off in Developer Hub first. Confirm with the state check below. |
-| The launch is accepted, but the server gets no connection, even for an ordinary tab | Quest Browser was stuck. Nothing showed in the headset. | Test the USB route first. If it works, ask the owner before you force the browser closed, since they may have tabs open. |
+| The launch is accepted, but the server gets no connection, even for an ordinary tab | Quest Browser was stuck. Nothing showed in the headset. | Test the USB route first. If it works, [check the tabs and restart Quest Browser](#restart-quest-browser). |
+| **Enter VR** is enabled but repeatedly fails on an awake headset | Quest Browser can report VR support while its VR runtime fails to start. | Check the page is in focus and there is no permission or boundary prompt. If the browser reports a runtime initialization failure, [restart Quest Browser](#restart-quest-browser). |
 | The page loads, but VR never starts | *Likely:* the headset calls itself idle 60 seconds after it wakes or is last moved (`dumpsys vrpowermanager` shows `Device idle state: Idle`). VR started 30 seconds after the last movement, and never after about 100 seconds. | The runner puts it to sleep and wakes it just before each launch, which restarts that minute. By hand, send `KEYCODE_SLEEP`, then `KEYCODE_WAKEUP`, and launch at once. |
 | The launch is accepted, the USB route works, and no page loads, not even an ordinary one | The headset has no position yet, so a "Finding position in room" dialog (`GuardianDialogActivity`) covers the browser. The log says `3DoF`. | In a lit room, wait. On 26 December tracking returned by itself 20 to 75 seconds after waking, with the headset lying still, and the page then loaded. The runner waits 150 seconds. If the log also says `Images too dark`, turn on a light. The dialog also offers **Continue without tracking**, which someone wearing the headset can press. Nobody has tested a run that way. Leave the boundary on, because it protects whoever wears the headset next. Check with `logcat -d -t 2000 \| grep "Tracking.*DoF" \| tail -1`. |
 | `The page is not visible`, or timers run about once a second | Each browser restart reopens old windows. Only some can show at once, so the new one was hidden. | Close old test windows and tabs before you launch. |
@@ -124,7 +125,7 @@ These were found on 25 and 26 December 2026 with Quest Browser 158 and a standal
 
 Four habits prevent most of the trouble:
 
-- **Avoid headset screenshots for now.** `screencap` captured the owner's room through the passthrough cameras. Have the test page post a picture of its own canvas instead. If you want to find a screenshot method that leaves the room out, ask the owner first and delete any picture that shows it.
+- **Capture the game canvas.** A Quest `screencap` captured the owner's room through the passthrough cameras. Use the game's own canvas for screenshots. Ask before testing a new headset capture method and delete any picture that shows the room.
 - **Launch once.** If it fails, find out why before launching again. Repeated launches left the owner with several browser windows full of test tabs.
 - **Save metrics as they arrive**, and clean up on `SIGTERM`. A shell time limit killed one run, which lost its GPU readings and left the USB route open. The headset's own log had already rolled over.
 - **Watch the heat.** Staying awake on the charger took the battery from 30 to 44 °C in about 30 minutes. Have the owner turn Proximity Sensor back on between sessions.
@@ -132,6 +133,45 @@ Four habits prevent most of the trouble:
 A later run on 26 December followed these steps and worked on its first launch, about 80 seconds after the headset last moved.
 
 Compare GPU times only with their clock. In one run the headset raised its GPU from 456 to 640 MHz to hold 72 fps, so frame rate alone hid a scene that was too heavy.
+
+### Restart Quest Browser
+
+On 26 December 2026, Quest Browser 158 on a Quest 3 reported support for `immersive-vr` but rejected even a request with no optional features. The page saw `NotSupportedError`. The browser's DevTools log said “Something went wrong initializing the session in the runtime”. The headset was awake, the game had focus and no prompt appeared. Restarting just the browser restored VR on the same production build. We counted 151 visible frames at the dispatch desk and 217 in the normal lobby.
+
+**When to restart without asking.** During an authorized headset check, agents may restart Quest Browser if every open tab in every window is Flight Sandbox. If any tab is unrelated or you cannot verify the full list, ask the owner first. A force-stop affects all windows.
+
+1. Use the [selected Quest](#usb-and-device-selection). Check all browser tabs immediately before restarting. With Windows ADB, forward the browser's DevTools socket to a free local port. Inspect all `page` targets from `/json/list`, including background pages. Match the exact origin `https://flight.ryanbeatty.net` or a verified local Flight Sandbox server. Treat an empty, incomplete or prefiltered list as unverified.
+
+   ```sh
+   "$FLIGHT_ADB" -s "$serial" forward --no-rebind tcp:19282 localabstract:chrome_devtools_remote
+   ```
+
+   If the forward succeeded, check the counts below. For a local test, add the verified origin to `games`. Remove only the forward you created, even if the check fails.
+
+   ```sh
+   curl.exe --noproxy "*" -fsS http://127.0.0.1:19282/json/list | node -e '
+     const pages = JSON.parse(require("node:fs").readFileSync(0, "utf8")).filter(t => t.type === "page");
+     const games = new Set(["https://flight.ryanbeatty.net"]);
+     const game = pages.filter(t => URL.canParse(t.url) && games.has(new URL(t.url).origin));
+     console.log({ pages: pages.length, game: game.length, other: pages.length - game.length });
+   '
+   "$FLIGHT_ADB" -s "$serial" forward --remove tcp:19282
+   ```
+
+2. If all tabs are verified game tabs or the owner approved the restart, stop the browser. For a production check, reopen the affected URL using the broadcast below. Use `https://flight.ryanbeatty.net/` for the normal lobby. For a probe, let the old runner finish cleanup and use a fresh run to reopen the test instead of replaying a pairing URL.
+
+   ```sh
+   "$FLIGHT_ADB" -s "$serial" shell am force-stop com.oculus.browser
+   ```
+
+   ```sh
+   "$FLIGHT_ADB" -s "$serial" shell am broadcast \
+     -n com.oculus.vrshell/.ShellControlBroadcastReceiver \
+     -a com.oculus.vrshell.intent.action.LAUNCH -d apk://com.oculus.browser \
+     -e uri 'https://flight.ryanbeatty.net/?desk'
+   ```
+
+3. In the reopened game press **Enter VR** and confirm the session is visible and frames advance. For a probe, use the runner's native session and heartbeat checks. If startup still fails, collect the fresh browser error before another restart.
 
 ## Finish and restore
 
