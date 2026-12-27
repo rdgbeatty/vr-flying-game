@@ -1,4 +1,5 @@
 import { plateTest } from './plates.ts';
+import { frameTrace } from './trace.ts';
 import { flightView } from './view.ts';
 import { displayTest } from './displays.ts';
 import { Mesh, Quaternion, type World } from '@iwsdk/core';
@@ -16,9 +17,10 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   const faces = cockpit.root.getObjectByName('Instrument faces')!;
   const instruments = cockpit['instruments'];
   const view = order.some(m => ['turn', 'combat', 'combat-turn', 'forest', 'both'].includes(m)) ? flightView(world, game, order) : undefined;
+  const trace = order.includes('combat-fly') ? frameTrace(world, game) : undefined;
   const update = game.update.bind(game);
   // These orders replay a battle for the combat windows and hold still over Millbridge for the rest.
-  const matrix = order.includes('combat') && (order.includes('both') || order.includes('moving-shadow'));
+  const matrix = order.includes('combat') && (order.includes('both') || order.includes('moving-shadow') || order.includes('combat-fly'));
   const plates = order.includes('combat-turn-label') ? plateTest(game) : undefined;
   const displays = order.includes('atlas') || order.includes('digits') ? displayTest(instruments, map) : undefined;
   const draw = instruments.update.bind(instruments);
@@ -37,7 +39,7 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   instruments.update = (flight, attitude, altitude, throttle, pilot, large, now, field) => {
     if (mode === 'no-instruments') return;
     // Exercise the real gauges without moving the camera or changing terrain coverage.
-    const moving = mode === 'maneuver' || mode === 'maneuver-static';
+    const moving = mode === 'combat-fly' || mode === 'maneuver' || mode === 'maneuver-static';
     if (moving || mode === 'bank') {
       const half = 0.24 * Math.sin(now * 0.0016);
       attitude = pose.copy(attitude).multiply(bank.set(0, 0, Math.sin(half), Math.cos(half)));
@@ -80,7 +82,7 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
     // Stationary replay would otherwise skip every due map redraw.
     map['dirty'] = mode !== 'static-map' && !mode.endsWith('-static');
     // A turning aircraft draws its shadow again every frame.
-    if (mode === 'moving-shadow') light.shadow['stale'] = true;
+    if (mode === 'moving-shadow' || mode === 'combat-fly') light.shadow['stale'] = true;
     update(dt);
     const hidden = mode === 'no-near' ? near : mode === 'no-far' ? far : undefined;
     if (hidden) for (const mesh of hidden) mesh.visible = false;
@@ -98,6 +100,7 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
     }
     view?.select(next);
     plates?.select(next);
+    trace?.select(next);
     displays?.select(next);
     mode = next;
     // The cabin belongs to the aircraft, so `no-seat` hides that too.
@@ -126,6 +129,6 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
     const replayPeak = +replayMs.toFixed(1);
     replayMs = 0;
     return { index, seconds, mode, replayPeak, calls, triangles, uploads: map.uploads, redraws: map.draws, drawMs: map.drawMs,
-      ...view?.counters(), ...plates?.counters(), received, events, ...displays?.counters(), horizonUploads, levels: terrain.shown(), foveation: layer && Reflect.get(layer, 'fixedFoveation') };
+      ...view?.counters(), ...plates?.counters(), ...trace?.counters(), received, events, ...displays?.counters(), horizonUploads, levels: terrain.shown(), foveation: layer && Reflect.get(layer, 'fixedFoveation') };
   };
 }

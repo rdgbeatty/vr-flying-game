@@ -15,6 +15,8 @@ The three glare-shield plates and the gunner's mission sign use it. Their layout
 | Frames a second, two passes | 67.9, 67.9 | 71.2, 70.2 |
 | Frames that took over 20 ms, both passes | 106 | 22 |
 
-Level flight didn't change. One stall of 172 ms fell in the second pass. Stalls that long also appeared, rarely, [before this change](../quest-evidence/release.md#rare-stalls), and their cause is unknown. In a browser, firing about 50 rounds sent the old plate 18 times and the new one never. Local report: `quest-probe-1798340446169.json`.
+Level flight didn't change. One stall of 172 ms fell in the second pass. Stalls that long also appeared, rarely, [before this change](../quest-evidence/release.md#rare-stalls). They are [memory cleanup](../quest-evidence/late-frames.md#memory-cleanup). In a browser, firing about 50 rounds sent the old plate 18 times and the new one never. Local report: `quest-probe-1798340446169.json`.
 
-**Not measured.** The Kestrel, the Bulwark and every gunner's seat, because the headset lost its position between launches.
+A later run confirmed the other two gun aircraft. The Kestrel went from 67.8 to 71.6 fps in battle. The Bulwark reached 71.5, against 68.5 before the visual pass.
+
+**What remains.** The warning panel, the waypoint label, the horizon and the map still repaint whole pictures, and [they cause most of the late frames that are left](../quest-evidence/late-frames.md). The gunners' seats are not measured.

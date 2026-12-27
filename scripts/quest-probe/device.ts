@@ -80,6 +80,10 @@ export async function connect(requested?: string) {
      * it finds one soon after waking or hardly at all, so wake it again if it has none.
      */
     async wake(check: () => void) {
+      const power = await device('shell', 'dumpsys vrpowermanager');
+      if (/Virtual proximity state: DISABLED/.test(power)) {
+        throw new Error('The proximity sensor is on, so an unworn headset falls asleep after 15 seconds. Turn Proximity Sensor off in Developer Hub.');
+      }
       for (let attempt = 0; attempt < 3; attempt++) {
         await device('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
         await delay(2000);

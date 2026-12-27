@@ -19,7 +19,7 @@ export function questProbe(): Plugin {
             return;
           }
           if (req.method === 'POST' && req.url === '/' + job.build && req.headers['content-type'] === 'application/json'
-              && Number(req.headers['content-length']) <= 1024) {
+              && Number(req.headers['content-length']) <= 32768) {
             let text = '';
             for await (const chunk of req) text += chunk;
             const beat = JSON.parse(text);

@@ -16,10 +16,11 @@ import { orientationFromEuler } from '../../src/shared/flight-math.ts';
 
 const { values } = parseArgs({ options: {
   suite: { type: 'string' }, gauges: { type: 'boolean' }, detail: { type: 'boolean' }, coast: { type: 'boolean' }, smoke: { type: 'boolean' },
-  check: { type: 'boolean' }, serial: { type: 'string' }, aircraft: { type: 'string' },
+  check: { type: 'boolean' }, serial: { type: 'string' }, aircraft: { type: 'string' }, trace: { type: 'boolean' },
 } });
 const repeat = (...tests: string[]) => ['full', ...tests, 'full', ...tests.reverse(), 'full'];
 const suites: Record<string, string[]> = {
+  trace: repeat('combat', 'combat-label', 'combat-cue', 'combat-sound', 'combat-all', 'combat-fly'),
   aircraft: repeat('moving-shadow', 'no-seat', 'combat'),
   look: repeat('moving-shadow', 'hard-shadow', 'no-shadow', 'no-woods', 'no-seat'),
   plates: repeat('combat-turn', 'combat-turn-label', 'combat-turn-read'),
@@ -37,7 +38,7 @@ const fleet = values.aircraft?.split(',').map((name) => {
   return name as Archetype;
 });
 if (fleet && (values.suite || values.coast || values.detail || values.gauges)) throw new Error('Use --aircraft on its own');
-const suite = fleet?.map(() => 'aircraft') ?? values.suite?.split(',');
+const suite = fleet?.map(() => values.trace ? 'trace' : 'aircraft') ?? values.suite?.split(',');
 if (suite && suite.some(key => !Array.isArray(suites[key]))) throw new Error('Unknown flight suite');
 const coast = !!suite || values.coast || values.detail || values.gauges;
 if (coast && values.smoke) throw new Error('Use the default probe for a headset-free smoke check');
