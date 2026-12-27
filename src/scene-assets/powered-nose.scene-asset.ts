@@ -9,6 +9,7 @@ import { lathe, pipe, Skins } from './airframe.ts';
 import { noseBall } from './bulwark-shape.ts';
 import { cabinMaterials } from './cabin.ts';
 import { box } from './geometry.ts';
+import { trigger, triggerBlock } from './trigger.ts';
 import { PaintMaterial, rolePaint } from '../look/paint-material.ts';
 
 const metal = rolePaint('frame', 0x344741);
@@ -293,4 +294,10 @@ for (const side of [-1, 1]) {
   button.name = 'Thumb fire button';
   button.position.set(0.16 * side - 0.008 * side, yokeGripHeight + 0.075, 0);
   poweredYoke.add(button);
+  const block = new Mesh(triggerBlock, steel);
+  block.position.set(0.118 * side, yokeGripHeight + 0.062, 0.004);
+  poweredYoke.add(block);
+  const pull = trigger(side < 0 ? 'Nose left trigger' : 'Nose right trigger', side as 1 | -1);
+  pull.position.set(0.118 * side, yokeGripHeight + 0.056, 0.010);
+  poweredYoke.add(pull);
 }

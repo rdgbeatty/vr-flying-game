@@ -211,9 +211,11 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
   }
   if (seat.laserScope) {
     lines.push('Haul the yellow handle down for the laser scope. Push a grip to steer, and pull its trigger: missiles fly to the dot.',
-      'Flick that hand\'s thumbstick to zoom. Let go and the beam stays on its spot. Push the handle up to fold it away.');
+      'Let go and the beam stays on its spot. A hand at the + or − key and a trigger pull zoom. Push the handle up to fold it away.');
   } else if (seat.designator) lines.push('Squeeze at the designator\'s clip and point: missiles fly to its dot.');
-  if (seat.seeker) lines.push('Squeeze at the Seeker\'s clip and point at a target. When the growl turns steady, pull the trigger.');
+  if (seat.seekerLid) {
+    lines.push('Lift the yellow handle between the yoke\'s grips for the Seeker, and aim with the yoke. When the growl turns steady, pull its trigger. Push the lid shut for the guns.');
+  } else if (seat.seeker) lines.push('Squeeze at the Seeker\'s clip and point at a target. When the growl turns steady, pull the trigger.');
   lines.push('B or Y recenters the view.');
   return lines;
 }
@@ -260,9 +262,10 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
     : 'In VR, grab the amber grip to aim and squeeze the trigger to fire.';
   const lockHint = seat.glideAvailable ?
     ' Guide the sight onto a target and wait for the lock box and tone before launching the Glide bomb.' : '';
-  const laserHint = seat.laserScope ? ' L pulls the laser scope down: Space then launches a laser missile at its dot, and Z zooms. In VR, haul its yellow handle down, push a grip to steer the beam, pull its trigger to launch and flick its thumbstick to zoom.' :
+  const laserHint = seat.laserScope ? ' L pulls the laser scope down: Space then launches a laser missile at its dot, and Z zooms. In VR, haul its yellow handle down, push a grip to steer the beam, pull its trigger to launch, and pull the trigger at its + or − key to zoom.' :
     seat.designator ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
-  const seekerHint = seat.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
+  const seekerHint = seat.seekerLid ? ' J opens the Seeker\'s lid: hold the sight on a target until the growl turns to a steady tone, then Space launches. In VR, lift the yellow handle between the yoke\'s grips, aim with the yoke and pull its trigger.' :
+    seat.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
   const cycles = seat.glideAvailable || seat.gunChoice;
   const vrCycle = seat.gunChoice ? ' Press A or X in VR to cycle weapons.' :
     seat.glideAvailable ? ' In VR, take the glide stick from its clip to select the Glide bomb, and tilt it to fly the bomb.' : '';

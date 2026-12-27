@@ -7,20 +7,21 @@ import { pictureTarget } from './picture-target.ts';
 import { clamp, radians } from '../shared/flight-math.ts';
 import type { Terrain } from '../shared/terrain/index.ts';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
-import { scopeCentre, scopeGlass } from '../scene-assets/laser-scope.scene-asset.ts';
+import { scopeCentre, scopeGlass, zoomScale } from '../scene-assets/laser-scope.scene-asset.ts';
 import type { ScopePlacement } from './cockpit-layout.ts';
+import { showTrigger } from './fire-trigger.ts';
 import type { GunTarget } from './gun-aim.ts';
+import { handMaterial, type HandState } from './hand-state.ts';
 import { lampOff, lampReady, lampWaiting } from './hand-tool.ts';
+import { Haul, type ScopeControls } from './haul.ts';
 import { laserCue, type LaserView } from './laser-view.ts';
 import { ScopeAim } from './scope-aim.ts';
-import { ScopeHaul, type ScopeControls } from './scope-haul.ts';
 import { launchState, ScopeZoom, type LaunchFacts } from './scope-launch.ts';
 import { ScopeReadout } from './scope-readout.ts';
 import { ViewCheck } from './view-check.ts';
-import { PaintMaterial } from '../look/paint-material.ts';
 
 // The Bulwark nose gunner's laser scope ([ADR 85](../../docs/adr/85-gunner-stations.md)). It folds against the roof until
-// the gunner hauls it down; then its beam is on, and its glass shows what the beam sees. `ScopeHaul` moves it,
+// the gunner hauls it down; then its beam is on, and its glass shows what the beam sees. `Haul` moves it,
 // `ScopeAim` points it, and `LaserView` draws the beam and dot that both crew see.
 
 const picturePeriod = 1000 / 30;
@@ -33,16 +34,19 @@ const viewFor = (distance: number, struck: boolean) =>
 /** The folded head's tilt: nearly flat under the roof, with the LASER plate's lower edge turned to the gunner. */
 const foldedTilt = -1.2;
 const forward = new Vector3(0, 0, -1);
-const highlight = new PaintMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
-const active = new PaintMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
+/** How far the handle moves between folded and down, in metres, so the scope keeps pace with the hand. */
+export const haulLength = 0.52;
+/** How long a pressed zoom key stays in, in seconds. */
+const keyPress = 0.12;
 
-export type HandState = 'idle' | 'near' | 'held';
+interface ZoomKey { readonly cap: Object3D; readonly face: Mesh; readonly rest: number; pressed: number }
 
 export class LaserScope implements ScopeControls {
-  readonly haul = new ScopeHaul();
+  readonly haul = new Haul(haulLength);
   readonly aim = new ScopeAim();
   readonly handle = new Vector3();
   readonly grips = { left: new Vector3(), right: new Vector3() };
+  readonly zoomKeys = { 'zoom-in': new Vector3(), 'zoom-out': new Vector3() };
   readonly steer = { yaw: 0, pitch: 0 };
   readonly push = { x: 0, y: 0, held: false };
   ready = false;
@@ -59,6 +63,11 @@ export class LaserScope implements ScopeControls {
   private readonly barrel: Object3D;
   private readonly arms: { readonly left: Object3D; readonly right: Object3D };
   private readonly gripMeshes: { readonly left: Mesh; readonly right: Mesh };
+  private readonly triggers: { readonly left: Mesh; readonly right: Mesh };
+  /** The zoom keys' caps, how long each still stays in, and the pointer on the rim's scale. */
+  private readonly keys: { readonly 'zoom-in': ZoomKey; readonly 'zoom-out': ZoomKey };
+  private readonly keyMaterial;
+  private readonly zoomPointer: Object3D;
   private readonly handleMaterial;
   private readonly gripMaterial;
   /** Each round's lamp on the plate's front, and on its lower edge, which faces the gunner while the scope is folded. */
@@ -95,6 +104,14 @@ export class LaserScope implements ScopeControls {
     this.barrel = named('Scope pointer barrel');
     this.arms = { left: named('Scope left arm'), right: named('Scope right arm') };
     this.gripMeshes = { left: named('Scope left grip') as Mesh, right: named('Scope right grip') as Mesh };
+    this.triggers = { left: named('Scope left trigger') as Mesh, right: named('Scope right trigger') as Mesh };
+    const key = (name: string): ZoomKey => {
+      const cap = named(name);
+      return { cap, face: named(`${name} key`) as Mesh, rest: cap.position.z, pressed: 0 };
+    };
+    this.keys = { 'zoom-in': key('Scope zoom in'), 'zoom-out': key('Scope zoom out') };
+    this.keyMaterial = this.keys['zoom-in'].face.material;
+    this.zoomPointer = named('Scope zoom pointer');
     this.handleMaterial = this.handleMesh.material;
     this.gripMaterial = this.gripMeshes.left.material;
     this.lamps = [1, 2].map((lamp) => ['', ' folded'].map((face) => {
@@ -160,6 +177,7 @@ export class LaserScope implements ScopeControls {
     this.glass.position.z = 0.001;
     mount.add(this.glass, this.readout.mesh);
     const keep = (node: Object3D) => Boolean(node.userData.lamp || node.userData.moving || node === mount);
+    for (const { cap, face } of Object.values(this.keys)) mergeByMaterial(cap, (node) => node === face);
     mergeByMaterial(this.head, keep);
     mergeByMaterial(this.bar, (node) => node === this.handleMesh);
     mergeByMaterial(this.pointer, keep);
@@ -174,13 +192,20 @@ export class LaserScope implements ScopeControls {
     this.root.visible = false;
   }
 
-  turnZoom(step: number) { return this.haul.open && this.zoom.turn(step); }
+  along(hand: Vector3) { return hand.y; }
+
+  /** Presses a zoom key, which goes in even at the end of the scale. */
+  pressZoom(action: 'zoom-in' | 'zoom-out') {
+    if (!this.haul.open) return;
+    this.keys[action].pressed = keyPress;
+    this.zoom.turn(action === 'zoom-in' ? 1 : -1);
+  }
 
   /** The desktop's one zoom key. */
   cycleZoom() { if (this.haul.open) this.zoom.cycle(); }
 
   /** The trigger was pulled and nothing will launch: the readout says why, larger for a moment. */
-  refuse() { this.refused = 0.5; }
+  refuse() { this.refused = 0.9; }
 
   /** Lights one missile for each one left; the next one shows amber while it cannot launch yet. */
   showRounds(pilot: boolean, rounds: number, guiding: boolean, cooling: boolean) {
@@ -209,7 +234,7 @@ export class LaserScope implements ScopeControls {
     this.root.visible = true;
     const change = this.haul.update(dt);
     this.lens.set(...place.lens).applyQuaternion(aircraft.quaternion).add(aircraft.position);
-    if (change === 'down') {
+    if (change === 'out') {
       this.aim.begin(spot ? this.start.subVectors(spot, this.lens) : bearing);
       this.view = openSky;
       this.zoom.reset();
@@ -238,6 +263,10 @@ export class LaserScope implements ScopeControls {
     const pointerSize = clamp((travel - 0.75) / 0.25, 0, 1);
     this.pointer.visible = pointerSize > 0;
     this.pointer.scale.setScalar(Math.max(0.01, pointerSize));
+    this.zoomPointer.rotation.z += (zoomScale[0] + (zoomScale[1] - zoomScale[0]) * this.zoom.along - this.zoomPointer.rotation.z) *
+      (1 - Math.exp(-14 * dt));
+    this.moveKey(this.keys['zoom-in'], dt);
+    this.moveKey(this.keys['zoom-out'], dt);
     this.readout.mesh.visible = open;
     if (!open) {
       this.glass.material.uniforms.live.value = 0;
@@ -247,15 +276,29 @@ export class LaserScope implements ScopeControls {
     this.seatPoint(cockpit, this.handleMesh, this.handle);
     this.seatPoint(cockpit, this.gripMeshes.left, this.grips.left);
     this.seatPoint(cockpit, this.gripMeshes.right, this.grips.right);
+    this.seatPoint(cockpit, this.keys['zoom-in'].cap, this.zoomKeys['zoom-in']);
+    this.seatPoint(cockpit, this.keys['zoom-out'].cap, this.zoomKeys['zoom-out']);
     return change;
+  }
+
+  private moveKey(key: ZoomKey, dt: number) {
+    key.pressed = Math.max(0, key.pressed - dt);
+    key.cap.position.z = key.rest - (key.pressed ? 0.008 : 0);
   }
 
   /** Lights the handle and grips for the hands near them or on them. */
   showHands(handle: HandState, left: HandState, right: HandState) {
-    const shade = (state: HandState, resting: Mesh['material']) => state === 'held' ? active : state === 'near' ? highlight : resting;
-    this.handleMesh.material = shade(handle, this.handleMaterial);
-    this.gripMeshes.left.material = shade(left, this.gripMaterial);
-    this.gripMeshes.right.material = shade(right, this.gripMaterial);
+    this.handleMesh.material = handMaterial(handle, this.handleMaterial);
+    this.gripMeshes.left.material = handMaterial(left, this.gripMaterial);
+    this.gripMeshes.right.material = handMaterial(right, this.gripMaterial);
+  }
+
+  /** Moves the triggers with the fingers on them, and lights the zoom key a hand is at. */
+  showFingers(left: boolean, right: boolean, zoomIn: boolean, zoomOut: boolean) {
+    showTrigger(this.triggers.left, -1, left, this.ready);
+    showTrigger(this.triggers.right, 1, right, this.ready);
+    this.keys['zoom-in'].face.material = handMaterial(zoomIn ? 'near' : 'idle', this.keyMaterial);
+    this.keys['zoom-out'].face.material = handMaterial(zoomOut ? 'near' : 'idle', this.keyMaterial);
   }
 
   /**
@@ -282,8 +325,7 @@ export class LaserScope implements ScopeControls {
     const state = launchState(this.facts, cast.struck, cast.distance, reach);
     this.ready = state === 'ready';
     this.refused = Math.max(0, this.refused - dt);
-    this.readout.show(state, aim.limited, follow ? 'desktop' : this.push.held ? 'hands' : 'none',
-      cast.struck ? cast.distance : undefined, times, this.refused > 0);
+    this.readout.show(state, aim.limited, cast.struck ? cast.distance : undefined, this.refused > 0);
     this.barrel.quaternion.setFromUnitVectors(forward,
       this.start.copy(aim.direction).applyQuaternion(this.root.getWorldQuaternion(this.turn).invert()));
   }

@@ -8,6 +8,7 @@ import { dialPaper, printMaterial } from '../look/print-material.ts';
 import { trims } from '../look/trims.ts';
 import { closedPanel, openPanel, switchPanel } from '../scene-assets/cockpit.scene-asset.ts';
 import { gloveGeometry, pointGlove } from '../scene-assets/gloves.ts';
+import { showTrigger } from './fire-trigger.ts';
 import { dress } from './dress.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { clamp } from '../shared/flight-math.ts';
@@ -203,6 +204,8 @@ export class CockpitView {
   private turret?: TurretInterior;
   private readonly leftGrip;
   private readonly rightGrip;
+  private readonly leftTrigger;
+  private readonly rightTrigger;
   private pressed?: { action: CockpitAction; until: number };
   /** The instrument panel in each aircraft's trim, built when it is first flown, and the maker's plate on it. */
   private readonly shells = new Map<Archetype, Mesh>();
@@ -224,6 +227,8 @@ export class CockpitView {
     this.leftGrip = yoke.getObjectByName('Nose left grip') as Mesh;
     this.rightGrip = yoke.getObjectByName('Nose right grip') as Mesh;
     this.leftGrip.material = this.rightGrip.material = rubber;
+    this.leftTrigger = yoke.getObjectByName('Nose left trigger') as Mesh;
+    this.rightTrigger = yoke.getObjectByName('Nose right trigger') as Mesh;
     yoke.add(dress(yoke, trims.bulwark));
     for (const [turret, trim] of [[this.turrets['powered-nose'], trims.bulwark], [this.turrets['ball-turret'], trims.bomber]] as const) {
       // The guns and the lower cage move, so they are dressed apart from the rest.
@@ -249,6 +254,9 @@ export class CockpitView {
     this.left.visible = this.right.visible = false;
     world.createTransformEntity(this.root);
   }
+
+  /** The powered turret's yoke, which carries the Seeker's lid in the Bulwark. */
+  get yokeMount(): Object3D { return this.yoke; }
 
   /** True while the cockpit shows the moving map's screen. */
   get mapShown() { return this.root.visible && Boolean(this.mapScreen?.parent && this.mapScreen.visible); }
@@ -331,6 +339,10 @@ export class CockpitView {
       this.yoke.rotation.set(pitch * 0.15, 0, -yaw * 0.32);
       this.leftGrip.material = left.held === 'Aim Grip' ? active : left.hover === 'Aim Grip' ? highlight : rubber;
       this.rightGrip.material = right.held === 'Aim Grip' ? active : right.hover === 'Aim Grip' ? highlight : rubber;
+      // Lit while the Seeker is ready to go: the guns' own trigger needs no lamp.
+      const launch = Boolean(input.lid?.ready);
+      showTrigger(this.leftTrigger, -1, left.held === 'Aim Grip' && left.trigger, launch);
+      showTrigger(this.rightTrigger, 1, right.held === 'Aim Grip' && right.trigger, launch);
       this.yoke.updateMatrix();
       if (left.held === 'Aim Grip') this.left.position.copy(this.leftGrip.position).applyMatrix4(this.yoke.matrix);
       if (right.held === 'Aim Grip') this.right.position.copy(this.rightGrip.position).applyMatrix4(this.yoke.matrix);
@@ -342,8 +354,12 @@ export class CockpitView {
       if (right.held === 'Scope Handle') this.right.position.copy(handle);
       else if (right.held === 'Scope Grip') this.right.position.copy(grips[right.scopeGrip]);
     }
+    if (input.lid) {
+      if (left.held === 'Lid Handle') this.left.position.copy(input.lid.handle);
+      if (right.held === 'Lid Handle') this.right.position.copy(input.lid.handle);
+    }
     // A hand on a level bar closes over it; any other grip is upright.
-    const overBar = (held: string | null) => Number(held === 'Throttle' || held === 'Scope Handle');
+    const overBar = (held: string | null) => Number(held === 'Throttle' || held === 'Scope Handle' || held === 'Lid Handle');
     this.left.geometry = this.gloveShapes.left[overBar(left.held)];
     this.right.geometry = this.gloveShapes.right[overBar(right.held)];
     pointGlove(this.left, -1);

@@ -39,6 +39,9 @@ export class ScopeZoom {
     return changed;
   }
 
+  /** Where the stop is along the scale on the rim, from 0 to 1. */
+  get along() { return this.stop / (zoomStops.length - 1); }
+
   /** One stop in, and from the closest back to the widest: a single key's way through them all. */
   cycle() { this.stop = (this.stop + 1) % zoomStops.length; }
 

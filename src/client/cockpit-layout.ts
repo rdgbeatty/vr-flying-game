@@ -128,15 +128,15 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
 /**
  * Where a gunner's handheld tools hang in their clips, seat-local ([ADR 63](../../docs/adr/63-gunner-tools.md)). They sit
  * on the free hand's side, the left before mirroring, so that hand leaves the yoke or aim grip for one while the other
- * keeps aiming the turret. In the Bulwark nose the Seeker is outboard of the left yoke grip, and the laser is a scope
- * (`laserScopePlace`) rather than a tool. In the Kestrel the designator hangs ahead of the map and above the Seeker.
+ * keeps aiming the turret. In the Bulwark nose the laser is a scope (`laserScopePlace`) and the Seeker a lid on the yoke
+ * (`SeekerLid`) rather than tools. In the Kestrel the designator hangs ahead of the map and above the Seeker.
  * In the Portside it hangs above the window sill, across from the scope and aim grip.
  * The Bulwark's glide stick hangs on the stick hand's side, outboard of the right yoke grip and ahead of the
  * glide monitor, so the hand that leaves the
  * yoke for it is not the one holding the lock. They ride with the seat like the screens.
  */
 const toolClips: Partial<Record<`${Archetype}/${SeatRole}`, Partial<Record<GunnerTool, readonly [number, number, number]>>>> = {
-  'bulwark/observer': { seeker: [-0.35, -0.50, -0.26], glide: [0.34, -0.42, -0.36] },
+  'bulwark/observer': { glide: [0.34, -0.42, -0.36] },
   'helicopter/observer': { laser: [-0.32, -0.315, -0.52], seeker: [-0.30, -0.56, -0.20] },
   'fortress/observer': { laser: [-0.34, -0.24, -0.43] },
 };

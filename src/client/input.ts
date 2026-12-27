@@ -4,10 +4,10 @@ import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import { gunnerTools, type GunnerTool } from '../shared/weapons.ts';
-import type { CockpitAction, SeatControls, SwitchAction } from './cockpit-actions.ts';
+import type { CockpitAction, SeatControls, SwitchAction, ZoomKeyAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
-import type { ScopeControls } from './scope-haul.ts';
+import type { Fitting, ScopeControls } from './haul.ts';
 import { stickSteering } from './stick-tilt.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
@@ -16,14 +16,14 @@ const thumbstickDeadZone = 0.14;
 /** Powered turret slew rates at full yoke, in radians per second. */
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
-type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker' | 'Glide Stick' | 'Scope Handle' | 'Scope Grip';
+type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker' | 'Glide Stick' | 'Scope Handle' | 'Scope Grip' | 'Lid Handle';
 /** The control a hand takes from each tool's clip. */
 const toolControls = { laser: 'Designator', seeker: 'Seeker', glide: 'Glide Stick' } as const satisfies Record<GunnerTool, Control>;
 const heldTool = (control: Control | CockpitAction | null): GunnerTool | null =>
   control === 'Designator' ? 'laser' : control === 'Seeker' ? 'seeker' : control === 'Glide Stick' ? 'glide' : null;
 /** The desktop key that takes each tool and puts it back. */
 const toolKeys = { KeyL: 'laser', KeyJ: 'seeker' } as const satisfies Record<string, GunnerTool>;
-/** How near a hand must be to a tool's clip, or the laser scope's handle or grips, to take it, in metres. */
+/** How near a hand must be to a tool's clip, or a fitting's handle or grips, to take it, in metres. */
 const clipRadius = 0.10;
 /** How far a grip is pushed for full deflection, in metres, on the yoke and the laser scope. */
 const fullPush = 0.075;
@@ -34,7 +34,11 @@ function pulse(pad: StatefulGamepad | undefined, strength: number, ms: number) {
   if (actuator) void actuator.pulse(strength, ms).catch(() => {});
 }
 
-const onScope = ({ held }: Hand) => held === 'Scope Handle' || held === 'Scope Grip';
+/** How near a hand must be to a switch or key to press it with the trigger, in metres. */
+const switchRadius = 0.085;
+const zoomKeys = ['zoom-in', 'zoom-out'] as const satisfies readonly ZoomKeyAction[];
+
+const onFitting = ({ held }: Hand) => held === 'Scope Handle' || held === 'Scope Grip' || held === 'Lid Handle';
 
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
@@ -55,19 +59,19 @@ interface Hand {
   squeeze: boolean;
   trigger: boolean;
   triggerDown: boolean;
+  /** This pull of the trigger already pressed a key or launched something, so it does not go on to fire the guns. */
+  spent: boolean;
   thumbX: number;
   thumbY: number;
   /** The laser scope grip this hand is at or holding. */
   scopeGrip: 'left' | 'right';
-  /** The thumbstick is away from its middle, so it has already turned the scope's zoom. */
-  flicked: boolean;
 }
 
 function makeHand(): Hand {
   return {
     pose: new Vector3(), origin: new Vector3(), aimAtGrab: { yaw: 0, pitch: 0 },
     held: null, hover: null, tracked: false, armed: false, stickReady: false, squeeze: false,
-    trigger: false, triggerDown: false, thumbX: 0, thumbY: 0, scopeGrip: 'left', flicked: false,
+    trigger: false, triggerDown: false, spent: false, thumbX: 0, thumbY: 0, scopeGrip: 'left',
   };
 }
 
@@ -124,6 +128,12 @@ export class CockpitInput {
    */
   scope: ScopeControls | null = null;
   private scopeOwners = 0;
+  /**
+   * The Seeker of a seat that has one in a lid on the yoke, set by the game. A hand lifts it by its handle and shuts it
+   * again. While it is open the yoke's trigger launches the Seeker, and the guns are quiet.
+   */
+  lid: Fitting | null = null;
+  private lidOpen = false;
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
@@ -233,7 +243,7 @@ export class CockpitInput {
 
   private hasControl() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
 
-  /** Puts back the tool in hand, as the laser scope locks down: the gunner has one fitting out at a time. */
+  /** Puts back the tool in hand, as a fitting locks out: the gunner has one out at a time. */
   dropTool() {
     if (this.toolHand) this.hands[this.toolHand].held = null;
     this.tool = this.toolHand = null;
@@ -285,6 +295,7 @@ export class CockpitInput {
     this.tool = stickHand ? 'glide' : null;
     this.toolHand = stickHand;
     this.scopeOwners = 0;
+    this.lid?.haul.release();
     if (this.scope) {
       this.scope.haul.release();
       this.scope.steer.yaw = this.scope.steer.pitch = this.scope.push.x = this.scope.push.y = 0;
@@ -410,6 +421,7 @@ export class CockpitInput {
       const trigger = pad.getButtonPressed(InputComponent.Trigger);
       hand.trigger = trigger;
       hand.triggerDown = pad.getButtonDown(InputComponent.Trigger);
+      if (!trigger) hand.spent = false;
       const axes = pad.getAxesValues(InputComponent.Thumbstick);
       const x = axes?.x ?? 0;
       const y = axes?.y ?? 0;
@@ -455,19 +467,29 @@ export class CockpitInput {
         hand.hover = toolControls[tool];
         nearer = toClip;
       }
-      if (this.scope && !hand.held) hand.hover = this.reachScope(hand, this.scope, nearer) ?? hand.hover;
-      let switchNear: SwitchAction | undefined;
+      if (!hand.held) hand.hover = this.reachFitting(hand, nearer) ?? hand.hover;
+      let switchNear: SwitchAction | ZoomKeyAction | undefined;
       let nearest = Infinity;
       for (const { action, point } of this.switchPoints) {
         const distance = hand.pose.distanceToSquared(point);
-        if (distance >= nearest || distance >= 0.085 ** 2) continue;
+        if (distance >= nearest || distance >= switchRadius ** 2) continue;
+        nearest = distance;
+        switchNear = action;
+      }
+      if (this.scope?.haul.open) for (const action of zoomKeys) {
+        const distance = hand.pose.distanceToSquared(this.scope.zoomKeys[action]);
+        if (distance >= nearest || distance >= switchRadius ** 2) continue;
         nearest = distance;
         switchNear = action;
       }
       if (switchNear && !hand.held) {
         // Let squeeze pick up a nearby grip even if the same hand can reach a switch.
         if (!squeeze || !hand.hover) hand.hover = switchNear;
-        if (hand.armed && !squeeze && pad.getButtonDown(InputComponent.Trigger)) this.action(switchNear);
+        if (hand.armed && !squeeze && pad.getButtonDown(InputComponent.Trigger)) {
+          pulse(pad, 0.3, 30);
+          hand.spent = true;
+          this.action(switchNear);
+        }
       }
       hand.armed = readyAfterMenu(hand.armed, atScreen, !squeeze && !trigger && !pad.getButtonPressed(InputComponent.B_Button) &&
         !pad.getButtonPressed(InputComponent.Y_Button) &&
@@ -479,8 +501,9 @@ export class CockpitInput {
         hand.held = toolControls[clipped];
         this.tool = clipped;
         this.toolHand = side;
-        // One fitting out at a time: taking a tool sends the laser scope home.
+        // One fitting out at a time: taking a tool sends the others home.
         this.scope?.haul.send(false);
+        this.lid?.haul.send(false);
         pulse(pad, 0.3, 45);
       }
       if (hand.armed && squeeze && !hand.squeeze && hand.hover === control &&
@@ -492,12 +515,11 @@ export class CockpitInput {
         hand.aimAtGrab.pitch = this.aim.pitch;
         pulse(pad, 0.18, 35);
       }
-      if (this.scope && hand.armed && squeeze && !hand.squeeze && !hand.held &&
-        (hand.hover === 'Scope Handle' || hand.hover === 'Scope Grip')) {
+      if (hand.armed && squeeze && !hand.squeeze && !hand.held &&
+        (hand.hover === 'Scope Handle' || hand.hover === 'Scope Grip' || hand.hover === 'Lid Handle')) {
         hand.held = hand.hover;
-        if (hand.held === 'Scope Handle') this.scope.haul.grab(hand.pose.y);
-        // A thumb already on the stick must let it centre first.
-        hand.flicked = true;
+        const hauled = hand.held === 'Scope Handle' ? this.scope : hand.held === 'Lid Handle' ? this.lid : null;
+        hauled?.haul.grab(hauled.along(hand.pose));
         pulse(pad, 0.3, 45);
       }
       hand.squeeze = squeeze;
@@ -522,13 +544,10 @@ export class CockpitInput {
         if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action(holding === 'glide' ? 'launch' : holding);
       } else if (hand.held === 'Scope Grip') {
         // The guns' trigger is on the yoke, so this one launches at the beam's dot.
-        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) {
-          pulse(pad, this.scope?.ready ? 0.9 : 0.2, this.scope?.ready ? 140 : 35);
-          this.action('laser');
+        if (hand.armed && pad.getButtonDown(InputComponent.Trigger) && this.scope) {
+          hand.spent = true;
+          this.launchFrom(this.scope, pad, 'laser');
         }
-        const flick = Math.abs(hand.thumbY) > 0.6 ? -Math.sign(hand.thumbY) : 0;
-        if (flick && !hand.flicked && this.scope?.turnZoom(flick)) pulse(pad, 0.25, 30);
-        if (flick || hand.thumbY === 0) hand.flicked = flick !== 0;
       } else if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && hand.armed && trigger;
         this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
@@ -564,8 +583,9 @@ export class CockpitInput {
       if (seat.gunChoice && hand.armed &&
         (pad.getButtonDown(InputComponent.A_Button) || pad.getButtonDown(InputComponent.X_Button))) this.action('cycle');
     }
+    if (this.lid) this.haulFitting(world, this.lid, 'Lid Handle');
     if (this.scope) this.updateScope(world, this.scope, sensitivity);
-    if (seat.poweredTurret && !this.flyingGlide) this.updatePoweredYoke(dt, seat.gunner, seat.gunChoice, mirror, sensitivity, mount);
+    if (seat.poweredTurret && !this.flyingGlide) this.updatePoweredYoke(world, dt, seat.gunner, seat.gunChoice, mirror, sensitivity, mount);
     if (pilot) {
       const stick = this.hands[stickSide];
       const other = this.hands[stickSide === 'left' ? 'right' : 'left'];
@@ -578,17 +598,24 @@ export class CockpitInput {
     }
   }
 
-  /** Offers the scope's handle, or a grip while it is down, to a free hand nearer it than to anything else. */
-  private reachScope(hand: Hand, { haul, handle, grips }: ScopeControls, nearest: number): Control | null {
+  /** Offers a fitting's handle, or a grip of the scope while it is down, to a free hand nearer it than to anything else. */
+  private reachFitting(hand: Hand, nearest: number): Control | null {
+    const { scope, lid } = this;
     let near: Control | null = null;
     let nearer = Math.min(nearest, clipRadius ** 2);
-    const toHandle = hand.pose.distanceToSquared(handle);
+    const toLid = lid ? hand.pose.distanceToSquared(lid.handle) : Infinity;
+    if (toLid < nearer) {
+      near = 'Lid Handle';
+      nearer = toLid;
+    }
+    if (!scope) return near;
+    const toHandle = hand.pose.distanceToSquared(scope.handle);
     if (toHandle < nearer) {
       near = 'Scope Handle';
       nearer = toHandle;
     }
-    if (haul.open) for (const side of SIDES) {
-      const toGrip = hand.pose.distanceToSquared(grips[side]);
+    if (scope.haul.open) for (const side of SIDES) {
+      const toGrip = hand.pose.distanceToSquared(scope.grips[side]);
       if (toGrip >= nearer) continue;
       near = 'Scope Grip';
       hand.scopeGrip = side;
@@ -597,19 +624,29 @@ export class CockpitInput {
     return near;
   }
 
-  /** Moves the scope with the hand on its handle, and steers it by how far the hands on its grips have pushed. */
-  private updateScope(world: World, { haul, steer, push }: ScopeControls, sensitivity: number) {
-    const { left, right } = this.hands;
-    const side = left.held === 'Scope Handle' ? 'left' : right.held === 'Scope Handle' ? 'right' : undefined;
-    if (side) {
-      const hand = this.hands[side];
-      haul.pull(hand.pose.y);
-      if (!haul.hauling) {
-        // It has caught, and goes home by itself.
-        hand.held = null;
-        pulse(world.input.xr.gamepads[side], 1, 90);
-      }
-    } else haul.release();
+  /** Pulls a fitting's trigger. The controller kicks for a launch, and only ticks when nothing will go. */
+  private launchFrom({ ready }: Fitting, pad: StatefulGamepad | undefined, action: 'laser' | 'seeker') {
+    pulse(pad, ready ? 0.9 : 0.2, ready ? 140 : 35);
+    this.action(action);
+  }
+
+  /** Moves a fitting with the hand on its handle. */
+  private haulFitting(world: World, fitting: Fitting, handle: 'Scope Handle' | 'Lid Handle') {
+    const { haul } = fitting;
+    const side = this.hands.left.held === handle ? 'left' : this.hands.right.held === handle ? 'right' : undefined;
+    if (!side) return haul.release();
+    const hand = this.hands[side];
+    haul.pull(fitting.along(hand.pose));
+    if (haul.hauling) return;
+    // It has caught, and goes home by itself.
+    hand.held = null;
+    pulse(world.input.xr.gamepads[side], 1, 90);
+  }
+
+  /** Hauls the scope, and steers it by how far the hands on its grips have pushed. */
+  private updateScope(world: World, scope: ScopeControls, sensitivity: number) {
+    this.haulFitting(world, scope, 'Scope Handle');
+    const { haul, steer, push } = scope, { left, right } = this.hands;
     if (!haul.open) for (const each of SIDES) if (this.hands[each].held === 'Scope Grip') this.hands[each].held = null;
     const leftHeld = left.held === 'Scope Grip', rightHeld = right.held === 'Scope Grip';
     const owners = Number(leftHeld) + 2 * Number(rightHeld);
@@ -630,7 +667,7 @@ export class CockpitInput {
     push.held = owners !== 0;
   }
 
-  private updatePoweredYoke(dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number, mount: AimMount | undefined) {
+  private updatePoweredYoke(world: World, dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number, mount: AimMount | undefined) {
     const { left, right } = this.hands;
     const leftHeld = left.held === 'Aim Grip';
     const rightHeld = right.held === 'Aim Grip';
@@ -644,7 +681,7 @@ export class CockpitInput {
     const preferred = this.hands[mirror ? 'left' : 'right'];
     const fallback = this.hands[mirror ? 'right' : 'left'];
     const stick = preferred.tracked ? preferred : fallback;
-    const steering = onScope(stick);
+    const steering = onFitting(stick);
     let yaw = steering ? 0 : stick.thumbX;
     let pitch = steering ? 0 : -stick.thumbY;
     if (owners) {
@@ -679,14 +716,25 @@ export class CockpitInput {
       this.aim.yaw = nextYaw;
       this.aim.pitch = nextPitch;
     }
+    const lidOpen = Boolean(this.lid?.haul.open);
+    if (lidOpen !== this.lidOpen) {
+      // The trigger changes weapons, so one held through it fires neither.
+      this.lidOpen = lidOpen;
+      this.yokeSafe = false;
+    }
     // A grip transition or tracking loss must not turn an already-held trigger into a shot.
     if (!left.trigger && !right.trigger) this.yokeSafe = true;
-    // A hand holding a tool or the scope launches with its trigger, never the guns.
-    const leftFire = left.armed && heldTool(left.held) === null && !onScope(left) &&
+    // A hand holding a tool or a fitting never fires the guns with its trigger.
+    const leftFire = left.armed && !left.spent && heldTool(left.held) === null && !onFitting(left) &&
       (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
-    const rightFire = right.armed && heldTool(right.held) === null && !onScope(right) &&
+    const rightFire = right.armed && !right.spent && heldTool(right.held) === null && !onFitting(right) &&
       (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
     if (!gunner || !this.yokeSafe) return;
+    if (lidOpen) {
+      const side = leftFire && left.triggerDown ? 'left' : rightFire && right.triggerDown ? 'right' : undefined;
+      if (side) this.launchFrom(this.lid!, world.input.xr.gamepads[side], 'seeker');
+      return;
+    }
     this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);
     // The yoke fires only guns: a trigger pull fires the Lantern's Burst cannon, and launches nothing guided.
     if (gunChoice && ((leftFire && left.triggerDown) || (rightFire && right.triggerDown))) this.action('launch');

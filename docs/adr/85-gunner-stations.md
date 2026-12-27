@@ -35,11 +35,30 @@ An emulated Quest flew the whole sequence. The scope kept its dot within 3 m of 
 - A way to zoom in and out.
 - A sign of how far the hand has pushed: "it was not completely obvious where my hand was in relation to the scope when grabbed."
 
+**Owner decision.** The first answer said PULL TRIGGER on the glass and zoomed with the thumbstick. The owner replaced both the same day: "keep the work for the items to a diegetic interface. The zoom buttons should be on the scope, not the controller stick." PULL TRIGGER is "more intrusive than something like a visible trigger on the side". Warnings are fine.
+
 **AI decision.**
-- **The glass says what the trigger will do.** With a hand on a grip it reads PULL TRIGGER, only when a launch would go. Otherwise it gives the reason: TOO FAR, AIM AT GROUND, WAIT, NO MISSILES or NO PILOT, and GUIDING while a missile flies. The room refuses those launches silently, so a pull used to do nothing without a word. A refused pull enlarges the reason for half a second, and a launch kicks the controller harder than a refusal. With no hand on the scope the picture stays clear. A test compares the scope's answer with the room's in each case.
-- **Missiles.** A lit missile, seen from the side, stands on the plate for each one left, and goes dark when fired. The Seeker lid will use the same shape ([`missile-lamp.ts`](../../src/scene-assets/missile-lamp.ts)).
-- **Zoom.** A flick of the thumbstick on the hand holding the grip moves one stop: ½×, 1×, 2× or 4×. 1× is the framing the owner likes, and each haul starts there. A full push sweeps more slowly when zoomed in. On desktop, Z steps through the stops.
+- **The trigger you can see.** A red trigger stands on the inner side of each grip. It moves with the finger and glows only when a launch would go.
+- **The glass says what stops a launch:** TOO FAR, AIM AT GROUND, WAIT, NO MISSILES or NO PILOT, and GUIDING while a missile flies. The room refuses those launches silently, so a pull used to do nothing without a word. A refused pull enlarges the reason for a moment with a dry click, and a launch kicks the controller harder than a refusal. A test compares the scope's answer with the room's in each case.
+- **Missiles.** A lit missile, seen from the side, stands on the plate for each one left, and goes dark when fired. The Seeker lid uses the same shape ([`missile-lamp.ts`](../../src/scene-assets/missile-lamp.ts)).
+- **Zoom.** Two keys stand on the scope's shoulders, − on the left and + on the right. A free hand at a key presses it with the trigger, as every cockpit switch works, and the beam holds its spot meanwhile. A yellow pointer between them moves along four marks on the rim: ½×, 1×, 2× and 4×. The 1× mark is pale, because that is the framing the owner likes, and each haul starts there. A full push sweeps more slowly when zoomed in. On desktop, Z steps through the stops.
 - **The push.** While a hand holds a grip, a yellow ring leaves the middle of the glass in the direction of the push, and reaches a faint circle at full push.
 - **Cost.** One sign of painted letters ([ADR 91](91-painted-letters.md)) replaces the range and LIMIT pictures, so a changing range no longer sends a picture in flight.
 
 [Pushing](../phase-10-evidence/gunner-station-scope-push.jpg) · [4×](../phase-10-evidence/gunner-station-scope-zoom.jpg) · [Too far](../phase-10-evidence/gunner-station-scope-too-far.jpg)
+
+## The Seeker lid
+
+**Owner decision.** On 27 December 2026 the owner chose the Seeker lid as the next fitting, ahead of the Portside's laser.
+
+**AI decision.** It replaces the handheld Seeker in the Bulwark nose. The Kestrel keeps its tube. The weapon, its lock and its counters are unchanged, and so is the protocol: the client sends the line of the guns as the ray the tube used to send.
+- **The lift.** A hand carries the yellow handle up and away, 0.20 m along its arc, or lifts it straight up. It uses the scope's haul, so it lags, catches near the end with a latch, and finishes by itself past halfway. Pushing it back down shuts it.
+- **One out at a time.** Locking the lid open sends the scope up, and hauling the scope down shuts the lid. Taking the glide stick puts both away.
+- **Aiming.** The Seeker looks where the guns point, so the yoke, the gun sight and the box on the target do the aiming. The growl and the steady tone are the tube's.
+- **The yoke's trigger launches it,** and the guns are quiet while the lid is open. The yoke has the same red triggers as the scope, which glow once the Seeker has locked. A trigger held while the lid opens or shuts fires neither weapon until it is let go.
+- **Shut,** the lid shows SEEKER and a lit missile for each one left. **Open,** it faces the gunner's eye with three missile windows and a bar that fills as the lock builds, then reads LOCKED. It gives the same kinds of warning as the scope: NO LOCK after a pull too soon, WAIT, EMPTY and NO PILOT. The three plain lamps on the hinge in the design sheet became missiles, after the owner's note on the scope's.
+- **On desktop,** J opens and shuts it, and Space launches.
+
+**Fixed on the way.** At a turret seat, a trigger that pressed a cockpit switch and was still held as the hand moved away fired the guns. That pull is now spent until it is let go.
+
+[`tests/seeker-lid.test.ts`](../../tests/seeker-lid.test.ts) covers the lift, what the handle is clear of, the screen's angle, the lock bar, and the lid's answer against the room's in each case. An emulated Quest lifted the lid, pulled too soon, locked a truck and destroyed it with no round fired, then swapped to the scope and back. Reach, the lift's feel and aiming at aircraft need [a headset](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest). [Shut](../phase-10-evidence/gunner-station-lid-shut.jpg) · [Lifting](../phase-10-evidence/gunner-station-lid-lifting.jpg) · [Locked](../phase-10-evidence/gunner-station-lid-locked.jpg) · [No lock](../phase-10-evidence/gunner-station-lid-no-lock.jpg) · [With the scope down](../phase-10-evidence/gunner-station-lid-and-scope.jpg) · [Desktop](../phase-10-evidence/gunner-station-lid-desktop.jpg)

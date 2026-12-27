@@ -6,7 +6,8 @@ import { laserScopePlace, toolClip } from '../src/client/cockpit-layout.ts';
 import { flownForGunner, pilotPresent } from '../src/client/seat-context.ts';
 import { ScopeAim, scopeRim, steerRate } from '../src/client/scope-aim.ts';
 import { launchState, ScopeZoom, zoomStops } from '../src/client/scope-launch.ts';
-import { haulLength, ScopeHaul } from '../src/client/scope-haul.ts';
+import { Haul } from '../src/client/haul.ts';
+import { haulLength } from '../src/client/laser-scope.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { POSITION_RANGE, POSITION_SCALE } from '../src/shared/crew-pose.ts';
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
@@ -26,7 +27,7 @@ const angle = (a: Vector3, b: Vector3) => a.angleTo(b) / radians(1);
 const attitude = (pitch: number, yaw: number, roll: number) => new Quaternion(...orientationFromEuler(pitch, yaw, roll));
 
 /** Runs the haul until it settles, and returns what it reported. */
-function settle(haul: ScopeHaul, seconds = 1) {
+function settle(haul: Haul, seconds = 1) {
   const changes: string[] = [];
   for (let t = 0; t < seconds; t += frame) {
     const change = haul.update(frame);
@@ -36,7 +37,7 @@ function settle(haul: ScopeHaul, seconds = 1) {
 }
 
 /** Moves a hand on the handle from one height to another over half a second. */
-function drag(haul: ScopeHaul, from: number, to: number) {
+function drag(haul: Haul, from: number, to: number) {
   const changes: string[] = [];
   haul.grab(from);
   for (let i = 1; i <= 36; i++) {
@@ -48,29 +49,29 @@ function drag(haul: ScopeHaul, from: number, to: number) {
 }
 
 test('a full haul locks the scope down, and a push folds it away', () => {
-  const haul = new ScopeHaul();
+  const haul = new Haul(haulLength);
   const down = [...drag(haul, 0.27, 0.27 - haulLength), ...settle(haul)];
-  assert.deepEqual(down, ['down'], 'it locks once');
+  assert.deepEqual(down, ['out'], 'it locks once');
   assert.deepEqual([haul.open, haul.travel, haul.hauling], [true, 1, false]);
   const up = [...drag(haul, -0.25, -0.25 + haulLength), ...settle(haul)];
-  assert.deepEqual(up, ['up']);
+  assert.deepEqual(up, ['away']);
   assert.deepEqual([haul.open, haul.travel], [false, 0]);
 });
 
 test('letting go past halfway finishes the haul, and short of it the scope goes back', () => {
-  const short = new ScopeHaul();
+  const short = new Haul(haulLength);
   drag(short, 0.27, 0.27 - haulLength * 0.3);
   short.release();
-  assert.deepEqual(settle(short), ['up']);
+  assert.deepEqual(settle(short), ['away']);
   assert.equal(short.open, false);
-  const past = new ScopeHaul();
+  const past = new Haul(haulLength);
   drag(past, 0.27, 0.27 - haulLength * 0.7);
   past.release();
-  assert.deepEqual(settle(past), ['down']);
+  assert.deepEqual(settle(past), ['out']);
 });
 
 test('a hand brushing the handle does not cut the beam', () => {
-  const haul = new ScopeHaul();
+  const haul = new Haul(haulLength);
   haul.send(true);
   settle(haul);
   drag(haul, -0.25, -0.25 + haulLength * 0.08);

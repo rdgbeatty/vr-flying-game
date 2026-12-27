@@ -406,7 +406,7 @@ async function missionScenarios() {
     });
   };
   /**
-   * The Seeker (ADR 63): J takes it from its clip, the gunner holds it on a target's body, 2 m above the ground,
+   * The Seeker (ADR 63): J takes it from its clip or opens the Bulwark's lid, the gunner holds it on a target's body, 2 m above the ground,
    * until both crew see the lock, and Space launches it. J then puts it back.
    */
   const seekTarget = async ({ id, position }: { id: string; position: Vec3 }, activity: Activity) => {

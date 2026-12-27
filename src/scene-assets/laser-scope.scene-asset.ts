@@ -4,13 +4,15 @@ import {
 import { box } from './geometry.ts';
 import { missileLamp } from './missile-lamp.ts';
 import { stencil } from './stencil.ts';
+import { trigger, triggerBlock } from './trigger.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
 // The Bulwark nose gunner's laser scope ([ADR 85](../../docs/adr/85-gunner-stations.md)): a periscope head on a column from
 // the roof, with two steering grips and a yellow handle to haul it down by. The origin is the hinge at the head's top
 // edge, with +Z toward the gunner. Folded, the head swings up under the roof with its glass away from the gunner, so only
 // its back shows; `client/laser-scope.ts` moves the parts. LASER is on the front of the plate for when the scope is
-// down and on its lower edge for when it is folded, and beside each a lit missile stands for every one left.
+// down and on its lower edge for when it is folded, and beside each a lit missile stands for every one left. Two keys on
+// the head's shoulders zoom out and in, and a pointer between them slides along a scale on the rim.
 
 const housing = new PaintMaterial({ color: 0x4a5040, shadowed: true });
 const dark = new PaintMaterial({ color: 0x24261f, shadowed: true });
@@ -21,10 +23,15 @@ const rubber = new PaintMaterial({ color: 0x242725, shadowed: true });
 const label = new PaintMaterial({ color: 0xd9694d, shadowed: true });
 const ink = new PaintMaterial({ color: 0x24100c, shadowed: true });
 const red = new MeshBasicMaterial({ color: 0xff3326 });
+const key = new PaintMaterial({ color: 0xd8cfae, shadowed: true });
 
 /** The glass, in metres, and its centre from the hinge while the head hangs straight down. */
 export const scopeGlass = 0.098;
 export const scopeCentre = [0, -0.13, 0.07] as const;
+/** Where the zoom pointer stands for the first and last stop, in radians round the rim from the right. */
+export const zoomScale = [2.14, 1.0] as const;
+/** How many stops the scale is marked with. */
+export const zoomMarks = 4;
 
 const quarter = Math.PI / 2;
 function part(parent: Object3D, geometry: ConstructorParameters<typeof Mesh>[0], material: PaintMaterial | MeshBasicMaterial,
@@ -89,10 +96,41 @@ for (const side of [-1, 1]) {
   pivot.userData.moving = true;
   pivot.position.set(side * 0.126, -0.018, -0.012);
   face.add(pivot);
-  part(pivot, new CylinderGeometry(0.010, 0.010, 0.05, 8).rotateZ(quarter), steel, [side * 0.026, 0, 0]);
-  const grip = part(pivot, new CapsuleGeometry(0.019, 0.074, 4, 12), rubber, [side * 0.058, 0, 0.006], side < 0 ? 'Scope left grip' : 'Scope right grip');
+  part(pivot, new CylinderGeometry(0.010, 0.010, 0.064, 8).rotateZ(quarter), steel, [side * 0.032, 0, 0]);
+  const grip = part(pivot, new CapsuleGeometry(0.019, 0.074, 4, 12), rubber, [side * 0.070, 0, 0.006], side < 0 ? 'Scope left grip' : 'Scope right grip');
   grip.rotation.set(0.20, 0, side * 0.10);
+  part(pivot, triggerBlock, steel, [side * 0.017, 0.050, 0.012]);
+  const pull = trigger(side < 0 ? 'Scope left trigger' : 'Scope right trigger', side as 1 | -1);
+  pull.position.set(side * 0.017, 0.044, 0.018);
+  pivot.add(pull);
 }
+
+// The zoom keys, out on the left and in on the right, far enough from the grips and each other to press without looking.
+for (const side of [-1, 1]) {
+  const arm = box(face, [0.05, 0.030, 0.022], dark, [side * 0.092, 0.092, -0.022]);
+  arm.rotation.z = side * Math.PI / 4;
+  const cap = new Group();
+  cap.name = side < 0 ? 'Scope zoom out' : 'Scope zoom in';
+  cap.userData.moving = true;
+  cap.position.set(side * 0.108, 0.108, -0.004);
+  face.add(cap);
+  box(face, [0.046, 0.046, 0.016], dark, [side * 0.108, 0.108, -0.018]);
+  box(cap, [0.038, 0.038, 0.016], key, [0, 0, 0], `${cap.name} key`);
+  box(cap, [0.024, 0.0055, 0.0012], ink, [0, 0, 0.0084]);
+  if (side > 0) box(cap, [0.0055, 0.024, 0.0012], ink, [0, 0, 0.0084]);
+}
+for (let i = 0; i < zoomMarks; i++) {
+  const angle = zoomScale[0] + (zoomScale[1] - zoomScale[0]) * i / (zoomMarks - 1);
+  // The second stop is the usual view, so its mark is the one to find again.
+  const usual = i === 1;
+  const mark = box(face, [usual ? 0.006 : 0.004, 0.009 + i * 0.002, 0.002], usual ? key : ink, [Math.cos(angle) * 0.111, Math.sin(angle) * 0.111, 0.0098]);
+  mark.rotation.z = angle - quarter;
+}
+const zoomPointer = new Group();
+zoomPointer.name = 'Scope zoom pointer';
+zoomPointer.userData.moving = true;
+face.add(zoomPointer);
+part(zoomPointer, new CylinderGeometry(0.0115, 0.0115, 0.006, 3).rotateX(quarter).rotateZ(-quarter), new MeshBasicMaterial({ color: 0xffd76a }), [0.128, 0, 0.006]);
 
 const handle = new Group();
 handle.name = 'Scope handle';

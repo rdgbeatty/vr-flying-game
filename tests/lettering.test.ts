@@ -13,6 +13,8 @@ const { GlareshieldStatus } = await import('../src/client/glareshield.ts');
 const { InstrumentPanel } = await import('../src/client/instruments.ts');
 const { WaypointLabel } = await import('../src/client/strike-view.ts');
 const { ScopeReadout } = await import('../src/client/scope-readout.ts');
+const { SeekerLid } = await import('../src/client/seeker-lid.ts');
+const { seekerLid } = await import('../src/scene-assets/seeker-lid.scene-asset.ts');
 
 function spread(sign: InstanceType<typeof Lettering>, from = 4) {
   const { geometry } = sign.mesh, { position } = geometry.attributes;
@@ -114,21 +116,45 @@ test('the laser scope\'s glass redraws only when its words change, and never sen
   const readout = new ScopeReadout(), { mesh } = readout, letters = mesh.material.map!, uv = mesh.geometry.attributes.uv as BufferAttribute;
   const painted = letters.version, tiles = () => mesh.geometry.drawRange.count / 6;
   const outlined = (text: string) => 2 * text.replaceAll(' ', '').length;
-  readout.show('ready', false, 'none', 312, 1, false);
-  assert.equal(tiles(), outlined('310 m'), 'a parked beam shows only its range');
+  readout.show('ready', false, 312, false);
+  assert.equal(tiles(), outlined('310 m'), 'a launch that will go needs no words: the trigger is lit');
   const sent = uv.version;
-  readout.show('ready', false, 'none', 308, 1, false);
+  readout.show('ready', false, 308, false);
   assert.equal(uv.version, sent, 'within the same 10 m');
-  readout.show('ready', false, 'hands', 308, 1, false);
-  assert.equal(tiles(), outlined('PULL TRIGGER' + '310 m' + '1×'));
-  readout.show('ready', false, 'desktop', 308, 0.5, false);
-  assert.equal(tiles(), outlined('PRESS SPACE' + '310 m' + '½×'));
-  readout.show('far', true, 'hands', 900, 4, false);
-  assert.equal(tiles(), outlined('LIMIT' + '900 m' + '4×'), 'at the rim it says LIMIT');
-  readout.show('far', true, 'hands', 900, 4, true);
-  assert.equal(tiles(), outlined('TOO FAR' + '900 m' + '4×'), 'until a pull of the trigger asks why');
+  readout.show('far', true, 900, false);
+  assert.equal(tiles(), outlined('LIMIT' + '900 m'), 'at the rim it says LIMIT');
+  readout.show('far', true, 900, true);
+  assert.equal(tiles(), outlined('TOO FAR' + '900 m'), 'until a pull of the trigger asks why');
   for (const state of ['guiding', 'no-pilot', 'empty', 'cooling', 'sky', 'far'] as const) {
-    for (let distance = 0; distance < 2000; distance += 90) readout.show(state, false, 'hands', distance, 2, false);
+    for (let distance = 0; distance < 2000; distance += 90) readout.show(state, false, distance, false);
+  }
+  assert.equal(letters.version, painted, 'every letter was painted before the flight');
+});
+
+test('the Seeker lid redraws its lock bar only as the lock builds, and never sends a picture', () => {
+  const lid = new SeekerLid(seekerLid.clone()), yoke = new Group(), cockpit = new Group().add(yoke);
+  const { mesh } = lid['sign'], letters = mesh.material.map!, uv = mesh.geometry.attributes.uv as BufferAttribute;
+  const facts = { pilot: true, rounds: 3, cooling: false }, frame = 1 / 72;
+  const lock = { ray: [0, 0, 0, 0, 0, -1000] as [number, number, number, number, number, number], target: 'west-1' };
+  const show = (tick: number, seeker?: typeof lock & { locked?: true }) => lid.show(frame, facts, seeker, tick);
+  show(0, { ...lock, locked: true });
+  assert.equal(lid.ready, false, 'a shut lid launches nothing');
+  lid.haul.send(true);
+  for (let i = 0; i < 40; i++) lid.move(frame, yoke, cockpit);
+  const painted = letters.version;
+  show(10);
+  const sent = uv.version;
+  for (let tick = 11; tick < 40; tick++) show(tick);
+  assert.equal(uv.version, sent, 'nothing changes while it looks for a target');
+  for (let tick = 40; tick < 70; tick++) show(tick, lock);
+  assert.ok(uv.version > sent + 8 && uv.version <= sent + 24, 'the bar fills in steps');
+  assert.equal(lid.ready, false);
+  show(70, { ...lock, locked: true });
+  assert.equal(lid.ready, true);
+  lid.refuse();
+  for (const rounds of [2, 0]) for (const cooling of [true, false]) {
+    Object.assign(facts, { rounds, cooling });
+    show(80, lock);
   }
   assert.equal(letters.version, painted, 'every letter was painted before the flight');
 });
