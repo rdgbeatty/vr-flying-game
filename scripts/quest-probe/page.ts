@@ -57,6 +57,8 @@ async function run(build: string, endpoint: string, send: (b: Heartbeat) => Prom
     pass.geometry.dispose();
     pass.material.dispose();
     if (world.session) world.exitXR();
+    // An old test tab can keep the headset's one VR session from the next run.
+    setTimeout(() => window.close(), 2000);
   };
   xr.addEventListener('sessionend', stop);
   const deadline = setTimeout(stop, trial ? 360_000 : 240_000);

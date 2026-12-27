@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { freshTarget, selectQuest, type Page } from '../scripts/quest-probe/device.ts';
+import { foundPosition, freshTarget, selectQuest, type Page } from '../scripts/quest-probe/device.ts';
 import { calibration, checkBeat, flightWindows, parseMetrics, summarize, type Heartbeat } from '../scripts/quest-probe/measure.ts';
 
 test('selects only an authorized Quest and preserves the complete new physical target', () => {
@@ -73,6 +73,15 @@ test('flight comparisons discard transitions and report the dominant clock and a
 });
 
 import { strikeClip } from '../scripts/quest-probe/replay.ts';
+
+test('a launch waits until the headset knows its position and its dialog has closed', () => {
+  const [lost, found] = ['Mode=DescriptorVega,3DoF,Agg=2s', 'Mode=DescriptorVega,6DoF,Agg=24s'];
+  const dialog = 'Hist #0: com.oculus.guardian/.GuardianDialogActivity', browser = 'Hist #0: com.oculus.browser/.BrowserActivity';
+  assert.equal(foundPosition('', browser), false);
+  assert.equal(foundPosition([found, lost].join('\n'), browser), false);
+  assert.equal(foundPosition([lost, found].join('\n'), dialog), false);
+  assert.equal(foundPosition([lost, found].join('\n'), browser), true);
+});
 
 test('combat clip holds flight while traversing the Table under fire', () => {
   const frames = strikeClip();

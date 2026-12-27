@@ -12,14 +12,14 @@ interface Sample extends FlightBeat {
 }
 interface Report {
   completed: boolean; smoke: boolean; cleanupErrors: string[]; metrics: Metrics[];
-  runs: { beats: Sample[]; build: string }[];
+  runs: { beats: Sample[]; build: string; aircraft?: string }[];
 }
 
 let launch = 0;
 for (const path of process.argv.slice(2)) {
   const report: Report = JSON.parse(readFileSync(path, 'utf8'));
   if (report.smoke || !report.completed || report.cleanupErrors.length) throw new Error('Check flight report and cleanup');
-  for (const { beats, build } of report.runs) {
+  for (const { beats, build, aircraft = 'bulwark' } of report.runs) {
     ++launch;
     beats.forEach((beat, i) => checkBeat(beat, build, 0, true, beats[i - 1]));
     const order = beats.filter(b => b.seconds === 0).slice(0, -1).map(b => b.mode);
@@ -43,7 +43,7 @@ for (const path of process.argv.slice(2)) {
         timerGap: peak.timerGap, taskMs: peak.taskMs, replayPeak: peak.replayPeak,
         severe: sum('severe'), misses: sum('misses'), before: peak.before, work: peak.work, after: peak.after,
         gunUploads: delta('gunUploads'), labelUploads: delta('labelUploads'),
-        lost: sum('lost'), found: sum('found'), inView: sum('inView'),
+        lost: sum('lost'), found: sum('found'), inView: sum('inView'), aircraft,
       };
       if (launch === 1 && !stats.index) console.log(Object.keys(row).join(','));
       console.log(Object.values(row).map(n => typeof n === 'number' ? +n.toFixed(4) : n).join(','));

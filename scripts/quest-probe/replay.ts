@@ -1,13 +1,14 @@
 import { Room } from '../../src/server/room.ts';
 import { PROTOCOL_VERSION as v, type Snapshot } from '../../src/shared/protocol.ts';
+import type { Archetype } from '../../src/shared/aircraft.ts';
 import { neutralFlight, SIM_HZ } from '../../src/shared/flight.ts';
 import { orientationFromEuler } from '../../src/shared/flight-math.ts';
 
 // Real Room combat, prescribed trajectory. Serialize once on the host rather
 // than running simulation on the headset. One clip is reused for all views.
-export function strikeClip() {
+export function strikeClip(archetype: Archetype = 'bulwark') {
   const room = new Room('0123456789', { mode: 'sandbox',
-    plan: { mission: 'theater-strike', aircraft: ['bulwark'] } });
+    plan: { mission: 'theater-strike', aircraft: [archetype] } });
   room.begin();
   room.join('pilot');
   if (room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0)) throw new Error('No pilot');

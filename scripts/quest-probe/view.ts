@@ -49,7 +49,7 @@ export function flightView(world: World, game: Game, order: string[]) {
     tasks?.disconnect();
   });
   const batch = order.includes('batched') ? dashboard(game) : undefined;
-  const view = game['views'].get('blue:bulwark')!;
+  const view = [...game['views'].values()].find((entry) => entry.root.visible)!;
   const render = view.render.bind(view);
   const rig = game['rig'], place = rig.updateXR.bind(rig);
   let start = 0, turn = false, scan = false, route = '';

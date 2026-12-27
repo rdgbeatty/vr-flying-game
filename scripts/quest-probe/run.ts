@@ -10,15 +10,17 @@ import { calibration, checkBeat, flightWindows, summarize, type FlightBeat, type
 
 import { strikeClip } from './replay.ts';
 import { Room } from '../../src/server/room.ts';
+import { aircraftDefinitions, type Archetype } from '../../src/shared/aircraft.ts';
 import { PROTOCOL_VERSION } from '../../src/shared/protocol.ts';
 import { orientationFromEuler } from '../../src/shared/flight-math.ts';
 
 const { values } = parseArgs({ options: {
   suite: { type: 'string' }, gauges: { type: 'boolean' }, detail: { type: 'boolean' }, coast: { type: 'boolean' }, smoke: { type: 'boolean' },
-  check: { type: 'boolean' }, serial: { type: 'string' },
+  check: { type: 'boolean' }, serial: { type: 'string' }, aircraft: { type: 'string' },
 } });
 const repeat = (...tests: string[]) => ['full', ...tests, 'full', ...tests.reverse(), 'full'];
 const suites: Record<string, string[]> = {
+  aircraft: repeat('moving-shadow', 'no-seat', 'combat'),
   look: repeat('moving-shadow', 'hard-shadow', 'no-shadow', 'no-woods', 'no-seat'),
   plates: repeat('combat-turn', 'combat-turn-gun', 'combat-turn-label', 'combat-turn-hold', 'combat-turn-read-gun-only', 'combat-turn-read'),
   matrix: repeat('both', 'both-scan', 'slot-scan', 'combat', 'combat-turn', 'combat-scan'),
@@ -29,7 +31,13 @@ const suites: Record<string, string[]> = {
   combat: repeat('combat', 'combat-turn', 'combat-scan', 'combat-scan-static', 'combat-scan-foveated'),
   displays: ['full', 'altitude', 'needle', 'paint', 'upload', 'atlas', 'airspeed', 'full', 'half-map', 'slow-map', 'full'],
 };
-const suite = values.suite?.split(',');
+/** Aircraft to measure, one launch each. */
+const fleet = values.aircraft?.split(',').map((name) => {
+  if (!Object.hasOwn(aircraftDefinitions, name)) throw new Error('Unknown aircraft ' + name);
+  return name as Archetype;
+});
+if (fleet && (values.suite || values.coast || values.detail || values.gauges)) throw new Error('Use --aircraft on its own');
+const suite = fleet?.map(() => 'aircraft') ?? values.suite?.split(',');
 if (suite && suite.some(key => !Array.isArray(suites[key]))) throw new Error('Unknown flight suite');
 const coast = !!suite || values.coast || values.detail || values.gauges;
 if (coast && values.smoke) throw new Error('Use the default probe for a headset-free smoke check');
@@ -38,8 +46,8 @@ const standard = values.gauges ?
   values.detail ?
   ['full', 'static-map', 'maneuver', 'coarse', 'full', 'coarse', 'maneuver', 'static-map', 'full'] :
   ['full', 'foveated', 'no-far', 'no-near', 'full', 'no-map', 'static-map', 'no-instruments', 'no-woods', 'no-cockpit', 'full'];
-function pilot() {
-  const room = new Room('0123456789', { mode: 'sandbox', plan: { mission: 'coast-flight', aircraft: ['bulwark'] } });
+function pilot(archetype: Archetype = 'bulwark') {
+  const room = new Room('0123456789', { mode: 'sandbox', plan: { mission: 'coast-flight', aircraft: [archetype] } });
   room.begin();
   room.join('pilot');
   if (room.handle('pilot', { v: PROTOCOL_VERSION, type: 'claim', seat: 'blue/pilot' }, 0)) throw new Error('Pilot claim failed');
@@ -170,18 +178,18 @@ async function main() {
       const matrix = selected?.includes('-balanced') || selected?.endsWith('-full');
       const profile = matrix ? { vrRefresh: Number(selected!.slice(0, 2)), vrResolution: selected!.endsWith('-full') ? 1 : 0.82 } : undefined;
       const modes = matrix ? suites.matrix : selected === 'reverse-displays' ? suites.displays.slice().reverse() : selected ? suites[selected] : standard;
-      const clip = matrix || selected === 'combat' || selected === 'plates' ? strikeClip().map(frame => JSON.stringify(frame)) : undefined;
+      const clip = matrix || fleet || selected === 'combat' || selected === 'plates' ? strikeClip(fleet?.[i]).map(frame => JSON.stringify(frame)) : undefined;
       check();
-      const job = { ...workload(iterations), ...(coast ? { snapshot: pilot(), clip, profile, order: i && !suite ? modes.slice().reverse() : modes } : {}) };
+      const job = { ...workload(iterations), ...(coast ? { snapshot: pilot(fleet?.[i]), clip, profile, order: i && !suite ? modes.slice().reverse() : modes } : {}) };
       const beats: Heartbeat[] = [];
-      const run = { build: job.build, iterations, beats, summary: undefined as ReturnType<typeof summarize> | undefined };
+      const run = { build: job.build, aircraft: fleet?.[i], iterations, beats, summary: undefined as ReturnType<typeof summarize> | undefined };
       runs.push(run);
       writeFileSync(join(directory, 'job.json'), JSON.stringify(job));
       const file = join(directory, 'beats.jsonl');
       writeFileSync(file, '');
       const url = new URL(base);
       url.searchParams.set('probe', job.build);
-      if (coast) console.log('Launching flight', i + 1, selected ?? 'coast', job.build);
+      if (coast) console.log('Launching flight', i + 1, fleet?.[i] ?? selected ?? 'coast', job.build);
       else console.log('Launching', ['A', 'B', 'A repeat'][i], job.build, '(' + iterations + ' shader iterations)');
       const page = await browser?.newPage({ ignoreHTTPSErrors: true });
       if (page) {
@@ -193,7 +201,7 @@ async function main() {
       }
       if (device) {
         const before = await targets();
-        await device.wake();
+        await device.wake(check);
         await device.launch(url);
         const until = Date.now() + 150000;
         while (Date.now() < until) {

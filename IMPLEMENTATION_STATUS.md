@@ -26,12 +26,12 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Pace.** Does each lesson teach something new? Is any of them too long?
 
 - **Visual pass ([ADR 87](docs/adr/87-visual-pass.md)).** Start in the Bulwark, then fly each other aircraft for a minute.
-  - **Frame rate.** A Quest 3 held 72 Hz in level flight, at 6.6 to 7.2 ms a frame ([measurements](docs/adr/87-visual-pass.md#measured-on-a-quest-3)). Does it stay smooth in combat, with guns and explosions? On a Quest 2, where shadows start off, does it hold 72 Hz at all?
+  - **Frame rate.** A Quest 3 held 72 Hz in level flight, at 6.6 to 7.2 ms a frame ([measurements](docs/adr/87-visual-pass.md#measured-on-a-quest-3)). In a recorded battle the Lantern and Kestrel dropped to 68. Do you notice it while firing? On a Quest 2, where shadows start off, does it hold 72 Hz at all?
   - **Seats.** The Bulwark's two seats moved. Can you see over the nose and through the footwell window without leaning? Do the yoke, throttle and stick sit where your hands expect them?
   - **Shadows.** Do the shadow edges look steady while you turn, or do they crawl?
   - **Gloves.** Do they close on the stick and throttle, and point the right way with your hands free?
   - **Reading.** Can you read the cream Trainer dials and the black Bulwark ones as easily as before?
-  - **New shapes.** The Portside, Lantern and Kestrel were redrawn on 26 December. Do their canopy frames stay out of your way, and does each still hold 72 Hz? From the Portside's gun, can you read the whole status sign?
+  - **New shapes.** The Portside, Lantern and Kestrel were redrawn on 26 December. Do their canopy frames stay out of your way? From the Portside's gun, can you read the whole status sign?
   - **Wheels.** Every aeroplane stands taller. Does the ground come up where you expect on landing?
   - **Trees.** Do targets, convoys and landing zones stay easy to find? Trees don't stop bullets or aircraft.
 

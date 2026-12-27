@@ -59,6 +59,11 @@ async function findAdb() {
   throw new Error('ADB unavailable. Install Meta VR Developer Hub or point FLIGHT_ADB at its resources/bin/adb.exe.');
 }
 
+/** Whether the headset knows where it is, from its log and its open windows since it woke. */
+export function foundPosition(log: string, windows: string) {
+  return log.match(/Mode=\w+,\dDoF/g)?.at(-1)?.endsWith('6DoF') === true && !windows.includes('GuardianDialogActivity');
+}
+
 export async function connect(requested?: string) {
   const adb = process.env.FLIGHT_ADB || await findAdb();
   const run = async (...args: string[]) => (await execute(adb, args, { timeout: 12000 })).stdout;
@@ -71,12 +76,26 @@ export async function connect(requested?: string) {
     /**
      * The headset calls itself idle 60 seconds after it wakes or is last moved, and an idle headset never starts VR.
      * Sleeping and waking it restarts that minute, so a headset on a desk can launch.
+     * It then looks for its position behind a dialog, and drops any request for VR until that closes. Lying still,
+     * it finds one soon after waking or hardly at all, so wake it again if it has none.
      */
-    async wake() {
-      await device('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
-      await delay(2000);
-      await device('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
-      await delay(3000);
+    async wake(check: () => void) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await device('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
+        await delay(2000);
+        const since = (await device('shell', 'date +%s')).trim();
+        await device('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+        for (const until = Date.now() + 45000; Date.now() < until;) {
+          await delay(2000);
+          check();
+          const [log, windows] = await Promise.all([
+            device('shell', `logcat -d -v epoch -T ${since}.000 | grep DoF | tail -5`),
+            device('shell', 'dumpsys activity activities | grep Hist'),
+          ]);
+          if (foundPosition(log, windows)) return;
+        }
+      }
+      throw new Error('The headset woke three times and never found its position, so nothing was launched. Pick it up, move it for a few seconds and set it down in a lit room.');
     },
     launch: (url: URL) => device('shell', 'am', 'broadcast',
       '-n', 'com.oculus.vrshell/.ShellControlBroadcastReceiver', '-a', 'com.oculus.vrshell.intent.action.LAUNCH',

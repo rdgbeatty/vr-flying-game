@@ -30,7 +30,7 @@
 - **Lantern: a solid nose.** The glass one looked like a seat for a third person, and the game is built for two.
 - **Kestrel: an open bubble**, for the view. The other drawing had a painted roof and doors.
 
-**AI decision.** [`drawn-hull.ts`](../../src/scene-assets/drawn-hull.ts) draws a hull from its roof, belly and side lines and cuts the glass from that same surface, so the two always meet. The Lantern's canopy is a second hull that rises out of the first, trimmed where they cross. Use this for new aircraft in place of a separate bubble. No frame crosses the view ahead, and [tests](../../tests/airframe.test.ts) check every seat, gun and sign. Each aircraft gained 5,000 to 8,400 triangles from outside and 2,000 to 7,000 from its seats. Their frame times are not measured yet.
+**AI decision.** [`drawn-hull.ts`](../../src/scene-assets/drawn-hull.ts) draws a hull from its roof, belly and side lines and cuts the glass from that same surface, so the two always meet. The Lantern's canopy is a second hull that rises out of the first, trimmed where they cross. Use this for new aircraft in place of a separate bubble. No frame crosses the view ahead, and [tests](../../tests/airframe.test.ts) check every seat, gun and sign. Each aircraft gained 5,000 to 8,400 triangles from outside and 2,000 to 7,000 from its seats. Their frame times are [below](#the-redrawn-aircraft-and-combat).
 
 ## Measured on a Quest 3
 
@@ -45,4 +45,16 @@ On 26 December the live build held 72 fps from the Bulwark's pilot seat over Mil
 | No woods | 5.6 ms |
 | No cockpit or aircraft | 5.2 ms |
 
-The same seat took 3.0 to 3.7 ms before this work. [Window measurements](../quest-evidence/visual-pass.csv), from `npm run quest:probe -- --suite look`. Combat and a Quest 2 are not measured yet.
+The same seat took 3.0 to 3.7 ms before this work. [Window measurements](../quest-evidence/visual-pass.csv), from `npm run quest:probe -- --suite look`. A Quest 2 is not measured yet.
+
+### The redrawn aircraft, and combat
+
+Measured the same evening on the same headset, at the same clock and with the same limit of 13.9 ms. Each figure is the higher of the matching windows, which agreed within 0.2 ms.
+
+| Aircraft | Straight | In a turn | Battle | Frames a second, battle |
+| --- | --- | --- | --- | --- |
+| Portside | 6.2 ms | 6.7 ms | 5.9 ms | 71 |
+| Lantern | 6.3 ms | 6.9 ms | 6.1 ms | 68 |
+| Kestrel | 6.0 ms | 6.5 ms | 4.7 ms | 68 |
+
+Straight and turning flight ran at 71.5 to 72 fps. The battle is a recorded attack on the Table bunkers from the pilot's seat. The Lantern and Kestrel lose about five frames a second in it, and graphics time is not the reason. The Bulwark averaged [68.5 fps in the same battle](../quest-evidence/follow-up.md#what-combat-adds) before this work, and [most of that loss](../quest-evidence/release.md#isolating-the-combat-hitches) came from uploading the ammunition display after each shot. *Likely* the same here: the Portside's pilot has no gun, and it loses about one frame a second. [Window measurements](../quest-evidence/visual-pass-aircraft.csv), from `npm run quest:probe -- --aircraft fortress,bomber,helicopter`.

@@ -17,7 +17,8 @@ export function coastTrial(world: World, game: Awaited<ReturnType<typeof startGa
   const instruments = cockpit['instruments'];
   const view = order.some(m => ['turn', 'combat', 'combat-turn', 'forest', 'both'].includes(m)) ? flightView(world, game, order) : undefined;
   const update = game.update.bind(game);
-  const matrix = order.includes('both') && order.includes('combat');
+  // These orders replay a battle for the combat windows and hold still over Millbridge for the rest.
+  const matrix = order.includes('combat') && (order.includes('both') || order.includes('moving-shadow'));
   const plates = order.includes('combat-turn-gun') ? plateTest(game) : undefined;
   const displays = order.includes('atlas') || order.includes('digits') ? displayTest(instruments, map) : undefined;
   const draw = instruments.update.bind(instruments);
