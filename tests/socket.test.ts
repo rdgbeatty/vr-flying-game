@@ -474,17 +474,11 @@ test('headset timing counts draws, uploads and program links, and says why GPU t
   assert.equal(work.summary(), undefined);
 });
 
-test('a flight command carries the fly-by-wire setting only as true', () => {
-  const read = (command: object) => readClientMessage(JSON.stringify({ v, type: 'flight', seq: 1, generation: 0,
-    command: { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, ...command } }));
-  const on = read({ flyByWire: true });
-  assert.ok(on?.type === 'flight');
-  assert.equal(on.command.flyByWire, true);
-  const off = read({});
-  assert.ok(off?.type === 'flight');
-  assert.equal('flyByWire' in off.command, false);
-  assert.equal(read({ flyByWire: false }), null);
-  assert.equal(read({ flyByWire: 'yes' }), null);
+test('a flight command drops the fly-by-wire field an older page still sends', () => {
+  const read = readClientMessage(JSON.stringify({ v, type: 'flight', seq: 1, generation: 0,
+    command: { pitch: 0, roll: 0, yaw: 0, throttle: 0.5, flyByWire: true } }));
+  assert.ok(read?.type === 'flight');
+  assert.deepEqual(read.command, { pitch: 0, roll: 0, yaw: 0, throttle: 0.5 });
 });
 
 test('headset reports are local, rate limited, and attributed to independent seated clients', async (t) => {

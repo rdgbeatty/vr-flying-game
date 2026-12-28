@@ -329,7 +329,7 @@ export class CockpitView {
     this.stick.assembly.position.x = controlLocations.stick.x * side;
     this.throttle.assembly.position.x = controlLocations.throttle.x * side;
     this.aiming.assembly.position.x = controlLocations.aim.x * side;
-    this.stick.pivot.rotation.set(input.flight.pitch * 0.53, 0, -input.flight.roll * 0.53);
+    this.stick.pivot.rotation.set(input.stick.pitch * 0.53, 0, -input.stick.roll * 0.53);
     this.throttle.pivot.rotation.x = -(input.flight.throttle - 0.5) * 1.35;
     if (seat.windowGun && immersive) {
       // Keep physical lever travel independent of aim sensitivity, scope zoom and turret stops.

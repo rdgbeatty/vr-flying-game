@@ -15,6 +15,8 @@ export const STEP = 1 / SIM_HZ;
 export const INPUT_TIMEOUT_MS = 300;
 export const deadZone = (value: number, zone = 0.1) =>
   Math.abs(value) <= zone ? 0 : clamp((value - Math.sign(value) * zone) / (1 - zone));
+/** RC-style expo: a gentler slope around center, with full deflection unchanged. */
+export const expoCurve = (value: number, expo: number) => value * (1 - expo + expo * value * value);
 export const neutralFlight = (throttle: number): FlightCommand => ({ pitch: 0, roll: 0, yaw: 0, throttle });
 
 export function spawnFlight(spawn: Spawn, definition: AircraftDefinition): FlightState {

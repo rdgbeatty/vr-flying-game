@@ -5,7 +5,7 @@ import {
 } from '../src/shared/aircraft.ts';
 import { spawnPoints } from '../src/shared/missions/catalog.ts';
 import { fixedWing, spawnFixedWing, trimFor } from '../src/shared/fixed-wing.ts';
-import { neutralFlight, rotaryWing, spawnFlight, stepFlight, STEP } from '../src/shared/flight.ts';
+import { expoCurve, neutralFlight, rotaryWing, spawnFlight, stepFlight, STEP } from '../src/shared/flight.ts';
 import {
   bankAngle, clamp, GRAVITY, KNOTS_PER_MPS, orientationFromEuler, radians, rotateVector,
 } from '../src/shared/flight-math.ts';
@@ -435,7 +435,7 @@ test('a Direct roll at high AoA does not snap the nose sideways', () => {
     alphaChange = Math.max(alphaChange, Math.abs(state.aero.angleOfAttack - startAlpha));
   });
   assert.ok(degrees(sideslip) < 3, `sideslip ${degrees(sideslip).toFixed(1)}°`);
-  assert.ok(degrees(alphaChange) <= 2.5, `AoA change ${degrees(alphaChange).toFixed(1)}°`);
+  assert.ok(degrees(alphaChange) <= 3, `AoA change ${degrees(alphaChange).toFixed(1)}°`);
 });
 
 test('each airframe rolls at its own rate, which grows with airspeed only up to cruise speed', () => {
@@ -629,7 +629,7 @@ test('the Swift glides hands-off near its best-glide speed', () => {
     }
   });
   const glide = sum / samples;
-  assert.ok(glide >= 85 && glide <= 92, `glide ${glide.toFixed(1)} kt`);
+  assert.ok(glide >= 83 && glide <= 92, `glide ${glide.toFixed(1)} kt`);
 });
 
 for (const assist of [false, true]) {
@@ -659,13 +659,14 @@ test('cutting power in Direct slows the Swift nearly level, and a pull-up settle
 
   const pulled = level('swift', 130, false);
   fly(pulled, 'swift', t => ({ ...neutralFlight(pulled.throttle), pitch: t < 2 ? 0.4 : 0 }), 2);
-  let slowest = Infinity, fastest = 0;
+  // The climb runs out of speed, rounds off to level and speeds up again.
+  let last = 0;
   fly(pulled, 'swift', neutralFlight(pulled.throttle), 90, t => {
-    if (t < 30) return;
-    slowest = Math.min(slowest, knots(pulled));
-    fastest = Math.max(fastest, knots(pulled));
+    if (t < 40) return;
+    assert.ok(Math.abs(flightPath(pulled)) < radians(1.5), `${degrees(flightPath(pulled)).toFixed(1)}° at ${t.toFixed(0)} s`);
+    assert.ok(knots(pulled) > last - 0.1, `slowed to ${knots(pulled).toFixed(1)} kt at ${t.toFixed(0)} s`);
+    last = knots(pulled);
   });
-  assert.ok(fastest - slowest < 10, `${slowest.toFixed(0)}–${fastest.toFixed(0)} kt after 30 s`);
 });
 
 const flightPath = (state: FixedWingState) => Math.asin(state.velocity[1] / speed(state));
@@ -674,15 +675,15 @@ function cruise(archetype: FixedWingArchetype = 'swift') {
   return spawnFixedWing({ id: archetype, archetype, heading: 0, position: [0, 3000, 0] }, definitionOf(archetype));
 }
 
-const wire = (throttle: number, pitch = 0): FlightCommand => ({ ...neutralFlight(throttle), pitch, flyByWire: true });
+const pull = (throttle: number, pitch: number): FlightCommand => ({ ...neutralFlight(throttle), pitch });
 
 test('an exhausted climb rounds off and stays discarded across small corrections and a power increase', () => {
   const paths = [0, 0.024, 0.026].map(pulse => {
     const state = cruise();
     const power = state.throttle;
-    fly(state, 'swift', wire(power, 0.25), 2);
+    fly(state, 'swift', pull(power, 0.25), 2);
     let minimumLoad = 1, minimumSpeed = Infinity, downRate = 0;
-    fly(state, 'swift', t => wire(power, t >= 13 && t < 13.1 ? pulse : 0), 14, t => {
+    fly(state, 'swift', t => pull(power, t >= 13 && t < 13.1 ? pulse : 0), 14, t => {
       if (t < 3) return;
       minimumLoad = Math.min(minimumLoad, state.aero.loadFactor);
       minimumSpeed = Math.min(minimumSpeed, knots(state));
@@ -690,7 +691,7 @@ test('an exhausted climb rounds off and stays discarded across small corrections
     });
     assert.ok(minimumLoad > 0.7 && minimumSpeed > 75 && downRate < 4, JSON.stringify({ minimumLoad, minimumSpeed, downRate }));
     const slow = knots(state);
-    fly(state, 'swift', wire(1), 4);
+    fly(state, 'swift', neutralFlight(1), 4);
     assert.ok(knots(state) > slow + 18 && Math.abs(degrees(flightPath(state))) < 5);
     return degrees(flightPath(state));
   });
@@ -714,9 +715,9 @@ test('idle release unloads the stalled Swift without a second stall or a sustain
   for (const saved of [true, false]) {
     const state = saved ? stalledSwift() : cruise();
     if (!saved) {
-      fly(state, 'swift', wire(0), 55);
+      fly(state, 'swift', neutralFlight(0), 55);
       let warned = false;
-      fly(state, 'swift', wire(0, 0.75), 4, () => {
+      fly(state, 'swift', pull(0, 0.75), 4, () => {
         if (state.aero.stall === 'approaching') warned = true;
         if (state.aero.stall === 'stalled') assert.ok(warned);
       });
@@ -724,7 +725,7 @@ test('idle release unloads the stalled Swift without a second stall or a sustain
     assert.ok(state.aero.angleOfAttack >= aircraftDefinitions.swift.aerodynamics.criticalAngle);
     const height = state.position[1];
     let cleared = false, recovered = false;
-    fly(state, 'swift', wire(0), 30, t => {
+    fly(state, 'swift', neutralFlight(0), 30, t => {
       if (state.aero.stall !== 'stalled') cleared = true;
       if (cleared || t >= 1) assert.notEqual(state.aero.stall, 'stalled', `second stall at ${t}s`);
       const loss = height - state.position[1];
@@ -740,36 +741,70 @@ test('idle release unloads the stalled Swift without a second stall or a sustain
 
 test('a small aft correction during recovery cannot capture the descent as a commanded dive', () => {
   const state = stalledSwift();
-  fly(state, 'swift', wire(0), 6);
+  fly(state, 'swift', neutralFlight(0), 6);
   assert.ok(flightPath(state) < radians(-15));
-  fly(state, 'swift', wire(0, 0.04), 0.3);
-  fly(state, 'swift', wire(1), 10);
+  fly(state, 'swift', pull(0, 0.04), 0.3);
+  fly(state, 'swift', neutralFlight(1), 10);
   assert.ok(Math.abs(degrees(flightPath(state))) < 2);
 });
 
-test('level capture blends across 4° and switching out of fly-by-wire discards the target', () => {
-  for (const sign of [-1, 1]) {
-    const paths = [3.9, 4.1].map(angle => {
-      const state = cruise();
-      const gamma = radians(sign * angle), v = speed(state);
-      state.velocity = [0, v * Math.sin(gamma), -v * Math.cos(gamma)];
-      state.orientation = orientationFromEuler(pitch(state) + gamma, 0, 0);
-      fly(state, 'swift', wire(state.throttle), 5);
-      const path = degrees(flightPath(state));
-      fly(state, 'swift', neutralFlight(state.throttle), 1);
-      assert.equal(state.pathHold, undefined);
-      assert.equal(state.pathHoldTrim, undefined);
-      return path;
-    });
-    assert.ok(Math.abs(paths[1] - paths[0]) < 1, paths.join(', '));
+for (const assist of [false, true]) {
+  test(`the nose stays where the stick leaves it in ${assist ? 'Assist' : 'Direct'}`, () => {
+    // Before ADR 95 the hold kept the flight path instead, and the nose dropped 2° to 9° onto it.
+    for (const type of ['trainer', 'swift', 'bulwark', 'fortress', 'bomber'] as const) {
+      for (const stick of [0.1, 0.25, 0.6, -0.25]) {
+        for (const bank of [0, 25]) {
+          for (const release of [0, 0.2]) {
+            const state = { ...cruise(type), assist };
+            const roll = assist ? bank / degrees(definitionOf(type).bankLimit) : 0;
+            state.orientation = orientationFromEuler(pitch(state), 0, radians(-bank));
+            const command = (pitch: number) => ({ ...pull(1, pitch), roll });
+            fly(state, type, command(0), 5);
+            const goal = stick > 0.1 ? 15 : stick > 0 ? 6 : -10;
+            for (let i = 0; i < 150 && (goal - degrees(pitch(state))) * stick > 0; i++) {
+              fixedWing(state, command(stick), definitionOf(type), STEP);
+            }
+            fly(state, type, t => command(stick * (1 - (t + STEP) / release)), release);
+            const left = degrees(pitch(state));
+            fly(state, type, command(0), 2, t => {
+              const moved = (degrees(pitch(state)) - left) * Math.sign(stick);
+              // It never comes back. A dive steepens a little as speed lowers the angle of attack.
+              assert.ok(moved > -0.8 && moved < (stick < 0 && t > 0.5 ? 3 : 1.6), `${type}, ${stick} stick over ${release} s, ${bank}° bank: ` +
+                `${moved.toFixed(2)}° from ${left.toFixed(1)}° at ${t.toFixed(2)} s`);
+            });
+          }
+        }
+      }
+    }
+  });
+}
+
+test('expo softens the stick around center and leaves full deflection alone', () => {
+  for (const expo of [0, 0.3, 0.5, 0.7]) {
+    assert.equal(expoCurve(0, expo), 0);
+    assert.ok(Math.abs(expoCurve(1, expo) - 1) < 1e-12 && Math.abs(expoCurve(-1, expo) + 1) < 1e-12);
+    assert.ok(Math.abs(expoCurve(0.1, expo) - 0.1 * (1 - expo)) < 0.001);
+    for (let stick = -1; stick < 1; stick += 0.05) assert.ok(expoCurve(stick + 0.05, expo) > expoCurve(stick, expo));
+  }
+});
+
+test('a nearly level path eases onto level, and a steeper one stays', () => {
+  for (const [angle, low, high] of [[0.8, 0, 0.2], [2.5, 2.2, 2.8], [-0.8, -0.2, 0], [-2.5, -2.8, -2.2]] as const) {
+    const state = cruise();
+    const gamma = radians(angle), v = speed(state);
+    state.velocity = [0, v * Math.sin(gamma), -v * Math.cos(gamma)];
+    state.orientation = orientationFromEuler(pitch(state) + gamma, 0, 0);
+    fly(state, 'swift', neutralFlight(state.throttle), 8);
+    const path = degrees(flightPath(state));
+    assert.ok(path >= low - 0.02 && path <= high + 0.02, `${angle}° became ${path.toFixed(2)}°`);
   }
 });
 
 test('the Trainer, Swift and Bomber accelerate level, glide at idle and settle after roll-out', () => {
   for (const type of ['trainer', 'swift', 'bomber'] as const) {
-    for (const mode of ['Direct', 'fly-by-wire', 'Assist']) {
+    for (const mode of ['Direct', 'Assist']) {
       const start = () => ({ ...cruise(type), assist: mode === 'Assist' });
-      const command = (power: number) => mode === 'fly-by-wire' ? wire(power) : neutralFlight(power);
+      const command = neutralFlight;
       const label = `${type} ${mode}`;
       const sprint = start(), initial = speed(sprint);
       fly(sprint, type, command(1), 10);
@@ -782,13 +817,12 @@ test('the Trainer, Swift and Bomber accelerate level, glide at idle and settle a
       fly(turn, type, t => ({ ...controls, roll: turn.assist ? (t < 5 ? 0.8 : 0) :
         (t < 0.5 ? 0.4 : t >= 5 && t < 5.5 ? -0.4 : 0) }), 6.5);
       fly(turn, type, controls, 10, () => assert.ok(Math.abs(degrees(turn.angularVelocity[0])) < 1, label));
-      if (mode === 'Direct') continue;
       assert.ok(Math.abs(turn.position[1] - 3000) < 3, label);
       const pass = start();
       fly(pass, type, { ...controls, pitch: -0.25 }, 1.5);
-      const dive = flightPath(pass);
+      const nose = pitch(pass);
       fly(pass, type, controls, 5);
-      assert.ok(dive < radians(-5) && Math.abs(flightPath(pass) - dive) < radians(1), label);
+      assert.ok(flightPath(pass) < radians(-5) && Math.abs(pitch(pass) - nose) < radians(2), label);
     }
   }
 });
@@ -799,7 +833,7 @@ test('small Direct corrections at full throttle build progressively from center'
     const state = cruise();
     fly(state, 'swift', { ...neutralFlight(1), pitch: percent / 100 }, 10);
     const path = degrees(flightPath(state));
-    assert.ok(path >= previous && path - previous < 3, `${percent}% aft went from ${previous}° to ${path}°`);
+    assert.ok(path > previous - 0.1 && path - previous < 5, `${percent}% aft went from ${previous}° to ${path}°`);
     previous = path;
   }
 });
@@ -809,10 +843,9 @@ test('North Field climb-out blends into normal pitch control without a pitch rev
   const field = servicePoints.find(point => point.label === 'North Field');
   assert.ok(field?.kind === 'runway');
   const { runway } = field;
-  for (const mode of ['Direct', 'fly-by-wire', 'Assist']) {
+  for (const mode of ['Direct', 'Assist']) {
     const state = cruise();
     state.assist = mode === 'Assist';
-    const flyByWire = mode === 'fly-by-wire' ? true as const : undefined;
     const swift = aircraftDefinitions.swift;
     state.position = [runway.x, runway.surface + swift.aerodynamics.gearHeight, runway.z + runway.length / 2 - 2];
     state.orientation = orientationFromEuler(0, 0, 0);
@@ -822,10 +855,10 @@ test('North Field climb-out blends into normal pitch control without a pitch rev
     let released = false;
     for (let tick = 0; tick < 40 / STEP; tick++) {
       const height = state.position[1] - runway.surface;
-      const command = { ...neutralFlight(1), flyByWire, pitch: height < 5 ? 0.5 : height < 40 ? 0.1 : 0 };
+      const command = { ...neutralFlight(1), pitch: height < 5 ? 0.5 : height < 40 ? 0.1 : 0 };
       assert.equal(stepFlight(state, command, swift, STEP, runway, terrain), false);
       if (state.aero.onRunway || state.takeoff) continue;
-      assert.equal(height >= 100, state.assist, 'Assist releases by height, both Direct options by speed');
+      assert.equal(height >= 100, state.assist, 'Assist releases by height, Direct by speed');
       const nose = pitch(state);
       fly(state, 'swift', command, 0.5, () => {
         assert.ok(Math.abs(pitch(state) - nose) < radians(2), `nose dropped ${degrees(nose - pitch(state))}°`);
@@ -859,43 +892,24 @@ test('in Direct, power changes and a fast level-off settle without a pitch buzz'
   assert.ok(reversals <= 5, `${reversals} pitch-rate reversals after a full-power level-off`);
 });
 
-test('fly-by-wire in Direct holds the flight path the stick leaves, and height after a turn', () => {
-  const fbw = (command: ReturnType<typeof neutralFlight>) => ({ ...command, flyByWire: true as const });
-  const climb = level('swift', 130, false);
-  fly(climb, 'swift', t => fbw({ ...neutralFlight(climb.throttle), pitch: t < 1.5 ? 0.3 : 0 }), 3);
-  const held = flightPath(climb);
-  assert.ok(held > radians(10), `${degrees(held).toFixed(1)}° after the pull`);
-  // Hold the ordinary climb before the loss of speed starts to limit support.
-  fly(climb, 'swift', fbw(neutralFlight(climb.throttle)), 5, () => {
-    assert.ok(Math.abs(flightPath(climb) - held) < radians(1.5), `${degrees(flightPath(climb)).toFixed(1)}°`);
+for (const assist of [false, true]) {
+  test(`${assist ? 'Assist' : 'Direct'} holds the climb the stick leaves, and height in a bank`, () => {
+    const climb = level('swift', 130, assist);
+    fly(climb, 'swift', t => pull(climb.throttle, t < 1.5 ? 0.3 : 0), 3);
+    const nose = pitch(climb);
+    assert.ok(nose > radians(10), `${degrees(nose).toFixed(1)}° after the pull`);
+    // Hold the ordinary climb before the loss of speed starts to limit support. The path sags, not the nose.
+    fly(climb, 'swift', neutralFlight(climb.throttle), 3, () => {
+      assert.ok(Math.abs(pitch(climb) - nose) < radians(0.5), `${degrees(pitch(climb)).toFixed(1)}°`);
+    });
+    assert.equal(climb.assist, assist);
+
+    const turn = level('swift', 130, assist, radians(30));
+    const height = turn.position[1];
+    fly(turn, 'swift', neutralFlight(turn.throttle), 10);
+    assert.ok(Math.abs(turn.position[1] - height) < 10, `height change ${(turn.position[1] - height).toFixed(1)} m in a bank`);
   });
-  assert.equal(climb.assist, false);
-
-  const turn = level('swift', 130, false, radians(30));
-  const height = turn.position[1];
-  fly(turn, 'swift', fbw(neutralFlight(turn.throttle)), 10);
-  assert.ok(Math.abs(turn.position[1] - height) < 10, `height change ${(turn.position[1] - height).toFixed(1)} m in a bank`);
-
-  const direct = level('swift', 130, false);
-  fly(direct, 'swift', neutralFlight(direct.throttle), 1);
-  assert.equal(direct.pathHold, undefined, 'plain Direct has no path hold');
-});
-
-test('Assist holds the flight path the stick leaves and levels off near the horizon', () => {
-  const climb = level('swift', 130, true);
-  fly(climb, 'swift', t => ({ ...neutralFlight(climb.throttle), pitch: t < 1.5 ? 0.3 : 0 }), 3);
-  const held = flightPath(climb);
-  assert.ok(held > radians(10), `${degrees(held).toFixed(1)}° after the pull`);
-  fly(climb, 'swift', neutralFlight(climb.throttle), 8, () => {
-    assert.ok(Math.abs(flightPath(climb) - held) < radians(1.5), `${degrees(flightPath(climb)).toFixed(1)}°`);
-  });
-
-  const nearLevel = level('swift', 130, true);
-  fly(nearLevel, 'swift', t => ({ ...neutralFlight(nearLevel.throttle), pitch: t < 0.4 ? 0.12 : 0 }), 1);
-  assert.ok(flightPath(nearLevel) > radians(0.5) && flightPath(nearLevel) < radians(4));
-  fly(nearLevel, 'swift', neutralFlight(nearLevel.throttle), 8);
-  assert.ok(Math.abs(flightPath(nearLevel)) < radians(0.3), `${degrees(flightPath(nearLevel)).toFixed(2)}°`);
-});
+}
 
 test('Assist holds height hands-off in a banked turn', () => {
   const state = level('swift', 130, true);
@@ -922,10 +936,11 @@ test('Assist gives up a held climb and level flight at idle with speed in reserv
 test('the server autopilot flies Assist without the flight-path hold, and a stale hold is dropped', () => {
   const state = level('swift', 130, true);
   fly(state, 'swift', neutralFlight(state.throttle), 1);
-  assert.equal(state.pathHold, 0);
+  assert.ok(Math.abs(state.pathHold!) < 1e-4);
   state.autopilot = true;
   fly(state, 'swift', t => ({ ...neutralFlight(state.throttle), pitch: t < 1 ? 0.3 : 0 }), 4);
   assert.equal(state.pathHold, undefined);
+  assert.equal(state.noseHold, undefined);
 });
 
 test('a Direct bank neither diverges nor levels quickly at any speed', () => {

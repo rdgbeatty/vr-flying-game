@@ -571,7 +571,7 @@ test('the crew screen gives a host pilot the aircraft and mission choices, and c
   assert.deepEqual(host.taken, ['assist', 'restart'], 'a press after the lapse asks again');
 
   const comfort = host.page('comfort');
-  assert.deepEqual(tiles(comfort).map(({ id }) => id), ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'large-hud', 'fly-by-wire']);
+  assert.deepEqual(tiles(comfort).map(({ id }) => id), ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'large-hud', 'expo']);
   tile(comfort, 'mirror')!.run!();
   assert.equal(host.settings.value.mirror, true);
   assert.equal(tile(host.menu.view(), 'mirror')!.detail, 'On');

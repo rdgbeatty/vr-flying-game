@@ -1,5 +1,5 @@
 import { InputComponent, Quaternion, Vector3, type StatefulGamepad, type World } from '@iwsdk/core';
-import { clamp, deadZone, neutralFlight } from '../shared/flight.ts';
+import { clamp, deadZone, expoCurve, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
@@ -92,6 +92,8 @@ export class CockpitInput {
   readonly keys = new Set<string>();
   readonly hands = { left: makeHand(), right: makeHand() };
   readonly flight: FlightCommand = neutralFlight(0.5);
+  /** Where the pilot has the stick, before expo shapes it into `flight`. The cockpit's stick is drawn here. */
+  readonly stick = { pitch: 0, roll: 0 };
   readonly aim: AimCommand = { yaw: 0, pitch: 0 };
   /** Seat-local displacement of the hand holding the Portside aiming lever. */
   readonly windowGrip = new Vector3();
@@ -330,6 +332,16 @@ export class CockpitInput {
     this.flight.pitch = 0;
     this.flight.roll = 0;
     this.flight.yaw = 0;
+    this.stick.pitch = this.stick.roll = 0;
+  }
+
+  /** Remembers where the stick is, then softens it around center by the pilot's expo setting. */
+  private shapeStick() {
+    const { expo } = this.settings.value;
+    this.stick.pitch = this.flight.pitch;
+    this.stick.roll = this.flight.roll;
+    this.flight.pitch = expoCurve(this.flight.pitch, expo);
+    this.flight.roll = expoCurve(this.flight.roll, expo);
   }
 
   desktop(dt: number) {
@@ -377,6 +389,7 @@ export class CockpitInput {
       const down = k.has('KeyW') || k.has('ArrowUp');
       this.flight.roll = clamp(Number(right) - Number(left) + (this.drag === 'stick' ? this.dragX : deadZone(x)) * sensitivity);
       this.flight.pitch = clamp(Number(up) - Number(down) + (this.drag === 'stick' ? this.dragY : deadZone(y)) * sensitivity);
+      this.shapeStick();
       this.flight.yaw = clamp(Number(k.has('KeyE')) - Number(k.has('KeyQ')) + deadZone(yaw) * sensitivity);
       const more = k.has('ShiftLeft') || k.has('ShiftRight') || use(7) || use(5);
       const less = this.hasControl() || use(6) || use(4);
@@ -588,6 +601,7 @@ export class CockpitInput {
         this.flight.pitch = clamp(stick.thumbY * sensitivity);
         this.flight.roll = clamp(stick.thumbX * sensitivity);
       }
+      this.shapeStick();
       this.flight.yaw = clamp(other.thumbX * sensitivity);
       if (other.held !== 'Throttle') this.flight.throttle = clamp(this.flight.throttle - other.thumbY * dt * 0.36, 0, 1);
     }

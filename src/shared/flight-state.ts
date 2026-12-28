@@ -5,8 +5,6 @@ export interface FlightCommand {
   roll: number;
   yaw: number;
   throttle: number;
-  /** The pilot's fly-by-wire setting: in Direct, a centered stick holds the flight path (ADR 75). */
-  flyByWire?: true;
 }
 
 export interface FlightPose {
@@ -32,10 +30,15 @@ export interface FixedWingState extends FlightPose {
   power: number;
   /** The airspeed the automatic trim holds, in metres per second. It stays on the server. */
   trimSpeed: number;
-  /** Assist's held flight-path angle in radians while the stick is centered. It stays on the server. */
+  /** The held flight-path angle in radians while the stick is centered. It stays on the server. */
   pathHold?: number;
   /** The hold's integral correction to the angle of attack, in radians. */
   pathHoldTrim?: number;
+  /**
+   * The nose attitude the stick left, how far the path may still be from it, and which way the nose is still turning
+   * after the stick, all in radians. It stays on the server (ADR 95).
+   */
+  noseHold?: { nose: number; reach: number; turning: number };
   /** Set while the server's autopilot or lost-input recovery flies, which leaves out the flight-path hold. */
   autopilot?: boolean;
   runwayRollTime?: number;

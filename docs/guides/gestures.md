@@ -19,6 +19,8 @@ npm run typecheck
 npm run test:gestures
 # Alternative with a reach limit and runtime screenshots
 REACH_CM=65 SHOTS=.tmp/gestures npm run test:gestures
+# The pilot's stick with 50% expo saved
+EXPO=0.5 npm run test:gestures
 # The Bulwark gunner's fittings
 REACH_CM=65 SHOTS=.tmp/gunner npm run test:gestures:gunner
 ```

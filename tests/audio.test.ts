@@ -136,6 +136,12 @@ test('muting the flight bed persists independently of master volume and stale va
   assert.equal(settings.volume, 1);
 });
 
+test('the browser remembers the stick expo, and ignores a value that is not a choice', () => {
+  const saved = (value: string) => savedCockpitSettings({ getItem: key => key === 'flight-expo' ? value : null }).expo;
+  assert.equal(saved('0.5'), 0.5);
+  assert.equal(saved('0.55'), 0);
+});
+
 test('the Kestrel uses the rotor layer and the release cue ignores a flickering sight', () => {
   const { audio, layer, cues } = recorder();
   const room = flyingRoom('0123456789', 'rotary', 'flight');

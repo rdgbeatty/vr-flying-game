@@ -1,5 +1,7 @@
 # ADR 75 — Fly-by-wire in Direct, and a steady phugoid damper reference
 
+**Superseded in part.** [ADR 95](95-hold-the-nose-and-stick-expo.md) makes fly-by-wire the way Direct works and removes the setting.
+
 **Follow-up approved.** [ADR 76](76-fixed-wing-pitch-and-stall-recovery.md) records the owner's decision on pitch and stall recovery. The [implementation brief](../flight-handling-investigation.md#implementation-brief) starts with this option.
 
 **Owner decision, 18 December 2026.** After flying [ADR 73](73-throttle-led-trim-and-flight-path-hold.md), the owner said "Go Fast" and acceleration feel good. They reported "weird oscillations when levelling out, stopping a turn, or making a power change." They asked for an investigation, and for an option to turn on fly-by-wire controls in Direct, since Assist already has them. They are considering removing Assist.

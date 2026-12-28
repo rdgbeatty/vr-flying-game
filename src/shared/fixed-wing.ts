@@ -21,14 +21,22 @@ const glideBand = 5;
 const throttleLeadTime = 2;
 /** Stick travel over which the Direct damper and throttle-led trim yield together. */
 const directStickBand = 0.15;
-/** Midpoint of the two-degree transition between level capture and holding the released path. */
-const pathHoldLevel = radians(4);
+/** A held path this close to level eases onto it, so a small correction does not leave a slow climb or descent. */
+const levelBand = radians(1);
+const levelTime = 2;
 /** Steeper than this, the hold gives way to the stick and trim alone. */
 const pathHoldSteep = radians(45);
-const pathHoldGain = 1.2;
+/** How fast the hold may bend the path when it is not settling onto the nose attitude the stick left. */
 const pathHoldRate = radians(12);
+/** Extra pitch damping, as a multiple of the airframe's own, that stops the nose when the stick is centered. */
+const arrestDamping = 3;
+/** Nose movement slower than this counts as stopped. */
+const arrestedRate = radians(0.5);
 const pathHoldIntegral = 0.5;
 const pathHoldTrimLimit = radians(3);
+/** Pitching moment coefficients of full elevator, and per radian of angle of attack away from the trim. */
+const elevatorMoment = 0.39;
+const pitchStability = 1.18;
 type Aerodynamics = FixedWingDefinition['aerodynamics'];
 
 const smoothstep = (t: number) => {
@@ -138,58 +146,96 @@ function departureRelease(state: FixedWingState, config: Aerodynamics, speed: nu
   return Math.max(clamp((height - 30) / 70, 0, 1), clamp((speed - config.cruiseSpeed) / 6, 0, 1));
 }
 
-/** The angle of attack that `holdPath` asks for, written in place so that per-step use allocates nothing. */
-const path = { trim: 0 };
+/** What `holdPath` asks for, written in place so that per-step use allocates nothing. */
+const path = { trim: 0, arrest: 0 };
 
-/** Follow the stick into a climb or dive, blending into level capture around the horizon. */
+/**
+ * Hold the nose where the stick leaves it, and let the flight path rise or fall to meet it (ADR 95).
+ *
+ * In a pull the nose is above the path by more than steady flight needs. `pathHold` is the path on which the present
+ * nose attitude would be steady, so asking for the angle of attack between the nose and the path keeps the nose still
+ * while the path catches up. After that the hold keeps the path, and the nose follows the slow change of angle of
+ * attack with speed. A climb that is losing speed keeps its nose attitude and lets the path sag.
+ */
 function holdPath(state: FixedWingState, config: Aerodynamics, trim: Trim, speed: number, alpha: number,
-  bank: number, upHeight: number, pressureArea: number, pitch: number, alongAcceleration: number,
-  trimLimit: number, dt: number) {
+  bank: number, nose: number, noseRate: number, upHeight: number, pressureArea: number, pitch: number, stickAngle: number,
+  alongAcceleration: number, trimLimit: number, dt: number) {
   const flightPath = Math.asin(clamp(state.velocity[1] / Math.max(speed, 1)));
   const weight = smoothstep((upHeight - 0.4) / 0.2) * (1 - smoothstep((Math.abs(flightPath) - pathHoldSteep) / radians(15)));
-  const stick = smoothstep(Math.abs(pitch) / 0.1);
-  const capture = clamp(flightPath, -pathHoldSteep, pathHoldSteep) *
-    smoothstep((Math.abs(flightPath) - pathHoldLevel + radians(1)) / radians(2));
-  // Small corrections move the target gradually. Only a push can deepen a dive during an automatic recovery.
-  if (weight < 0.5) state.pathHold = state.pathHoldTrim = undefined;
-  else {
-    state.pathHold ??= pitch >= 0 && speed < trim.glideSpeed ? Math.max(0, capture) : capture;
-    const target = pitch < 0 ? capture : Math.max(Math.min(0, state.pathHold), capture);
-    state.pathHold += (target - state.pathHold) * stick;
+  const cosBank = Math.max(Math.cos(bank), 0.5);
+  // The angle of attack that keeps the present path through the bank, less thrust's share of the lift.
+  const lift = config.mass * GRAVITY * Math.cos(flightPath) / cosBank - config.maxThrust * state.power * Math.sin(alpha);
+  const steady = (lift / Math.max(pressureArea, 1) - config.zeroAngleLift) / config.liftSlope;
+  const liftRate = Math.max(pressureArea, 1) * config.liftSlope / (config.mass * Math.max(speed, 1));
+  path.arrest = 0;
+  if (weight < 0.5) {
+    state.pathHold = state.pathHoldTrim = state.noseHold = undefined;
+    path.trim = clamp(steady, -0.5 * config.criticalAngle, trimLimit);
+    return weight;
   }
+
+  if (state.pathHold === undefined) {
+    const start = clamp(flightPath, -pathHoldSteep, pathHoldSteep);
+    state.pathHold = pitch >= 0 && speed < trim.glideSpeed ? Math.max(0, start) : start;
+  }
+  const hold = state.noseHold ??= { nose, reach: 0, turning: 0 };
+  if (pitch !== 0) hold.turning = Math.sign(pitch);
+  else if (noseRate * hold.turning < arrestedRate) hold.turning = 0;
+  // The nose carries the hold with it in the direction of the stick, until it stops after release. Only a push can
+  // deepen a dive, so an automatic recovery descent is never taken for one.
+  const nosePath = clamp(nose - steady * cosBank, -pathHoldSteep, pathHoldSteep);
+  if (hold.turning * (nosePath - state.pathHold) > 0) state.pathHold = nosePath;
+  if (hold.turning !== 0) {
+    hold.nose = nose;
+    if (pitch === 0) path.arrest = 1;
+  } else {
+    if (state.pathHold > 0) state.pathHold = Math.min(state.pathHold, Math.max(0, hold.nose - steady * cosBank));
+    state.pathHold *= 1 - (1 - smoothstep(Math.abs(state.pathHold) / levelBand - 1)) * dt / levelTime;
+  }
+
   const fast = clamp((1.2 * trim.maxLevelSpeed - speed) / (0.25 * trim.maxLevelSpeed), 0, 1);
-  const wanted = Math.max(state.pathHold ?? flightPath, -pathHoldSteep * fast);
-  const error = (wanted - flightPath) * (1 - stick);
-  const pathRate = clamp(pathHoldGain * error, -pathHoldRate, pathHoldRate);
-  const lift = config.mass * (GRAVITY * Math.cos(flightPath) + speed * pathRate) / Math.max(Math.cos(bank), 0.5) -
-    config.maxThrust * state.power * Math.sin(alpha);
-  const angle = (lift / Math.max(pressureArea, 1) - config.zeroAngleLift) / config.liftSlope;
+  const error = Math.max(state.pathHold, -pathHoldSteep * fast) - flightPath;
+  // Settling onto the captured nose may use the angle of attack the pull already had. Anything else bends gently.
+  hold.reach = hold.turning !== 0 ? Math.abs(nosePath - flightPath) : Math.min(hold.reach, Math.abs(error));
+  const reach = Math.max(hold.reach, pathHoldRate / liftRate);
+  const settle = clamp(error, -reach, reach) / cosBank;
   // Use actual acceleration along the path, including the drag in a loaded turn. Ease support as
   // speed bleeds away and restore it more quickly as speed builds in the recovery descent.
   const excess = alongAcceleration / GRAVITY;
-  const ceiling = clamp(trim.glideAngle + (excess < 0 ? 0.18 : 0.75) * excess,
-    0.3 * trim.glideAngle, trimLimit);
-  const correction = clamp((state.pathHoldTrim ?? 0) * (1 - stick) + pathHoldIntegral * error * dt,
-    -pathHoldTrimLimit, pathHoldTrimLimit);
-  if (state.pathHold !== undefined) {
-    if (angle + correction >= ceiling) {
-      // Follow a lost climb down to level and discard the integral so power cannot bring the climb back.
-      state.pathHold = Math.min(state.pathHold, Math.max(flightPath, 0));
-      state.pathHoldTrim = 0;
-    } else state.pathHoldTrim = correction;
+  // Well above stall speed the wing has lift to spare, so a steep turn or a zoom climb is not lost yet.
+  const spare = 0.5 * config.criticalAngle * smoothstep((speed / trim.stallSpeed - 1.6) / 0.4);
+  const ceiling = Math.max(spare, clamp(trim.glideAngle + (excess < 0 ? 0.18 : 0.75) * excess,
+    0.3 * trim.glideAngle, trimLimit));
+  const noseError = clamp(state.pathHold + steady * cosBank - nose, -pathHoldTrimLimit, pathHoldTrimLimit);
+  const correction = hold.turning !== 0 ? 0 :
+    clamp((state.pathHoldTrim ?? 0) + pathHoldIntegral * noseError * dt, -pathHoldTrimLimit, pathHoldTrimLimit);
+  if (steady + correction >= ceiling) {
+    // Follow a lost climb down to level and discard the integral so power cannot bring the climb back.
+    state.pathHold = Math.min(state.pathHold, Math.max(flightPath, 0));
+    state.pathHoldTrim = 0;
+    path.trim = clamp(steady, -0.5 * config.criticalAngle, ceiling);
+    return weight;
   }
-  path.trim = clamp(angle + (state.pathHoldTrim ?? 0), -0.5 * config.criticalAngle, ceiling);
+  state.pathHoldTrim = correction;
+  let angle = steady + correction + settle;
+  // Under pressure the stick adds its own angle of attack. The hold only makes up what the nose needs to stay put as
+  // the pressure eases, so that letting the stick back to center moves the nose no more than letting go of it.
+  if (pitch > 0) angle = Math.max(steady, angle - stickAngle);
+  else if (pitch < 0) angle = Math.min(steady, angle - stickAngle);
+  path.trim = clamp(angle, -0.5 * config.criticalAngle, Math.max(ceiling, Math.min(trimLimit, steady + hold.reach)));
   return weight;
 }
 
 function applyMoments(
   state: FixedWingState, command: FlightCommand, definition: FixedWingDefinition,
-  speed: number, alpha: number, beta: number, betaRate: number, separation: number, bank: number, upHeight: number,
+  speed: number, alpha: number, beta: number, betaRate: number, separation: number, forward: Vec3, right: Vec3, up: Vec3,
   phugoidAcceleration: number, alongAcceleration: number, dt: number,
 ) {
   const config = definition.aerodynamics;
   const trim = trimFor(config);
   const [pitchRate, yawRate, rollRate] = state.angularVelocity;
+  const upHeight = up[1];
+  const bank = Math.atan2(right[1], upHeight);
   const pressureArea = dynamicPressure(speed) * config.wingArea;
   // The trim holds the level angle of attack for the trim speed. As propwash falls away below the power that
   // holds that speed, the neutral pitching moment approaches the idle curve: the nose trims slightly lower, and
@@ -232,14 +278,18 @@ function applyMoments(
   const upright = smoothstep((upHeight - 0.4) / 0.2);
   // Leave room below critical AoA, especially when even peak lift cannot support the airplane at 1 g.
   const trimLimit = config.criticalAngle * (0.9 - 0.5 * smoothstep((1 - speed / trim.stallSpeed) / 0.3));
+  const authority = 1 - 0.64 * separation;
   let pathHold = 0;
-  // Assist always holds the path; Direct does when the pilot turns on fly-by-wire (ADR 75).
-  if ((state.assist || command.flyByWire) && !state.autopilot && airborneControl > 0) {
-    pathHold = holdPath(state, config, trim, speed, alpha, bank, upHeight, pressureArea, command.pitch,
-      alongAcceleration, trimLimit, dt);
+  // Both modes hold the nose attitude and path that the pilot leaves (ADR 95). The server's autopilots command pitch.
+  if (!state.autopilot && airborneControl > 0) {
+    const nose = Math.asin(clamp(forward[1]));
+    const noseRate = (pitchRate * up[1] - yawRate * right[1]) / Math.max(Math.cos(nose), 0.1);
+    pathHold = holdPath(state, config, trim, speed, alpha, bank, nose, noseRate, upHeight, pressureArea, command.pitch,
+      elevatorMoment * pitchSurface * authority / pitchStability, alongAcceleration, trimLimit, dt);
     trimAngle += (path.trim - trimAngle) * pathHold * airborneControl;
   } else {
-    state.pathHold = state.pathHoldTrim = undefined;
+    state.pathHold = state.pathHoldTrim = state.noseHold = undefined;
+    path.arrest = 0;
   }
   // Its limit is sized at cruise speed and shrinks with dynamic pressure, so it never asks for more load factor.
   const damperLimit = phugoidDampingLimit * Math.min(1, (config.cruiseSpeed / Math.max(speed, 1)) ** 2);
@@ -250,7 +300,6 @@ function applyMoments(
   // Near stall, offset part of that damping on the way down. The pilot still has the full elevator moment.
   const falling = Math.min(0, pitchRate) * config.chord / Math.max(speed, 1);
   trimAngle += 5.0 * falling * smoothstep((alpha / config.criticalAngle - 0.75) / 0.25);
-  const authority = 1 - 0.64 * separation;
   // The ailerons soften between the stall warning and the critical angle.
   const rollAuthority = authority *
     (1 - 0.4 * smoothstep((Math.abs(alpha) - 0.84 * config.criticalAngle) / (0.16 * config.criticalAngle)));
@@ -281,8 +330,8 @@ function applyMoments(
     clamp(-(36 * beta + 9.6 * betaRate) / Math.max(yawScale, 1), -0.08, 0.08);
   // Stability moments oppose both excess angle of attack and sideways drift. Sideslip from the right raises
   // the right wing.
-  const pitchMoment = 0.39 * pitchSurface * authority -
-    1.18 * clamp(alpha - trimAngle, -0.65, 0.65);
+  const pitchMoment = elevatorMoment * pitchSurface * authority -
+    pitchStability * clamp(alpha - trimAngle, -0.65, 0.65);
   const yawMoment = -0.035 * command.yaw * authority - 0.10 * beta + autoRudder;
   const rollMoment = aileron * rollSurface * rollAuthority + 0.06 * beta;
   const pitchCoupling = (rollInertia - yawInertia) * yawRate * rollRate / pitchInertia;
@@ -290,8 +339,12 @@ function applyMoments(
   const rollCoupling = (yawInertia - pitchInertia) * pitchRate * yawRate / rollInertia;
 
   // Integrate the linear rate damping implicitly as pressure builds in a dive.
-  const nextPitchRate = (pitchRate + dt * (pitchScale * pitchMoment - pitchCoupling)) /
-    (1 + dt * pitchScale * 14 * config.chord * rateLength);
+  // Stopping the nose leaves alone the pitch rate that keeps it level in a turn.
+  const pitchDamping = pitchScale * 14 * config.chord * rateLength;
+  const arrest = arrestDamping * path.arrest * pathHold * airborneControl * pitchDamping;
+  const turnRate = yawRate * right[1] / Math.max(upHeight, 0.4);
+  const nextPitchRate = (pitchRate + dt * (pitchScale * pitchMoment - pitchCoupling + arrest * turnRate)) /
+    (1 + dt * (pitchDamping + arrest));
   const limitedPitchRate = clamp(nextPitchRate, -takeoffPitchRateLimit, takeoffPitchRateLimit);
   state.angularVelocity[0] = nextPitchRate + (limitedPitchRate - nextPitchRate) * pitchRateLimit;
   state.angularVelocity[1] = (yawRate + dt * (yawScale * yawMoment - yawCoupling)) /
@@ -388,7 +441,7 @@ export function fixedWing(state: FixedWingState, command: FlightCommand, definit
   const stallFraction = Math.abs(alpha) / config.criticalAngle;
   state.aero.stall = stallFraction >= 1 ? 'stalled' : stallFraction >= 0.84 ? 'approaching' : 'normal';
 
-  applyMoments(state, command, definition, speed, alpha, beta, betaRate, separation, Math.atan2(right[1], up[1]), up[1],
+  applyMoments(state, command, definition, speed, alpha, beta, betaRate, separation, forward, right, up,
     phugoidAcceleration, alongAcceleration, dt);
   if (state.takeoff) state.takeoff.elapsed += dt;
   return checkRunwayContact(state, definition, runway, terrainContact);

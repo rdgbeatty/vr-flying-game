@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import { reachFrom, run, shot, trace } from './gesture-run.ts';
+import { deadZone, expoCurve } from '../src/shared/flight.ts';
 import { distance, enterVR, offset, type Point } from './xr.ts';
+
+/** The stick expo the player has saved, from 0 to 0.7. Run once with EXPO=0.5 after a change to the stick. */
+const expo = Number(process.env.EXPO ?? 0);
 
 // Aim above the sign. The perpendicular distance from its centre to the beam
 // is gap, regardless of the controller's distance from the desk.
@@ -15,6 +19,7 @@ function above(from: Point, sign: Point, gap: number) {
 
 async function exercise(page: Page, url: string) {
   const game = trace(page), { count, errors, wait } = game;
+  await page.addInitScript(value => localStorage.setItem('flight-expo', value), String(expo));
   await page.goto(url);
   await page.locator('#lobby.dispatch').waitFor();
   const xr = await enterVR(page);
@@ -115,7 +120,9 @@ async function exercise(page: Page, url: string) {
     const { roll, pitch } = await fresh();
     if (gap === .18) assert.ok(!roll && !pitch, 'squeezing outside and moving inside must not take the stick');
     else {
-      assert.ok(roll > .5 && pitch > .35, `Expected right and back, saw ${roll}, ${pitch}`);
+      const right = expoCurve(deadZone(.09 / .13), expo), back = expoCurve(deadZone(.07 / .13), expo);
+      assert.ok(Math.abs(roll - right) < .02 && Math.abs(pitch - back) < .02,
+        `Expected ${right} right and ${back} back, saw ${roll}, ${pitch}`);
       assert.ok((await xr.target('grip/stick')).x > stick.x + .02, 'the rendered stick should tilt right');
       await shot(page, 'deflection');
     }
@@ -138,7 +145,7 @@ async function exercise(page: Page, url: string) {
   await xr.grip('left', throttle);
   assert.equal((await fresh()).throttle, power, 'the released throttle should stay put');
   assert.ok(distance(moved, await xr.target('grip/throttle')) < .002, 'the released handle should stay put');
-  console.log('Cockpit passed. ASSIST at 9/8 cm, stick at 18/16 cm, move, spring return and throttle retention.');
+  console.log(`Cockpit passed. ASSIST at 9/8 cm, stick at 18/16 cm, move, ${expo * 100}% expo, spring return and throttle retention.`);
   assert.deepEqual(errors, []);
 }
 

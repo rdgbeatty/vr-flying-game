@@ -58,7 +58,7 @@ import { flownForGunner, pilotPresent, type SeatCapabilities, type SeatContext }
 import { placeOnlyShown } from './scene-walk.ts';
 import { SeatHandoff } from './seat-handoff.ts';
 import { ClientSession } from './session.ts';
-import { defaultLobbyOptions, isShadowEdge, savedCockpitSettings, savedKey, soundRows, Store } from './settings.ts';
+import { defaultLobbyOptions, isShadowEdge, savedCockpitSettings, savedKey, savedRows, Store } from './settings.ts';
 import { AudioMixer } from './audio/mixer.ts';
 import { FlightAudio } from './audio/flight-audio.ts';
 import { createStrikeView, type StrikeView } from './strike-view.ts';
@@ -354,7 +354,7 @@ class FlightGame {
     this.input.switchPoints = cockpit.switchPoints;
     this.options.subscribe(refresh);
     this.settings.subscribe((changed) => {
-      for (const { key } of soundRows) if (changed.has(key)) {
+      for (const { key } of savedRows) if (changed.has(key)) {
         this.mixer.settings(this.settings.value);
         localStorage.setItem(savedKey(key), String(this.settings.value[key]));
         this.desktopLobby.render();
@@ -1040,8 +1040,7 @@ class FlightGame {
     const seq = this.session.nextSequence();
     const tracked = pose ? { pose, view } : { view };
     if (pilot) {
-      const command = this.settings.value.flyByWire ? { ...this.input.flight, flyByWire: true as const } : this.input.flight;
-      this.session.send({ type: 'flight', seq, generation, command,
+      this.session.send({ type: 'flight', seq, generation, command: this.input.flight,
         ...(armed ? { weapons: { gun: this.input.gun, assist: false } } : {}), ...tracked });
     } else this.session.send({ type: 'aim', seq, generation, ...this.aimed(gunner), ...tracked });
   }
