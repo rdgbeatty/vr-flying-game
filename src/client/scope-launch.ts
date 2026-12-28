@@ -23,16 +23,15 @@ export function launchState({ pilot, rounds, guiding, cooling }: LaunchFacts, st
   return distance > reach ? 'far' : 'ready';
 }
 
-export type GlideState = 'ready' | 'flying' | 'safe' | 'no-pilot' | 'empty' | 'cooling' | 'searching';
+export type GlideState = 'ready' | 'flying' | 'off' | 'no-pilot' | 'empty' | 'cooling';
 
-/** The same for the glide bomb: `armed` is its lever, and `locked` says the room has a lock on a target. */
-export function glideState({ pilot, rounds, guiding, cooling }: LaunchFacts, armed: boolean, locked: boolean): GlideState {
+/** The same for the glide bomb, which needs no target. `armed` says its key is at ARM. */
+export function glideState({ pilot, rounds, guiding, cooling }: LaunchFacts, armed: boolean): GlideState {
   if (guiding) return 'flying';
-  if (!armed) return 'safe';
+  if (!armed) return 'off';
   if (!pilot) return 'no-pilot';
   if (rounds === 0) return 'empty';
-  if (cooling) return 'cooling';
-  return locked ? 'ready' : 'searching';
+  return cooling ? 'cooling' : 'ready';
 }
 
 /** The stops of the scope's zoom. At 1 the picture frames the dot the same at any range. */

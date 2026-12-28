@@ -73,7 +73,7 @@ export function training(solo = false) {
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) room.step(time() + STEP * 1000);
   };
-  const aim = (index: number, fire = false, pitchOffset = 0, tools: { stick?: true } = {}) => {
+  const aim = (index: number, fire = false, pitchOffset = 0) => {
     const { orientation, position, generation } = state();
     const mount = aircraftDefinitions.bulwark.aimMount;
     const offset = rotateVector(orientation, ...mount.position);
@@ -84,7 +84,7 @@ export function training(solo = false) {
     const [u, h, d] = rotateVector([-x, -y, -z, w], ...delta);
     send('gunner', { v, type: 'aim', seq: ++seq, generation, fire, command: {
       yaw: yawCommand(mount, Math.atan2(u, -d)), pitch: pitchCommand(mount, Math.atan2(h, Math.hypot(u, d)) + pitchOffset),
-    }, ...tools });
+    } });
   };
   return { room, state, strike, send, gunner, pilot, aim, step, next: () => ++seq };
 }

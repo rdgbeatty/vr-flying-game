@@ -32,7 +32,7 @@ import { hollowCoastRunways } from '../src/shared/terrain/hollow-coast.ts';
 import { STEP } from '../src/shared/flight.ts';
 import { orientationFromEuler } from '../src/shared/flight-math.ts';
 import { practiceTheater } from '../src/shared/missions/theater/practice.ts';
-import type { StrikeSnapshot } from '../src/shared/strike.ts';
+import type { GlidePose, StrikeSnapshot } from '../src/shared/strike.ts';
 import { LobbyMenu, type MenuView } from '../src/client/lobby/lobby-menu.ts';
 import {
   crewReady, earningsSummary, gameLabel, missionBrief, missionRequest, planSummary, roomTitle, selectedMission, sharedSummary,
@@ -988,9 +988,10 @@ test('flight text describes the seat', () => {
   assert.match(telemetry(pilot.flight!, true, 0.5), /^\d+ m {2}· {2}\d+ kt {2}· {2}50% {2}· {2}Direct/);
   assert.match(weaponStatus(crew.strike!, gunner.flight!, gunner.capabilities, crew.tick, true, true, false), /Turret \d+ · Ready · Laser 2 · Seeker 3 · Hit confirmed/);
   const glide = { ...gunner.flight!, crew: { ...gunner.flight!.crew!, weapon: 'glide' as const } };
-  assert.match(weaponStatus(crew.strike!, glide, gunner.capabilities, crew.tick, true, false, false), /Glide bomb 3 · No lock/);
-  glide.crew.designation = 'west-1';
-  assert.match(weaponStatus(crew.strike!, glide, gunner.capabilities, crew.tick, true, false, false), /Glide bomb 3 · Lock WEST-1 · Laser 2 · Seeker 3$/);
+  assert.match(weaponStatus(crew.strike!, glide, gunner.capabilities, crew.tick, true, false, false), /^Glide bomb 3 · Ready · Laser 2 · Seeker 3$/);
+  const away = { ...crew.strike!, glides: [{ aircraftId: 'blue' } as GlidePose] };
+  assert.match(weaponStatus(away, glide, gunner.capabilities, crew.tick, true, false, false), /^Glide bomb 3 · In flight/);
+  assert.match(weaponStatus(away, gunner.flight!, gunner.capabilities, crew.tick, true, false, false), /^Turret \d+ · Ready/, 'the guns work meanwhile');
   const seeking = { ...gunner.flight!, seeker: { ray: [0, 0, 0, 0, 0, -1000] as LaserRay, target: 'west-1', locked: true as const } };
   assert.match(weaponStatus(crew.strike!, seeking, gunner.capabilities, crew.tick, true, false, false), /Seeker 3 locked$/);
   const strike = seated('separate', 'strike', { a: 'blue/pilot' });

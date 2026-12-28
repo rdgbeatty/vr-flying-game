@@ -23,7 +23,7 @@
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
-| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid live and 10.16.3 glide bomb console built, headset checks open |
+| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid and 10.16.3 glide bomb console live and flown once, 27 December; the versions reworked from the owner's notes are built, headset checks open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
@@ -1177,11 +1177,11 @@ if (knots > 155 || throttle < 1) {
 
 ### 10.16.2 Seeker lid
 
-**Live,** headset check open. Lift the yellow handle on the yoke, aim with the yoke, and pull its trigger once it locks. [How it works](adr/85-gunner-stations.md#the-seeker-lid) · [Design sheet](phase-10-evidence/gunner-station-design-seeker-lid.jpg)
+**Live.** The owner's first flight, on 27 December, got no lock and disliked the quiet guns. **Reworked,** headset check open: the marker counts as the target, the lock reaches 650 m, the triggers stay the guns' and A or X launches. [How it works](adr/85-gunner-stations.md#the-seeker-lid) · [Design sheet](phase-10-evidence/gunner-station-design-seeker-lid.jpg)
 
 ### 10.16.3 Glide station
 
-**Built,** headset check open. Throw the red lever to arm the bomb, launch with the trigger on the console's stick, and lean the stick to fly it. [How it works](adr/85-gunner-stations.md#the-glide-bomb-console) · [Design sheet](phase-10-evidence/gunner-station-design-glide.jpg)
+**Live.** The owner flew it on 27 December. **Reworked from their notes,** headset check open: farther round to the side, no lock, a key and a FIRE button, guns that always work, and goggles that show a small cockpit in the bomb. Protocol 42, so the room server goes out with the site. [How it works](adr/85-gunner-stations.md#the-glide-bomb-console) · [Design sheet](phase-10-evidence/gunner-station-design-glide.jpg)
 
 ### 10.16.4 The other stations
 

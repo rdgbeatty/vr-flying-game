@@ -290,8 +290,9 @@ for (const side of [-1, 1]) {
   grip.position.set(0.16 * side, yokeGripHeight, 0);
   grip.rotation.z = 0.12 * side;
   poweredYoke.add(grip);
+  // A or X on the controller, under the same thumb. The client lights it while it would launch a Seeker.
   const button = new Mesh(thumb, lamp);
-  button.name = 'Thumb fire button';
+  button.name = side < 0 ? 'Nose left button' : 'Nose right button';
   button.position.set(0.16 * side - 0.008 * side, yokeGripHeight + 0.075, 0);
   poweredYoke.add(button);
   const block = new Mesh(triggerBlock, steel);

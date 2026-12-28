@@ -387,7 +387,7 @@ export class MapDisplay {
       ink.setLineDash(solid);
     }
 
-    for (const { x, z, kind, alive, locked, optional } of contents.units) this.unit(x, z, kind, alive, locked, optional);
+    for (const { x, z, kind, alive, optional } of contents.units) this.unit(x, z, kind, alive, optional);
     for (const point of chart.layers.service) this.servicePoint(point);
     for (const town of chart.layers.towns) {
       this.label(town.label, this.sx(town.x, town.z) + 8, this.sy(town.x, town.z), smallFont, '#f1dec2');
@@ -576,7 +576,7 @@ export class MapDisplay {
       smallFont, point.friendly ? '#a4ffc8' : '#ff9b91');
   }
 
-  private unit(x: number, z: number, kind: string, alive: boolean, locked: boolean, optional: boolean) {
+  private unit(x: number, z: number, kind: string, alive: boolean, optional: boolean) {
     const ink = this.ink;
     const cx = this.sx(x, z), cy = this.sy(x, z);
     if (cx < -10 || cy < -10 || cx > SIZE + 10 || cy > SIZE + 10) return;
@@ -617,13 +617,6 @@ export class MapDisplay {
     } else {
       ink.stroke();
       ink.fill();
-    }
-    if (locked) {
-      ink.strokeStyle = '#71ffff';
-      ink.lineWidth = 2.5;
-      ink.beginPath();
-      ink.arc(cx, cy, 11, 0, Math.PI * 2);
-      ink.stroke();
     }
   }
 

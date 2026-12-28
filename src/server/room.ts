@@ -61,8 +61,6 @@ interface Player {
   laser?: { ray: LaserRay; expires: number };
   /** A gunner's held Seeker, pointing along its ray, from their latest aim. */
   seeker?: { ray: LaserRay; expires: number };
-  /** Whether the gunner's latest aim said the glide bomb is armed at its console, which selects it meanwhile (ADR 85). */
-  glideStick?: boolean;
 }
 
 export interface Aircraft extends BoundaryRecovery {
@@ -512,7 +510,6 @@ export class Room {
       player.turretUntil = 0;
       player.turretArmed = false;
       player.laser = player.seeker = undefined;
-      player.glideStick = false;
     }
     this.arrange();
   }
@@ -592,7 +589,7 @@ export class Room {
         this.stopGunnerFire(aircraft);
         if (state.model === 'rotary-wing') state.hold = undefined;
       } else {
-        this.clearGunner(aircraft);
+        this.stopGunnerFire(aircraft);
         if (aircraft.crew) this.strike?.cancelCrewShots(aircraft.spawn.id);
         if (state.model === 'fixed-wing') state.angularVelocity = [0, 0, 0];
         else {
@@ -604,13 +601,12 @@ export class Room {
         }
       }
     }
-    if (!switching && player.seat.role === 'observer') this.clearGunner(aircraft);
+    if (!switching && player.seat.role === 'observer') this.stopGunnerFire(aircraft);
     player.seat.occupant = null;
     player.seat = null;
     player.flight = null;
     player.pose = undefined;
     player.laser = player.seeker = undefined;
-    player.glideStick = false;
     player.turretUntil = 0;
     player.turretArmed = false;
     if (!switching) {
@@ -625,13 +621,7 @@ export class Room {
       gunner.turretUntil = 0;
       gunner.turretArmed = false;
       gunner.laser = gunner.seeker = undefined;
-      gunner.glideStick = false;
     }
-  }
-
-  private clearGunner(aircraft: Aircraft) {
-    if (aircraft.crew) aircraft.crew.designation = null;
-    this.stopGunnerFire(aircraft);
   }
 
   private updateAutopilot(aircraft: Aircraft) {
@@ -652,7 +642,7 @@ export class Room {
       // The last gunner may have left a tool selected that this one does not own.
       const { crew, config: { crewMounts } } = aircraft;
       if (seat.role === 'observer' && crew && crewMounts && !this.gunnerHolds(player, crew.weapon)) {
-        this.strike?.select(crew, crewMounts, 'turret');
+        crew.weapon = 'turret';
       }
       if (seat.role === 'pilot') this.refit(aircraft, player);
       this.updateAutopilot(aircraft);
@@ -783,14 +773,13 @@ export class Room {
       if (!host) return 'Only the room host can end the mission.';
       this.strike.abort();
       this.finishRun(this.terminalOutcome() ?? 'ended-by-host');
-      for (const craft of this.aircraft.values()) this.clearGunner(craft);
+      for (const craft of this.aircraft.values()) this.stopGunnerFire(craft);
       return;
     }
     if (message.type === 'idle') {
       player.flight = null;
       player.pose = undefined;
       player.laser = player.seeker = undefined;
-      player.glideStick = false;
       player.turretUntil = 0;
       player.turretArmed = false;
       if (player.seat?.role === 'observer') this.strike?.idleGlide(player.seat.aircraftId);
@@ -819,7 +808,6 @@ export class Room {
       if (!aircraft.crew || !this.strike) return;
       const { aimMount, crewMounts, laserLaunch } = aircraft.config;
       if (station.role !== 'observer' || !aimMount || !crewMounts) return;
-      if (this.strike.hasGlide(aircraft.spawn.id)) return;
       if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts, (weapon) => this.gunnerHolds(player, weapon));
       if (!this.hasPilot(aircraft)) return;
       if (message.action === 'laser' || message.action === 'seeker') {
@@ -833,39 +821,24 @@ export class Room {
         }
         return;
       }
-      if (message.action === 'launch') {
+      if (message.action === 'launch' || message.action === 'glide' && this.gunnerHolds(player, 'glide')) {
         // A launch fires at once, from the pose shown when the gunner's latest aim was sent, one tick sooner than
         // a held gun's next step.
         this.strike.fireCrew(aircraft.spawn.id, aircraft.history.at(this.tick, player.viewLag - 1, aircraft.state), aimMount,
-          aircraft.aim, crewMounts, aircraft.crew, this.tick, false, this.reach(player));
-        if (this.strike.hasGlide(aircraft.spawn.id)) this.stopGunnerFire(aircraft);
+          aircraft.aim, crewMounts, aircraft.crew, this.tick, false, this.reach(player), message.action === 'glide' ? 'glide' : undefined);
       }
       return;
     }
     if (message.type === 'aim') {
       const mount = aircraft.config.aimMount;
       if (mount) {
-        if (message.glide !== undefined) {
-          this.strike?.steerGlide(aircraft.spawn.id, message.glide, message.command, this.tick, message.detonate);
-          return;
-        }
-        if (this.strike?.hasGlide(aircraft.spawn.id)) return;
         // The client never offers a tool its player does not own, so a message that carries one is refused whole.
-        if (message.laser && !this.gunnerHolds(player, 'laser') || message.seeker && !this.gunnerHolds(player, 'seeker') ||
-          message.stick && !this.gunnerHolds(player, 'glide')) return;
+        if (message.laser && !this.gunnerHolds(player, 'laser') || message.seeker && !this.gunnerHolds(player, 'seeker')) return;
+        if (message.glide) this.strike?.steerGlide(aircraft.spawn.id, message.glide, this.tick);
         player.viewLag = viewLag(this.tick, message.view, player.viewLag);
         aircraft.aim = { yaw: aimYaw(mount, message.command.yaw), pitch: aimPitch(mount, message.command.pitch) };
         player.laser = message.laser && aircraft.config.crewMounts?.laser ? { ray: message.laser, expires: now + INPUT_TIMEOUT_MS } : undefined;
         player.seeker = message.seeker && aircraft.config.crewMounts?.seeker ? { ray: message.seeker, expires: now + INPUT_TIMEOUT_MS } : undefined;
-        // Arming the glide bomb selects it, and making it safe returns to the turret. A desktop gunner
-        // never sends it, so their G cycling is untouched.
-        const crewMounts = aircraft.config.crewMounts;
-        const stick = Boolean(message.stick && crewMounts?.glide);
-        if (aircraft.crew && crewMounts && this.strike && (stick || player.glideStick)) {
-          if (stick) this.strike.select(aircraft.crew, crewMounts, 'glide');
-          else if (aircraft.crew.weapon === 'glide') this.strike.select(aircraft.crew, crewMounts, 'turret');
-        }
-        player.glideStick = stick;
         if (aircraft.crew && this.hasPilot(aircraft)) {
           if (!message.fire) player.turretArmed = true;
           player.turretUntil = message.fire && player.turretArmed ? now + INPUT_TIMEOUT_MS : 0;
@@ -984,7 +957,7 @@ export class Room {
     aircraft.hold = null;
     aircraft.autopilot = undefined;
     this.updateAutopilot(aircraft);
-    this.clearGunner(aircraft);
+    this.stopGunnerFire(aircraft);
     if (aircraft.crew && aircraft.config.crewMounts) {
       this.strike?.cancelGlide(aircraft.spawn.id);
       this.strike?.cancelCrewShots(aircraft.spawn.id);
@@ -1016,7 +989,7 @@ export class Room {
     aircraft.warningSince = undefined;
     aircraft.recovery = undefined;
     if (aircraft.pilot.occupant) this.players.get(aircraft.pilot.occupant)!.flight = null;
-    this.clearGunner(aircraft);
+    this.stopGunnerFire(aircraft);
     this.strike!.cancelGlide(aircraft.spawn.id);
     this.strike!.cancelCrewShots(aircraft.spawn.id);
     if (!this.strike!.succeeded) this.strike!.aircraftLost();
@@ -1071,7 +1044,6 @@ export class Room {
     for (const aircraft of this.aircraft.values()) {
       if (aircraft.lineUpAt !== undefined && this.tick >= aircraft.lineUpAt) this.lineUp(aircraft, map);
       if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || !this.flightRuns)) {
-        if (aircraft.crew) aircraft.crew.designation = null;
         this.stats?.trackGap(aircraft);
         this.stepService(aircraft, availableService);
         continue;
@@ -1150,8 +1122,6 @@ export class Room {
           this.strike.fireCrew(aircraft.spawn.id, aircraft.history.at(this.tick, gunner.viewLag, state), config.aimMount,
             aircraft.aim, config.crewMounts, aircraft.crew, this.tick, true);
         }
-        if (gunner) this.strike.updateLock(aircraft.spawn.id, state, config.aimMount, aircraft.aim, config.crewMounts,
-          aircraft.crew, this.reach(gunner));
         // The designator's beam and the Seeker's ray are cast from the pose the gunner saw, like their guns.
         if (gunner && gunner.laser && gunner.laser.expires <= now) gunner.laser = undefined;
         if (gunner && gunner.seeker && gunner.seeker.expires <= now) gunner.seeker = undefined;
@@ -1232,7 +1202,7 @@ export class Room {
     if (!seeker || !this.strike) return undefined;
     const lock = this.strike.seekerLock(spawn.id);
     return { ray: [...seeker.ray] as LaserRay, ...(lock?.target ? { target: lock.target } : {}),
-      ...(lock?.locked ? { locked: true as const } : {}) };
+      ...(lock?.locked ? { locked: true as const } : {}), ...(lock?.far ? { far: true as const } : {}) };
   }
 
   get activity(): Activity { return this.plan.mission; }

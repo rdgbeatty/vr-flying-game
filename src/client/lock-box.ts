@@ -2,7 +2,7 @@ import { CanvasTexture } from '@iwsdk/core';
 
 let texture: CanvasTexture | undefined;
 
-/** The same corner brackets frame the target marker and the reflector sight. */
+/** Corner brackets for the box round the target a Seeker is on. */
 export function lockBoxTexture() {
   if (texture) return texture;
   const canvas = document.createElement('canvas');
@@ -22,5 +22,3 @@ export function lockBoxTexture() {
   texture = new CanvasTexture(canvas);
   return texture;
 }
-
-export const lockCyan = 0x74eff2;

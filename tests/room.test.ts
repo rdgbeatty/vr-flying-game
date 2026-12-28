@@ -71,7 +71,7 @@ test('late and stale input, reset, pilot departure and rejoin keep one aircraft 
 
 test('protocol validates layout, version, sequence and bounded inputs', () => {
   const parse = (body: object) => readClientMessage(JSON.stringify(body));
-  assert.equal(parse({ v: 42, type: 'join', code: '0123456789' }), null);
+  assert.equal(parse({ v: v - 1, type: 'join', code: '0123456789' }), null);
   assert.equal(parse({ v, type: 'create', layout: 'toString' }), null);
   assert.equal(parse({ v, type: 'idle', seq: -1 }), null);
   assert.equal(parse({ v, type: 'request-seat-swap', from: 'blue/pilot', seat: 'blue/observer', seq: 0 }), null);

@@ -125,8 +125,8 @@ function helicopterRoom(activity: 'flight' | 'rotor-strike' = 'rotor-strike') {
       const dx = x - glide.position[0], dz = z - glide.position[2];
       const yaw = wrapAngle(Math.atan2(dx, -dz) - glide.yaw);
       const pitch = Math.atan2(1 - glide.position[1], Math.hypot(dx, dz)) - glide.pitch;
-      send('gunner', { v, type: 'aim', seq: ++seq, generation: craft().generation, glide: glide.id,
-        command: { yaw: clamp(yaw * 6), pitch: clamp(pitch * 6) } });
+      send('gunner', { v, type: 'aim', seq: ++seq, generation: craft().generation, command: { yaw: 0, pitch: 0 },
+        glide: { id: glide.id, yaw: clamp(yaw * 6), pitch: clamp(pitch * 6) } });
       step();
     }
     assert.fail('The Glide should land on the range');

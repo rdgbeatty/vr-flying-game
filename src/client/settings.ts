@@ -51,8 +51,6 @@ export interface CockpitSettings {
   rideTurret: boolean;
   /** In VR, a powered-turret gunner's view rolls against the aircraft's bank to keep the horizon level. */
   levelHorizon: boolean;
-  /** In VR, whether a hand on the glide bomb's stick rides the bomb. The switch on its console sets it (ADR 85). */
-  glideView: 'ride' | 'monitor';
   /** Powered-turret yoke offset in metres: 0 standard, positive near, negative far. */
   yokeReach: number;
   /** In Direct, a fixed-wing pilot's centered stick holds the flight path, as Assist does (ADR 75). */
@@ -62,7 +60,7 @@ export interface CockpitSettings {
 export const defaultCockpitSettings: CockpitSettings = {
   volume: 1, ambience: 0.65,
   mirror: false, sensitivity: 1, seatHeight: 0, largeHud: false, vrResolution: 0.82, vrRefresh: 72,
-  fixedFoveation: false, cockpitShadows: 'soft', rideTurret: true, levelHorizon: true, yokeReach: 0, glideView: 'ride', flyByWire: false,
+  fixedFoveation: false, cockpitShadows: 'soft', rideTurret: true, levelHorizon: true, yokeReach: 0, flyByWire: false,
 };
 
 export const sliders = {

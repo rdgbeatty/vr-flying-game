@@ -9,6 +9,7 @@
   - It covers about a hemisphere. Past that it waits at the rim, and takes its spot up again when it can.
 - **Glide bomb: the console stays on the right.** It gains lamps for the bombs left, a big ARM lever, a fixed stick, and a RIDE/SCREEN switch in place of the menu setting. Letting go of the stick returns the gunner to the seat while the bomb flies straight.
 - **Seeker: a lid on top of the yoke,** folded flat between the hands and lifted by a yellow handle, like a laptop. Three square windows show the missiles side-on. The yoke's trigger fires the Seeker while the lid is open, and the guns are quiet. There are no round tubes.
+- **Changed on 27 December,** after the first flights: the guns always work, the glide bomb needs no lock, its console has a key and goggles instead of the lever and the switch, and only the scope and the Seeker put each other away. The sections below say how.
 - **Not now:** a pointer for the pilot, or steering the aircraft from the sight. The laser must not replace talking.
 
 This replaces the handheld and grab-only parts of ADR 63, and moves the ride setting of [ADR 27](27-flown-glide-bomb.md) onto the console. The weapons, their numbers and the counters stay.
@@ -53,9 +54,9 @@ An emulated Quest flew the whole sequence. The scope kept its dot within 3 m of 
 
 **AI decision.** It replaces the handheld Seeker in the Bulwark nose. The Kestrel keeps its tube. The weapon, its lock and its counters are unchanged, and so is the protocol: the client sends the line of the guns as the ray the tube used to send.
 - **The lift.** A hand carries the yellow handle up and away, 0.20 m along its arc, or lifts it straight up. It uses the scope's haul, so it lags, catches near the end with a latch, and finishes by itself past halfway. Pushing it back down shuts it.
-- **One out at a time.** Locking the lid open sends the scope up, and hauling the scope down shuts the lid. Arming the [glide bomb](#the-glide-bomb-console) puts both away.
+- **One out at a time.** Locking the lid open sends the scope up, and hauling the scope down shuts the lid.
 - **Aiming.** The Seeker looks where the guns point, so the yoke, the gun sight and the box on the target do the aiming. The growl and the steady tone are the tube's.
-- **The yoke's trigger launches it,** and the guns are quiet while the lid is open. The yoke has the same red triggers as the scope, which glow once the Seeker has locked. A trigger held while the lid opens or shuts fires neither weapon until it is let go.
+- **A or X launches it,** the button under the thumb of a hand on the yoke, and the button on top of each grip glows red once the Seeker has locked. The triggers stay the guns'. (The lid first took the yoke's trigger and quieted the guns.)
 - **Shut,** the lid shows SEEKER and a lit missile for each one left. **Open,** it faces the gunner's eye with three missile windows and a bar that fills as the lock builds, then reads LOCKED. It gives the same kinds of warning as the scope: NO LOCK after a pull too soon, WAIT, EMPTY and NO PILOT. The three plain lamps on the hinge in the design sheet became missiles, after the owner's note on the scope's.
 - **On desktop,** J opens and shuts it, and Space launches.
 
@@ -63,32 +64,57 @@ An emulated Quest flew the whole sequence. The scope kept its dot within 3 m of 
 
 [`tests/seeker-lid.test.ts`](../../tests/seeker-lid.test.ts) covers the lift, what the handle is clear of, the screen's angle, the lock bar, and the lid's answer against the room's in each case. An emulated Quest lifted the lid, pulled too soon, locked a truck and destroyed it with no round fired, then swapped to the scope and back. Reach, the lift's feel and aiming at aircraft need [a headset](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest). [Shut](../phase-10-evidence/gunner-station-lid-shut.jpg) · [Lifting](../phase-10-evidence/gunner-station-lid-lifting.jpg) · [Locked](../phase-10-evidence/gunner-station-lid-locked.jpg) · [No lock](../phase-10-evidence/gunner-station-lid-no-lock.jpg) · [With the scope down](../phase-10-evidence/gunner-station-lid-and-scope.jpg) · [Desktop](../phase-10-evidence/gunner-station-lid-desktop.jpg)
 
+### After the first headset flight
+
+**Owner decision.** On 27 December 2026: "it seems strange that the turret is disabled when it's still accessible. I think I may have to reverse that decision". The guns now work whatever is out. Opening and aiming the lid was "pretty easy … intuitive, easy to grab", but the owner never got a lock, and the workflow for arming needs more thought and more testing.
+
+**Why it never locked.** The lock looked only at the target's body, 2 m up, inside 8° and 480 m. On the Islands the yellow marker stands 32 to 54 m above the target, so a gunner who put the sight on the marker was pointing over the lock's cone until about 380 m away. That left a window from about 380 to 480 m.
+
+**AI decision.**
+- **The marker counts as the target.** Pointing at either one locks, and the missile still flies to the body.
+- **The lock reaches 650 m,** up from 480 m and still inside the AA guns' 700 m. Past that, out to 1,600 m, the bar says TOO FAR rather than nothing.
+- **A or X launches,** because the triggers belong to the guns again.
+- **Still open:** the guns and the Seeker point the same way, so swinging the guns to another target drops the lock.
+
 ## The glide bomb console
 
 **Owner decision.** On 27 December 2026 the owner asked for the console in the Bulwark, with notes to follow, and for the emulator's [gesture tests](../guides/gestures.md) to answer questions such as "Can you grab the yellow handle without catching a yoke grip". How it feels and whether it is fun stay questions for the headset.
 
-**AI decision.** It replaces the handheld glide stick and the panel screen of [ADR 27](27-flown-glide-bomb.md) in the Bulwark nose. The bomb, its lock and its numbers are unchanged, and so is the protocol: `stick: true` in the aim message now says the lever is at ARM.
-- **The lever.** A hand throws the red handle 0.12 m toward the gunner. It uses the scope's haul, so it lags, catches near the end with a latch, and finishes by itself past halfway. At ARM the guns are quiet, and a pull on the yoke's trigger clicks and shows GUNS OFF. At SAFE the stick's trigger clicks and launches nothing.
-- **One out at a time.** Arming sends the scope up and shuts the lid. Hauling the scope or opening the lid throws the lever back to SAFE.
-- **The stick** stands on the shelf and leans with the steering. A hand steers it by moving, by turning the wrist, or by both: 10 cm or about 29° is full deflection. Steering starts from wherever the hand was when the bomb left or when it took the stick again.
-- **RIDE and SCREEN.** The switch is pressed with the trigger like every cockpit switch, by the free hand, also in flight. RIDE puts a hand on the stick in the bomb's view, and letting go brings the gunner back to the seat. SCREEN keeps the gunner in the seat. The **Glide bomb view** row left the Comfort pages.
-- **The screen** shows the view from the nose while the bomb is armed, and from the bomb while one flies. Above the picture it says SAFE, ARMED, LOCKED or FLYING, and what stops a launch: NO LOCK after a pull too soon, WAIT, EMPTY or NO PILOT. The ride itself shows only the sight brackets.
-- **Lamps.** A lit bomb, seen from the side, stands on the strip for each one left. Amber is the one flying, or the next one while it waits.
-- **In flight** only the console works. B/Y still detonates. A hand the headset loses for a moment keeps the stick, and the bomb flies straight until it is seen again.
-- **On desktop,** G selects the bomb as before, and the lever follows.
+**Owner decision.** The owner flew the first version the same day. It had a red lever thrown from SAFE to ARM, a RIDE/SCREEN switch, a lock from the turret's sight, and guns that went quiet while the bomb was armed. The notes:
+- **No lock.** "The point of the glide bomb is that you fly it to a target to destroy it. It doesn't need a lock."
+- **Out of the way.** The console cluttered the view. "This is a weapon you only use a few times." 90° to the right is fine.
+- **A key turn arms it,** and nobody should want to go back from ARM to SAFE. No levers.
+- **The guns and the bomb work together.** "It feels like I should be able to grab both."
+- **The screen is the default,** and a headset or goggles labelled as an optical link replaces the switch. Putting it on moves the gunner into the bomb, whose cockpit is minimal: one stick, a FIRE button and a way back to the seat.
+- The controls and jumping between the seat and the bomb are fine, though some players may find the jump odd.
+
+**AI decision.** Protocol 42.
+- **No lock.** The bomb leaves its rack under the nose along the guns' line, never above level. The room no longer tracks a lock for it, and the lock box, tone and glide range cue went with it. The Seeker keeps its own. The [long-range upgrade](64-progression-and-economy.md) now only lengthens the flight, 1,800 m instead of 1,200 m.
+- **Where it stands.** The screen is 70° round from straight ahead on the stick hand's side, and its near edge is past 50°, so a gunner who looks ahead does not see it. At 90° the frame of the nose is in the way.
+- **The key.** A hand takes the red key and turns it clockwise about 60° to ARM. It uses the scope's haul, so it lags, catches with a latch, and finishes by itself past halfway. The screen, the goggles and FIRE light up. OFF only darkens them again. Nothing else changes: the guns, the scope and the Seeker work on.
+- **FIRE** is a button on the panel, pressed with the trigger like every cockpit switch. The stick's own trigger does the same. In flight the button turns amber and reads DETONATE. B or Y on the hand with the stick does it too, and on any other hand still recenters.
+- **The stick** steers toward the picture it is flown by: pushed at the screen the bomb dives, and to the screen's right it turns right. A hand steers by moving, by turning the wrist, or by both, and 10 cm or about 29° is full deflection. Before launch, with no hand on the yoke, the stick turns the guns, which moves the picture and the line the bomb leaves on.
+- **Both at once.** The aim message carries the bomb's steering beside the turret's aim, trigger and tools, so one hand can fly the bomb while the other fires the guns.
+- **The goggles** sit on top of the screen above a lit OPTICAL LINK label, with yellow grips. A hand brings them to the gunner's eyes, and the view fades into the bomb: on its rack before launch, or in flight. They stay dark in the hand with the key at OFF or no bombs left. Let go of anywhere else, they fly home.
+- **The bomb's cockpit** is a bare green shell with a window, the same stick, the same button and the bombs left. A yellow handle over the window under RETURN TO SEAT is the goggles' grip: a pull of 7 cm takes them off into the hand. They also come off when the bomb bursts. The brackets that mark the way it flies sit on the world, not on the window. The steady frame replaces the ride's vignette.
+- **On desktop,** G selects the bomb and Space launches it, and the player sees the same cockpit while it flies.
 
 **Measured in the emulator** by [`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts), from the shoulder of a seated gunner. The limit is 65 cm.
 
 | Control | Hand | Distance | Catches |
 | --- | --- | --- | --- |
 | Seeker lid's yellow handle | either | 38.8 cm | From 8 cm out on all six sides either hand takes the handle, never a yoke grip |
-| Glide stick | right | 36.1 cm | 8 cm to its right is nearer the lever, which wins there |
-| ARM lever | right | 43.2 cm | 8 cm to its left is nearer the stick, which wins there |
-| RIDE/SCREEN switch | left | 62.0 cm | Pressed while the right hand flies the bomb |
+| Glide stick | right | 28.9 cm | 8 cm ahead of it is nearer the key and 8 cm to its right nearer FIRE, which win there |
+| Key | right | 33.5 cm | 8 cm behind it is nearer the stick, which wins there |
+| FIRE button | right | 35.2 cm | |
+| Goggles | right | 53.9 cm | From 8 cm out on all six sides |
+| In the bomb: stick, FIRE, handle | right | 39.5, 46.0, 56.4 cm | |
 | Scope grips | left, right | 41.8, 60.2 cm | |
 | Scope's − and + keys | left | 47.9, 54.4 cm | The right hand has to stretch 70.1 and 65.2 cm |
 | Scope's yellow handle | left | 65.2 cm | A hand takes it from 10 cm nearer |
 
-The handle, the stick and the lever each miss at 10.5 cm and catch at 9.5 cm. **Stick on left** gives the same distances the other way round.
+The lid's handle, the stick, the key and the goggles each miss at 10.5 cm and catch at 9.5 cm. No part of the console is ever mistaken for the yoke. **Stick on left** gives the same distances the other way round.
 
-[`tests/glide-console.test.ts`](../../tests/glide-console.test.ts) covers what the console is clear of, the lever, the lamps, the steering, and the screen's answer against the room's in each case. [Safe](../phase-10-evidence/gunner-station-glide-safe.jpg) · [Armed and locked](../phase-10-evidence/gunner-station-glide-locked.jpg) · [Flying on the screen](../phase-10-evidence/gunner-station-glide-flying.jpg) · [Riding](../phase-10-evidence/gunner-station-glide-riding.jpg) · [Stick on left](../phase-10-evidence/gunner-station-glide-stick-on-left.jpg)
+The same suite flies a bomb with one hand while the other turns and fires the turret, launches a Seeker and a bomb over the open lid, and goes into the bomb and back.
+
+[`tests/glide-console.test.ts`](../../tests/glide-console.test.ts) covers what the console is clear of, the key, the goggles, the lamps, the steering, and the screen's answer against the room's in each case. [Off](../phase-10-evidence/gunner-station-glide-off.jpg) · [Armed](../phase-10-evidence/gunner-station-glide-armed.jpg) · [Flying on the screen](../phase-10-evidence/gunner-station-glide-flying.jpg) · [The goggles](../phase-10-evidence/gunner-station-glide-goggles.jpg) · [In the bomb, on its rack](../phase-10-evidence/gunner-station-glide-rack.jpg) · [In the bomb, flying](../phase-10-evidence/gunner-station-glide-riding.jpg) · [Stick on left](../phase-10-evidence/gunner-station-glide-stick-on-left.jpg)

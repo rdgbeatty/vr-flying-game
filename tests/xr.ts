@@ -55,6 +55,13 @@ export async function enterVR(page: Page, entry = '#enter-vr-lobby') {
     await command('set_gamepad_state', { device: 'controller-' + side, buttons: [{ index, value: Number(pressed) }] });
     await frames();
   };
+  /** Presses and lets go of the lower button under the thumb: A on the right and X on the left. The emulator counts it third. */
+  const press = async (side: Side) => {
+    for (const value of [1, 0]) {
+      await command('set_gamepad_state', { device: 'controller-' + side, buttons: [{ index: 3, value }] });
+      await frames();
+    }
+  };
   const aim = async (side: Side, target: Point) => {
     await command('look_at', { device: 'controller-' + side, target });
     await frames();
@@ -71,6 +78,15 @@ export async function enterVR(page: Page, entry = '#enter-vr-lobby') {
     const error = distance(await pose(side, 'grip'), at);
     assert.ok(error < .001, `${device} grip missed by ${error} m`);
   };
+  /** Turns a controller where it is: `radians` clockwise about the way it points, as a hand turns a key. */
+  const twist = async (side: Side, radians: number) => {
+    const device = 'controller-' + side;
+    const { orientation: { x, y, z, w } } = await command<GetTransformResult>('get_transform', { device });
+    const sin = -Math.sin(radians / 2), cos = Math.cos(radians / 2);
+    const orientation = { x: x * cos + y * sin, y: y * cos - x * sin, z: z * cos + w * sin, w: w * cos - z * sin };
+    await command('animate_to', { device, orientation, duration: .3, easing: 'minimum-jerk' });
+    await frames();
+  };
   const hand = async (side: Side, steps: SequenceStep[]) => {
     const result = await command<SequenceResult>('run_sequence',
       { device: 'hand-' + side, body: 'fixed', gaze: 'fixed', steps });
@@ -78,5 +94,5 @@ export async function enterVR(page: Page, entry = '#enter-vr-lobby') {
     await frames();
     return result;
   };
-  return { head, command, frames, list, target, mode, pose, button, aim, grip, hand };
+  return { head, command, frames, list, target, mode, pose, button, press, aim, grip, twist, hand };
 }

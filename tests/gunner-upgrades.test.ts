@@ -18,7 +18,7 @@ import type { Item, Profile } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type AimCommand, type ClientMessage } from '../src/shared/protocol.ts';
 import { targetHitVolume } from '../src/shared/target-hit-volume.ts';
 import { Terrain } from '../src/shared/terrain/index.ts';
-import { aimForFlight, extendedReach, glideReach, gunnerReach, gunRange, leadPoint, shotFlight, standardReach } from '../src/shared/weapons.ts';
+import { aimForFlight, extendedReach, gunnerReach, gunRange, leadPoint, shotFlight, standardReach } from '../src/shared/weapons.ts';
 
 // The upgrades a gunner buys ([ADR 64](../docs/adr/64-progression-and-economy.md)).
 
@@ -161,13 +161,13 @@ function standoff(distance: number, gunnerOwns: Item[], pilotOwns: Item[] = []) 
   const send = (id: string, message: ClientMessage) => room.handle(id, message as Parameters<Room['handle']>[1], now());
   const mount = bulwark.aimMount;
   const ray = seekerRay(position, level, bulwark.stations[1], target);
-  /** The turret laid on the target's marker, which the sight locks, with the designator held on its body. */
+  /** The turret laid on the target's marker, with the designator held on its body. */
   const aim = (id = 'gunner', laser = false) => {
     const down = target[1] - 2 + rangeMarkerHeight - position[1] - mount.position[1], across = position[2] + mount.position[2] - target[2];
     send(id, { v, type: 'aim', seq: ++seq, generation: generation(), fire: false, ...(laser ? { laser: ray } : {}),
       command: { yaw: yawCommand(mount, 0), pitch: pitchCommand(mount, Math.atan2(down, across)) } });
   };
-  const act = (action: 'cycle' | 'laser' | 'launch', id = 'gunner') => send(id, { v, type: 'crew', seq: ++seq, generation: generation(), action });
+  const act = (action: 'laser' | 'glide', id = 'gunner') => send(id, { v, type: 'crew', seq: ++seq, generation: generation(), action });
   const step = () => { hold(); room.step(now()); };
   return { room, aim, act, step, send, next: () => ++seq, state: () => room.snapshot().aircraft[0], strike: () => room.snapshot().strike! };
 }
@@ -196,48 +196,33 @@ test('Laser range launches from outside AA range, and the missile gets there', (
     false, 'the dot goes from amber to green');
 });
 
-test('the long-range Glide locks and launches from outside AA range, and glides to the target', () => {
-  const distance = 850;
-  const stock = standoff(distance, ['glide']);
-  stock.act('cycle');
-  stock.aim();
-  stock.step();
-  assert.equal(stock.state().crew!.weapon, 'glide');
-  assert.equal(stock.state().crew!.designation, null, 'too far to lock');
-
-  const { aim, act, step, state, strike } = standoff(distance, ['glide', 'glide-range']);
-  act('cycle');
-  aim();
-  step();
-  assert.equal(state().crew!.designation, rangeTargets[1].id);
-  act('launch');
-  assert.equal(strike().glides?.length, 1);
-  assert.equal(state().crew!.ammo.glide, bulwark.crewMounts.glide!.ammo - 1);
+test('the long-range Glide flies 1,800 m, and only the gunner\'s own upgrade counts', () => {
+  const fly = (own: Item[], pilots: Item[]) => {
+    const { aim, act, step, state, strike } = standoff(850, own, pilots);
+    aim();
+    step();
+    act('glide');
+    assert.equal(strike().glides?.length, 1);
+    assert.equal(state().crew!.ammo.glide, bulwark.crewMounts.glide!.ammo - 1);
+  };
+  fly(['glide'], ['glide-range']);
+  const { act, strike } = standoff(850, [], ['glide']);
+  act('glide');
+  assert.equal(strike().glides, undefined, 'a gunner without the bomb launches none');
 
   // An unsteered bomb from 1,400 m, past the standard glide's 1,200 m.
-  const fly = (reach = standardReach) => {
+  const hits = (reach = standardReach) => {
     const range = new StrikeRange('crew', 0, undefined, new Terrain({ extent: 4096, seaLevel: 0, elevation: () => 0 }));
     const crew = loadCrew(bulwark.crewMounts);
-    crew.weapon = 'glide';
-    const target = range.snapshot(null).targets[1];
     const [x, , z] = rangeTargets[1].position;
-    const from: Vec3 = [x, 302, z + 1400];
-    const aimed = { position: [x, 302, z + 400] as Vec3, velocity: [0, 0, 0] as Vec3, orientation: level, throttle: 0.5, assist: true };
-    const mount = { ...bulwark.aimMount, position: [0, 0, 0] as Vec3 };
-    range.updateLock('blue', aimed, mount, { yaw: 0, pitch: Math.atan2(-300, 400) }, bulwark.crewMounts, crew, extendedReach);
-    assert.equal(crew.designation, target.id);
-    range.fireCrew('blue', aimed, mount, { yaw: 0, pitch: Math.atan2(-300, 400) }, bulwark.crewMounts, crew, 0, false, reach);
-    const glide = (range as unknown as { glides: Map<string, { pose: { position: Vec3; pitch: number }; expires: number }> }).glides.get('blue')!;
-    // Move the launch back along the approach; only the flight's length is under test.
-    glide.pose.position.splice(0, 3, ...from);
-    glide.pose.pitch = Math.atan2(-300, 1400);
+    const from = { position: [x, 303, z + 1402] as Vec3, velocity: [0, 0, 0] as Vec3, orientation: level, throttle: 0.5, assist: true };
+    range.fireCrew('blue', from, bulwark.aimMount, { yaw: 0, pitch: Math.atan2(-300, 1400) }, bulwark.crewMounts, crew, 0, false, reach, 'glide');
     for (let tick = 1; tick <= 40 * SIM_HZ && range.snapshot(null).glides; tick++) range.step(tick);
     return range.snapshot(null).targets[1].health === 0;
   };
-  assert.ok(!fly(), 'the standard bomb is lost short');
-  assert.ok(fly(extendedReach));
-  assert.ok(!glideReach(300, 1400) && glideReach(300, 1400, extendedReach.glide), 'the sight\'s cue agrees');
-  assert.ok(extendedReach.lock > aaRangeMetres && extendedReach.laser > aaRangeMetres);
+  assert.ok(!hits(), 'the standard bomb is lost short');
+  assert.ok(hits(extendedReach));
+  assert.ok(extendedReach.laser > aaRangeMetres);
 });
 
 test('gunner upgrades serve the seat their owner sits in, and practice flies without them', () => {

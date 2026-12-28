@@ -1,115 +1,101 @@
 import { type BufferGeometry, type Mesh, type MeshBasicMaterial, type Object3D, Quaternion, Vector3 } from '@iwsdk/core';
 import { mergeByMaterial } from '../scene-assets/cabin.ts';
 import { place } from '../scene-assets/control-panel.scene-asset.ts';
-import { armLean, armLength, glideScreenSize, glideSpread } from '../scene-assets/glide-console.scene-asset.ts';
+import { glideApron, glideLink, glideScreenSize, keyTurn } from '../scene-assets/glide-console.scene-asset.ts';
 import type { AimCommand } from '../shared/protocol.ts';
+import type { BombCockpit } from './bomb-cockpit.ts';
 import type { GlidePlacement } from './cockpit-layout.ts';
-import { showTrigger } from './fire-trigger.ts';
 import { gestureTargets } from './gesture-targets.ts';
-import { lampOff, lampReady, lampWaiting } from './hand-tool.ts';
+import { GlideSet, seatPoint, type GlideHands } from './glide-set.ts';
 import { handMaterial, type HandState } from './hand-state.ts';
 import { Haul, type GlideControls } from './haul.ts';
 import { Lettering, outlinedSign } from './lettering.ts';
+import { OpticalLink } from './optical-link.ts';
 import { glideState, type GlideState, type LaunchFacts } from './scope-launch.ts';
 
-// The Bulwark nose gunner's glide bomb console ([ADR 85](../../docs/adr/85-gunner-stations.md)). Its lever arms the bomb and
-// quiets the guns, the trigger on its stick launches at the lock, and the stick then flies the bomb. RIDE and SCREEN say
-// whether a hand on the stick rides the bomb or watches it from the seat.
+// The Bulwark nose gunner's glide bomb console ([ADR 85](../../docs/adr/85-gunner-stations.md)). Its key arms the bomb and
+// lights the screen. FIRE, or the trigger on its stick, launches along the guns' line, and the stick then flies the bomb.
+// With the optical link's goggles on, the same controls are in the bomb's cockpit instead.
 
-/** How far a hand throws the ARM lever, in metres. */
-export const armThrow = 2 * armLength * Math.sin(armLean);
-/** How far the stick leans at full deflection, and the switch to either side, in radians. */
-const stickLean = 0.42, switchLean = 0.5;
-/** Where a hand presses the switch, above its pivot. */
-const switchHeight = 0.045;
+/** How far a hand turns the key, in radians. It is less than the key itself turns. */
+export const keyTwist = 1.05;
 
 const size = 512;
-const plain = '#d3fff8', good = '#7dff8a', caution = '#ffb35c', stopped = '#ff9a80', edge = '#07151e';
+const good = '#7dff8a', caution = '#ffb35c', stopped = '#ff9a80', edge = '#07151e';
 const words: Record<GlideState, readonly [text: string, color: string]> = {
-  ready: ['LOCKED', good],
-  flying: ['FLYING', plain],
-  safe: ['SAFE', plain],
+  ready: ['READY', good],
+  flying: ['', good],
+  off: ['', good],
   'no-pilot': ['NO PILOT', caution],
   empty: ['EMPTY', stopped],
   cooling: ['WAIT', caution],
-  searching: ['ARMED', plain],
 };
-const signs = { chosen: 0x7dff8a, other: 0x7f9aa8, armed: 0xff5134, unlit: 0x73706a } as const;
-const button = { flying: 0xff5134, resting: 0x7c2a1f } as const;
+const signs = { chosen: 0x7dff8a, armed: 0xff5134, unlit: 0x73706a, link: 0x7fe3ee } as const;
+const lens = { live: 0x9df3f6, dark: 0x20302f } as const;
 
 type Lamp = Mesh<BufferGeometry, MeshBasicMaterial>;
+
+/** The hands on the console's parts, or on the same parts of the bomb's cockpit. */
+export interface ConsoleHands extends GlideHands { key: HandState; link: HandState }
 
 /** The console built one way round. */
 interface Assembly {
   readonly root: Object3D;
   readonly face: Object3D;
   readonly shelf: Object3D;
-  readonly stick: Object3D;
-  readonly grip: Mesh;
-  readonly trigger: Mesh;
-  readonly triggerSide: 1 | -1;
-  readonly lever: Object3D;
-  readonly bar: Mesh;
-  readonly flip: Object3D;
-  readonly knob: Mesh;
+  readonly set: GlideSet;
+  readonly key: Object3D;
+  readonly bow: Mesh;
+  readonly goggles: Object3D;
+  readonly grips: readonly Mesh[];
 }
 
 export class GlideConsole implements GlideControls {
-  readonly haul = new Haul(armThrow);
+  readonly haul = new Haul(keyTwist);
+  readonly link = new OpticalLink();
   readonly handle = new Vector3();
   readonly grip = new Vector3();
-  readonly rideSwitch = new Vector3();
+  readonly fire = new Vector3();
+  readonly linkHandle = new Vector3();
+  heading = 0;
+  live = false;
   ready = false;
   private readonly model: Object3D;
   private readonly picture: Object3D;
+  private readonly bomb: BombCockpit;
   private readonly built = new Map<1 | -1, Assembly>();
   private parts?: Assembly;
-  private readonly lamps;
-  private readonly rideSign;
-  private readonly screenSign;
-  private readonly safeSign;
-  private readonly armSign;
-  private readonly button;
+  private readonly signs;
+  private readonly lenses;
+  private readonly bowMaterial;
   private readonly gripMaterial;
-  private readonly barMaterial;
-  private readonly knobMaterial;
   private readonly words = new Lettering(size, glideScreenSize, 24, outlinedSign());
-  private lampState = -1;
   private shownState?: GlideState;
-  private shownRefusal = '';
-  /** What a trigger pull that launched nothing was told, and for how much longer, in seconds. */
-  private refusal = '';
+  private shownRefusal = false;
+  /** How long the console still answers a trigger pull that launched nothing, in seconds. */
   private refused = 0;
-  /** The lever has yet to take up the weapon the room says is chosen. */
-  private fresh = true;
-  /** The way the lever goes as it arms, in the seat's frame. */
-  private readonly way = new Vector3();
   private readonly turn = new Quaternion();
-  private readonly turnBack = new Quaternion();
-  private readonly lean = new Quaternion();
-  private readonly axis = new Vector3();
+  private readonly cradle = new Vector3();
+  private readonly cradleTurn = new Quaternion();
 
-  /** `picture` is the face that shows the view from the bomb. */
-  constructor(model: Object3D, picture: Object3D) {
+  /** `picture` is the face that shows the view from the bomb, and `bomb` the cockpit its goggles show. */
+  constructor(model: Object3D, picture: Object3D, bomb: BombCockpit) {
     this.model = model;
     this.picture = picture;
-    const material = (name: string) => {
+    this.bomb = bomb;
+    const lit = (name: string) => {
       const mesh = model.getObjectByName(name) as Lamp;
       return mesh.material = mesh.material.clone();
     };
-    this.lamps = [1, 2, 3].map((i) => material(`Glide lamp ${i}`));
-    this.rideSign = material('Glide ride sign');
-    this.screenSign = material('Glide screen sign');
-    this.safeSign = material('Glide safe sign');
-    this.armSign = material('Glide arm sign');
-    this.button = material('Glide button');
-    this.gripMaterial = (model.getObjectByName('Glide grip') as Mesh).material;
-    this.barMaterial = (model.getObjectByName('Glide arm handle') as Mesh).material;
-    this.knobMaterial = (model.getObjectByName('Glide ride knob') as Mesh).material;
+    lit('Glide title').color.setHex(0xd9963c);
+    this.signs = { off: lit('Glide off sign'), arm: lit('Glide arm sign'), link: lit('Glide link sign') };
+    this.lenses = [lit('Glide left lens'), lit('Glide right lens')];
+    this.bowMaterial = (model.getObjectByName('Glide key bow') as Mesh).material;
+    this.gripMaterial = (model.getObjectByName('Glide goggles left grip') as Mesh).material;
     const { mesh } = this.words;
     mesh.name = 'Glide console readout';
     mesh.position.z = 0.003;
-    this.draw('safe', '');
+    this.draw('off', false);
   }
 
   /** Puts the parts in the seat for one side, and joins those that never move into one mesh for each material. */
@@ -120,135 +106,125 @@ export class GlideConsole implements GlideControls {
     const shelf = named('Glide shelf');
     shelf.position.set(...at.shelf);
     shelf.rotation.set(at.pitch, at.yaw, 0, 'YXZ');
-    named('Glide ride switch').position.x = glideSpread.ride * at.side;
-    named('Glide arm').position.x = glideSpread.arm * at.side;
-    named('Glide post').position.set(at.shelf[0] * 1.02, at.shelf[1] - 0.022, at.shelf[2]);
-    const [finger, spare] = at.side > 0 ? ['Glide trigger right', 'Glide trigger left'] : ['Glide trigger left', 'Glide trigger right'];
-    named(spare).removeFromParent();
-    const stick = named('Glide stick'), lever = named('Glide arm lever'), flip = named('Glide ride lever');
-    const grip = named('Glide grip') as Mesh, bar = named('Glide arm handle') as Mesh, knob = named('Glide ride knob') as Mesh;
-    const trigger = named(finger).getObjectByName('Glide trigger') as Mesh;
+    named('Glide key switch').position.x = -glideApron.key * at.side;
+    named('Glide fire').position.x = glideApron.fire * at.side;
+    named('Glide post').position.set(at.shelf[0], at.shelf[1] - 0.022, at.shelf[2]);
+    const set = new GlideSet(root, 'Glide lamp');
+    const key = named('Glide key'), bow = named('Glide key bow') as Mesh, goggles = named('Glide goggles');
+    const grips = ['left', 'right'].map((side) => named(`Glide goggles ${side} grip`) as Mesh);
     const lit = (node: Object3D) => Boolean(node.userData.lamp);
-    mergeByMaterial(stick, (node) => node === grip || node === trigger || lit(node));
-    mergeByMaterial(lever, (node) => node === bar);
-    mergeByMaterial(flip, (node) => node === knob);
+    mergeByMaterial(key, (node) => node === bow);
+    mergeByMaterial(goggles, (node) => lit(node) || grips.includes(node as Mesh));
     mergeByMaterial(root, (node) => lit(node) || Boolean(node.userData.moving));
     if (import.meta.env?.DEV) gestureTargets(root, (add) => {
-      add('grip/arm-lever', this.handle);
+      add('grip/arm-key', this.handle);
       add('grip/glide-stick', this.grip);
-      add('trigger/ride-view', this.rideSwitch);
+      add('trigger/glide-fire', this.fire);
+      add('grip/optical-link', this.linkHandle);
     });
-    return { root, face: named('Glide screen'), shelf, stick, grip, trigger, triggerSide: at.side, lever, bar, flip, knob };
+    return { root, face: named('Glide screen'), shelf, set, key, bow, goggles, grips };
   }
 
-  along(hand: Vector3) { return -hand.dot(this.way); }
+  get linked() { return this.link.on; }
+
+  along(_hand: Vector3, twist: number) { return -twist; }
 
   /** Hides the console: a seat without one, or a view from outside the cabin. */
   hide() {
-    this.ready = false;
+    this.ready = this.live = false;
     if (this.parts) this.parts.root.visible = false;
   }
 
-  /** A new seat or aircraft: the lever goes where the room's chosen weapon says. */
+  /** A new seat or aircraft: the key is at OFF and the goggles are in their cradle. */
   leave() {
     this.hide();
-    this.fresh = true;
+    this.haul.reset();
+    this.link.reset(this.cradle, this.cradleTurn);
     this.refused = 0;
   }
 
-  /** A trigger was pulled and nothing will launch: the screen says why, brighter for a moment. */
-  refuse(guns = false) {
-    this.refusal = guns ? 'GUNS OFF' : 'NO LOCK';
-    this.refused = 0.9;
+  /** A hand tried to launch and nothing will: the console says why, brighter for a moment. */
+  refuse() { this.refused = 0.9; }
+
+  /** Pushes the button in. */
+  press() {
+    if (this.link.on) this.bomb.press();
+    else this.parts?.set.press();
   }
 
   /**
-   * Moves the lever and leans the stick with `steering`, in the seat's frame `cockpit`, and says when the lever has just
-   * locked at ARM or gone back to SAFE. `chosen` says the room has the glide bomb selected.
+   * Moves the key and the goggles and leans the stick with `steering`, in the seat's frame `cockpit`, and says when the key
+   * has just reached ARM or OFF.
    */
-  move(dt: number, cockpit: Object3D, at: GlidePlacement, chosen: boolean, steering: AimCommand, riding: boolean) {
+  move(dt: number, cockpit: Object3D, at: GlidePlacement, steering: AimCommand) {
     let parts = this.built.get(at.side);
     if (!parts) this.built.set(at.side, parts = this.build(at));
+    const { link } = this;
     if (parts !== this.parts) {
       this.parts?.root.removeFromParent();
       this.parts = parts;
       parts.face.add(this.picture, this.words.mesh);
       cockpit.add(parts.root);
-      parts.shelf.updateMatrix();
       this.turn.copy(parts.shelf.quaternion);
-      this.turnBack.copy(this.turn).invert();
-      this.way.set(0, 0, 1).applyQuaternion(this.turn);
-      this.rideSwitch.set(glideSpread.ride * at.side, switchHeight, 0).applyMatrix4(parts.shelf.matrix);
+      this.heading = at.yaw;
+      const screen = parts.root.getObjectByName('Glide screen unit')!;
+      screen.updateMatrix();
+      this.cradle.set(0, glideLink.goggles, glideLink.forward).applyMatrix4(screen.matrix);
+      this.cradleTurn.copy(screen.quaternion);
+      link.reset(this.cradle, this.cradleTurn);
     }
     parts.root.visible = true;
-    if (this.fresh) {
-      this.haul.reset(chosen);
-      this.fresh = false;
-    }
     const change = this.haul.update(dt);
-    parts.lever.rotation.x = armLean * (2 * this.haul.travel - 1);
-    parts.flip.rotation.x += ((riding ? -switchLean : switchLean) - parts.flip.rotation.x) * (1 - Math.exp(-22 * dt));
-    // The stick leans the way it is pushed in the seat, though the shelf it stands on is turned toward the gunner.
-    const { yaw, pitch } = steering, push = Math.hypot(yaw, pitch);
-    if (push) this.lean.setFromAxisAngle(this.axis.set(pitch / push, 0, -yaw / push), Math.min(1, push) * stickLean);
-    else this.lean.identity();
-    parts.stick.quaternion.copy(this.turnBack).multiply(this.lean).multiply(this.turn);
+    parts.key.rotation.z = -keyTurn * this.haul.travel;
+    parts.set.steer(steering, this.heading, this.turn);
+    link.settle(dt, this.cradle, this.cradleTurn);
+    parts.goggles.visible = !link.on;
+    parts.goggles.position.copy(link.position);
+    parts.goggles.quaternion.copy(link.rotation);
     cockpit.updateWorldMatrix(true, false);
-    this.seatPoint(cockpit, parts.bar, this.handle);
-    this.seatPoint(cockpit, parts.grip, this.grip);
-    this.rideSign.color.setHex(riding ? signs.chosen : signs.other);
-    this.screenSign.color.setHex(riding ? signs.other : signs.chosen);
-    this.safeSign.color.setHex(this.haul.travel < 0.5 ? signs.chosen : signs.unlit);
-    this.armSign.color.setHex(this.haul.open ? signs.armed : signs.unlit);
+    seatPoint(cockpit, parts.bow, this.handle);
+    if (!link.on) {
+      seatPoint(cockpit, parts.set.grip, this.grip);
+      seatPoint(cockpit, parts.set.button, this.fire);
+      this.linkHandle.copy(link.position);
+    }
     return change;
   }
 
-  /** Lights the lever, stick and switch for hands near them or on them, and moves the trigger with the finger on it. */
-  showHands(lever: HandState, stick: HandState, atSwitch: boolean, finger: boolean) {
-    const { parts } = this;
+  /** Shows the bombs left, the one flying, what a launch would do now, and the hands on the parts. */
+  show(dt: number, side: 1 | -1, facts: LaunchFacts, steering: AimCommand, hands: ConsoleHands) {
+    const { parts, link, haul, bomb } = this;
     if (!parts) return;
-    parts.bar.material = handMaterial(lever, this.barMaterial);
-    parts.grip.material = handMaterial(stick, this.gripMaterial);
-    parts.knob.material = handMaterial(atSwitch ? 'near' : 'idle', this.knobMaterial);
-    showTrigger(parts.trigger, parts.triggerSide, finger, this.ready);
-  }
-
-  /** Shows the bombs left, the one flying, and what a pull of the trigger would do. `locked` is the room's lock. */
-  show(dt: number, facts: LaunchFacts, locked: boolean) {
-    const { rounds, guiding, cooling } = facts;
-    const lampState = rounds * 4 + Number(guiding) * 2 + Number(cooling);
-    if (lampState !== this.lampState) {
-      this.lampState = lampState;
-      // A launch or a fresh bomb answers the last pull.
-      this.refused = 0;
-      // Amber is the bomb in the air, or the next one while it cannot launch yet.
-      const amber = guiding ? rounds : cooling ? rounds - 1 : -1;
-      for (let i = 0; i < this.lamps.length; i++) {
-        this.lamps[i].color.setHex(i === amber ? lampWaiting : i < rounds ? lampReady : lampOff);
-      }
-      this.button.color.setHex(guiding ? button.flying : button.resting);
-    }
     this.refused = Math.max(0, this.refused - dt);
-    const state = glideState(facts, this.haul.open, locked);
+    const state = glideState(facts, haul.open), refused = this.refused > 0;
     this.ready = state === 'ready';
-    this.draw(state, this.refused > 0 ? this.refusal : '');
+    const live = this.live = facts.guiding || haul.open && facts.rounds > 0;
+    parts.bow.material = handMaterial(hands.key, this.bowMaterial);
+    for (const grip of parts.grips) grip.material = handMaterial(hands.link, this.gripMaterial);
+    parts.set.show(dt, side, facts, state, hands);
+    for (const glass of this.lenses) glass.color.setHex(live ? lens.live : lens.dark);
+    this.signs.off.color.setHex(haul.travel < 0.5 ? signs.chosen : signs.unlit);
+    // With the key at OFF, a launch lights the word it wants.
+    this.signs.arm.color.setHex(haul.open || refused && state === 'off' ? signs.armed : signs.unlit);
+    this.signs.link.color.setHex(live ? signs.link : signs.unlit);
+    this.draw(state, refused);
+    // Its cockpit is in view with the goggles on, for a moment after they come off, and on desktop while a bomb flies.
+    if (link.on || bomb.root.visible) bomb.update(dt, side, steering, facts, state, hands, hands.link);
+    if (link.on) {
+      this.grip.copy(bomb.grip);
+      this.fire.copy(bomb.fire);
+      this.linkHandle.copy(bomb.handle);
+    }
   }
 
   /** Writes the state across the top of the screen, redrawn only when it changes. */
-  private draw(state: GlideState, refusal: string) {
-    if (state === this.shownState && refusal === this.shownRefusal) return;
+  private draw(state: GlideState, refused: boolean) {
+    if (state === this.shownState && refused === this.shownRefusal) return;
     this.shownState = state;
-    this.shownRefusal = refusal;
-    const [text, color] = words[state];
-    // The state already says what stopped the launch, unless it was the lock or the guns.
-    const answer = refusal === 'GUNS OFF' || refusal && state === 'searching' ? refusal : text;
+    this.shownRefusal = refused;
+    const [text, color] = words[state], bright = refused && state !== 'ready';
     this.words.clear(size);
-    this.words.line(answer, size / 2, 62, size - 60, refusal ? 72 : 52, 36, refusal ? '#ffffff' : color, edge);
+    if (text) this.words.line(text, size / 2, 62, size - 60, bright ? 72 : 52, 36, bright ? '#ffffff' : color, edge);
     this.words.show();
-  }
-
-  private seatPoint(cockpit: Object3D, part: Object3D, out: Vector3) {
-    part.updateWorldMatrix(true, false);
-    cockpit.worldToLocal(out.setFromMatrixPosition(part.matrixWorld));
   }
 }

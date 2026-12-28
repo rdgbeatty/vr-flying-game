@@ -64,7 +64,7 @@ export interface MapWaypoint extends MapPoint {
   objective?: string;
 }
 export interface MapSite extends MapPoint { id: string; label: string; destroyed: boolean }
-export interface MapUnit extends MapPoint { kind: UnitKind; alive: boolean; locked: boolean; optional: boolean }
+export interface MapUnit extends MapPoint { kind: UnitKind; alive: boolean; optional: boolean }
 /** A column or a friendly asset; `label` replaces CONVOY for an asset such as a fort. */
 export interface MapConvoy extends MapPoint { friendly: boolean; label?: string }
 export interface MapAircraft extends MapPoint { id: string; heading: number; own: boolean }
@@ -209,7 +209,7 @@ export class MapModel {
   private key = '';
   private readonly known = new Set<string>();
 
-  update(snapshot: Snapshot, ownId?: string, designation?: string | null, controls = keyboard): MapContents {
+  update(snapshot: Snapshot, ownId?: string, controls = keyboard): MapContents {
     const definition = mission(snapshot.plan.mission);
     const contents: MapContents = {
       map: definition.map, objective: maps[definition.map].label, route: [], sites: [], units: [], convoys: [], rings: [],
@@ -242,7 +242,7 @@ export class MapModel {
       const site = group === undefined ? undefined : sites?.get(theater!.groups[group].site);
       const counts = group && site?.open && site.objective.groups.includes(group) && (!stage?.tally || stage.tally.group === group);
       contents.units.push({ x: position[0], z: position[2], kind: spec?.kind ?? groundKind(active), alive: target.health > 0,
-        locked: designation === target.id, optional: Boolean(sites && !counts) });
+        optional: Boolean(sites && !counts) });
       const range = unit && target.health > 0 ? aaRange(unit) : undefined;
       if (range) contents.rings.push({ x: position[0], z: position[2], radius: range });
     });
@@ -441,7 +441,7 @@ export function contentsSignature(contents: MapContents): number {
   for (const unit of contents.units) {
     point(unit.x, unit.z);
     text(unit.kind);
-    mix((unit.alive ? 1 : 0) | (unit.locked ? 2 : 0) | (unit.optional ? 4 : 0));
+    mix((unit.alive ? 1 : 0) | (unit.optional ? 2 : 0));
   }
   mix(contents.convoys.length);
   for (const convoy of contents.convoys) { point(convoy.x, convoy.z); mix(convoy.friendly ? 1 : 0); text(convoy.label); }

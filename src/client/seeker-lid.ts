@@ -27,6 +27,7 @@ const ground = '#14191a', trough = '#2b2e27', good = '#7dff8a', caution = '#ffb3
 const words: Record<SeekerState, readonly [text: string, color: string]> = {
   ready: ['LOCKED', dark],
   tracking: ['', caution],
+  far: ['TOO FAR', caution],
   searching: ['', caution],
   'no-pilot': ['NO PILOT', caution],
   empty: ['EMPTY', stopped],

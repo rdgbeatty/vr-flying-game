@@ -9,6 +9,7 @@ import { LockProgress, seekerState } from '../src/client/seeker-lock.ts';
 import { lidHandle, lidHinge } from '../src/scene-assets/seeker-lid.scene-asset.ts';
 import { yokeGripHeight } from '../src/scene-assets/powered-nose.scene-asset.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { StrikeRange } from '../src/server/strike.ts';
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
 import type { Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
@@ -135,13 +136,14 @@ test('the lid says a Seeker will go exactly when the room launches one', () => {
     { name: 'ready', pilot: false, rounds: 3, held: seekerFlight.lockTicks + 1 },
     { name: 'tracking', pilot: true, rounds: 3, held: 5 },
     { name: 'searching', pilot: true, rounds: 3, held: 5, away: true },
+    { name: 'far', pilot: true, rounds: 3, held: seekerFlight.lockTicks + 1, farther: 500 },
     { name: 'empty', pilot: true, rounds: 0, held: seekerFlight.lockTicks + 1 },
     { name: 'cooling', pilot: true, rounds: 3, held: seekerFlight.lockTicks + 1, again: true },
     { name: 'no-pilot', pilot: false, rounds: 3, held: seekerFlight.lockTicks + 1, grounded: true },
   ];
   const [tx, , tz] = rangeTargets[1].position;
   const robot: Vec3 = [tx, maps[mission('crew').map].terrain.heightAt(tx, tz) + 2, tz];
-  for (const { name, pilot, rounds, held, away, again, grounded } of cases) {
+  for (const { name, pilot, rounds, held, away, again, grounded, farther = 0 } of cases) {
     const room = flyingRoom('ABCDE12345', 'shared', 'crew');
     const time = () => room.tick * STEP * 1000;
     const send = (id: string, message: Parameters<typeof room.handle>[1]) => room.handle(id, message, time());
@@ -151,8 +153,9 @@ test('the lid says a Seeker will go exactly when the room launches one', () => {
       send(id, { v, type: 'claim', seat: 'blue/' + role });
     }
     const craft = () => room.snapshot().aircraft[0];
-    const inside = (room as unknown as { aircraft: Map<string, { crew: { ammo: { seeker: number } }; state: { aero: { onRunway: boolean } } }> }).aircraft.get('blue')!;
+    const inside = (room as unknown as { aircraft: Map<string, { crew: { ammo: { seeker: number } }; state: { position: Vec3; aero: { onRunway: boolean } } }> }).aircraft.get('blue')!;
     inside.crew.ammo.seeker = rounds;
+    inside.state.position[2] += farther;
     let seq = 0;
     for (let i = 0; i < held; i++) {
       const { position, orientation, generation } = craft();
@@ -172,6 +175,28 @@ test('the lid says a Seeker will go exactly when the room launches one', () => {
     let result = pull();
     if (again) result = pull();
     assert.deepEqual(result, { state: name, launched: name === 'ready' }, name);
+  }
+});
+
+test('a Seeker locks on a target or the marker over it, from close by to 650 m, and says when it is too far', () => {
+  const station = aircraftDefinitions.bulwark.stations[1];
+  for (const activity of ['crew', 'rotor-strike', 'outer-strike'] as const) {
+    const range = new StrikeRange(activity, 0), marker = mission(activity).markerHeight!;
+    const [x, y, z] = range['targets'].find(({ active, definition }) => active !== false && definition.kind !== 'air')!.position;
+    const seek = (distance: number, aimed: number) => {
+      const from: Vec3 = [x, y + 90, z + Math.sqrt(distance ** 2 - 90 ** 2)];
+      const pose = { position: from, orientation: [0, 0, 0, 1] as [number, number, number, number], velocity: [0, 0, 0] as Vec3, throttle: 0.5, assist: true };
+      range.seek('blue', pose, station, undefined, 0);
+      range.seek('blue', pose, station, seekerRay(from, pose.orientation, station, [x, y + aimed, z]), 0);
+      return range.seekerLock('blue')!;
+    };
+    for (const aimed of [2, marker]) {
+      for (const distance of [140, 300, 450, 640]) {
+        assert.ok(seek(distance, aimed).target, `${activity}: nothing at ${distance} m, aimed ${aimed} m up`);
+      }
+      assert.deepEqual(seek(900, aimed), { locked: false, far: true }, `${activity}: 900 m`);
+    }
+    assert.deepEqual(seek(300, 400), { locked: false }, 'the sky');
   }
 });
 

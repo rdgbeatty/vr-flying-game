@@ -27,7 +27,7 @@ const { pictures, sendPicture } = await import('../src/client/pictures.ts');
 function contents(alive = true, objective = 'Strike the battery'): MapContents {
   return {
     map: 'island', objective, route: [], sites: [], convoys: [], rings: [],
-    units: [{ x: 400, z: -300, kind: 'unarmored', alive, locked: false, optional: false }],
+    units: [{ x: 400, z: -300, kind: 'unarmored', alive, optional: false }],
     aircraft: [{ id: 'blue', x: 0, z: 0, heading: 0, own: true }, { id: 'red', x: 120, z: 40, heading: 1, own: false }],
   };
 }

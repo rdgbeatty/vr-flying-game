@@ -153,8 +153,6 @@ test('real gun, bomb and glide impacts credit the firing seat and count multi-ki
   for (let tick = 45; tick < 81; tick++) strike.step(tick);
   assert.deepEqual(targets.slice(1, 3).map(target => target.health), [0, 0]);
   crew.weapon = 'glide';
-  strike.updateLock('blue', pose, aimMount!, { yaw: 0, pitch: 0 }, crewMounts!, crew);
-  assert.equal(crew.designation, targets[3].definition.id);
   strike.fireCrew('blue', pose, aimMount!, { yaw: 0, pitch: 0 }, crewMounts!, crew, 82, false);
   const glide = strike['glides'].get('blue')!;
   assert.ok(glide);

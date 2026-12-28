@@ -1,9 +1,10 @@
 import type { Vector3 } from '@iwsdk/core';
 import { clamp } from '../shared/flight-math.ts';
+import type { OpticalLink } from './optical-link.ts';
 
 // Hauling a gunner's fitting out and putting it away ([ADR 85](../../docs/adr/85-gunner-stations.md)): the laser scope down
-// from the roof, and the Seeker's lid up from the yoke. A fitting has weight: it lags the hand that hauls it, and goes the
-// rest of the way by itself once the haul is nearly done or the hand lets go past halfway.
+// from the roof, the Seeker's lid up from the yoke, and the glide bomb's key round to ARM. A fitting has weight: it lags the
+// hand that hauls it, and goes the rest of the way by itself once the haul is nearly done or the hand lets go past halfway.
 
 /** How close to the end of its travel the fitting takes over from the hand. */
 const catchAt = 0.93;
@@ -17,7 +18,7 @@ export class Haul {
   /** Locked out, with its weapon live. It stays open until the fitting has clearly started back. */
   open = false;
   hauling = false;
-  /** How far the hand goes between stowed and out, in metres. */
+  /** How far the hand goes between stowed and out, in metres, or in radians for a key. */
   private readonly length: number;
   private goal = 0;
   private from = 0;
@@ -77,18 +78,31 @@ export class Haul {
 export interface Fitting {
   readonly haul: Haul;
   readonly handle: Vector3;
-  /** Where a hand is along the handle's way, in metres: it falls as the fitting comes out. */
-  along(hand: Vector3): number;
+  /**
+   * Where a hand is along the handle's way, which falls as the fitting comes out. `twist` is how far the hand has turned
+   * clockwise since it took the handle, in radians.
+   */
+  along(hand: Vector3, twist: number): number;
   /** Whether a pull of its trigger launches now. */
   readonly ready: boolean;
 }
 
-/** What the gunner's hands work on the glide bomb console. Its haul is the ARM lever's. */
+/**
+ * What the gunner's hands work for the glide bomb. Its haul is the key's. With the goggles on, the points are in the bomb's
+ * cockpit rather than on the console, in the same frame round the gunner's eye.
+ */
 export interface GlideControls extends Fitting {
   /** The grip of the stick, which leans with the steering. */
   readonly grip: Vector3;
-  /** The RIDE and SCREEN switch. */
-  readonly rideSwitch: Vector3;
+  /** The button that launches a bomb and sets it off. */
+  readonly fire: Vector3;
+  /** The goggles, or in the bomb the handle that takes them off. */
+  readonly linkHandle: Vector3;
+  readonly link: OpticalLink;
+  /** There is a picture to see in them: a bomb on its rack with the key at ARM, or one in flight. */
+  readonly live: boolean;
+  /** How far the picture the stick steers is turned from the seat's front, in radians to the left. */
+  readonly heading: number;
 }
 
 /** What the gunner's hands work on the laser scope. */

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadCrew, loadWeapons, StrikeRange } from '../src/server/strike.ts';
-import { aircraftDefinitions } from '../src/shared/aircraft.ts';
+import { aircraftDefinitions, type Station } from '../src/shared/aircraft.ts';
 import { orientationFromEuler, type Vec3 } from '../src/shared/flight-math.ts';
+import type { LaserRay } from '../src/shared/laser.ts';
 import { maps } from '../src/shared/maps.ts';
 import { airstrip } from '../src/shared/runway.ts';
 import { activities, mission } from '../src/shared/missions/catalog.ts';
@@ -126,22 +127,15 @@ test('gun and Arc rounds hit the near valley wall when crossing and the target w
   }
 });
 
-test('retained lock and release both require a clear sightline to the hull', () => {
+test('a held Seeker needs a clear sightline to the hull', () => {
   const range = new StrikeRange('crew', 0, undefined, terrain);
-  const craft = aircraftDefinitions.bulwark, mounts = craft.crewMounts!;
-  const mount = { ...craft.aimMount, position: [0,0,0] as Vec3 };
-  const crew = loadCrew(mounts);
-  crew.weapon = 'glide';
-  const aim = { yaw: 0, pitch: 0 };
-  const clear = pose([-81,47,-80]);
-  range.updateLock('blue', clear, mount, aim, mounts, crew);
-  assert.equal(crew.designation, 'west-1');
-  const covered = pose([-240,47,-245], -Math.PI/2);
-  range.fireCrew('blue', covered, mount, aim, mounts, crew, 1, false);
-  assert.equal(crew.ammo.glide, mounts.glide!.ammo);
-  range.updateLock('blue', clear, mount, aim, mounts, crew);
-  range.updateLock('blue', covered, mount, aim, mounts, crew);
-  assert.equal(crew.designation, null);
+  const seat = { eye: [0, 0, 0] as Vec3, heading: 0 }, ahead: LaserRay = [0, 0, 0, 0, 0, -1000];
+  const seek = (from: ReturnType<typeof pose>, tick: number) => {
+    range.seek('blue', from, seat as Station, ahead, tick);
+    return range.seekerLock('blue')?.target;
+  };
+  assert.equal(seek(pose([-81,47,-80]), 1), 'west-1');
+  assert.equal(seek(pose([-240,47,-245], -Math.PI/2), 2), undefined);
 });
 
 test('bomb sight and authoritative drop agree on early building impact', () => {

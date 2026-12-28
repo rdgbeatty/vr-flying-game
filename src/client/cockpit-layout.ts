@@ -169,7 +169,7 @@ export function laserScopePlace(archetype: Archetype, role: SeatRole, mirror: bo
 export interface GlidePlacement {
   /** The screen, facing the eye. */
   readonly screen: Placement;
-  /** The middle of the shelf's top, and the shelf's tilt toward the gunner and turn, in radians. */
+  /** The stick's pivot on its ledge, and the ledge's tilt toward the gunner and turn, in radians. */
   readonly shelf: Vec3;
   readonly pitch: number;
   readonly yaw: number;
@@ -178,14 +178,14 @@ export interface GlidePlacement {
 }
 
 /**
- * On the stick hand's side, so the hand that leaves the yoke for the stick is not the one that aims. Its stick is clear of
- * the yoke's grip on that side, and the screen stays out of the view ahead.
+ * On the stick hand's side, so the hand that leaves the yoke for the stick is not the one that aims, and far enough round
+ * that a gunner who looks ahead does not see it: it is used a few times a flight.
  */
 const glideRight: GlidePlacement = {
-  screen: facing([0.40, -0.325, -0.375]), shelf: [0.35, -0.54, -0.285], pitch: 0.42, yaw: -0.62, side: 1,
+  screen: facing([0.518, -0.148, -0.188]), shelf: [0.384, -0.500, -0.140], pitch: 0.16, yaw: -1.22, side: 1,
 };
 const glideLeft: GlidePlacement = {
-  ...glideRight, screen: facing([-0.40, -0.325, -0.375]), shelf: [-0.35, -0.54, -0.285], yaw: -glideRight.yaw, side: -1,
+  ...glideRight, screen: facing([-0.518, -0.148, -0.188]), shelf: [-0.384, -0.500, -0.140], yaw: -glideRight.yaw, side: -1,
 };
 
 /** The glide bomb console of a station that has one: the Bulwark nose. */

@@ -37,7 +37,7 @@ function crew(pilotOwns: Item[], gunnerOwns: Item[]) {
     step: () => room.step(now()),
     aim: (id: string, fields: AimFields) => room.handle(id, { v, type: 'aim', seq: ++seq, generation: craft().generation,
       command: { yaw: 0, pitch: 0 }, fire: false, ...fields }, now()),
-    act: (id: string, action: 'cycle' | 'laser' | 'seeker') => room.handle(id, { v, type: 'crew', seq: ++seq, generation: craft().generation, action }, now()),
+    act: (id: string, action: 'cycle' | 'laser' | 'seeker' | 'glide') => room.handle(id, { v, type: 'crew', seq: ++seq, generation: craft().generation, action }, now()),
     drop: () => room.handle('pilot', { v, type: 'drop', seq: ++seq, generation: craft().generation }, now()),
   };
 }
@@ -47,7 +47,7 @@ test('a new gunner has only the turret, whatever their pilot owns', () => {
   act('gunner', 'cycle');
   assert.equal(craft().crew!.weapon, 'turret', 'G has nothing to cycle to');
   const before = craft().aim;
-  for (const tool of [{ laser: ray }, { seeker: ray }, { stick: true as const }]) {
+  for (const tool of [{ laser: ray }, { seeker: ray }]) {
     aim('gunner', { ...tool, command: { yaw: 0.4, pitch: 0.1 } });
     step();
     assert.equal(craft().laser, undefined);
@@ -57,8 +57,10 @@ test('a new gunner has only the turret, whatever their pilot owns', () => {
   }
   act('gunner', 'laser');
   act('gunner', 'seeker');
+  act('gunner', 'glide');
   step();
   assert.equal(room.snapshot().strike!.missiles?.length ?? 0, 0);
+  assert.equal(room.snapshot().strike!.glides, undefined);
   aim('gunner', { command: { yaw: 0.4, pitch: 0.1 } });
   assert.notDeepEqual(craft().aim, before, 'the turret still aims');
 });
@@ -113,6 +115,6 @@ test('the gunner\'s seat, help and weapons line offer only the tools they own', 
   const bare = seat();
   assert.doesNotMatch(controlGuide(bare.capabilities, bare.flight, snapshot.strike), /designator|Seeker|Glide|G cycles/);
   assert.ok(!crewHelp(bare.capabilities, bare.flight).some((line) => /clip/.test(line)));
-  assert.doesNotMatch(gunnerLesson(1, bare.capabilities).desktop, /G cycles/);
-  assert.match(gunnerLesson(1, seat('glide').capabilities).desktop, /G cycles/);
+  assert.doesNotMatch(gunnerLesson(1, bare.capabilities).desktop, /Glide/);
+  assert.match(gunnerLesson(1, seat('glide').capabilities).desktop, /G selects the Glide bomb/);
 });

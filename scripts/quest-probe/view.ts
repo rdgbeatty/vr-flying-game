@@ -78,8 +78,8 @@ export function flightView(world: World, game: Game, order: string[]) {
     } else if (route === 'water') root.position.set(0, 140, 7400 - t*50);
     else root.position.set(-750, route === 'high' ? 1100 : 138, 3200 - t*50);
   };
-  rig.updateXR = (input, dt, active, mount, glide) => {
-    place(input, dt, active, mount, glide);
+  rig.updateXR = (input, dt, active, mount) => {
+    place(input, dt, active, mount);
     if (!turn && !scan) return;
     const t = (performance.now() - start) / 1000;
     // Smooth out-and-back, or a continuous search to both sides. Rotate the

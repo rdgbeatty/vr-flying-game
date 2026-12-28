@@ -109,11 +109,6 @@ export class FlightAudio {
     if (!snapshot.strike?.complete) this.warnings(flight, definition.health, seat, before, now);
     const gunner = capabilities.gunner && !ridingGlide;
     const wasGunner = same && before.capabilities.gunner;
-    const lock = flight.crew?.designation;
-    if (gunner && lock !== (wasGunner ? prior.crew?.designation : null)) {
-      if (lock) this.confirm(1.35);
-      else this.mix.play('radio', 0.35, 0.74);
-    }
     const seeker = gunner ? flight.seeker : undefined;
     if (!wasGunner || seeker?.target !== prior.seeker?.target) this.trackingSince = now;
     const progress = clamp((now - this.trackingSince) * SIM_HZ / (1000 * seekerFlight.lockTicks), 0, 1);

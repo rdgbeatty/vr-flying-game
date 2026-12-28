@@ -55,7 +55,7 @@ export const items = {
   pipper: { name: 'Lead pipper', kind: 'upgrade', seat: 'gunner', cost: 100, line: 'A pip shows where to aim at a moving target · every turret' },
   stabiliser: { name: 'Turret stabiliser', kind: 'upgrade', seat: 'gunner', cost: 200, line: 'Guns stay on their point while the pilot turns · every turret' },
   'laser-range': { name: 'Laser range', kind: 'upgrade', seat: 'gunner', cost: 150, line: 'Laser missiles reach 1,200 m, past the AA · needs the designator' },
-  'glide-range': { name: 'Long-range glide bomb', kind: 'upgrade', seat: 'gunner', cost: 200, line: 'Lock at 960 m and glide 1,800 m · needs the Glide stick' },
+  'glide-range': { name: 'Long-range glide bomb', kind: 'upgrade', seat: 'gunner', cost: 200, line: 'Glide bombs fly 1,800 m instead of 1,200 m · needs the Glide stick' },
 } as const satisfies Record<string, ItemDefinition>;
 
 export type Item = keyof typeof items;

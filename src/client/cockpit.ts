@@ -8,7 +8,7 @@ import { dialPaper, printMaterial } from '../look/print-material.ts';
 import { trims } from '../look/trims.ts';
 import { closedPanel, openPanel, switchPanel } from '../scene-assets/cockpit.scene-asset.ts';
 import { gloveGeometry, pointGlove } from '../scene-assets/gloves.ts';
-import { showTrigger } from './fire-trigger.ts';
+import { showThumbButton, showTrigger } from './fire-trigger.ts';
 import { dress } from './dress.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { clamp } from '../shared/flight-math.ts';
@@ -141,6 +141,10 @@ function makersPlate(archetype: Archetype, open: boolean) {
   return plate;
 }
 
+/** A hand on a level bar closes over it; any other grip is upright. In the bomb the goggles' handle is a bar. */
+const overBar = (held: string | null, bomb: CockpitInput['bomb']) => Number(held === 'Throttle' || held === 'Scope Handle' ||
+  held === 'Lid Handle' || held === 'Optical Link' && Boolean(bomb?.link.on));
+
 const leverHeight = 0.16;
 
 function leverControl(parent: Group, name: string, location: Vector3, color: PaintMaterial, crossbar = false) {
@@ -206,6 +210,7 @@ export class CockpitView {
   private readonly rightGrip;
   private readonly leftTrigger;
   private readonly rightTrigger;
+  private readonly thumbButtons: readonly Mesh[];
   private pressed?: { action: CockpitAction; until: number };
   /** The instrument panel in each aircraft's trim, built when it is first flown, and the maker's plate on it. */
   private readonly shells = new Map<Archetype, Mesh>();
@@ -239,6 +244,7 @@ export class CockpitView {
     this.leftGrip.material = this.rightGrip.material = rubber;
     this.leftTrigger = yoke.getObjectByName('Nose left trigger') as Mesh;
     this.rightTrigger = yoke.getObjectByName('Nose right trigger') as Mesh;
+    this.thumbButtons = ['left', 'right'].map((side) => yoke.getObjectByName(`Nose ${side} button`) as Mesh);
     yoke.add(dress(yoke, trims.bulwark));
     for (const [turret, trim] of [[this.turrets['powered-nose'], trims.bulwark], [this.turrets['ball-turret'], trims.bomber]] as const) {
       // The guns and the lower cage move, so they are dressed apart from the rest.
@@ -338,10 +344,7 @@ export class CockpitView {
       left.hover === 'Throttle' || right.hover === 'Throttle' ? highlight : lever;
     this.aiming.handle.material = left.held === 'Aim Grip' || right.held === 'Aim Grip' ? active :
       left.hover === 'Aim Grip' || right.hover === 'Aim Grip' ? highlight : lever;
-    this.left.visible = immersive && left.tracked;
-    this.right.visible = immersive && right.tracked;
-    this.left.position.copy(left.pose);
-    this.right.position.copy(right.pose);
+    this.placeGloves(input, immersive);
     if (this.yoke.visible) {
       // The column bends toward the push and lifts for elevation, so each grip follows its hand.
       const { yaw, pitch } = input.yoke;
@@ -349,10 +352,10 @@ export class CockpitView {
       this.yoke.rotation.set(pitch * 0.15, 0, -yaw * 0.32);
       this.leftGrip.material = left.held === 'Aim Grip' ? active : left.hover === 'Aim Grip' ? highlight : rubber;
       this.rightGrip.material = right.held === 'Aim Grip' ? active : right.hover === 'Aim Grip' ? highlight : rubber;
-      // Lit while the Seeker is ready to go: the guns' own trigger needs no lamp.
-      const launch = Boolean(input.lid?.ready);
-      showTrigger(this.leftTrigger, -1, left.held === 'Aim Grip' && left.trigger, launch);
-      showTrigger(this.rightTrigger, 1, right.held === 'Aim Grip' && right.trigger, launch);
+      showTrigger(this.leftTrigger, -1, left.held === 'Aim Grip' && left.trigger, false);
+      showTrigger(this.rightTrigger, 1, right.held === 'Aim Grip' && right.trigger, false);
+      // Lit while the Seeker is ready to go.
+      for (const button of this.thumbButtons) showThumbButton(button, Boolean(input.lid?.ready));
       this.yoke.updateMatrix();
       if (left.held === 'Aim Grip') this.left.position.copy(this.leftGrip.position).applyMatrix4(this.yoke.matrix);
       if (right.held === 'Aim Grip') this.right.position.copy(this.rightGrip.position).applyMatrix4(this.yoke.matrix);
@@ -368,23 +371,33 @@ export class CockpitView {
       if (left.held === 'Lid Handle') this.left.position.copy(input.lid.handle);
       if (right.held === 'Lid Handle') this.right.position.copy(input.lid.handle);
     }
-    if (input.bomb) {
-      const { handle, grip } = input.bomb;
-      if (left.held === 'Arm Lever') this.left.position.copy(handle);
-      else if (left.held === 'Glide Stick') this.left.position.copy(grip);
-      if (right.held === 'Arm Lever') this.right.position.copy(handle);
-      else if (right.held === 'Glide Stick') this.right.position.copy(grip);
-    }
-    // A hand on a level bar closes over it; any other grip is upright.
-    const overBar = (held: string | null) => Number(held === 'Throttle' || held === 'Scope Handle' || held === 'Lid Handle' || held === 'Arm Lever');
-    this.left.geometry = this.gloveShapes.left[overBar(left.held)];
-    this.right.geometry = this.gloveShapes.right[overBar(right.held)];
-    pointGlove(this.left, -1);
-    pointGlove(this.right, 1);
+    this.turnGloves(input);
     this.lineUpHovered = this.lineUpOffered && (left.hover === 'line-up' || right.hover === 'line-up');
     if (pilot) this.instruments.update(flight, attitude, altitude, input.flight.throttle, pilot, settings.largeHud, now,
       field === enemyFieldApproach ? field : '');
     this.alert.update(pilot ? hudAlert(flight, field) : '');
+  }
+
+  /** Shows the player's gloves where their hands are, on the bomb's stick or key if they hold it. */
+  private placeGloves({ hands: { left, right }, bomb }: CockpitInput, immersive: boolean, parent: Object3D = this.root) {
+    for (const [glove, hand] of [[this.left, left], [this.right, right]] as const) {
+      if (glove.parent !== parent) parent.add(glove);
+      glove.visible = immersive && hand.tracked;
+      glove.position.copy(bomb && hand.held === 'Glide Stick' ? bomb.grip : bomb && hand.held === 'Arm Key' ? bomb.handle : hand.pose);
+    }
+  }
+
+  private turnGloves({ hands, bomb }: CockpitInput) {
+    this.left.geometry = this.gloveShapes.left[overBar(hands.left.held, bomb)];
+    this.right.geometry = this.gloveShapes.right[overBar(hands.right.held, bomb)];
+    pointGlove(this.left, -1);
+    pointGlove(this.right, 1);
+  }
+
+  /** Shows the gloves in the bomb's cockpit, `place`, instead of the seat. */
+  lendGloves(input: CockpitInput, place: Object3D) {
+    this.placeGloves(input, true, place);
+    this.turnGloves(input);
   }
 
   /** Puts the instrument panel, controls and dials in an aircraft's trim. */

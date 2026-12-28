@@ -43,7 +43,6 @@ export class TheaterView {
   private readonly slots;
   private readonly live = new Color(0xffffff);
   private readonly wreck = new Color(0x45403c);
-  private readonly locked = new Color(0x71ffff);
 
   constructor(data: TheaterData, prototypes: Record<UnitModel, Group>) {
     this.root.name = 'Theater units';
@@ -73,7 +72,7 @@ export class TheaterView {
     this.root.removeFromParent();
   }
 
-  receive(snapshot: StrikeSnapshot, fresh: boolean, designation?: string | null) {
+  receive(snapshot: StrikeSnapshot, fresh: boolean) {
     for (const batch of this.batches) batch.count = 0;
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i];
@@ -87,7 +86,7 @@ export class TheaterView {
       const dx = slot.to.x - slot.from.x, dz = slot.to.z - slot.from.z;
       if (dx * dx + dz * dz > 0.0001) slot.yaw = Math.atan2(-dx, -dz);
       else if (fresh || !visible) slot.yaw = 0;
-      slot.batch.setColorAt(slot.index, !target.health ? this.wreck : designation === target.id ? this.locked : this.live);
+      slot.batch.setColorAt(slot.index, target.health ? this.live : this.wreck);
     }
     for (const batch of this.batches) {
       if (batch.instanceColor) batch.instanceColor.needsUpdate = true;

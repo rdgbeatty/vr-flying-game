@@ -20,11 +20,11 @@ function headset() {
     }),
   };
   const session = { visibilityState: 'visible' as XRVisibilityState };
-  const player = new Object3D();
+  const player = Object.assign(new Object3D(), { head: new Object3D() });
   const world = { player, xrFrame: frame, xrReferenceSpace: reference, session } as unknown as World;
   const settings = { value: { seatHeight: 0 } } as Store<CockpitSettings>;
   const rig = new PlayerRig(world, {} as HTMLElement, settings);
-  const input = { resetTransient() {} } as unknown as CockpitInput;
+  const input = { resetTransient() {}, eye: new Vector3() } as unknown as CockpitInput;
   rig.seatInLobby();
   return {
     rig, head, session, player,

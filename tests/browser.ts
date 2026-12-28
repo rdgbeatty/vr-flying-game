@@ -396,14 +396,11 @@ async function missionScenarios() {
     const scale = height / (2 * Math.tan(radians(38)) * -back);
     await b.mouse.move(width / 2 + right * scale, height / 2 - up * scale);
   };
-  // Several markers are within the release cone of one another on the approach.
-  const clearGunnerLock = async () => {
+  // Several markers are within the Seeker's release cone of one another on the approach.
+  const lookAway = async () => {
     const { width, height } = b.viewportSize()!;
     await b.mouse.move(width / 2, height * 0.12);
-    await until('The gunner should point above the range and release any held lock', () => {
-      const state = craft(bTrace, 'blue');
-      return state && state.aim.pitch > 0.25 && state.crew?.designation === null;
-    });
+    await until('The gunner should point above the range', () => (craft(bTrace, 'blue')?.aim.pitch ?? 0) > 0.25);
   };
   /**
    * The Seeker (ADR 63): J takes it from its clip or opens the Bulwark's lid, the gunner holds it on a target's body, 2 m above the ground,
@@ -415,11 +412,6 @@ async function missionScenarios() {
     await until(`Both stations should see the Seeker lock on ${id}`, () =>
       craft(aTrace, 'blue')?.seeker?.locked && craft(bTrace, 'blue')?.seeker?.target === id && craft(bTrace, 'blue')?.seeker?.locked);
     await b.locator('#weapon-status').filter({ hasText: /Seeker \d locked/ }).waitFor();
-  };
-  const lockGunnerTarget = async ({ id, position }: { id: string; position: Vec3 }, height: number) => {
-    await pointGunner(position, height);
-    await until(`Both stations should see the automatic lock on ${id}`, () =>
-      craft(aTrace, 'blue')?.crew?.designation === id && craft(bTrace, 'blue')?.crew?.designation === id);
   };
   const flyGlide = async ({ id, position }: { id: string; position: Vec3 }) => {
     const launch = await until('The pilot should see the flown Glide', () => aTrace.latest()?.strike?.glides?.[0]);
@@ -438,10 +430,10 @@ async function missionScenarios() {
       const dx = position[0] - glide.position[0], dz = position[2] - glide.position[2];
       const yawError = wrapAngle(Math.atan2(dx, -dz) - glide.yaw);
       const pitchError = Math.atan2(1 - glide.position[1], Math.hypot(dx, dz)) - glide.pitch;
-      // The lock is on a raised marker. Use the mouse flight controls to dive toward the robot itself.
+      // The gunner launched at the marker above the robot. Use the mouse flight controls to dive toward the robot itself.
       await b.mouse.move(width * (0.5 + 0.45 * clamp(yawError * 6)), height * (0.5 - 0.45 * clamp(pitchError * 6)));
-      const command = bTrace.lastAim();
-      commandSent ||= command?.glide === launch.id && Math.abs(command.command.pitch) > 0.05;
+      const command = bTrace.lastAim()?.glide;
+      commandSent ||= command?.id === launch.id && Math.abs(command.pitch) > 0.05;
       steered ||= glide.turnRate > 0 && Math.abs(glide.pitch - launch.pitch) > radians(1);
       await delay(30);
     }
@@ -467,7 +459,7 @@ async function missionScenarios() {
     bTrace.latest()?.strike?.run === 1 && craft(bTrace, 'blue')?.crew?.ammo.turret === 90);
 
   // The Seeker flies on by itself while the pilot rolls away.
-  await clearGunnerLock();
+  await lookAway();
   await seekTarget(strikeTargets[1], 'crew');
   await a.keyboard.down('d');
   await b.keyboard.press('Space');
@@ -481,13 +473,11 @@ async function missionScenarios() {
     await a.keyboard.press('r');
     await until('Both clients should see the shared reset', () =>
       craft(aTrace, 'blue')?.generation === generation + 1 && craft(bTrace, 'blue')?.generation === generation + 1);
-    await clearGunnerLock();
     await b.keyboard.press('g');
     await until('Both stations should see the glide bomb selected', () =>
       craft(aTrace, 'blue')?.crew?.weapon === 'glide' && craft(bTrace, 'blue')?.crew?.weapon === 'glide');
-    await b.locator('#weapon-status').filter({ hasText: 'No lock' }).waitFor();
-    await lockGunnerTarget(strikeTargets[index], targetMarkerHeight);
-    await b.locator('#weapon-status').filter({ hasText: new RegExp('Lock ' + strikeTargets[index].id, 'i') }).waitFor();
+    await pointGunner(strikeTargets[index].position, targetMarkerHeight);
+    await b.locator('#weapon-status').filter({ hasText: /Glide bomb \d · Ready/ }).waitFor();
     await b.keyboard.press('Space');
     await flyGlide(strikeTargets[index]);
   }
@@ -510,7 +500,7 @@ async function missionScenarios() {
   await a.getByText('Bulwark · Gunner', { exact: true }).waitFor();
   await b.getByText('Bulwark · Pilot', { exact: true }).waitFor();
   assert.equal(bTrace.latest()?.aircraft.length, 1);
-  console.log('Crew: concurrent pilot and turret fire, heading hold override, shared auto-lock, Seeker and glide hits, completion and seat swap');
+  console.log('Crew: concurrent pilot and turret fire, heading hold override, Seeker lock, Seeker and glide hits, completion and seat swap');
   await leave(a);
   await leave(b);
   await create('fortress', 'escort');
@@ -698,7 +688,7 @@ async function missionScenarios() {
     craft(aTrace, 'blue')?.generation === 1 && craft(bTrace, 'blue')?.generation === 1);
   await a.keyboard.press('h');
   await until('Hover Hold should recapture the approach', () => craft(bTrace, 'blue')?.rotaryHold === 'hover');
-  await clearGunnerLock();
+  await lookAway();
   await seekTarget(rotorTargets[1], 'rotor-strike');
   await a.keyboard.down('Space');
   await b.keyboard.press('Space');

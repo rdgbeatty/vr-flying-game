@@ -21,7 +21,7 @@ import { PaintMaterial } from '../look/paint-material.ts';
 import { PuffMaterial } from '../look/puff-material.ts';
 import { lathe } from '../scene-assets/airframe.ts';
 import { joinGeometry } from '../scene-assets/cabin.ts';
-import { lockBoxTexture, lockCyan } from './lock-box.ts';
+import { lockBoxTexture } from './lock-box.ts';
 
 const forward = new Vector3(0, 0, -1);
 const missileBody = new CylinderGeometry(0.28, 0.28, 3.6, 8).rotateX(Math.PI / 2);
@@ -189,7 +189,6 @@ export class StrikeView {
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
     this.dropCue.visible = false;
-    const lockMaterial = new SpriteMaterial({ map: lockBoxTexture(), color: lockCyan, toneMapped: false });
     // The Seeker's box frames the target's body: amber while it growls, green once locked. The server only locks a
     // target in clear sight, so skipping the depth test just keeps the target's own hull and the canopy frame off it.
     const seekerMaterial = (color: number) => new SpriteMaterial({ map: lockBoxTexture(), color, toneMapped: false,
@@ -202,10 +201,6 @@ export class StrikeView {
       const diamond = marker(4.2, 4.2, cueGold, Math.PI / 4);
       // Raise the markers into the windscreen during the default approach.
       diamond.name = 'Objective diamond';
-      const lockBox = new Sprite(lockMaterial);
-      lockBox.name = 'Target lock box';
-      lockBox.scale.set(13, 13, 1);
-      lockBox.visible = false;
       const seekerBox = new Sprite(this.seekerTone);
       seekerBox.name = 'Seeker lock box';
       seekerBox.scale.set(8, 8, 1);
@@ -230,9 +225,9 @@ export class StrikeView {
       const shield = armored.getObjectByName('Armor indicator')!;
       const shell = bunker.getObjectByName('Armor indicator')!;
       drone.visible = false;
-      root.add(model, drone, armored, bunker, diamond, lockBox, seekerBox, track, health, stem, wreck);
+      root.add(model, drone, armored, bunker, diamond, seekerBox, track, health, stem, wreck);
       this.root.add(root);
-      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, lockBox, seekerBox, track, health, stem,
+      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, seekerBox, track, health, stem,
         from: new Vector3(), to: new Vector3() };
     });
     for (const bomb of this.bombs) {
@@ -268,7 +263,7 @@ export class StrikeView {
   }
 
   receive(snapshot: StrikeSnapshot | undefined, tick: number, now: number, flight?: AircraftSnapshot, observer = false,
-    designation?: string | null, glide = false, waypoint?: MapWaypoint) {
+    glide = false, waypoint?: MapWaypoint) {
     this.root.visible = Boolean(snapshot);
     this.dropCue.visible = false;
     this.dropReady = false;
@@ -299,7 +294,7 @@ export class StrikeView {
       this.theater = definition.theater ? new TheaterView(definition.theater, this.prototypes) : undefined;
       if (this.theater) this.root.add(this.theater.root);
     }
-    this.theater?.receive(snapshot, fresh, designation);
+    this.theater?.receive(snapshot, fresh);
     this.placeWaypoint(waypoint, terrain);
     this.defenseCue.receive(snapshot, fresh, flight, observer);
     this.convoy.receive(snapshot, fresh, this.convoyIndex);
@@ -322,7 +317,7 @@ export class StrikeView {
       if (!info.position && !air) target.to.y = terrain.heightAt(target.to.x, target.to.z);
       target.from.copy(fresh || newlyVisible ? target.to : target.root.position);
       target.root.position.copy(target.from);
-      target.diamond.position.y = target.lockBox.position.y = markerHeight;
+      target.diamond.position.y = markerHeight;
       target.track.position.y = target.health.position.y = glide ? markerHeight + 7 : markerHeight - 3.5;
       target.stem.position.y = (markerHeight + 1) / 2;
       target.stem.scale.y = (markerHeight - 9) / 38;
@@ -340,12 +335,11 @@ export class StrikeView {
       }
       target.health.scale.x = 7.4 * (hp / spec.health);
       target.health.material.color.setHex(intact ? (spec.kind === 'armored' ? cyan : cueReady) : cueGold);
-      target.lockBox.visible = hp > 0 && designation === info.id;
       // The Seeker locks the body: 2 m up on a ground target, as the server aims.
       target.seekerBox.visible = hp > 0 && flight?.seeker?.target === info.id;
       target.seekerBox.material = flight?.seeker?.locked ? this.seekerLocked : this.seekerTone;
       target.seekerBox.position.y = air ? 0 : 2;
-      target.diamond.visible = hp > 0 && !target.lockBox.visible;
+      target.diamond.visible = hp > 0;
       target.diamond.material.color.setHex(spec.kind === 'armored' && intact ? cyan : cueGold);
       target.diamond.material.rotation = spec.kind ? 0 : Math.PI / 4;
       target.diamond.scale.x = spec.kind === 'bunker' ? 7.14 : 4.2;

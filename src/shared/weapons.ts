@@ -85,20 +85,13 @@ export const gunRange = { pilot: 360, observer: 480 } as const;
 /** Tracers light this far downrange, or sooner on a shorter shot, so they never start on the barrel. */
 export const tracerStart = 0.30;
 export const bombRadius = 29;
-export const glideFlight = {
-  speed: 60, turnRate: radians(25), minPitch: radians(-65), radius: bombRadius,
-};
-const glideSlope = Math.tan(-glideFlight.minPitch);
 /**
- * Whether a glide bomb launched `height` metres above a target and `distance` metres from it across the ground can
- * strike it. The bomb cannot climb, dives no steeper than `minPitch` and flies `reach` metres before it is lost.
- * Its blast reaches `radius`, so a dive that lands that far past the target, or a flight that ends that far short of it,
- * still counts. The gunner's glide cue shows this for the locked target (ADR 63).
+ * The gunner's glide bomb needs no lock: it leaves from its rack under the nose, `launch` in the aircraft's frame, along the
+ * guns' line, and the gunner flies it ([ADR 85](../../docs/adr/85-gunner-stations.md)).
  */
-export function glideReach(height: number, distance: number, reach = standardReach.glide) {
-  const { radius } = glideFlight;
-  return height >= 0 && height <= (distance + radius) * glideSlope && Math.hypot(height, distance) <= reach + radius;
-}
+export const glideFlight = {
+  speed: 60, turnRate: radians(25), minPitch: radians(-65), radius: bombRadius, launch: [0, -1.05, -2.35] as Vec3,
+};
 /**
  * The laser missile flies to the designator's dot ([ADR 63](../../docs/adr/63-gunner-tools.md)). The designator
  * measures range out to `designatorRange`, so the gunner reads distance beyond the missile's reach
@@ -116,13 +109,11 @@ export const laserFlight = {
 export interface GunnerReach {
   /** The farthest dot a laser missile launches at. */
   readonly laser: number;
-  /** The farthest target the turret sight locks for a glide bomb. */
-  readonly lock: number;
   /** How far a glide bomb flies before it is lost. */
   readonly glide: number;
 }
-export const standardReach: GunnerReach = { laser: 600, lock: 480, glide: 1200 };
-export const extendedReach: GunnerReach = { laser: 1200, lock: 960, glide: 1800 };
+export const standardReach: GunnerReach = { laser: 600, glide: 1200 };
+export const extendedReach: GunnerReach = { laser: 1200, glide: 1800 };
 const reaches: readonly GunnerReach[] = [standardReach, { ...standardReach, laser: extendedReach.laser },
   { ...extendedReach, laser: standardReach.laser }, extendedReach];
 /** The reach of a gunner with either upgrade, both or neither. */
@@ -136,12 +127,14 @@ export const gunnerReach = (longLaser: boolean, longGlide: boolean) => reaches[N
 export const rocketFlight = { reach: 600, speed: 240, radius: 6, spread: 1.55, pair: 2 };
 
 /**
- * The Seeker's fire-and-forget missile ([ADR 63](../../docs/adr/63-gunner-tools.md)). Held on a target within the
- * auto-lock's cone and reach for `lockTicks`, the tube locks; the missile then flies to the locked target on its
- * own, launching from below the fuselage, and is lost after `seconds`. Its blast catches targets
+ * The Seeker's fire-and-forget missile ([ADR 63](../../docs/adr/63-gunner-tools.md)). Held for `lockTicks` on a target or
+ * the marker over it, within `lock` metres, it locks; the missile then flies to the locked target on its
+ * own, launching from below the fuselage, and is lost after `seconds`. A target it could be on but for the distance reads
+ * as too far, out to `sees` metres. Its blast catches targets
  * within `radius`. Armor and bunkers take `soft` of its damage, so they stay the laser missile's and glide bomb's job.
  */
 export const seekerFlight = {
+  lock: 650, sees: 1600,
   speed: 170, turnRate: radians(120), seconds: 5, radius: 6, lockTicks: 30, soft: 0.25,
   launch: [0, -1.05, -1.2] as Vec3,
 };
@@ -171,8 +164,8 @@ export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): Pilo
 }
 
 // Gunner stations carry up to four weapon slots and cycle through them in mount order on desktop. Handheld tools are
-// picked up rather than cycled (ADR 63): the laser designator and the Seeker are live while the gunner holds them, and
-// in VR the glide bomb is selected while its console's lever is at ARM (ADR 85).
+// picked up rather than cycled (ADR 63): the laser designator and the Seeker are live while the gunner holds them. In VR
+// the glide bomb has a console of its own and the turret stays selected (ADR 85).
 
 export const crewWeapons = ['turret', 'glide', 'burst', 'laser', 'seeker'] as const;
 export type CrewWeapon = typeof crewWeapons[number];
@@ -204,12 +197,14 @@ export function crewMounts(slots: { turret: WeaponId } & Partial<Record<Exclude<
   return mounts as unknown as CrewMounts;
 }
 
-/** `laser` launches a laser missile at the held designator's dot, and `seeker` a Seeker at its locked target. */
-export const crewActions = ['cycle', 'launch', 'hold', 'laser', 'seeker'] as const;
+/**
+ * `laser` launches a laser missile at the held designator's dot, and `seeker` a Seeker at its locked target. `glide`
+ * launches a glide bomb whatever is selected, as its console does, so the guns stay on the yoke.
+ */
+export const crewActions = ['cycle', 'launch', 'hold', 'laser', 'seeker', 'glide'] as const;
 export type CrewAction = typeof crewActions[number];
 
 export interface CrewReadout {
-  designation: string | null;
   weapon: CrewWeapon;
   ammo: Record<CrewWeapon, number>;
   readyAt: Record<CrewWeapon, number>;

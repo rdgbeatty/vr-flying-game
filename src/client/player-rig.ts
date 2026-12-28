@@ -122,7 +122,7 @@ export class PlayerRig {
     this.world.camera.lookAt(0, 16, -130);
   }
 
-  updateXR(input: CockpitInput, dt: number, active: boolean, mount: AimMount, ridingGlide = false) {
+  updateXR(input: CockpitInput, dt: number, active: boolean, mount: AimMount) {
     const frame = this.world.xrFrame;
     const reference = this.world.xrReferenceSpace;
     if (reference !== this.watchedSpace) {
@@ -146,11 +146,10 @@ export class PlayerRig {
         this.recenterPending = false;
       }
     }
-    // The controls stay where they are in the seat while the view rides a bomb, which has no seat height.
     this.seatOffset.copy(this.recenterOffset);
     this.seatOffset.y += this.settings.value.seatHeight;
-    this.temp.copy(ridingGlide ? this.recenterOffset : this.seatOffset);
-    this.world.player.position.copy(this.temp).applyQuaternion(this.orientation).add(this.position);
+    input.eye.copy(this.world.player.head.position).applyQuaternion(this.rigYaw).add(this.seatOffset);
+    this.world.player.position.copy(this.seatOffset).applyQuaternion(this.orientation).add(this.position);
     this.world.player.quaternion.copy(this.orientation).multiply(this.rigYaw);
     if (active && frame && reference && !this.recenterPending) {
       input.xr(this.world, frame, reference, this.seatOffset, this.rigYaw, dt, mount);

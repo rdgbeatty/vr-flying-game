@@ -13,10 +13,10 @@ export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gun
 /** The keys on the laser scope's shoulders ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
 export type ZoomKeyAction = 'zoom-in' | 'zoom-out';
 /**
- * The glide bomb console's switch, and the trigger pulls it answers for: the yoke's while the bomb is armed, and its own
- * stick's while it is safe.
+ * What the glide bomb console says besides a launch: a try to launch with the key at OFF, and the goggles going on, coming off
+ * and staying dark.
  */
-export type GlideConsoleAction = 'ride-view' | 'guns-off' | 'bomb-safe';
+export type GlideConsoleAction = 'glide' | 'bomb-off' | 'link-on' | 'link-off' | 'link-dark';
 export type CockpitAction = SwitchAction | ZoomKeyAction | GlideConsoleAction | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'detonate' | 'map';
 
 /** The read-only seat state shared by input, the cockpit and the flight panel. */

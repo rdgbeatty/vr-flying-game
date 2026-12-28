@@ -100,7 +100,6 @@ export class StrikePanel {
     mesh.rotation.y = place.turn;
     mesh.scale.setScalar(place.scale);
     const health = aircraftStatus(flight, direction).toUpperCase();
-    const locked = flight.crew?.designation;
     const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
     const top = takeControls ? 'TAKE CONTROLS' : hit && !strike?.complete && !lost ? 'HIT CONFIRMED' :
       strike && targetsLeft !== undefined && !debrief ? `TARGETS LEFT ${targetsLeft}   ·   ${strike.score} PTS` :
@@ -109,7 +108,7 @@ export class StrikePanel {
       flight.crew ? crewArsenal(flight, seat, tick, pilotPresent,
         strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
       strike ? `${pilotGunLabel(flight).toUpperCase()} ${flight.weapons?.gun ?? '∞'}` : 'STRAIGHT & LEVEL';
-    const lit = Boolean(strike?.complete || lost || hit || locked);
+    const lit = Boolean(strike?.complete || lost || hit);
     if (top === this.first && bottom === this.second && health === this.health && lit === this.lit) return;
     this.first = top;
     this.second = bottom;

@@ -12,10 +12,12 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 41;
+export const PROTOCOL_VERSION = 42;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
+/** Steers the gunner's glide bomb `id`, or sets it off where it is. */
+export interface GlideSteering extends AimCommand { id: number; detonate?: true }
 
 /** Briefing chooses the plan, flying runs the mission, and debrief shows the result until the host retries or re-briefs. */
 export type RoomPhase = 'briefing' | 'flying' | 'debrief';
@@ -123,13 +125,12 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
    * A VR player's `pose` is their tracked head and hands, for the crewmate's figure of them. `view` is the server tick,
    * possibly fractional, of the aircraft pose the client was showing, so guns fire along the line the player saw.
    * `laser` is the beam of the designator a gunner holds, and `seeker` the pointing ray of their Seeker
-   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). `stick` says a VR gunner has the glide bomb
-   * armed at its console, which selects it until they make it safe ([ADR 85](../../docs/adr/85-gunner-stations.md)). A gunner
-   * has one of them out at a time.
+   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). A gunner has one of them out at a time. `glide` steers their bomb while
+   * `command` still aims the guns ([ADR 85](../../docs/adr/85-gunner-stations.md)).
    */
   { type: 'flight'; seq: number; generation: number; command: FlightCommand; weapons?: WeaponCommand; pose?: CrewPose; view?: number } |
-  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: number; detonate?: true; pose?: CrewPose;
-    view?: number; laser?: LaserRay; seeker?: LaserRay; stick?: true } |
+  { type: 'aim'; seq: number; generation: number; command: AimCommand; fire?: boolean; glide?: GlideSteering; pose?: CrewPose;
+    view?: number; laser?: LaserRay; seeker?: LaserRay } |
   { type: 'crew'; seq: number; generation: number; action: CrewAction } |
   { type: 'drop'; seq: number; generation: number } |
   { type: 'restart'; seq: number; run: number } |
@@ -173,9 +174,10 @@ export interface AircraftSnapshot extends FlightPose {
   laser?: { ray: LaserRay; spot?: Vec3 };
   /**
    * The gunner's Seeker while held: its pointing ray, seat-local to the gunner's station, and the target it is
-   * held on. `locked` is set once it has been held there long enough to launch.
+   * held on. `locked` is set once it has been held there long enough to launch, and `far` while the only targets it
+   * points at are too far away to lock.
    */
-  seeker?: { ray: LaserRay; target?: string; locked?: true };
+  seeker?: { ray: LaserRay; target?: string; locked?: true; far?: true };
 }
 
 export interface SeatSnapshot {
@@ -323,6 +325,13 @@ function readHeadsetReport(value: unknown): HeadsetReport | null {
   return report;
 }
 
+function readGlideSteering(value: unknown): GlideSteering | null {
+  const data = record(value);
+  if (!data || !validSequence(data.id) || !finite(data.yaw) || !finite(data.pitch) ||
+    data.detonate !== undefined && data.detonate !== true) return null;
+  return { id: data.id, yaw: clamp(data.yaw), pitch: clamp(data.pitch), ...(data.detonate ? { detonate: true } : {}) };
+}
+
 export function readClientMessage(json: string): ClientMessage | null {
   let payload: unknown;
   try { payload = JSON.parse(json); } catch { return null; }
@@ -415,17 +424,15 @@ export function readClientMessage(json: string): ClientMessage | null {
         ...(data.view !== undefined ? { view: data.view } : {}) } as const;
       if (data.type === 'aim') {
         if (data.fire !== undefined && typeof data.fire !== 'boolean') return null;
-        if (data.glide !== undefined && !validSequence(data.glide)) return null;
-        if (data.detonate !== undefined && (data.detonate !== true || data.glide === undefined)) return null;
+        const glide = data.glide === undefined ? undefined : readGlideSteering(data.glide);
+        if (glide === null) return null;
         const laser = data.laser === undefined ? undefined : readLaserRay(data.laser);
         if (laser === null) return null;
         const seeker = data.seeker === undefined ? undefined : readLaserRay(data.seeker);
-        if (seeker === null || (data.stick !== undefined && data.stick !== true)) return null;
-        if (Number(Boolean(laser)) + Number(Boolean(seeker)) + Number(data.stick === true) > 1) return null;
+        if (seeker === null || laser && seeker) return null;
         return { ...header, type: data.type, command: motion, ...(data.fire === true ? { fire: true } : {}),
-          ...(data.glide !== undefined ? { glide: data.glide } : {}), ...(data.detonate === true ? { detonate: true } : {}),
-          ...(laser ? { laser: [...laser] as LaserRay } : {}), ...(seeker ? { seeker: [...seeker] as LaserRay } : {}),
-          ...(data.stick === true ? { stick: true } : {}) };
+          ...(glide ? { glide } : {}),
+          ...(laser ? { laser: [...laser] as LaserRay } : {}), ...(seeker ? { seeker: [...seeker] as LaserRay } : {}) };
       }
       if (!finite(command.roll) || !finite(command.throttle)) return null;
       if (command.flyByWire !== undefined && command.flyByWire !== true) return null;

@@ -10,7 +10,7 @@ import { mission, startingRounds, type MissionDefinition } from '../shared/missi
 import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import { aaTuning } from '../shared/missions/theater/damage.ts';
 import type { Unit } from '../shared/missions/theater/types.ts';
-import type { AimCommand } from '../shared/protocol.ts';
+import type { AimCommand, GlideSteering } from '../shared/protocol.ts';
 import { laserTerrainDistance, laserWorld, type LaserRay } from '../shared/laser.ts';
 import {
   airMarkerHeight, type GlidePose, type MissileFlight, type StrikeActivity, type StrikeEvent, type StrikeSnapshot, type WeaponReadout,
@@ -57,9 +57,9 @@ const glideSteeringTicks = 8;
 type Designator = { from: Vec3; direction: Vec3; spot: Vec3; distance: number; struck: boolean };
 /**
  * A held Seeker's ray in the world and the target it is held on, from `since`. It locks once held there for
- * `seekerFlight.lockTicks`.
+ * `seekerFlight.lockTicks`. `far` says the only targets it points at are too far to lock.
  */
-type Seeker = { from: Vec3; heading: Vec3; target?: Target; since: number; locked: boolean };
+type Seeker = { from: Vec3; heading: Vec3; target?: Target; far: boolean; since: number; locked: boolean };
 /** A missile in flight. A Seeker flies to `target` while it lives. */
 type Missile = MissileFlight & { damage: number; expires: number; target?: Target; stats?: RunShot };
 
@@ -77,7 +77,7 @@ export function loadWeapons(mounts: PilotMounts, activity: StrikeActivity): Weap
 
 export function loadCrew(mounts: CrewMounts): CrewReadout {
   return {
-    designation: null, weapon: 'turret',
+    weapon: 'turret',
     ammo: { turret: mounts.turret.ammo, glide: mounts.glide?.ammo ?? 0, burst: mounts.burst?.ammo ?? 0,
       laser: mounts.laser?.ammo ?? 0, seeker: mounts.seeker?.ammo ?? 0 },
     readyAt: { turret: 0, glide: 0, burst: 0, laser: 0, seeker: 0 },
@@ -331,27 +331,12 @@ export class StrikeRange {
     return this.ray;
   }
 
-  updateLock(aircraftId: string, pose: FlightPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts, crew: CrewReadout,
-    reach: GunnerReach = standardReach) {
-    const glide = this.glides.get(aircraftId);
-    crew.designation = !this.finished && mounts[crew.weapon]?.kind === 'guided'
-      ? this.lockTarget(glide?.ray ?? this.aimRay(pose, mount, aim),
-        crew.designation, true, Boolean(glide), reach.lock)?.definition.id ?? null : null;
-  }
-
   /** Moves to the next cycled weapon that the gunner `holds`. They always have the turret. */
   cycle(crew: CrewReadout, mounts: CrewMounts, holds: (weapon: CrewWeapon) => boolean = () => true) {
     const { order } = mounts;
     let next = order.indexOf(crew.weapon);
     do next = (next + 1) % order.length; while (!holds(order[next]) && order[next] !== 'turret');
-    this.select(crew, mounts, order[next]);
-  }
-
-  /** Selects one of the station's cycled weapons, as the glide bomb console's lever does (ADR 85). */
-  select(crew: CrewReadout, mounts: CrewMounts, weapon: CrewWeapon) {
-    if (!mounts.order.includes(weapon)) return;
-    crew.weapon = weapon;
-    if (mounts[weapon]?.kind !== 'guided') crew.designation = null;
+    crew.weapon = order[next];
   }
 
   /** Cancels the gunner's guided missiles in flight, as an aircraft reset or a gunner leaving does. Rockets fly on. */
@@ -427,8 +412,8 @@ export class StrikeRange {
 
   /**
    * The gunner's held Seeker, cast from the aircraft pose they saw, or `undefined` when nobody holds it. It holds on
-   * the target the auto-lock finds along its ray, aimed at the target itself rather than its marker, and locks once
-   * held there for `seekerFlight.lockTicks`. Moving to another target starts again ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   * the target `lockTarget` finds along its ray, and locks once held there for `seekerFlight.lockTicks`. Moving to another
+   * target starts again ([ADR 63](../../docs/adr/63-gunner-tools.md)).
    */
   seek(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined, tick: number) {
     if (!ray || this.finished) {
@@ -437,11 +422,11 @@ export class StrikeRange {
     }
     let seeker = this.seekers.get(aircraftId);
     if (!seeker) {
-      seeker = { from: [0, 0, 0], heading: [0, 0, 0], since: tick, locked: false };
+      seeker = { from: [0, 0, 0], heading: [0, 0, 0], far: false, since: tick, locked: false };
       this.seekers.set(aircraftId, seeker);
     }
     laserWorld(pose.position, pose.orientation, station, ray, seeker.from, seeker.heading);
-    const target = this.lockTarget(seeker, seeker.target?.definition.id ?? null, true, true);
+    const target = this.lockTarget(seeker);
     if (target !== seeker.target) {
       seeker.target = target;
       seeker.since = tick;
@@ -449,11 +434,12 @@ export class StrikeRange {
     seeker.locked = Boolean(target) && tick - seeker.since >= seekerFlight.lockTicks;
   }
 
-  /** The target the held Seeker is on, and whether it has locked. */
-  seekerLock(aircraftId: string): { target?: string; locked: boolean } | undefined {
+  /** The target the held Seeker is on, and whether it has locked, or that what it points at is too far. */
+  seekerLock(aircraftId: string): { target?: string; locked: boolean; far?: true } | undefined {
     const seeker = this.seekers.get(aircraftId);
     if (!seeker) return undefined;
-    return { ...(seeker.target ? { target: seeker.target.definition.id } : {}), locked: seeker.locked };
+    return { ...(seeker.target ? { target: seeker.target.definition.id } : {}), locked: seeker.locked,
+      ...(seeker.far ? { far: true as const } : {}) };
   }
 
   /**
@@ -479,12 +465,13 @@ export class StrikeRange {
 
   hasGlide(aircraftId: string) { return this.glides.has(aircraftId); }
 
-  steerGlide(aircraftId: string, id: number, steering: AimCommand, tick: number, detonate = false) {
+  /** Steers the bomb in flight, or sets it off. A command for one that has gone is ignored. */
+  steerGlide(aircraftId: string, { id, yaw, pitch, detonate }: GlideSteering, tick: number) {
     const glide = this.glides.get(aircraftId);
     if (!glide || glide.pose.id !== id) return;
     if (detonate) this.impactGlide(glide, glide.pose.position, tick);
     else {
-      glide.steering = steering;
+      glide.steering = { yaw, pitch };
       glide.steersUntil = tick + glideSteeringTicks;
     }
   }
@@ -494,13 +481,15 @@ export class StrikeRange {
     if (glide) glide.steersUntil = 0;
   }
 
+  /**
+   * Fires the selected weapon, or `weapon`: the turret while its trigger is `held`, and the others once a pull. One glide
+   * bomb flies at a time, and the guns work meanwhile.
+   */
   fireCrew(aircraftId: string, pose: ShotPose, mount: AimMount, aim: AimCommand, mounts: CrewMounts,
-    crew: CrewReadout, tick: number, held: boolean, reach: GunnerReach = standardReach) {
-    const weapon = crew.weapon;
-    if (this.finished || this.hasGlide(aircraftId) || held !== (weapon === 'turret') ||
-      crew.ammo[weapon] === 0 || crew.readyAt[weapon] > tick) return;
+    crew: CrewReadout, tick: number, held: boolean, reach: GunnerReach = standardReach, weapon = crew.weapon) {
     const config = mounts[weapon];
-    if (!config) return;
+    if (!config || this.finished || held !== (weapon === 'turret') || crew.ammo[weapon] === 0 || crew.readyAt[weapon] > tick ||
+      weapon === 'glide' && this.hasGlide(aircraftId)) return;
     if (weapon === 'turret' || weapon === 'burst') {
       // The guns stay quiet while the airframe is in the way, like a fire interrupter.
       if (fireBlocked(mount, aim.yaw, aim.pitch)) return;
@@ -508,16 +497,10 @@ export class StrikeRange {
       const muzzle = mountPosition(pose, muzzlePoint(mount, aim.yaw, aim.pitch, crew.ammo[weapon] % 2 ? -1 : 1));
       this.fireGun(aircraftId, muzzle, heading, pose, config.damage, tick, weapon === 'burst' ? 'burst' : 'gun', 'observer', config.id);
     } else {
-      const ray = this.aimRay(pose, mount, aim);
-      const target = crew.designation && this.lockTarget(ray, crew.designation, false, false, reach.lock);
-      if (!target) {
-        crew.designation = null;
-        return;
-      }
-      const from: Vec3 = [...ray.from];
+      const from = mountPosition(pose, glideFlight.launch);
       const id = this.event(tick, 'drop', aircraftId, from, undefined, 'observer');
       const stats = this.stats?.fire(aircraftId, 'observer', config.id, id, from, false);
-      const [x, y, z] = ray.heading;
+      const [x, y, z] = this.aimRay(pose, mount, aim).heading;
       const yaw = Math.atan2(x, -z);
       const pitch = clamp(Math.atan2(y, Math.hypot(x, z)), glideFlight.minPitch, 0);
       const position: Vec3 = [...from];
@@ -713,34 +696,51 @@ export class StrikeRange {
     if (missile.stats) this.stats?.impact(missile.stats, point);
   }
 
-  private lockTarget({ from, heading }: typeof this.ray, held: string | null, acquire: boolean, flying = false,
-    range = standardReach.lock) {
+  /**
+   * The live target a Seeker's ray is nearest, within its cone, its reach and a clear line. The one it is already on keeps
+   * it until it leaves a wider cone. The gunner may point at a target or at the marker over it, which on the Islands stands
+   * so high that from close by the two are farther apart than the cone. Says in `far` when only the distance is wrong.
+   */
+  private lockTarget(seeker: Seeker) {
+    const { from, heading, target: held } = seeker;
+    const { markerHeight } = this.definition;
     let best: Target | undefined;
     let bestAlignment = acquireLock;
-    const { markerHeight } = this.definition;
+    seeker.far = false;
     for (const target of this.targets) {
-      const retained = target.definition.id === held;
-      if ((!acquire && !retained) || !target.health || target.active === false) continue;
+      if (!target.health || target.active === false) continue;
       const [x, y, z] = target.position;
       const air = this.airTargets || target.definition.kind === 'air';
-      const aimHeight = y + (air ? 0 : 2);
-      const cueHeight = flying ? aimHeight : y + (air ? airMarkerHeight : markerHeight!);
-      const dx = x - from[0], dy = cueHeight - from[1], dz = z - from[2];
-      const along = dx * heading[0] + dy * heading[1] + dz * heading[2];
-      if (along < 10 || along > range) continue;
-      const alignment = along / Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (alignment < (retained ? releaseLock : acquireLock)) continue;
-      this.end[0] = x;
-      this.end[1] = aimHeight;
-      this.end[2] = z;
-      if (this.terrain.segmentBlocked(from, this.end)) continue;
-      if (retained) return target;
-      if (acquire && (!best || alignment > bestAlignment)) {
+      const { end } = this;
+      end[0] = x;
+      end[1] = y + (air ? 0 : 2);
+      end[2] = z;
+      const distance = Math.hypot(x - from[0], end[1] - from[1], z - from[2]);
+      if (distance < 10 || distance > seekerFlight.sees) continue;
+      const alignment = Math.max(this.alignment(from, heading, end[1], x, z),
+        this.alignment(from, heading, y + (air ? airMarkerHeight : markerHeight!), x, z));
+      if (alignment < (target === held ? releaseLock : acquireLock) || this.terrain.segmentBlocked(from, end)) continue;
+      if (distance > seekerFlight.lock) {
+        seeker.far = true;
+        continue;
+      }
+      if (target === held) {
+        best = target;
+        break;
+      }
+      if (!best || alignment > bestAlignment) {
         best = target;
         bestAlignment = alignment;
       }
     }
+    if (best) seeker.far = false;
     return best;
+  }
+
+  /** The cosine of the angle between `heading` and the way from `from` to a point at `x`, `height` and `z`. */
+  private alignment(from: Vec3, heading: Vec3, height: number, x: number, z: number) {
+    const dx = x - from[0], dy = height - from[1], dz = z - from[2];
+    return (dx * heading[0] + dy * heading[1] + dz * heading[2]) / Math.hypot(dx, dy, dz);
   }
 
   private event(tick: number, kind: StrikeEvent['kind'], aircraftId: string, position: Vec3, end?: Vec3, station?: 'observer', shot?: number,
