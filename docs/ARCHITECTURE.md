@@ -48,7 +48,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `picture-target.ts` | Textures the world is drawn into: the laser scope, the glide monitor and the lobby pictures. |
 | `audio/` | `flight-audio.ts` interprets flight state and strike events. `mixer.ts` loads the WAVs, smooths loop changes, pans nearby sources and dips the background under alerts ([ADR 86](adr/86-cockpit-audio.md)). |
 | `map-model.ts`, `map-display.ts` | The moving map ([ADR 38](adr/38-cockpit-map.md)): what each snapshot puts on it (pure), and the canvas drawn for the console screen and the desktop overlay. `MapContents.targetsLeft` feeds the cockpit's count. In VR the screen redraws only while in view and changed ([ADR 68](adr/68-pilot-seat-frame-time.md)). |
-| `mission-moments.ts` | Kill, site and completion moments between two snapshots (pure), and the head-fixed banner that shows them ([ADR 65](adr/65-mission-pacing.md)). |
+| `mission-moments.ts` | Kill, site and completion moments between two snapshots (pure), stage banners and asset alarms from the mission's data ([ADR 97](adr/97-fort-rounds.md)), and the head-fixed banner that shows them ([ADR 65](adr/65-mission-pacing.md)). |
 | `connection.ts` | WebSocket with ping, timeout and reconnect. After the page itself freezes, it allows two seconds to read waiting messages before it counts the server as silent. |
 
 Server messages arrive through `connection.ts` into `ClientSession.receive()`. The session updates its state and emits `changed`, `snapshot`, `joined`, `left`, `cleared` or `rejected`. `FlightGame` reacts, then `render()` refreshes the DOM views and marks the VR menu for redraw. Views call session methods or update a `Store`; they never change another view.

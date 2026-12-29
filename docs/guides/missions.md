@@ -51,7 +51,8 @@ The glare shield strip, the gunner's display and the turret sight count the targ
 | Search | Each cleared area |
 | Supply run | Each delivery |
 | Intercept | The end of each wave |
-| Close air support, Convoy escort | Every attacker destroyed |
+| Close air support | Each beaten wave |
+| Convoy escort | Every attacker destroyed |
 | Interdiction | The first column stopped |
 | Valley run | The Slot flown unseen, then the relay destroyed |
 
@@ -65,7 +66,7 @@ The glare shield strip, the gunner's display and the turret sight count the targ
 - **Theater strike.** Destroy the Gorge depot and the Table bunkers. The Millbridge yards are an optional bonus. The waypoints lead to the primary sites still standing.
 - **North Field raid.** Destroy the aircraft and fuel on North Field's apron. The Needles battery is an optional bonus. North Field is enemy ground: rearm at Gull Field or Ridge Strip.
 - **Valley run.** Fly the Slot canyon from its mouth to the relay at its north end, through each bend's checkpoint. Keep the caret on the rim band, right of the waypoint cue, out of the red: 3 s more than 15 m above the rim and the relay drives off. Destroy the relay, then land at Ridge Strip.
-- **Close air support.** Stop four waves attacking Fort Lowen along the Valley Road, the gully and the pass before they wear down the fort. The mission line shows the fort's health.
+- **Close air support.** Stop four waves on the road to Fort Lowen: down the Valley Road, down Hook Gully under an AA gun, over the Pass Road, then on two roads at once. A beaten wave repairs the fort. The next one waits until you are over the fort or take off again after landing, five minutes at most, so rearm between waves if you need to. An alarm sounds when trucks come within 500 m of the fort. [ADR 97](../adr/97-fort-rounds.md)
 - **Search.** Real vehicles hide among decoys that look the same. Fly within 600 m with a clear view to mark a real one, then destroy it. Clear Millbridge, then the Needles, then stop the last ones before they reach North Field.
 - **Hollow Coast convoy escort.** Follow the friendly convoy from Gull Field to Camp Ferris. Intercept each ambush on its approach, before it can fire on the trucks.
 - **Convoy interdiction.** Stop the lead three or any eight vehicles in each of two columns before they reach North Field. The first column carries heavier armor and the second leaves the Slot relay once the first is stopped. The covered bridge shelters passing trucks.

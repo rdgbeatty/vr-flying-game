@@ -34,6 +34,8 @@ export interface Asset {
   label: string;
   health: number;
   position: Vec3;
+  /** The crew is warned when an attacker comes within this many metres, and as its health falls. */
+  alarm?: number;
   /** Ground assets follow the terrain height along the route. */
   route?: { route: string; speed: number };
 }
@@ -66,9 +68,16 @@ export interface Stage {
    */
   tip?: string;
   tally?: StageTally;
+  /**
+   * Shown across the view as the stage starts, in place of the banners for its sites. With `checkpoint` it appears only
+   * when the mission also saves one, and not when the crew goes back to it.
+   */
+  banner?: { title: string; detail: string; checkpoint?: true };
   waypoints: Waypoint[];
   /** While these sites have live objective units, guide each aircraft to the closest one. */
   trackSites?: Record<string, Waypoint>;
+  /** Guide to each tracked site's leading vehicle instead of a fixed point, because its vehicles drive away from it. */
+  followLead?: true;
 }
 /** Counts destroyed members of `group`: the first `lead` of them, and any `any` of them. */
 export interface StageTally { group: string; lead: number; any: number }

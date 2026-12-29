@@ -26,6 +26,7 @@
 | [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid and 10.16.3 glide bomb console live and flown once, 27 December; the versions reworked from the owner's notes are built, headset checks open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 | [10.18 Checkpoints](#1018-checkpoints) | Interview · Claude | — | [96](adr/96-checkpoints.md) | Live 28 December in all nine Hollow Coast missions and their Veteran versions; headset check open |
+| [10.19 Close air support in rounds](#1019-close-air-support-in-rounds) | Interview · Claude | 10.18 | [97](adr/97-fort-rounds.md) | Live 29 December; headset check open |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -792,7 +793,7 @@ These are unlocks, so the progression interview prices and gates them:
 | Theater strike | Millbridge yards too, No aircraft lost, Under 12:00 |
 | North Field raid | Every target and gun, No aircraft lost, Under 12:00 |
 | Valley run | Unseen, with every post, No stop to rearm, Under 11:00 |
-| Close air support | Fort above 80%, Both AA guns, No aircraft lost |
+| Close air support | Fort never below 80%, Both AA guns, No aircraft lost |
 | Search | Every AA gun, No aircraft lost, Under 13:00 |
 | Hollow Coast convoy escort | Convoy above 75%, No aircraft lost, Under 14:00 |
 | Convoy interdiction | Every AA gun, No aircraft lost, Under 12:30 |
@@ -1203,6 +1204,16 @@ The Kestrel and the Portside get the fittings that suit their cabins once the Bu
 **Live, 28 December.** Theater strike and North Field raid came first, then the other seven Hollow Coast missions, all with their Veteran versions. Supply run lost its time limit.
 
 **Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
+
+## 10.19 Close air support in rounds
+
+**Agent.** Claude. **Depends on** 10.18. **Owner decisions.** In [ADR 97](adr/97-fort-rounds.md), with the recorded flights behind them.
+
+**Live, 29 December.** Four separate waves that wait for the crew, a fort that is repaired after each one, an alarm, a banner for every wave, and a waypoint that follows the leading truck. Both versions.
+
+**Left.**
+- The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
+- **Convoy escort** could repair the convoy after each ambush in the same way. The owner has not decided. Its waypoints also mark where an ambush started rather than its trucks.
 
 ## Parallel runs and ports
 

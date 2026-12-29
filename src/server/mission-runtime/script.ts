@@ -32,6 +32,9 @@ export interface MissionApi {
   /** Starts a route asset moving. */
   moveAsset(asset: string): void;
   damageAsset(asset: string, amount: number): void;
+  repairAsset(asset: string): void;
+  /** The lowest share of its health any asset has had, 0 to 1. A repair does not raise it. */
+  readonly protectedShare: number;
   /** Marks a hidden unit for every client. */
   reveal(unit: number): void;
   revealed(unit: number): boolean;

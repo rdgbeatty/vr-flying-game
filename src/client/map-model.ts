@@ -62,6 +62,8 @@ export interface MapWaypoint extends MapPoint {
   label: string;
   y: number;
   objective?: string;
+  /** It moves with a vehicle the crew is about to shoot at. */
+  onTarget?: true;
 }
 export interface MapSite extends MapPoint { id: string; label: string; destroyed: boolean }
 export interface MapUnit extends MapPoint { kind: UnitKind; alive: boolean; optional: boolean }
@@ -257,10 +259,15 @@ export class MapModel {
     }
     if (state.failed || strike.complete || snapshot.phase === 'debrief') return contents;
     if (stage?.trackSites && sites) {
-      for (const [id, { label, position: [x, y, z] }] of Object.entries(stage.trackSites)) {
+      for (const [id, { label, position }] of Object.entries(stage.trackSites)) {
         const site = sites.get(id);
         if (!site?.open || !site.remaining) continue;
-        contents.route.push({ label, x, y, z, objective: `${site.objective.noun ?? 'targets'} · ${site.remaining} left` });
+        // A group's vehicles are in driving order, so the first one left leads it.
+        const lead = stage.followLead && strike.targets.find((target, i) => target.active !== false && target.health > 0 &&
+          site.objective.groups.includes(theater.units[i].group));
+        const [x, y, z] = (lead && lead.position) ?? position;
+        contents.route.push({ label, x, y, z, objective: `${site.objective.noun ?? 'targets'} · ${site.remaining} left`,
+          ...(lead ? { onTarget: true as const } : {}) });
       }
       const own = contents.aircraft.find(craft => craft.own);
       if (own) contents.route.sort((a, b) => distanceSquared(own, a) - distanceSquared(own, b));

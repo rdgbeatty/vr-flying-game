@@ -47,6 +47,8 @@ const markerStem = new CylinderGeometry(0.18, 0.18, 38, 4);
 const markerStemMaterial = new MeshBasicMaterial({ color: 0xa69469 });
 const up = new Vector3(0, 1, 0);
 const cyan = 0x80eaff;
+/** From here in, a crew lines up its shot. */
+const aimingRange = 500;
 /** Enemy fire at a friendly asset. */
 const labelEdge = '#14101c';
 const enemyRed = 0xff6c48;
@@ -492,6 +494,9 @@ export class StrikeView {
   }
 
   labelWaypoint(waypoint: MapWaypoint | undefined, x: number, z: number) {
+    // Close in, the beam and ring would hide the truck they stand on. The marker and its label stay above it.
+    this.waypointBeam.visible = this.waypointGate.visible =
+      !waypoint?.onTarget || Math.hypot(waypoint.x - x, waypoint.z - z) > aimingRange;
     this.waypointLabel.update(waypoint, x, z);
   }
 

@@ -25,7 +25,7 @@ const hollowCoastService = 'Rearm at Gull Field or Ridge Strip. Helicopters can 
 const saves: Partial<Record<Activity, string>> = {
   'theater-strike': 'each cleared site', 'north-field-raid': 'each cleared site', search: 'each cleared area',
   'supply-run': 'each delivery', intercept: 'the end of each wave', interdiction: 'the first column stopped',
-  'close-support': 'every attacker destroyed', 'coast-escort': 'every attacker destroyed',
+  'close-support': 'each beaten wave', 'coast-escort': 'every attacker destroyed',
   'valley-run': 'the Slot flown unseen, the relay destroyed',
 };
 /** One line, because the headset's briefing has little room. A crew that shares an aircraft goes back together. */
@@ -62,7 +62,8 @@ function missionNotes(id: Activity): readonly string[] {
     case 'north-field-raid': return ['Clear the aircraft and fuel on the North Field apron. The Needles battery and the guns are optional.',
       'North Field is enemy ground: rearm at Gull Field or Ridge Strip.'];
     case 'valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay sees you and drives off.', 'Land at Ridge Strip to finish.'];
-    case 'close-support': return ['Enemy groups appear at the last bend of each road and fire on the fort from 150 m.', 'The fort falls when its health runs out.'];
+    case 'close-support': return ['Stop each wave on the road. Trucks fire on the fort from 150 m.',
+      'The fort is repaired after each wave, and the next one waits until you fly over the fort. Rearm first if you need to.'];
     case 'search': return ['Real vehicles are marked once you are within 600 m with a clear view.', 'Only marked kills score. Decoys look the same and are never marked.'];
     case 'interdiction': return ['Stop the lead three or any eight vehicles in each column.', 'Stop both columns before they reach North Field.'];
     case 'coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.'];
@@ -75,8 +76,8 @@ function missionNotes(id: Activity): readonly string[] {
       'Heavy flak north of the runway reaches 1,100 m.', bunkerNote, ...veteranNotes];
     case 'veteran-valley-run': return ['Stay below the canyon rim. Above it for 3 seconds, the relay drives off, and heavy flak on the mesa can reach you.',
       'Land at Ridge Strip to finish.', bunkerNote, ...veteranNotes];
-    case 'veteran-close-support': return ['Armored trucks lead each group. The fort falls when its health runs out.',
-      'Heavy flak behind Hook Gully reaches 1,100 m.', ...veteranNotes];
+    case 'veteran-close-support': return ['Armored trucks lead each group and fire on the fort from 150 m. Heavy flak behind Hook Gully reaches 1,100 m.',
+      'The fort is repaired after each wave, and the next one waits until you fly over the fort. Rearm first if you need to.', ...veteranNotes];
     case 'veteran-search': return ['One vehicle in five is real. Each is marked once you are within 600 m with a clear view.',
       'Heavy flak north of the Needles reaches 1,100 m.', ...veteranNotes];
     case 'veteran-coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.',

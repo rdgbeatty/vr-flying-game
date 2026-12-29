@@ -1109,15 +1109,25 @@ test('a tracked attack group keeps the protected asset health on the glare shiel
   const base = seated('separate', 'close-support', { a: 'blue/pilot' });
   const data = mission('close-support').theater!;
   const strike: StrikeSnapshot = { ...base.strike!, theater: {
-    groups: ['w1-valley', 'guns'], health: [], positions: [], stage: 'wave-1',
+    groups: ['w1-valley'], health: [], positions: [], stage: 'wave-1',
     waypoints: data.stages['wave-1'].waypoints, achieved: [], failed: false,
-    assets: [[300, ...data.assets!.fort.position]],
+    assets: [[150, ...data.assets!.fort.position]],
   } };
   strike.targets = theaterTargets(strike, data, () => 0);
   const contents = new MapModel().update({ ...base, strike }, 'blue');
   assert.equal(contents.waypoint?.objective, 'attack vehicles · 4 left');
   assert.equal(contents.pilotObjective, 'TARGETS LEFT 4 · VALLEY ROAD · FORT LOWEN 75%');
   assert.equal(contents.targetsLeft, 4);
+  // The waypoint stays on the leading truck as the group drives on, and moves to the next when it is destroyed.
+  const at = (positions: [number, number, number, number][], health: [number, number][] = []) => {
+    strike.theater = { ...strike.theater!, positions, health };
+    strike.targets = theaterTargets(strike, data, () => 0);
+    const { waypoint } = new MapModel().update({ ...base, strike }, 'blue');
+    return [waypoint!.x, waypoint!.z];
+  };
+  const driving: [number, number, number, number][] = [[0, -400, 60, 2300], [1, -390, 60, 2290], [2, -380, 60, 2280], [3, -370, 60, 2270]];
+  assert.deepEqual(at(driving), [-400, 2300]);
+  assert.deepEqual(at(driving, [[0, 0]]), [-390, 2290]);
 });
 
 test('search counts hidden objectives without marking them and marks real vehicles only after reveal', () => {

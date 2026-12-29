@@ -21,6 +21,8 @@ interface AssetState {
   readonly position: Vec3;
   readonly motion?: Motion;
   health: number;
+  /** The lowest its health has been, which a repair does not raise. */
+  lowest: number;
   progress: number;
   /** Script tick at which the asset started moving. */
   moving: number | null;
@@ -68,7 +70,7 @@ export class ScriptedObjective implements Objective, MissionApi {
     for (const [id, definition] of Object.entries(data.assets ?? {})) {
       const route = definition.route;
       const motion = route && onGround(path(data.routes[route.route], route.speed, 0, false), heightAt);
-      this.assets.set(id, { definition, position: [0, 0, 0], motion, health: 0, progress: 0, moving: null });
+      this.assets.set(id, { definition, position: [0, 0, 0], motion, health: 0, lowest: 0, progress: 0, moving: null });
     }
     this.progressByUnit = data.units.map(() => 0);
     this.resetAssets();
@@ -96,7 +98,8 @@ export class ScriptedObjective implements Objective, MissionApi {
     const memory = structuredClone(this.memory);
     const achieved = [...this.achieved], found = [...this.found], progress = [...this.progressByUnit];
     const groups = [...this.groups.values()].map(({ spawned }) => spawned);
-    const assets = [...this.assets.values()].map(({ health, moving, progress, position: [x, y, z] }) => ({ health, moving, progress, x, y, z }));
+    const assets = [...this.assets.values()].map(({ health, lowest, moving, progress, position: [x, y, z] }) =>
+      ({ health, lowest, moving, progress, x, y, z }));
     return () => {
       this.failed = false;
       this.tick = tick;
@@ -112,8 +115,9 @@ export class ScriptedObjective implements Objective, MissionApi {
       for (const group of this.groups.values()) group.spawned = groups[i++];
       i = 0;
       for (const asset of this.assets.values()) {
-        const { health, moving, progress, x, y, z } = assets[i++];
+        const { health, lowest, moving, progress, x, y, z } = assets[i++];
         asset.health = health;
+        asset.lowest = lowest;
         asset.moving = moving;
         asset.progress = progress;
         asset.position[0] = x; asset.position[1] = y; asset.position[2] = z;
@@ -124,7 +128,7 @@ export class ScriptedObjective implements Objective, MissionApi {
 
   private resetAssets() {
     for (const asset of this.assets.values()) {
-      asset.health = asset.definition.health;
+      asset.health = asset.lowest = asset.definition.health;
       asset.moving = null;
       asset.progress = 0;
       if (asset.motion) asset.motion(0, asset.position);
@@ -217,7 +221,7 @@ export class ScriptedObjective implements Objective, MissionApi {
 
   get protectedShare() {
     let share = 1;
-    for (const { health, definition } of this.assets.values()) share = Math.min(share, health / definition.health);
+    for (const { lowest, definition } of this.assets.values()) share = Math.min(share, lowest / definition.health);
     return share;
   }
 
@@ -231,9 +235,18 @@ export class ScriptedObjective implements Objective, MissionApi {
   }
 
   damageAsset(id: string, amount: number) {
+    this.hurt(id, this.asset(id), amount);
+  }
+
+  repairAsset(id: string) {
     const asset = this.asset(id);
+    asset.health = asset.definition.health;
+  }
+
+  private hurt(id: string, asset: AssetState, amount: number) {
     const before = asset.health;
-    asset.health = Math.max(0, asset.health - amount);
+    asset.health = Math.max(0, before - amount);
+    asset.lowest = Math.min(asset.lowest, asset.health);
     this.host.assetDamage?.(id, before - asset.health, asset.position);
   }
 
@@ -316,9 +329,7 @@ export class ScriptedObjective implements Objective, MissionApi {
     to[0] = asset.position[0]; to[1] = asset.position[1] + sightHeight; to[2] = asset.position[2];
     if (Math.hypot(to[0] - x, to[1] - from[1], to[2] - z) > range || this.terrain.segmentBlocked(from, to)) return;
     target.nextShot = this.roomTick + interval;
-    const before = asset.health;
-    asset.health = Math.max(0, asset.health - damage);
-    this.host.assetDamage?.(id, before - asset.health, asset.position);
+    this.hurt(id, asset, damage);
     this.host.assetFire?.([...from], [...to]);
   }
 

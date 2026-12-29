@@ -218,6 +218,12 @@ export class FlightAudio {
     if (kind === 'complete') {
       this.mix.duck(2.4);
       this.mix.play('complete', 0.48);
+    } else if (kind === 'alarm') {
+      this.mix.duck(0.25);
+      this.mix.play('caution', 0.3, 0.8);
+      this.mix.play('caution', 0.3, 0.8, 0, 0.5);
+    } else if (kind === 'wave') {
+      this.mix.play('radio', 0.36, 0.85);
     } else {
       this.confirm(kind === 'bonus' ? 1.18 : 0.93);
       if (kind === 'site') this.mix.play('chime', 0.3, 1.23, 0, 0.32);

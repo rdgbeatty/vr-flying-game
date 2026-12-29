@@ -223,7 +223,7 @@ export const missions = {
   'close-support': {
     label: 'Close air support', after: 'theater-strike',
     rewards: [kills(3), objective({ waves: 100, fort: 60, guns: 30 }), clear(80),
-      keep('fort', 'Fort above 80%', 0.8), destroyAll('guns', 'Both AA guns', 'guns'), noLosses],
+      keep('fort', 'Fort never below 80%', 0.8), destroyAll('guns', 'Both AA guns', 'ridge-gun', 'west-gun'), noLosses],
     ...theater(closeSupport),
     spawn: { position: [-600, 320, 3500], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-600, 130, 2950] },
   },
@@ -297,7 +297,7 @@ export const missions = {
   'veteran-close-support': {
     label: 'Veteran Close air support', after: 'close-support', veteran: 'close-support', aa: 'veteran',
     rewards: [kills(2, 10), objective({ waves: 50, fort: 25, guns: 20 }), clear(20),
-      keep('fort', 'Fort above 80%', 0.8), destroyAll('guns', 'Every AA gun', 'guns'), noLosses],
+      keep('fort', 'Fort never below 80%', 0.8), destroyAll('guns', 'Every AA gun', 'ridge-gun', 'road-gun', 'west-gun'), noLosses],
     ...theater(veteranCloseSupport),
     spawn: { position: [-600, 320, 3500], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-600, 130, 2950] },
   },

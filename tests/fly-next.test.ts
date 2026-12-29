@@ -5,6 +5,7 @@ import { Room } from '../src/server/room.ts';
 import { SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { arcadeMissions, fromMission, nextMission } from '../src/shared/missions/plan.ts';
 import { mission, type Activity } from '../src/shared/missions/catalog.ts';
+import { closeSupport } from '../src/shared/missions/theater/close-support.ts';
 import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
 import type { Profile } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type Snapshot } from '../src/shared/protocol.ts';
@@ -200,4 +201,45 @@ test('the debrief popup waits for the completion announcement', () => {
   assert.equal(flightOutcomeText({ ...snapshot, tick: seen + announceTicks }, flight, false, undefined, seen + announceTicks)?.kind,
     'complete');
   assert.equal(flightOutcomeText(snapshot, flight, false)?.kind, 'complete', 'without an announcement it opens at once');
+});
+
+test('Close air support announces each wave, each repair and danger to the fort', () => {
+  const room = flyingRoom('ABC1234567', 'shared', 'close-support');
+  room.join('pilot');
+  room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  const objective = room['strike']!['objective'] as unknown as { damageAsset(id: string, amount: number): void };
+  const look = () => {
+    const strike = room.snapshot().strike!;
+    strike.targets = theaterTargets(strike, closeSupport, () => 0);
+    return strike;
+  };
+  /** Holds the crew over the fort and collects the banners, one for each snapshot that has one. */
+  let last = look();
+  const banners = (ticks: number) => {
+    const seen: string[] = [];
+    for (let i = 0; i < ticks; i++) {
+      for (const { state } of room['aircraft'].values()) state.position = [-600, 600, 2450];
+      steps(room, 1);
+      const strike = look(), moment = missionMoment(last, strike);
+      if (moment) seen.push(`${moment.kind}: ${moment.title} · ${moment.detail}`);
+      last = strike;
+    }
+    return seen;
+  };
+  const beat = (group: string) => { for (const target of room['strike']!['targets']) if ('group' in target.definition && target.definition.group === group) target.health = 0; };
+
+  assert.deepEqual(banners(3), ['wave: Wave 1 of 4 · Valley Road']);
+  // The trucks drive in: a warning before they shoot, then their fire.
+  assert.deepEqual(banners(260 * SIM_HZ), ['alarm: Fort Lowen in danger · Attackers within 500 m',
+    'alarm: Fort Lowen under fire · Attackers at the gate', 'alarm: Fort Lowen under fire · Half its health is gone']);
+  beat('w1-valley');
+  assert.deepEqual(banners(3), ['site: Wave 1 beaten · Fort repaired · Checkpoint']);
+  assert.deepEqual(banners(20 * SIM_HZ), ['wave: Wave 2 of 4 · Hook Gully · AA gun on the ridge']);
+  // The fort falls, and the crew goes back to the pause: no second fanfare, but the wave is announced again.
+  objective.damageAsset('fort', 200);
+  assert.deepEqual(banners(6 * SIM_HZ), []);
+  assert.equal(last.theater!.stage, 'rest-1');
+  assert.deepEqual(banners(20 * SIM_HZ), ['wave: Wave 2 of 4 · Hook Gully · AA gun on the ridge']);
+  beat('ridge-gun');
+  assert.deepEqual(banners(3), ['bonus: Target destroyed · Bonus target']);
 });

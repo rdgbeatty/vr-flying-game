@@ -348,11 +348,14 @@ test('losing the fort sends every aircraft back, without counting a loss', () =>
     objective.damageAsset('fort', 150);
     clear('w1-valley');
     step(3);
-    assert.equal(theater().stage, 'wave-2');
+    assert.equal(theater().stage, 'rest-1');
     assert.deepEqual(theater().checkpoint![1], 'Fort Lowen');
+    for (let i = 0; i < 20 * SIM_HZ; i++) { overFort(); step(); }
+    assert.equal(theater().stage, 'wave-2');
     destroy(units('w2-gully')[0]);
+    overFort();
     step(1);
-    objective.damageAsset('fort', 400);
+    objective.damageAsset('fort', 200);
     const generations = crew.map(({ generation }) => generation);
     step(2);
 
@@ -369,8 +372,9 @@ test('losing the fort sends every aircraft back, without counting a loss', () =>
     assert.deepEqual(crew.map(({ state }) => [...state.position]), before);
     step(wait);
 
-    assert.equal(theater().stage, 'wave-2');
-    assert.equal(theater().assets![0][0], 250, 'the fort as it was at the checkpoint');
+    assert.equal(theater().stage, 'rest-1');
+    assert.equal(theater().assets![0][0], 200, 'the fort is whole, as it was after the wave');
+    assert.deepEqual(theater().groups, ['w1-valley'], 'the next wave waits again');
     assert.ok(units('w2-gully').every(({ health, definition }) => health === definition.health));
     assert.equal(strike.failed, false);
     crew.forEach(({ generation, health, config }, i) => {
@@ -390,11 +394,17 @@ test('a rearm finished just before the fort falls is not where the crew goes bac
   for (const preset of ['shared', 'separate'] as const) {
     const { room, strike, step, craft, clear, crash, theater } = sortie(preset, 'close-support');
     const objective = strike['objective'] as ScriptedObjective;
-    for (const { state } of room['aircraft'].values()) state.position = [-600, 600, 2450];
-    step(2);
+    const hold = (ticks: number) => {
+      for (let i = 0; i < ticks; i++) {
+        for (const { state } of room['aircraft'].values()) state.position = [-600, 600, 2450];
+        step();
+      }
+    };
+    hold(2);
     clear('w1-valley');
-    step(3);
-    objective.damageAsset('fort', 390);
+    hold(21 * SIM_HZ);
+    assert.equal(theater().stage, 'wave-2');
+    objective.damageAsset('fort', 190);
     const point = map.servicePoints.find(({ label }) => label === 'Ridge Strip')!;
     room['saveCheckpoint']({ kind: 'field', point }, craft());
     // Losing the aircraft goes back to the rearm, with the fort about to fall.
@@ -407,8 +417,8 @@ test('a rearm finished just before the fort falls is not where the crew goes bac
     step(2);
     for (const flight of room.snapshot().aircraft) assert.equal(flight.checkpoint, 'Fort Lowen');
     step(wait);
-    assert.equal(theater().assets![0][0], 400);
-    assert.equal(theater().stage, 'wave-2');
+    assert.equal(theater().assets![0][0], 200);
+    assert.equal(theater().stage, 'rest-1');
     // And from then on a crash goes there too.
     crash();
     assert.equal(room.snapshot().aircraft[0].checkpoint, 'Fort Lowen');
@@ -421,12 +431,12 @@ test('a crew shot down as the fort falls goes back once', () => {
   step(2);
   crash();
   step(60);
-  (strike['objective'] as ScriptedObjective).damageAsset('fort', 400);
+  (strike['objective'] as ScriptedObjective).damageAsset('fort', 200);
   step(2);
   assert.equal(room.snapshot().aircraft[0].respawnAt, room['rewindAt']);
   step(wait);
   assert.equal(craft().respawnAt, undefined);
-  assert.equal(theater().assets![0][0], 400);
+  assert.equal(theater().assets![0][0], 200);
   assert.equal(room.snapshot().strike!.aircraftLosses, 1);
 });
 

@@ -27,7 +27,7 @@ export interface ChallengeBucket { kind: 'challenge'; id: string; label: string;
  * - `service`: no aircraft landed to repair and rearm.
  * - `objectives`: achieved each of these optional objectives.
  * - `targets`: destroyed every target, or every one in these groups.
- * - `protected`: what the crew defends, such as a convoy or the bomber, kept at least this share of its health.
+ * - `protected`: what the crew defends, such as a convoy or the bomber, never had less than this share of its health.
  */
 export type ChallengeRule =
   | { kind: 'time'; seconds: number }
@@ -44,7 +44,7 @@ export interface CompletedRun {
   serviced: boolean;
   objectives: ReadonlySet<string>;
   destroyed: ReadonlySet<string>;
-  /** Health left of what the crew defends, 0 to 1. */
+  /** The lowest health of what the crew defends, 0 to 1. */
   protectedShare: number;
 }
 

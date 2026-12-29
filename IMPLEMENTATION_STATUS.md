@@ -13,8 +13,13 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **The cost.** Does reflying from the last objective feel fair, or too long? Is going back with few or no rounds an interesting problem or an annoying one?
   - **The banners.** Do you notice *Checkpoint* when a site falls and when a rearm finishes?
   - **Two aircraft.** When one of you goes down, does it feel right that the other flies on and the targets stay destroyed?
-  - **Defending.** In Close air support, Convoy escort and Intercept, let the fort, the convoy or Gull Field fall once. Is it clear what happened? Does a checkpoint saved with a weak fort feel hard or hopeless?
+  - **Defending.** In Close air support, Convoy escort and Intercept, let the fort, the convoy or Gull Field fall once. Is it clear what happened? Does a checkpoint saved with a weak convoy or field feel hard or hopeless?
   - **Valley run.** After you fly the Slot unseen, is the restart beyond its end a fair place to attack the relay from?
+- **Close air support in rounds (ADR 97).** Fly it once with two players.
+  - **The pause.** Is it clear that the next wave waits for you over the fort? Does landing between waves feel like a choice?
+  - **The waves.** Does each one feel different? Is the gun in wave 2 a good job for the gunner?
+  - **The alarm.** Let a wave reach the gate once. Do you notice it, and does the waypoint take you to the trucks?
+  - **Length.** Does it feel long? Wave 4 would be trimmed first.
 
 - **Dispatch desk ([guide](docs/dispatch-handoff.md), [ADR 89](docs/adr/89-dispatch-lobby.md)).** Open `https://flight.ryanbeatty.net/?practice&desk` in the headset and enter VR. Leave off `practice&` for Arcade.
   - **Reach and reading.** Can you read the signs, the aircraft plates and the lamps from your seat? Are the slips and the starter a comfortable turn away?

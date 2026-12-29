@@ -144,11 +144,12 @@ test('targets, bonus objectives and the health of what the crew defends reach th
 
   const fort = fly('close-support', 'bulwark');
   fort.step(2);
-  const objective = fort.room['strike']!['objective'] as unknown as { damageAsset(id: string, amount: number): void };
-  objective.damageAsset('fort', 80);
+  const objective = fort.room['strike']!['objective'] as unknown as { damageAsset(id: string, amount: number): void; repairAsset(id: string): void };
+  objective.damageAsset('fort', 40);
   assert.ok(fort.finish().includes('fort'), '80% left is enough');
   objective.damageAsset('fort', 1);
-  assert.ok(!fort.finish().includes('fort'));
+  objective.repairAsset('fort');
+  assert.ok(!fort.finish().includes('fort'), 'a repair does not win it back');
 });
 
 test('a challenge pays once per profile, and a profile saved before challenges keeps everything', async () => {

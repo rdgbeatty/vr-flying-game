@@ -21,6 +21,7 @@ import type { FlightState } from '../src/shared/flight-state.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission, standardMission, type Activity } from '../src/shared/missions/catalog.ts';
 import { flakGun } from '../src/shared/missions/theater/damage.ts';
+import { fortWaypoint } from '../src/shared/missions/theater/close-support.ts';
 import { interdictionColumns, interdictionLeadCount } from '../src/shared/missions/theater/interdiction.ts';
 import { playtestLayout, strikeMission, type StrikeMission } from '../src/shared/missions/theater/theater-strike.ts';
 import type { TheaterData, UnitKind } from '../src/shared/missions/theater/types.ts';
@@ -62,6 +63,11 @@ interface Options {
   losses?: number;
   /** Hold a landing at each waypoint for this long, for the supply run. */
   landSeconds?: number;
+  /**
+   * Fought in rounds (ADR 97): the crew lands between waves with less than half a load. Shot down, it goes back to the last
+   * checkpoint, over the fort, with the targets and the load of that moment (ADR 96).
+   */
+  rounds?: { restart: Vec3 };
   /** Stop when this returns true, before the mission's own end. */
   until?: (run: Run) => boolean;
 }
@@ -74,9 +80,10 @@ function craft(position: Vec3, landed: boolean, rotary: boolean): CrewAircraft {
 function harness(data: TheaterData, script: MissionScript) {
   const targets: Target[] = data.units.map(definition => ({ definition, health: definition.health,
     position: [...definition.position], renewAt: 0, nextShot: 0 }));
-  const result = { complete: false, achieved: [] as string[] };
+  const result = { complete: false, achieved: [] as string[], saved: true };
   const host: ObjectiveHost = { targets, complete: () => { result.complete = true; }, achieve: id => result.achieved.push(id),
-    addScore() {}, clearDrops() {}, holdDrops() {}, fireAtLead() {}, fireAA() {}, assetFire() {} };
+    addScore() {}, clearDrops() {}, holdDrops() {}, fireAtLead() {}, fireAA() {}, assetFire() {},
+    checkpoint: () => { result.saved = true; } };
   const objective = new ScriptedObjective(data, script, host, map.terrain);
   let tick = 0;
   const step = (aircraft: CrewAircraft[]) => objective.step(host, { tick: ++tick, aircraft, lead: aircraft[0]?.state,
@@ -110,6 +117,7 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
   const wanted = options.wanted ?? (() => true);
   let load = crew.load, dwell = 0, rearm = 0, landing = 0, losses = options.losses ?? 0, lost = 0, rearms = 0, held = 0;
   let engaged = -1, landed = false;
+  let back = () => {};
   const distanceTo = (point: Vec3) => Math.hypot(point[0] - position[0], point[2] - position[2]);
   const move = (to: Vec3) => {
     const distance = distanceTo(to);
@@ -127,10 +135,17 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
   for (let tick = 0; tick < 60 * 60 * SIM_HZ && !run.result.complete && !run.objective.failed && !options.until?.(run); tick++) {
     landed = false;
     if (lost > 0) {
-      if (--lost === 0) load = crew.load;
+      if (--lost === 0) {
+        if (options.rounds) back(); else load = crew.load;
+      }
     } else if (rearm > 0) {
       const service = services.reduce((a, b) => distanceTo(a) < distanceTo(b) ? a : b);
-      if (move(service) < 50 && --rearm === 0) load = crew.load;
+      const there = move(service) < 50;
+      if (there && --rearm === 0) load = crew.load;
+      landed = Boolean(options.rounds && there && rearm);
+    } else if (options.rounds && run.stage().startsWith('rest-') && load < crew.load / 2) {
+      rearm = crew.ground * SIM_HZ;
+      rearms++;
     } else {
       // Keep on the engaged target until it falls, then take the nearest.
       let target = -1, nearest = Infinity;
@@ -153,9 +168,9 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
         } else if (losses > 0 && gunNear()) {
           // Shot down: respawn on approach to the nearest friendly field with a fresh load, after the 5 s notice.
           losses--;
-          const respawn = approachSpawn(spawn, position, config, map);
-          position[0] = respawn.position[0];
-          position[2] = respawn.position[2];
+          const [x, , z] = options.rounds?.restart ?? approachSpawn(spawn, position, config, map).position;
+          position[0] = x;
+          position[2] = z;
           lost = 5 * SIM_HZ;
         } else if ((dwell += 1 / SIM_HZ) >= killSeconds[data.units[target].kind] * (data.units[target].model === 'hardened-bunker' ? 1.5 : 1) * crew.station) {
           dwell = 0;
@@ -174,6 +189,16 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
     if (landed) aircraft.state.position[1] = heightAt(position[0], position[2]);
     if (landed) held++;
     run.step([aircraft]);
+    if (run.result.saved) {
+      run.result.saved = false;
+      const restore = run.objective.save(), targets = run.targets.map(({ health, active }) => ({ health, active })), carried = load;
+      back = () => {
+        restore();
+        run.targets.forEach((target, i) => Object.assign(target, targets[i]));
+        load = carried;
+        engaged = -1;
+      };
+    }
   }
   return { complete: run.result.complete, failed: run.objective.failed, minutes: run.tick / SIM_HZ / 60, rearms,
     losses: (options.losses ?? 0) - losses };
@@ -218,7 +243,8 @@ const standard: [Activity, MissionScript, Options][] = [
     return stage.startsWith('run') && group === 'posts' || stage === 'strike' && group === 'relay' ||
       stage === 'escape' && group === 'relay-escape';
   } }],
-  ['close-support', closeSupportScript, { losses: 1, wanted: (run, i) => groupOf(run.data, i) !== 'guns' }],
+  ['close-support', closeSupportScript, { rounds: { restart: fortWaypoint.position },
+    wanted: (run, i) => !groupOf(run.data, i).endsWith('-gun') }],
   ['search', searchScript, { losses: 1, wanted: (run, i) => run.objective.revealed(i), explore: searchSweep() }],
   ['coast-escort', coastEscortScript, {}],
   ['interdiction', interdictionScript, { losses: 1, wanted: (run, i) => {
@@ -255,3 +281,12 @@ for (const [id, script, options] of missions) {
     assert.ok(result.minutes >= (shortest[id] ?? 10) && result.minutes <= 15, `${id} takes ${result.minutes.toFixed(1)} minutes`);
   });
 }
+
+test('in Close air support being shot down costs one wave, not the mission', t => {
+  for (const [id, script, options] of missions.filter(([, , { rounds }]) => rounds)) {
+    const clean = paced(id, script, playtestCrew, options), shotDown = paced(id, script, playtestCrew, { ...options, losses: 1 });
+    t.diagnostic(`${id}: ${clean.minutes.toFixed(1)} min, ${shotDown.minutes.toFixed(1)} min with a loss`);
+    assert.ok(shotDown.complete && shotDown.losses === 1, id);
+    assert.ok(shotDown.minutes - clean.minutes < 2, id);
+  }
+});

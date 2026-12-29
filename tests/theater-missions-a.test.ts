@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { CrewAircraft, ObjectiveHost, Target } from '../src/server/objectives/objective.ts';
 import { ScriptedObjective } from '../src/server/objectives/scripted.ts';
 import type { MissionScript } from '../src/server/mission-runtime/script.ts';
-import { closeSupportScript } from '../src/server/mission-runtime/scripts/close-support.ts';
+import { closeSupportScript, veteranCloseSupportScript } from '../src/server/mission-runtime/scripts/close-support.ts';
 import { searchScript } from '../src/server/mission-runtime/scripts/search.ts';
 import { northFieldRaidScript, theaterStrikeScript } from '../src/server/mission-runtime/scripts/theater-strike.ts';
 import { valleyRunScript } from '../src/server/mission-runtime/scripts/valley-run.ts';
@@ -12,11 +12,14 @@ import type { Vec3 } from '../src/shared/flight-math.ts';
 import type { FlightState } from '../src/shared/flight-state.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission, type Activity } from '../src/shared/missions/catalog.ts';
-import { closeSupport } from '../src/shared/missions/theater/close-support.ts';
+import {
+  closeSupport, supportWaves, veteranCloseSupport, veteranSupportWaves, waveGroup,
+} from '../src/shared/missions/theater/close-support.ts';
 import { identifyRange, searchTheater } from '../src/shared/missions/theater/search.ts';
 import { northFieldRaid, theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
 import type { TheaterData, UnitKind } from '../src/shared/missions/theater/types.ts';
 import { slotRim, valleyRun } from '../src/shared/missions/theater/valley-run.ts';
+import { bombRadius } from '../src/shared/weapons.ts';
 
 // Task 9.8: Hollow Coast strike, valley run, close air support and search. A scripted crew completes each mission on the
 // real terrain, failure cases fail, and a simulated solo trainer times each run at Standard.
@@ -145,26 +148,95 @@ test('valley run: three seconds above the rim sends the relay off, and letting i
   }
 });
 
-test('close air support: groups appear at their last bend, reach the fort and shoot it down unless stopped', () => {
-  const idle = harness(closeSupport, closeSupportScript);
-  const fort = [craft([-600, 300, 2450])];
-  for (let i = 0; i < 40 * 60 * SIM_HZ && !idle.objective.failed; i++) idle.step(fort);
-  assert.equal(idle.objective.failed, true, 'the fort falls to groups at its gates');
-  assert.ok(idle.result.assetShots > 0);
-  const minutes = idle.tick / SIM_HZ / 60;
-  assert.ok(minutes > 4, `the first waves need time to arrive: ${minutes.toFixed(1)} min`);
+const support = [[closeSupport, supportWaves, closeSupportScript], [veteranCloseSupport, veteranSupportWaves, veteranCloseSupportScript]] as const;
+const overFort = () => [craft([-600, 300, 2450])], away = () => [craft([1700, 300, 2650])];
 
-  const run = harness(closeSupport, closeSupportScript);
-  run.step(fort);
-  run.step(fort);
-  assert.equal(run.stage(), 'wave-1');
-  for (let i = 0; i < 30 * 60 * SIM_HZ && !run.result.complete; i++) {
-    for (const id of Object.keys(closeSupport.groups)) if (id !== 'guns' && run.objective.snapshot().theater.groups.includes(id)) run.kill(id);
-    run.step(fort);
+test('close air support: a wave left alone needs minutes to reach the fort, and then shoots it down', () => {
+  for (const [data, waves, script] of support) {
+    waves.forEach((wave, number) => {
+      const run = harness(data, script);
+      const fort = () => run.objective.snapshot().theater.assets![0][0];
+      const until = (condition: () => boolean, limit: number) => {
+        const from = run.tick;
+        while (!condition()) {
+          assert.ok(run.tick - from < limit * SIM_HZ, `wave ${number + 1} in ${limit} s`);
+          run.step(overFort());
+        }
+        return (run.tick - from) / SIM_HZ;
+      };
+      for (let beaten = 0; beaten < number; beaten++) {
+        until(() => run.stage() === `wave-${beaten + 1}`, 30);
+        run.kill(...waves[beaten].groups.map(([route]) => waveGroup(beaten, route)));
+      }
+      until(() => run.stage() === `wave-${number + 1}`, 30);
+      const arrives = until(() => fort() < 200, 330);
+      assert.ok(arrives > 200, `wave ${number + 1} arrives after ${arrives.toFixed(0)} s, time to meet it on the road`);
+      const falls = until(() => run.objective.failed, 120);
+      assert.ok(falls > 40, `the fort holds for ${falls.toFixed(0)} s`);
+      assert.ok(run.result.assetShots > 0);
+    });
   }
-  assert.equal(run.result.complete, true);
-  assert.equal(run.result.assetShots, 0, 'groups destroyed where they appear never reach the fort');
-  assert.deepEqual(run.result.achieved, ['fort', 'waves']);
+});
+
+test('close air support: each wave waits for the crew, and a beaten one repairs the fort', () => {
+  for (const [data, waves, script] of support) {
+    const run = harness(data, script);
+    const seconds = (count: number, crew: () => CrewAircraft[]) => { for (let i = 0; i < count * SIM_HZ; i++) run.step(crew()); };
+    const live = () => run.objective.snapshot().theater.groups;
+    const beat = (wave: number) => run.kill(...waves[wave].groups.map(([route]) => waveGroup(wave, route)));
+    run.step(overFort());
+    run.step(overFort());
+    assert.equal(run.stage(), 'wave-1');
+    assert.deepEqual(live(), [waveGroup(0, waves[0].groups[0][0])], 'no gun is up yet');
+
+    // Over the fort: a moment to read the banner and turn for the runway, then the next wave.
+    run.objective.damageAsset('fort', 150);
+    beat(0);
+    run.step(overFort());
+    assert.equal(run.stage(), 'rest-1');
+    assert.equal(run.objective.assetHealth('fort'), 200);
+    assert.equal(run.objective.protectedShare, 0.25, 'the bonuses remember');
+    seconds(19, overFort);
+    assert.equal(run.stage(), 'rest-1');
+    seconds(2, overFort);
+    assert.equal(run.stage(), 'wave-2');
+    assert.ok(live().includes(waves[1].gun![0]), 'its gun sets up with it');
+
+    // Landing to rearm: the wave waits on the ground with the crew, and sets out as they take off.
+    beat(1);
+    seconds(100, away);
+    seconds(60, () => [craft([1700, 48, 2650], true)]);
+    assert.equal(run.stage(), 'rest-2');
+    run.step(away());
+    run.step(away());
+    assert.equal(run.stage(), 'wave-3');
+
+    // It doesn't wait for ever.
+    beat(2);
+    seconds(295, away);
+    assert.equal(run.stage(), 'rest-3');
+    seconds(10, away);
+    assert.equal(run.stage(), 'wave-4');
+    beat(3);
+    run.step(away());
+    assert.equal(run.result.complete, true);
+    assert.deepEqual(run.result.achieved, ['waves'], 'the fort fell below half, and the guns still stand');
+  }
+});
+
+test('close air support: one bomb takes most of a tight line, and one truck of a spread one', () => {
+  for (const [data, waves] of support) {
+    waves.forEach(({ groups, gap = 14 }, wave) => {
+      for (const [route] of groups) {
+        const offsets = data.units.filter(({ group }) => group === waveGroup(wave, route))
+          .map(({ behavior }) => behavior.kind === 'route' ? behavior.offset : NaN);
+        offsets.forEach((offset, i) => assert.ok(Math.abs(offset + i * gap) < 1e-9));
+        const best = Math.max(...offsets.map((center) => offsets.filter((offset) => Math.abs(offset - center) <= bombRadius).length));
+        assert.ok(gap > 2 * bombRadius ? best === 1 : best >= 3, `${route} in wave ${wave + 1}: ${best}`);
+      }
+    });
+    assert.ok(waves.some(({ gap = 0 }) => gap > 2 * bombRadius));
+  }
 });
 
 test('search: real vehicles are revealed within 600 m in clear view, and only revealed kills score', () => {
@@ -299,7 +371,7 @@ test('a simulated efficient solo trainer at Standard finishes each mission in 2 
     'valley-run': timedRun('valley-run', valleyRunScript, (run, i) => run.stage().startsWith('run') && valleyRun.units[i].group === 'posts' ||
       run.stage() === 'strike' && valleyRun.units[i].group === 'relay' ||
       run.stage() === 'escape' && valleyRun.units[i].group === 'relay-escape'),
-    'close-support': timedRun('close-support', closeSupportScript, (_, i) => closeSupport.units[i].group !== 'guns'),
+    'close-support': timedRun('close-support', closeSupportScript, (_, i) => !closeSupport.units[i].group.endsWith('-gun')),
     search: timedRun('search', searchScript, (run, i) => run.objective.revealed(i), searchSweep()),
   };
   for (const [id, result] of Object.entries(results)) {

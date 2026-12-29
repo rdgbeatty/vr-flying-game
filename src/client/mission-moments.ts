@@ -2,6 +2,7 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, 
 import type { Vec3 } from '../shared/flight-math.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import { mission } from '../shared/missions/catalog.ts';
+import type { TheaterData } from '../shared/missions/theater/types.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import { siteProgress, targetsLeft } from './map-model.ts';
@@ -15,7 +16,7 @@ import { sendPicture } from './pictures.ts';
 /** How long the completion banner counts down before the debrief opens. */
 export const announceTicks = 6 * SIM_HZ;
 
-export type MomentKind = 'kill' | 'bonus' | 'checkpoint' | 'site' | 'complete';
+export type MomentKind = 'kill' | 'bonus' | 'wave' | 'alarm' | 'checkpoint' | 'site' | 'complete';
 
 export interface Moment {
   kind: MomentKind;
@@ -30,8 +31,8 @@ const andCheckpoint = ' · Checkpoint';
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /**
- * The biggest moment between two snapshots of one run: the mission completing, then a site falling, then an
- * objective kill. Kills of optional guns and decoys pass without a moment.
+ * The biggest moment between two snapshots of one run: the mission completing, then a stage that announces itself, then
+ * a site falling, then danger to what the crew defends, then an objective kill. Kills of optional guns and decoys pass without a moment.
  */
 export function missionMoment(previous: StrikeSnapshot | undefined, strike: StrikeSnapshot | undefined): Moment | undefined {
   if (!previous || !strike || previous.run !== strike.run || previous.activity !== strike.activity) return;
@@ -41,11 +42,15 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
   const data = definition.theater;
   const saved = strike.theater?.checkpoint;
   const reached = saved && saved[0] !== previous.theater?.checkpoint?.[0] ? saved : undefined;
+  const banner = strike.theater && data?.stages[strike.theater.stage]?.banner;
+  if (banner && previous.theater?.stage !== strike.theater!.stage && (!banner.checkpoint || reached)) {
+    return { kind: banner.checkpoint ? 'site' : 'wave', title: banner.title, detail: banner.detail };
+  }
   const sites = data?.siteObjectives && strike.theater ? siteProgress(data, strike) : undefined;
   if (data && sites && previous.theater) {
     const before = siteProgress(data, previous);
     for (const [id, site] of sites) {
-      if (!site.cleared || before.get(id)?.cleared) continue;
+      if (!site.cleared || before.get(id)?.cleared || banner && !site.objective.secondary) continue;
       let primaries = 0;
       for (const other of sites.values()) if (other.open && !other.objective.secondary) primaries++;
       return { kind: 'site', title: `${data.sites[id]?.label ?? 'Site'} destroyed`,
@@ -55,6 +60,8 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
     }
   }
   if (reached) return { kind: 'checkpoint', title: 'Checkpoint', detail: reached[1] };
+  const alarm = data && assetAlarm(data, previous, strike);
+  if (alarm) return alarm;
   let kills = 0, bonus = false, position: Vec3 | undefined;
   for (let i = 0; i < strike.targets.length; i++) {
     const before = previous.targets[i], after = strike.targets[i];
@@ -72,6 +79,28 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
   const left = targetsLeft(strike, sites);
   return { kind: bonus ? 'bonus' : 'kill', position, title: kills > 1 ? `${kills} targets destroyed` : 'Target destroyed',
     detail: bonus ? 'Bonus target' : left === undefined ? '' : left ? `${left} left` : 'All targets down' };
+}
+
+/** Attackers closing on something the crew defends, or its health falling below full or half (ADR 97). */
+function assetAlarm(data: TheaterData, previous: StrikeSnapshot, strike: StrikeSnapshot): Moment | undefined {
+  const before = previous.theater?.assets, after = strike.theater?.assets;
+  if (!data.assets || !before || !after) return;
+  let index = 0;
+  for (const [id, { label, health, alarm }] of Object.entries(data.assets)) {
+    const was = before[index], now = after[index++];
+    if (!alarm || !was || !now) continue;
+    const fell = (share: number) => was[0] >= health * share && now[0] < health * share;
+    if (now[0] && fell(1)) return { kind: 'alarm', title: `${label} under fire`, detail: 'Attackers at the gate' };
+    if (now[0] && fell(0.5)) return { kind: 'alarm', title: `${label} under fire`, detail: 'Half its health is gone' };
+    const close = ({ targets }: StrikeSnapshot, [, x, , z]: readonly number[]) => data.units.some(({ attack, position }, i) => {
+      const target = targets[i];
+      if (attack?.asset !== id || !target || target.active === false || target.health <= 0) return false;
+      const [tx, , tz] = target.position ?? position;
+      return Math.hypot(tx - x, tz - z) < alarm;
+    });
+    if (close(strike, now) && !close(previous, was)) return { kind: 'alarm', title: `${label} in danger`, detail: `Attackers within ${alarm} m` };
+  }
+  return undefined;
 }
 
 /**
@@ -102,10 +131,12 @@ function fallen(previous: StrikeSnapshot, strike: StrikeSnapshot, groups: readon
 
 const WIDTH = 1024;
 const HEIGHT = 208;
-const durations: Record<MomentKind, number> = { kill: 1800, bonus: 1800, checkpoint: 3200, site: 3200, complete: Infinity };
+const durations: Record<MomentKind, number> = { kill: 1800, bonus: 1800, wave: 3200, alarm: 3200, checkpoint: 3200, site: 3200, complete: Infinity };
 const colors: Record<MomentKind, { title: string; detail: string; edge: string }> = {
   kill: { title: '#fff5e5', detail: '#ffdb91', edge: 'rgba(255, 196, 133, 0.9)' },
   bonus: { title: '#e5fbff', detail: '#9fe6ff', edge: 'rgba(120, 210, 255, 0.9)' },
+  wave: { title: '#fff5e5', detail: '#ffdb91', edge: 'rgba(255, 196, 133, 0.9)' },
+  alarm: { title: '#ffe9e4', detail: '#ffb9a8', edge: 'rgba(255, 92, 64, 0.95)' },
   checkpoint: { title: '#eafff2', detail: '#bbffdc', edge: 'rgba(120, 255, 180, 0.95)' },
   site: { title: '#eafff2', detail: '#bbffdc', edge: 'rgba(120, 255, 180, 0.95)' },
   complete: { title: '#ffffff', detail: '#bbffdc', edge: 'rgba(120, 255, 180, 1)' },

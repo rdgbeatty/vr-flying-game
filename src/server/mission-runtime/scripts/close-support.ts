@@ -1,39 +1,55 @@
 import { SIM_HZ } from '../../../shared/flight.ts';
-import { fortWaypoint, supportWaves, veteranSupportWaves, waveGroup, type SupportWaves } from '../../../shared/missions/theater/close-support.ts';
+import { isGrounded } from '../../../shared/flight-state.ts';
+import {
+  fortWaypoint, roadWaypoints, supportWaves, veteranSupportWaves, waveGroup, type SupportWaves,
+} from '../../../shared/missions/theater/close-support.ts';
 import { until, type MissionScript } from '../script.ts';
 
-/** The next wave comes once this one is destroyed, or after this long. */
-const waveSeconds = 150;
+/** The first wave comes after this long even if nobody flies to the fort. */
+const firstWave = 90 * SIM_HZ;
+/**
+ * Between waves the crew decides whether to rearm. The next wave comes once somebody is over the fort or has taken off
+ * again, so it is on its way while they fly back. It never comes before `least`, so a crew that beat the last wave at the
+ * fort has time to leave, or after `most`.
+ */
+const rest = { least: 20 * SIM_HZ, most: 300 * SIM_HZ };
 
 const supportScript = (waves: SupportWaves): MissionScript => function* (api) {
-  // `began` is the tick the present wave appeared, or -1 before the first.
-  const at = api.remember({ wave: 0, began: -1, health: api.assetHealth('fort') });
-  api.spawn('guns');
-  if (at.began < 0) {
-    api.stage('ingress');
-    yield* until(() => api.inZone('fort') || api.tick > 90 * SIM_HZ);
-  }
+  // `since` is the tick the wait for this wave began, `landed` whether somebody landed during it, and `out` whether the
+  // wave has set out.
+  const at = api.remember({ wave: 0, since: 0, landed: false, out: false });
   const lost = () => api.assetHealth('fort') === 0;
-  for (; at.wave < waves.length; at.wave++, at.began = -1) {
-    const spawned = waves.slice(0, at.wave + 1).flatMap((groups, wave) => groups.map(([route]) => waveGroup(wave, route)));
-    if (at.began < 0) {
-      for (const group of spawned) api.spawn(group);
+  for (; at.wave < waves.length; at.wave++) {
+    const { groups, gun } = waves[at.wave];
+    const wave = groups.map(([route]) => waveGroup(at.wave, route));
+    if (!at.out) {
+      const [least, most] = at.wave ? [rest.least, rest.most] : [0, firstWave];
+      api.stage(at.wave ? `rest-${at.wave}` : 'ingress');
+      yield* until(() => {
+        const waited = api.tick - at.since, down = api.aircraft.some(({ state }) => isGrounded(state));
+        at.landed ||= down;
+        return waited >= least && (api.inZone('fort') || at.landed && !down) || waited >= most;
+      });
+      for (const group of wave) api.spawn(group);
+      if (gun) api.spawn(gun[0]);
       api.stage(`wave-${at.wave + 1}`);
-      at.began = api.tick;
+      at.out = true;
     }
-    const last = at.wave === waves.length - 1;
-    const clear = () => spawned.every(group => api.groupDestroyed(group));
-    yield* until(() => lost() || clear() || !last && api.tick - at.began > waveSeconds * SIM_HZ);
+    yield* until(() => lost() || wave.every(group => api.groupDestroyed(group)));
     if (lost()) {
       api.fail();
       return;
     }
-    // Never while attackers are left: the next wave comes on its timer, and the fort may not outlast both.
-    if (!last && clear()) api.checkpoint(fortWaypoint);
+    const next = waves[at.wave + 1];
+    if (!next) break;
+    api.repairAsset('fort');
+    api.checkpoint(fortWaypoint, roadWaypoints[next.groups[0][0]]);
+    at.since = api.tick;
+    at.landed = at.out = false;
   }
   api.score(60);
-  if (api.groupDestroyed('guns')) api.achieve('guns');
-  if (api.assetHealth('fort') >= at.health / 2) {
+  if (waves.every(({ gun }) => !gun || api.groupDestroyed(gun[0]))) api.achieve('guns');
+  if (api.protectedShare >= 0.5) {
     api.score(40);
     api.achieve('fort');
   }
