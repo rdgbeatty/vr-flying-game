@@ -47,7 +47,7 @@ The desk currently starts a drag when the pointing direction changes by about 6.
 
 ### What is not covered yet
 
-The first suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The second covers the Bulwark gunner's yoke, laser scope, Seeker lid and glide bomb console. The handheld tools' clips have no targets, so [register one](#make-a-new-control-discoverable) before testing those. Steering the scope, the other seats and helicopters are also untested here.
+The first suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The second covers the Bulwark gunner's yoke, laser scope, Seeker and glide bomb station. The handheld tools' clips have no targets, so [register one](#make-a-new-control-discoverable) before testing those. Steering the scope, the other seats and helicopters are also untested here.
 
 ### Seated baseline, 27 December 2026
 
@@ -61,18 +61,20 @@ In the default practice layout the centre miniature was 53.8 cm from either shou
 
 ## The Bulwark gunner's suite
 
-[`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts) plays four solo games at the same time, each in its own browser, with the aircraft held still over the range. Allow about 90 seconds. Don't run it beside `test:gestures`, because a checkout can host only one IWSDK server.
+[`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts) plays six solo games, three at a time, each in its own browser, with the aircraft held still over the range. Allow about four minutes. `CASES=hands,bomb` plays only those. Don't run it beside `test:gestures`, because a checkout can host only one IWSDK server.
 
 | Case | What it answers |
 | --- | --- |
 | `hands` | How far each control is from the shoulder that uses it. Which control a hand catches 8 cm out from a handle on six sides. Whether a squeeze misses at 10.5 cm and catches at 9.5 cm. |
-| `swap` | Whether the lid and the scope put each other away while the bomb stays armed, whether the guns, the Seeker and a bomb all go with the lid open, and whether the zoom keys answer. Then the same reach with **Stick on left**. |
-| `bomb` | A small and a full turn of the key, FIRE, one launch for one press, steering by the picture, turning and firing the turret with the other hand in flight, letting go, and DETONATE. |
-| `link` | Dark goggles with the key at OFF, going into the bomb on its rack, launching and steering from there, coming back by the handle in flight, and coming back when the bomb bursts. |
+| `buttons` | Whether a finger at the Seeker's FIRE or DROP LOCK, or the bomb's FIRE, presses that one and not its neighbour, with either hand. |
+| `swap` | Whether a Seeker's lock holds while the guns turn away and fire, DROP LOCK and FIRE, a Seeker and a bomb with everything open, whether the scope and the Seeker put each other away, and whether the zoom keys answer. Then the same reach with **Stick on left**. |
+| `bomb` | A small pull that springs back, the headpiece and the sill moving together from either handle, putting them away, FIRE, one launch for one press straight along the nose, steering by the picture, and turning and firing the turret with the other hand in flight. |
+| `visor` | Pulling the headpiece to the face, the reach of the controls in the bomb, launching and steering from there, and coming back by the SEAT handle in flight with the stick still in hand. |
+| `again` | Coming out by a push, leaning in and back, launching from inside, and coming back when the bomb bursts. |
 
-`near/right/arm-key` and `held/right/arm-key` in the target list name what a hand would take or press where it is, and what it holds. Use them to find out which of two close controls wins. [The measurements](../adr/85-gunner-stations.md#the-glide-bomb-console) are in ADR 85.
+`near/right/station-handle` and `held/right/station-handle` in the target list name what a hand would take or press where it is, and what it holds. Use them to find out which of two close controls wins. [The measurements](../adr/85-gunner-stations.md#what-the-emulator-measured) are in ADR 85.
 
-`xr.twist()` turns a hand about the way it points, as for a key, and `xr.press()` presses A or X. The bomb lands after 20 seconds at most, and a screenshot takes the page a moment, so level the bomb off before a long check and wait for a lock again after a picture.
+`xr.twist()` turns a hand about the way it points, and `xr.press()` presses A or X. The bomb lands after 20 seconds at most, and a screenshot takes the page a moment, so level the bomb off before a long check and wait for a lock again after a picture.
 
 To add a gunner case, start from `board()` in [`tests/gunner-seat.ts`](../../tests/gunner-seat.ts) and pass the case to `run()`. `SHOT_SCALE=1` makes the screenshots sharp enough to read. The emulator draws its own controllers over them, which the game does not.
 

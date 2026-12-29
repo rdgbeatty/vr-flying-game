@@ -90,6 +90,11 @@ interface Airframe {
   bankLimit: number;
   weaponMounts?: PilotMounts;
   crewMounts?: CrewMounts;
+  /**
+   * The gunner's Seeker is an eye built into the station, which turns by itself: a lock holds until the gunner drops it
+   * ([ADR 85](../../docs/adr/85-gunner-stations.md)). A handheld one loses its target when it is pointed away.
+   */
+  seekerEye?: true;
   /** Laser missile launcher in aircraft-local metres, with bearing left of the nose in radians. */
   laserLaunch?: { position: Vec3; heading?: number };
   aimMount?: AimMount;
@@ -172,7 +177,7 @@ export const aircraftDefinitions = {
       { ...pilot, eye: [0, 1.20, -1.55] },
       { ...observer, eye: [0, 0.30, -2.90] },
     ], crewMounts: crewMounts({ turret: 'nose-turret', glide: 'glide-bomb', laser: 'laser-missile', seeker: 'seeker' }),
-    laserLaunch: { position: [0, -1.05, -1.2] },
+    seekerEye: true, laserLaunch: { position: [0, -1.05, -1.2] },
     // The nose ball fills the nose, so the pilot's gun sits in the lip of the hull below it.
     weaponMounts: pilotGuns([0, -0.88, -3.86]),
     // The Trainer's wing with a heavier, slower roll. Longer legs keep the propellers and the lip's gun off the runway.

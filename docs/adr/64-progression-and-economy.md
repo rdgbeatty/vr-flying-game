@@ -56,7 +56,7 @@
 - **Gunner upgrades** ([10.9.4](../phase-10-plan.md#1094-gunner-upgrades)):
   - **The stabiliser runs in the gunner's client,** where the aim lives, so the sight, the riding view and the guns all move together. It holds the world point the ring marks, or a point 480 m out over open sky. Moving the yoke, stick or mouse picks a new point. At a travel stop the turret waits, and picks the point up when it comes back within reach.
   - **The lead pip marks the target nearest the ring,** within 12° of it. It is a cyan diamond that turns green when the guns are on target, and it is faint beyond the guns' 480 m.
-  - **Laser range reaches 1,200 m.** The long-range glide bomb glides 1,800 m. (It also doubled the lock's reach until [ADR 85](85-gunner-stations.md#the-glide-bomb-console) removed the lock.)
+  - **Laser range reaches 1,200 m.** The long-range glide bomb glides 1,800 m. (It also doubled the lock's reach until [ADR 85](85-gunner-stations.md#the-seeker-and-the-glide-bomb-what-the-first-versions-taught) removed the lock.)
   - **Prices** are 100 credits for the Lead pipper, 150 for Laser range, and 200 each for the stabiliser and the long-range glide bomb. The curve leaves 474 credits after the aircraft, weapons and tools, and three upgrades must fit in that.
   - **Practice games fly without upgrades,** the pilot's or the gunner's, so an aircraft or tool there behaves as it was sold.
 - **Pilot upgrades and rockets** ([10.9.5](../phase-10-plan.md#1095-aircraft-jobs-and-pilot-upgrades)):

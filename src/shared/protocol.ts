@@ -12,12 +12,12 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 43;
+export const PROTOCOL_VERSION = 44;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
-/** Steers the gunner's glide bomb `id`, or sets it off where it is. */
-export interface GlideSteering extends AimCommand { id: number; detonate?: true }
+/** Steers the gunner's glide bomb `id`. */
+export interface GlideSteering extends AimCommand { id: number }
 
 /** Briefing chooses the plan, flying runs the mission, and debrief shows the result until the host retries or re-briefs. */
 export type RoomPhase = 'briefing' | 'flying' | 'debrief';
@@ -178,7 +178,7 @@ export interface AircraftSnapshot extends FlightPose {
   /**
    * The gunner's Seeker while held: its pointing ray, seat-local to the gunner's station, and the target it is
    * held on. `locked` is set once it has been held there long enough to launch, and `far` while the only targets it
-   * points at are too far away to lock.
+   * points at are too far away to lock. With a `seekerEye` a locked target may be well away from the ray.
    */
   seeker?: { ray: LaserRay; target?: string; locked?: true; far?: true };
 }
@@ -330,9 +330,8 @@ function readHeadsetReport(value: unknown): HeadsetReport | null {
 
 function readGlideSteering(value: unknown): GlideSteering | null {
   const data = record(value);
-  if (!data || !validSequence(data.id) || !finite(data.yaw) || !finite(data.pitch) ||
-    data.detonate !== undefined && data.detonate !== true) return null;
-  return { id: data.id, yaw: clamp(data.yaw), pitch: clamp(data.pitch), ...(data.detonate ? { detonate: true } : {}) };
+  if (!data || !validSequence(data.id) || !finite(data.yaw) || !finite(data.pitch)) return null;
+  return { id: data.id, yaw: clamp(data.yaw), pitch: clamp(data.pitch) };
 }
 
 export function readClientMessage(json: string): ClientMessage | null {

@@ -89,7 +89,8 @@ function disc(ink: CanvasRenderingContext2D, x: number, y: number, radius: numbe
   ink.fill();
 }
 
-function badge(ink: CanvasRenderingContext2D) {
+/** The squadron's badge in a 512-pixel square. */
+export function badge(ink: CanvasRenderingContext2D) {
   disc(ink, 256, 256, 246, inks.cream);
   disc(ink, 256, 256, 206, '#1d5263');
   ink.save();

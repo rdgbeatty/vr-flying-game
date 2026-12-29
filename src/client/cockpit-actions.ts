@@ -12,12 +12,10 @@ export type PanelSwitch = typeof panelSwitches[number];
 export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gunner-help' | 'lobby' | 'switch-seat' | 'line-up';
 /** The keys on the laser scope's shoulders ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
 export type ZoomKeyAction = 'zoom-in' | 'zoom-out';
-/**
- * What the glide bomb console says besides a launch: a try to launch with the key at OFF, and the goggles going on, coming off
- * and staying dark.
- */
-export type GlideConsoleAction = 'glide' | 'bomb-off' | 'link-on' | 'link-off' | 'link-dark';
-export type CockpitAction = SwitchAction | ZoomKeyAction | GlideConsoleAction | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'detonate' | 'map';
+/** What the glide bomb's station says: a launch, and a try to launch before it is down and locked. */
+export type StationAction = 'glide' | 'bomb-stowed';
+/** `drop-lock` lets go of the Seeker's target. */
+export type CockpitAction = SwitchAction | ZoomKeyAction | StationAction | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'drop-lock' | 'map';
 
 /** The read-only seat state shared by input, the cockpit and the flight panel. */
 export interface SeatControls {

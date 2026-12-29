@@ -23,7 +23,7 @@
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
-| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid and 10.16.3 glide bomb console live and flown once, 27 December; the versions reworked from the owner's notes are built, headset checks open |
+| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live and approved in the headset, 27 December. 10.16.2 Seeker and 10.16.3 glide bomb station redesigned from the owner's notes and three rounds of drawings, live 29 December (protocol 44), headset checks open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 | [10.18 Checkpoints](#1018-checkpoints) | Interview · Claude | — | [96](adr/96-checkpoints.md) | Live 28 December in all nine Hollow Coast missions and their Veteran versions; headset check open |
 | [10.19 Close air support in rounds](#1019-close-air-support-in-rounds) | Interview · Claude | 10.18 | [97](adr/97-fort-rounds.md) | Live 29 December; headset check open |
@@ -1177,13 +1177,13 @@ if (knots > 155 || throttle < 1) {
 
 **Live.** Pull the yellow handle down, steer with a grip, fire with its trigger, let go and the beam stays. The owner flew it on 27 December: "excellent". Visible triggers, missile shapes, zoom keys and a push marker followed from [their notes](adr/85-gunner-stations.md#after-the-first-headset-flight).
 
-### 10.16.2 Seeker lid
+### 10.16.2 Seeker
 
-**Live.** The owner's first flight, on 27 December, got no lock and disliked the quiet guns. **Reworked,** headset check open: the marker counts as the target, the lock reaches 650 m, the triggers stay the guns' and A or X launches. [How it works](adr/85-gunner-stations.md#the-seeker-lid) · [Design sheet](phase-10-evidence/gunner-station-design-seeker-lid.jpg)
+**Live, 29 December,** headset check open. Protocol 44. Two earlier versions were flown on 27 December. The Seeker's eye is the lid over its FIRE button on the yoke. The turret aims it, it holds its lock while the guns point elsewhere, and DROP LOCK lets go. [How it works](adr/85-gunner-stations.md#the-seekers-eye)
 
-### 10.16.3 Glide station
+### 10.16.3 Glide bomb station
 
-**Live.** The owner flew it on 27 December. **Reworked from their notes,** headset check open: farther round to the side, no lock, a key and a FIRE button, guns that always work, and goggles that show a small cockpit in the bomb. Protocol 42, so the room server goes out with the site. [How it works](adr/85-gunner-stations.md#the-glide-bomb-console) · [Design sheet](phase-10-evidence/gunner-station-design-glide.jpg)
+**Live, 29 December,** headset check open. Protocol 44. It replaces the console flown on 27 December. A headpiece and the box in the sill open together, which arms the bomb. Pulled to the face, the headpiece puts the gunner in the bomb. The bomb leaves straight ahead, with its range always in view. [How it works](adr/85-gunner-stations.md#the-glide-bomb-station)
 
 ### 10.16.4 The other stations
 

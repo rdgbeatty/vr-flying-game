@@ -1,6 +1,6 @@
 # ADR 24 — Auto-lock for guided weapons
 
-**Changed.** Nothing uses the turret's auto-lock now. The Seeker locks along its own ray ([ADR 63](63-gunner-tools.md)), and the glide bomb needs no lock ([ADR 85](85-gunner-stations.md#the-glide-bomb-console)).
+**Changed.** Nothing uses the turret's auto-lock now. The Seeker locks along its own ray ([ADR 63](63-gunner-tools.md)), and the glide bomb needs no lock ([ADR 85](85-gunner-stations.md#the-seeker-and-the-glide-bomb-what-the-first-versions-taught)).
 
 **Owner decision.** “With a guided weapon selected, the target nearest the sight is locked automatically, with a lock box and a tone. The trigger launches. A/X cycles weapons.” [Phase 8 plan](../archive/phase-8-plan.md#82-auto-lock-replaces-mark)
 

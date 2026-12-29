@@ -170,7 +170,7 @@ const gunnerLessons = {
   glide: {
     title: 'Fire the turret',
     desktop: 'Hold Space for turret fire. G selects the Glide bomb, and Space launches it along the sight. Fly it to the target with the mouse or arrow keys. X sets it off early.',
-    immersive: 'Trigger on the yoke fires. The Glide bomb’s console is to your side: turn its key to ARM, press FIRE, and lean the stick to fly the bomb to the target. Put on the goggles above its screen to look out of the bomb.',
+    immersive: 'Trigger on the yoke fires. The Glide bomb’s station is on your right: pull a yellow handle down, press FIRE, and lean the stick to fly the bomb to the target. Pull the visor to your face to look out of the bomb.',
   },
 } as const;
 
@@ -204,15 +204,15 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
   const lines = [seat.poweredTurret ? 'Hold either yoke handle and push it the way to turn.' : 'Grab the amber grip to aim.',
     `Squeeze the trigger to fire.${seat.gunChoice ? ' A or X cycles weapons.' : ''}`];
   if (seat.glideAvailable) {
-    lines.push('The Glide bomb\'s console is to your side. Turn its key to ARM, then press FIRE or pull the trigger on its stick. Lean the stick to fly the bomb, and let go to fly straight.',
-      'Bring the goggles above its screen to your eyes to look out of the bomb. Pull the yellow handle there to come back.');
+    lines.push('Turn to your stick hand\'s side for the Glide bomb. Pull a yellow handle down, then press FIRE. It leaves straight ahead of the aircraft. Lean the stick to fly it, and let go to fly straight.',
+      'Pull the visor to your face to look out of the bomb. Pull the yellow handle there to come back.');
   }
   if (seat.laserScope) {
     lines.push('Haul the yellow handle down for the laser scope. Push a grip to steer, and pull its trigger: missiles fly to the dot.',
       'Let go and the beam stays on its spot. A hand at the + or − key and a trigger pull zoom. Push the handle up to fold it away.');
   } else if (seat.designator) lines.push('Squeeze at the designator\'s clip and point: missiles fly to its dot.');
-  if (seat.seekerLid) {
-    lines.push('Lift the yellow handle between the yoke\'s grips for the Seeker, and aim with the yoke. When the growl turns steady, press A or X to launch. The triggers still fire the guns.');
+  if (seat.seekerEye) {
+    lines.push('Lift the yellow handle between the yoke\'s grips for the Seeker, and aim it with the yoke. Once it reads LOCKED it stays on its target: press FIRE, or DROP LOCK to point at another.');
   } else if (seat.seeker) lines.push('Squeeze at the Seeker\'s clip and point at a target. When the growl turns steady, pull the trigger.');
   lines.push('B or Y recenters the view.');
   return lines;
@@ -253,20 +253,20 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
     return 'Move mouse to aim · right-drag to look · C chase · V recenter. In VR, squeeze the amber grip or hold trigger to point.';
   }
   if (strike?.glides?.some((glide) => glide.aircraftId === flight?.id)) {
-    return 'Fly Glide with the mouse, WASD or arrows · X detonates and returns to the seat.';
+    return 'Fly Glide with the mouse, WASD or arrows · it goes off where it hits or at the end of its range.';
   }
   const grip = seat.poweredTurret
     ? 'In VR, grip either or both yoke handles, push them the way you want to turn, and press trigger. You can also use the thumbstick.'
     : 'In VR, grab the amber grip to aim and squeeze the trigger to fire.';
   const glideHint = seat.glideAvailable ?
-    ' With the Glide bomb selected, Space launches it along the sight, and you fly it to the target.' : '';
+    ' With the Glide bomb selected, Space launches it straight ahead of the aircraft, and you fly it to the target.' : '';
   const laserHint = seat.laserScope ? ' L pulls the laser scope down: Space then launches a laser missile at its dot, and Z zooms. In VR, haul its yellow handle down, push a grip to steer the beam, pull its trigger to launch, and pull the trigger at its + or − key to zoom.' :
     seat.designator ? ' L takes the laser designator: Space then launches a laser missile at its dot. In VR, squeeze at the designator\'s clip and point.' : '';
-  const seekerHint = seat.seekerLid ? ' J opens the Seeker\'s lid: hold the sight on a target until the growl turns to a steady tone, then Space launches. In VR, lift the yellow handle between the yoke\'s grips, aim with the yoke and press A or X.' :
+  const seekerHint = seat.seekerEye ? ' J opens the Seeker: hold the sight on a target until it reads LOCKED, then Space launches and X drops the lock. In VR, lift the yellow handle between the yoke\'s grips, aim with the yoke, and press FIRE or DROP LOCK.' :
     seat.seeker ? ' J takes the Seeker: hold it on a target until the growl turns to a steady tone, then Space launches. In VR, squeeze at the Seeker\'s clip, point and pull the trigger.' : '';
   const cycles = seat.glideAvailable || seat.gunChoice;
   const vrCycle = seat.gunChoice ? ' Press A or X in VR to cycle weapons.' :
-    seat.glideAvailable ? ' In VR, turn the key on the Glide bomb\'s console to ARM, press FIRE, and lean the stick to fly the bomb.' : '';
+    seat.glideAvailable ? ' In VR, pull down the Glide bomb\'s station beside you, press FIRE, and lean the stick to fly the bomb.' : '';
   return `Mouse aims${cycles ? ' · G cycles weapons' : ''} · Space fires. ` + grip + vrCycle + glideHint + laserHint + seekerHint +
     (seat.scopeAvailable ? ' Z or ZOOM switches the port scope between 1×, 2×, and 4×.' : '');
 }

@@ -44,7 +44,7 @@ export interface SeatCapabilities {
   /** A gunner who has the Seeker, at a station that carries it ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
   readonly seeker: boolean;
   /** That Seeker is the lid on the Bulwark nose's yoke rather than a handheld one ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
-  readonly seekerLid: boolean;
+  readonly seekerEye: boolean;
   /** The observer seat of a powered turret slewed with the two-handed yoke: the Bulwark nose or the Lantern ball. */
   readonly poweredTurret: boolean;
   /** A gunner with the Portside Gunship's fore-and-aft aiming lever. */
@@ -83,7 +83,7 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, rockets: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, seekerLid: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, seekerEye: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
   stabiliser: false, pipper: false, reach: standardReach, host: false,
 });
 
@@ -135,7 +135,7 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       designator: gunner && Boolean(definition.crewMounts?.laser) && owns('designator'),
       laserScope: gunner && definition.gunner?.station === 'powered-nose' && Boolean(definition.crewMounts?.laser) && owns('designator'),
       seeker: gunner && Boolean(definition.crewMounts?.seeker) && owns('seeker'),
-      seekerLid: gunner && definition.gunner?.station === 'powered-nose' && Boolean(definition.crewMounts?.seeker) && owns('seeker'),
+      seekerEye: gunner && definition.gunner?.station === 'powered-nose' && Boolean(definition.crewMounts?.seeker) && owns('seeker'),
       poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),
       windowGun: gunner && definition.gunner?.station === 'port-window',
       scopeAvailable: gunner && Boolean(definition.gunner?.scope),

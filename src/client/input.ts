@@ -7,8 +7,9 @@ import { handheldTools, type HandheldTool } from '../shared/weapons.ts';
 import type { CockpitAction, SeatControls, SwitchAction, ZoomKeyAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
-import type { Fitting, GlideControls, ScopeControls } from './haul.ts';
-import { stickSteering, wristTwist } from './stick-tilt.ts';
+import type { Fitting, GlideControls, ScopeControls, SeekerControls } from './haul.ts';
+import { stickSteering } from './stick-tilt.ts';
+import { pullOff } from './visor.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
 const SIDES = ['left', 'right'] as const;
@@ -17,7 +18,9 @@ const thumbstickDeadZone = 0.14;
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
 /** The parts of the gunner's fittings a hand holds ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
-type FittingControl = 'Scope Handle' | 'Scope Grip' | 'Lid Handle' | 'Arm Key' | 'Glide Stick' | 'Optical Link';
+type FittingControl = 'Scope Handle' | 'Scope Grip' | 'Seeker Handle' | 'Station Handle' | 'Visor' | 'Glide Stick' | 'Seat Handle';
+const fittingControls: ReadonlySet<unknown> = new Set<FittingControl>(
+  ['Scope Handle', 'Scope Grip', 'Seeker Handle', 'Station Handle', 'Visor', 'Glide Stick', 'Seat Handle']);
 type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker' | FittingControl;
 /** The control a hand takes from each tool's clip. */
 const toolControls = { laser: 'Designator', seeker: 'Seeker' } as const satisfies Record<HandheldTool, Control>;
@@ -39,15 +42,20 @@ function pulse(pad: StatefulGamepad | undefined, strength: number, ms: number) {
 /** How near a hand must be to a switch or key to press it with the trigger, in metres. */
 const switchRadius = 0.085;
 const zoomKeys = ['zoom-in', 'zoom-out'] as const satisfies readonly ZoomKeyAction[];
+const seekerKeys = ['seeker', 'drop-lock'] as const satisfies readonly CockpitAction[];
 
-const isFitting = (control: Control | CockpitAction | null): control is FittingControl => control === 'Scope Handle' ||
-  control === 'Scope Grip' || control === 'Lid Handle' || control === 'Arm Key' || control === 'Glide Stick' || control === 'Optical Link';
+const isFitting = (control: Control | CockpitAction | null): control is FittingControl => fittingControls.has(control);
+/**
+ * A finger is ahead of the hand that points it, so a hand that presses one of two close buttons is about this much nearer the
+ * gunner than the button, in metres.
+ */
+const fingerAhead = 0.045;
 
 const movementCodes = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
   'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']);
 const actions = new Map<string, CockpitAction>([['KeyR', 'reset'], ['KeyF', 'assist'],
   ['KeyV', 'recenter'], ['KeyC', 'view'], ['KeyB', 'drop'], ['KeyT', 'restart'], ['KeyG', 'cycle'],
-  ['KeyH', 'hold'], ['KeyZ', 'zoom'], ['KeyX', 'detonate'], ['KeyM', 'map'], ['KeyN', 'map-mode'], ['KeyK', 'map-range'],
+  ['KeyH', 'hold'], ['KeyZ', 'zoom'], ['KeyX', 'drop-lock'], ['KeyM', 'map'], ['KeyN', 'map-mode'], ['KeyK', 'map-range'],
   ['KeyL', 'line-up']]);
 
 interface Hand {
@@ -58,7 +66,7 @@ interface Hand {
   turnAtGrab: Quaternion;
   aimAtGrab: AimCommand;
   held: Control | null;
-  /** What the hand is at. The button that launches a bomb and sets it off is 'glide' either way. */
+  /** What the hand is at. */
   hover: Control | CockpitAction | null;
   tracked: boolean;
   armed: boolean;
@@ -74,13 +82,15 @@ interface Hand {
   thumbY: number;
   /** The laser scope grip this hand is at or holding. */
   scopeGrip: 'left' | 'right';
+  /** Which of the bomb station's handles it is at or holding. */
+  part: number;
 }
 
 function makeHand(): Hand {
   return {
     pose: new Vector3(), origin: new Vector3(), turn: new Quaternion(), turnAtGrab: new Quaternion(), aimAtGrab: { yaw: 0, pitch: 0 },
     held: null, hover: null, tracked: false, armed: false, stickReady: false, squeeze: false,
-    trigger: false, triggerDown: false, faceDown: false, spent: false, thumbX: 0, thumbY: 0, scopeGrip: 'left',
+    trigger: false, triggerDown: false, faceDown: false, spent: false, thumbX: 0, thumbY: 0, scopeGrip: 'left', part: 0,
   };
 }
 
@@ -139,19 +149,21 @@ export class CockpitInput {
   scope: ScopeControls | null = null;
   private scopeOwners = 0;
   /**
-   * The Seeker of a seat that has one in a lid on the yoke, set by the game. A hand lifts it by its handle and shuts it
-   * again. While it is open, A or X on a hand at the yoke launches the Seeker, and the trigger still fires the guns.
+   * The Seeker of a seat that has one on the yoke, set by the game. A hand lifts its eye by the handle and shuts it again.
+   * While it is up, a finger on FIRE launches it and one on DROP LOCK lets go of its target. The yoke still aims, and its
+   * triggers still fire the guns.
    */
-  lid: Fitting | null = null;
+  seeker: SeekerControls | null = null;
   /**
-   * The glide bomb console of a seat that has one, set by the game. A hand turns its key to arm the bomb and takes its stick,
-   * whose trigger launches. The stick steers the bomb once it flies, and before that turns the guns, whose line the bomb
-   * leaves on, unless a hand has the yoke. With the console's goggles on, only the bomb's cockpit is in reach.
+   * The glide bomb's station in a seat that has one, set by the game. Any of its handles pulls it down and puts it away. Down,
+   * its button or the trigger on its stick launches, and the stick then flies the bomb. A hand on the visor can also pull it to
+   * the gunner's face, and then only the bomb's cockpit is in reach.
    */
   bomb: GlideControls | null = null;
   /** Where the gunner's eyes are in the seat's frame, set by the rig in VR. */
   readonly eye = new Vector3();
-  private wasLinked = false;
+  private wasInBomb = false;
+  private wasFlying = false;
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
@@ -259,9 +271,6 @@ export class CockpitInput {
 
   private hasControl() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
 
-  /** Whether a hand has the glide stick. */
-  get onGlideStick() { return this.hands.left.held === 'Glide Stick' || this.hands.right.held === 'Glide Stick'; }
-
   /** Puts back the tool in hand, as a fitting locks out: the gunner has one out at a time. */
   dropTool() {
     if (this.toolHand) this.hands[this.toolHand].held = null;
@@ -308,9 +317,9 @@ export class CockpitInput {
     this.slew = 0;
     this.tool = this.toolHand = null;
     this.scopeOwners = 0;
-    this.lid?.haul.release();
+    this.seeker?.haul.release();
     this.bomb?.haul.release();
-    this.bomb?.link.release();
+    this.bomb?.visor.release();
     if (this.scope) {
       this.scope.haul.release();
       this.scope.steer.yaw = this.scope.steer.pitch = this.scope.push.x = this.scope.push.y = 0;
@@ -404,7 +413,7 @@ export class CockpitInput {
     this.padBomb = use(1);
     this.padFire = use(0);
     if (use(2) && !this.padLook) this.action('view');
-    if (use(3) && !this.padRecenter) this.action(this.flyingGlide ? 'detonate' : 'recenter');
+    if (use(3) && !this.padRecenter) this.action('recenter');
     if (use(9) && !this.padReset) this.action('reset');
     if (use(5) && use(4) && !this.padAssist) this.action('assist');
     this.padLook = use(2);
@@ -428,11 +437,24 @@ export class CockpitInput {
     const stickSide = mirror ? 'left' : 'right';
     this.glide.yaw = this.glide.pitch = 0;
     this.windowGrip.set(0, 0, 0);
-    const linked = this.bomb?.link.on ?? false;
-    if (linked !== this.wasLinked) {
-      // The hands are somewhere else now. Goggles that have just come off stay in the hand that took them.
-      this.wasLinked = linked;
-      for (const side of SIDES) if (this.hands[side].held !== 'Optical Link') this.hands[side].held = null;
+    const linked = this.bomb?.visor.on ?? false;
+    if (linked !== this.wasInBomb) {
+      // The hands are somewhere else now. The visor stays in the hand that moved it, and so does the stick, which steers from where
+      // it was taken in either place.
+      this.wasInBomb = linked;
+      for (const side of SIDES) {
+        const { held } = this.hands[side];
+        if (held === 'Visor') pulse(world.input.xr.gamepads[side], 0.5, 60);
+        else if (held !== 'Glide Stick') this.hands[side].held = null;
+      }
+    }
+    if (this.flyingGlide !== this.wasFlying) {
+      // However a hand has the stick as the bomb goes, that is straight ahead.
+      this.wasFlying = this.flyingGlide;
+      for (const side of SIDES) if (this.hands[side].held === 'Glide Stick') {
+        this.hands[side].origin.copy(this.hands[side].pose);
+        this.hands[side].turnAtGrab.copy(this.hands[side].turn);
+      }
     }
     for (const side of SIDES) {
       const hand = this.hands[side];
@@ -509,7 +531,7 @@ export class CockpitInput {
         this.toolHand = side;
         // One beam or Seeker out at a time: taking a tool sends the others home.
         this.scope?.haul.send(false);
-        this.lid?.haul.send(false);
+        this.seeker?.haul.send(false);
         pulse(pad, 0.3, 45);
       }
       if (hand.armed && squeeze && !hand.squeeze && hand.hover === control &&
@@ -523,10 +545,7 @@ export class CockpitInput {
       }
       this.takeFitting(hand, pad, squeeze);
       hand.squeeze = squeeze;
-      if (hand.armed && (pad.getButtonDown(InputComponent.B_Button) || pad.getButtonDown(InputComponent.Y_Button))) {
-        // The button on the bomb's stick sets it off.
-        this.action(this.flyingGlide && hand.held === 'Glide Stick' ? 'detonate' : 'recenter');
-      }
+      if (hand.armed && (pad.getButtonDown(InputComponent.B_Button) || pad.getButtonDown(InputComponent.Y_Button))) this.action('recenter');
       const face = hand.armed && hand.faceDown;
       if (seat.armedAircraft && side === stickSide && face) this.action('drop');
       // The throttle hand's A or X works the hold, so neither frequent pilot action needs a reach.
@@ -546,7 +565,7 @@ export class CockpitInput {
         }
       } else if (hand.held === 'Glide Stick') {
         if (this.bomb) {
-          stickSteering(hand.turnAtGrab, hand.turn, this.stickMoved.subVectors(hand.pose, hand.origin), linked ? 0 : this.bomb.heading,
+          stickSteering(hand.turnAtGrab, hand.turn, this.stickMoved.subVectors(hand.pose, hand.origin), this.bomb.heading,
             sensitivity, this.glide);
           if (hand.armed && hand.triggerDown && !this.flyingGlide) {
             hand.spent = true;
@@ -587,13 +606,13 @@ export class CockpitInput {
       // Grab only (ADR 63): the tool in hand is the weapon, so A or X cycles only between two built-in guns.
       if (seat.gunChoice && face) this.action('cycle');
     }
-    if (this.lid) this.haulFitting(world, this.lid, 'Lid Handle');
+    if (this.seeker) this.haulFitting(world, this.seeker, 'Seeker Handle');
     if (this.scope) this.updateScope(world, this.scope, sensitivity);
     if (this.bomb) {
-      this.haulFitting(world, this.bomb, 'Arm Key');
-      this.carryGoggles(world, this.bomb);
+      this.carryVisor(world, this.bomb);
+      this.haulFitting(world, this.bomb, 'Station Handle');
     }
-    if (seat.poweredTurret) this.updatePoweredYoke(world, dt, seat.gunner, seat.gunChoice, mirror, sensitivity, mount, linked);
+    if (seat.poweredTurret) this.updatePoweredYoke(dt, seat.gunner, seat.gunChoice, mirror, sensitivity, mount, linked);
     if (pilot) {
       const stick = this.hands[stickSide];
       const other = this.hands[stickSide === 'left' ? 'right' : 'left'];
@@ -610,9 +629,9 @@ export class CockpitInput {
   /** Presses the switch or key a free hand is at with its trigger, and returns the nearest one within its reach. */
   private pressSwitch(hand: Hand, pad: StatefulGamepad, squeeze: boolean) {
     const { bomb } = this;
-    let near: SwitchAction | ZoomKeyAction | 'glide' | undefined;
+    let near: SwitchAction | ZoomKeyAction | 'glide' | 'seeker' | 'drop-lock' | undefined;
     let nearest = switchRadius ** 2;
-    if (!bomb?.link.on) {
+    if (!bomb?.visor.on) {
       for (const { action, point } of this.switchPoints) {
         const distance = hand.pose.distanceToSquared(point);
         if (distance >= nearest) continue;
@@ -625,17 +644,25 @@ export class CockpitInput {
         nearest = distance;
         near = action;
       }
+      if (this.seeker?.haul.open) for (const action of seekerKeys) {
+        const { x, y, z } = action === 'seeker' ? this.seeker.fire : this.seeker.drop, { pose } = hand;
+        const distance = (pose.x - x) ** 2 + (pose.y - y) ** 2 + (pose.z - fingerAhead - z) ** 2;
+        if (distance >= nearest) continue;
+        nearest = distance;
+        near = action;
+      }
     }
-    if (bomb && hand.pose.distanceToSquared(bomb.fire) < nearest) near = 'glide';
+    if (bomb && (bomb.haul.travel > 0.5 || bomb.visor.on) && hand.pose.distanceToSquared(bomb.fire) < nearest) near = 'glide';
     if (!near || hand.held) return near;
     // Let squeeze pick up a nearby grip even if the same hand can reach a switch.
     if (!squeeze || !hand.hover) hand.hover = near;
     if (hand.armed && !squeeze && pad.getButtonDown(InputComponent.Trigger)) {
       hand.spent = true;
-      if (near === 'glide' && !this.flyingGlide) this.launchBomb(bomb!, pad);
+      if (near === 'glide') this.launchBomb(bomb!, pad);
+      else if (near === 'seeker') this.launchFrom(this.seeker!, pad, 'seeker');
       else {
         pulse(pad, 0.3, 30);
-        this.action(near === 'glide' ? 'detonate' : near);
+        this.action(near);
       }
     }
     return near;
@@ -644,48 +671,53 @@ export class CockpitInput {
   /** Closes a hand on the part of a fitting it is at, as it squeezes. */
   private takeFitting(hand: Hand, pad: StatefulGamepad, squeeze: boolean) {
     if (!hand.armed || !squeeze || hand.squeeze || hand.held || !isFitting(hand.hover)) return;
-    // One hand at a time on a handle, the key, the stick or the goggles.
+    // One hand at a time on a handle or the stick.
     if (hand.hover !== 'Scope Grip' && (this.hands.left.held === hand.hover || this.hands.right.held === hand.hover)) return;
     hand.held = hand.hover;
     hand.origin.copy(hand.pose);
     hand.turnAtGrab.copy(hand.turn);
-    const hauled = hand.held === 'Scope Handle' ? this.scope : hand.held === 'Lid Handle' ? this.lid :
-      hand.held === 'Arm Key' ? this.bomb : null;
-    hauled?.haul.grab(hauled.along(hand.pose, 0));
-    if (hand.held === 'Optical Link') this.bomb?.link.take(hand.pose, hand.turn);
+    if (hand.held === 'Station Handle') this.bomb!.part = hand.part;
+    const hauled = hand.held === 'Scope Handle' ? this.scope : hand.held === 'Seeker Handle' ? this.seeker :
+      hand.held === 'Station Handle' ? this.bomb : null;
+    hauled?.haul.grab(hauled.along(hand.pose));
+    if (hand.held === 'Visor') this.bomb!.takeVisor(hand.pose);
     pulse(pad, 0.3, 45);
   }
 
   /**
-   * Offers a fitting's handle, the glide bomb's key, stick or goggles, or a grip of the scope while it is down, to a free
-   * hand nearer it than to anything else.
+   * Offers a fitting's handle, the glide bomb's stick, or a grip of the scope while it is down, to a free hand nearer it than to
+   * anything else.
    */
   private reachFitting(hand: Hand, nearest: number): Control | null {
-    const { bomb } = this, linked = bomb?.link.on;
-    const scope = linked ? null : this.scope, lid = linked ? null : this.lid;
+    const { bomb } = this, linked = bomb?.visor.on;
+    const scope = linked ? null : this.scope, seeker = linked ? null : this.seeker;
     let near: Control | null = null;
     let nearer = Math.min(nearest, clipRadius ** 2);
     if (bomb) {
-      const toStick = hand.pose.distanceToSquared(bomb.grip), toGoggles = hand.pose.distanceToSquared(bomb.linkHandle);
-      // The key is out of reach in the bomb.
-      const toKey = linked ? Infinity : hand.pose.distanceToSquared(bomb.handle);
+      const toStick = bomb.haul.open || linked ? hand.pose.distanceToSquared(bomb.grip) : Infinity;
       if (toStick < nearer) {
         near = 'Glide Stick';
         nearer = toStick;
       }
-      if (toKey < nearer) {
-        near = 'Arm Key';
-        nearer = toKey;
+      const toSeat = linked ? hand.pose.distanceToSquared(bomb.seat) : Infinity;
+      if (toSeat < nearer) {
+        near = 'Seat Handle';
+        nearer = toSeat;
       }
-      if (toGoggles < nearer) {
-        near = 'Optical Link';
-        nearer = toGoggles;
+      // The station is out of reach in the bomb.
+      if (!linked) for (let part = 0; part < bomb.handles.length; part++) {
+        const toHandle = hand.pose.distanceToSquared(bomb.handles[part]);
+        if (toHandle >= nearer) continue;
+        // Down, the visor also comes on to the gunner's face. The lid only goes back down.
+        near = bomb.haul.open && part < 2 ? 'Visor' : 'Station Handle';
+        hand.part = part;
+        nearer = toHandle;
       }
     }
-    const toLid = lid ? hand.pose.distanceToSquared(lid.handle) : Infinity;
-    if (toLid < nearer) {
-      near = 'Lid Handle';
-      nearer = toLid;
+    const toSeeker = seeker ? hand.pose.distanceToSquared(seeker.handle) : Infinity;
+    if (toSeeker < nearer) {
+      near = 'Seeker Handle';
+      nearer = toSeeker;
     }
     if (!scope) return near;
     const toHandle = hand.pose.distanceToSquared(scope.handle);
@@ -703,38 +735,50 @@ export class CockpitInput {
     return near;
   }
 
-  /** Pulls a fitting's trigger. The controller kicks for a launch, and only ticks when nothing will go. */
+  /** Pulls a fitting's trigger, or presses its button. The controller kicks for a launch, and only ticks when nothing will go. */
   private launchFrom({ ready }: Fitting, pad: StatefulGamepad | undefined, action: 'laser' | 'seeker' | 'glide') {
     pulse(pad, ready ? 0.9 : 0.2, ready ? 140 : 35);
     this.action(action);
   }
 
-  /** Launches a glide bomb, or lets its console say that the key is at OFF. */
+  /** Launches a glide bomb, unless its station is not locked down yet. */
   private launchBomb(bomb: GlideControls, pad: StatefulGamepad | undefined) {
     if (bomb.haul.open) return this.launchFrom(bomb, pad, 'glide');
     pulse(pad, 0.2, 35);
-    this.action('bomb-off');
+    this.action('bomb-stowed');
   }
 
-  /** Moves the console's goggles with the hand that has them, and puts them on and takes them off. */
-  private carryGoggles(world: World, { link, live }: GlideControls) {
-    const side = this.hands.left.held === 'Optical Link' ? 'left' : this.hands.right.held === 'Optical Link' ? 'right' : undefined;
-    if (!side) return link.release();
+  /** Moves the visor with the hand on it, and takes a gunner who pulls the handle in the bomb back to their seat. */
+  private carryVisor(world: World, bomb: GlideControls) {
+    const { left, right } = this.hands, { visor } = bomb;
+    const seat = left.held === 'Seat Handle' ? left : right.held === 'Seat Handle' ? right : undefined;
+    if (seat && seat.pose.distanceTo(seat.origin) > pullOff) {
+      seat.held = null;
+      pulse(world.input.xr.gamepads[seat === left ? 'left' : 'right'], 0.5, 60);
+      visor.leave();
+    }
+    const side = left.held === 'Visor' ? 'left' : right.held === 'Visor' ? 'right' : undefined;
+    if (!side) return visor.release();
     const hand = this.hands[side];
-    const change = link.carry(hand.pose, hand.turn, this.eye, live);
-    if (!change) return;
-    if (change === 'on') hand.held = null;
-    pulse(world.input.xr.gamepads[side], change === 'dark' ? 0.2 : 0.5, change === 'dark' ? 35 : 60);
-    this.action(change === 'dark' ? 'link-dark' : change === 'on' ? 'link-on' : 'link-off');
+    const goes = bomb.haul.open ? bomb.carryVisor(hand.pose) : 'shut';
+    if (!goes) return;
+    visor.release();
+    hand.held = null;
+    if (goes === 'shut') bomb.haul.send(false);
+    else {
+      hand.held = 'Station Handle';
+      bomb.part = hand.part;
+      bomb.haul.grab(bomb.along(hand.pose));
+    }
   }
 
   /** Moves a fitting with the hand on its handle. */
-  private haulFitting(world: World, fitting: Fitting, handle: 'Scope Handle' | 'Lid Handle' | 'Arm Key') {
+  private haulFitting(world: World, fitting: Fitting, handle: 'Scope Handle' | 'Seeker Handle' | 'Station Handle') {
     const { haul } = fitting;
     const side = this.hands.left.held === handle ? 'left' : this.hands.right.held === handle ? 'right' : undefined;
     if (!side) return haul.release();
     const hand = this.hands[side];
-    haul.pull(fitting.along(hand.pose, wristTwist(hand.turnAtGrab, hand.turn)));
+    haul.pull(fitting.along(hand.pose));
     if (haul.hauling) return;
     // It has caught, and goes home by itself.
     hand.held = null;
@@ -765,7 +809,7 @@ export class CockpitInput {
     push.held = owners !== 0;
   }
 
-  private updatePoweredYoke(world: World, dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number,
+  private updatePoweredYoke(dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number,
     mount: AimMount | undefined, linked: boolean) {
     const { left, right } = this.hands;
     const leftHeld = left.held === 'Aim Grip';
@@ -792,10 +836,6 @@ export class CockpitInput {
       const depth = (leftHeld ? left.pose.z - left.origin.z : 0) + (rightHeld ? right.pose.z - right.origin.z : 0);
       yaw = deadZone(lateral / count * sensitivity / fullPush, 0.13);
       pitch = deadZone((vertical + depth * 0.65) / count * sensitivity / fullPush, 0.13);
-    } else if (this.onGlideStick && this.bomb?.haul.open && !this.flyingGlide) {
-      // The bomb leaves along the guns' line, so before it does its stick moves the picture by turning them.
-      yaw = this.glide.yaw;
-      pitch = this.glide.pitch;
     } else {
       yaw *= sensitivity;
       pitch *= sensitivity;
@@ -827,13 +867,7 @@ export class CockpitInput {
       (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
     const rightFire = right.armed && !right.spent && heldTool(right.held) === null && !isFitting(right.held) &&
       (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
-    if (!gunner || linked) return;
-    // The buttons on top of the grips launch the Seeker, so the triggers stay with the guns.
-    if (this.lid?.haul.open) {
-      const side = leftFire && left.faceDown ? 'left' : rightFire && right.faceDown ? 'right' : undefined;
-      if (side) this.launchFrom(this.lid, world.input.xr.gamepads[side], 'seeker');
-    }
-    if (!this.yokeSafe) return;
+    if (!gunner || linked || !this.yokeSafe) return;
     this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);
     // The yoke fires only guns: a trigger pull fires the Lantern's Burst cannon, and launches nothing guided.
     if (gunChoice && ((leftFire && left.triggerDown) || (rightFire && right.triggerDown))) this.action('launch');

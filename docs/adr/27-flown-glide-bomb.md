@@ -1,6 +1,6 @@
 # ADR 27 — Flown Glide bomb
 
-**Changed.** [ADR 85](85-gunner-stations.md#the-glide-bomb-console) replaces the launch lock, the quiet turret, the ride setting, the thumbstick and the vignette. The bomb's flight and blast stay.
+**Changed.** [ADR 85](85-gunner-stations.md#the-glide-bomb-station) replaces the launch lock, the quiet turret, the ride setting, the thumbstick and the vignette. The bomb's flight and blast stay.
 
 **Owner decision.** “After launch, the gunner hops into the fly-by-wire bomb and steers it to the target. In VR the view rides the bomb by default. A comfort setting shows the bomb's view on a cockpit monitor instead, with the gunner staying in their seat.” [Phase 8 plan](../archive/phase-8-plan.md#85-flown-glide-bomb)
 

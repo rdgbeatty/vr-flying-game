@@ -86,8 +86,8 @@ export const gunRange = { pilot: 360, observer: 480 } as const;
 export const tracerStart = 0.30;
 export const bombRadius = 29;
 /**
- * The gunner's glide bomb needs no lock: it leaves from its rack under the nose, `launch` in the aircraft's frame, along the
- * guns' line, and the gunner flies it ([ADR 85](../../docs/adr/85-gunner-stations.md)).
+ * The gunner's glide bomb needs no lock: it leaves from its rack under the nose, `launch` in the aircraft's frame, straight
+ * ahead, and the gunner flies it ([ADR 85](../../docs/adr/85-gunner-stations.md)).
  */
 export const glideFlight = {
   speed: 60, turnRate: radians(25), minPitch: radians(-65), radius: bombRadius, launch: [0, -1.05, -2.35] as Vec3,
@@ -132,9 +132,13 @@ export const rocketFlight = { reach: 600, speed: 240, radius: 6, spread: 1.55, p
  * own, launching from below the fuselage, and is lost after `seconds`. A target it could be on but for the distance reads
  * as too far, out to `sees` metres. Its blast catches targets
  * within `radius`. Armor and bunkers take `soft` of its damage, so they stay the laser missile's and glide bomb's job.
+ *
+ * A Seeker with an eye of its own (`seekerEye`) keeps a locked target wherever the guns point, until the gunner drops it,
+ * out to `keep` metres and `turns` radians off the nose. It passes over a dropped target for `passTicks`, so the gunner can
+ * point at the next one ([ADR 85](../../docs/adr/85-gunner-stations.md)).
  */
 export const seekerFlight = {
-  lock: 650, sees: 1600,
+  lock: 650, sees: 1600, keep: 800, turns: radians(110), passTicks: 60,
   speed: 170, turnRate: radians(120), seconds: 5, radius: 6, lockTicks: 30, soft: 0.25,
   launch: [0, -1.05, -1.2] as Vec3,
 };
@@ -165,7 +169,7 @@ export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): Pilo
 
 // Gunner stations carry up to four weapon slots and cycle through them in mount order on desktop. Handheld tools are
 // picked up rather than cycled (ADR 63): the laser designator and the Seeker are live while the gunner holds them. In VR
-// the glide bomb has a console of its own and the turret stays selected (ADR 85).
+// the glide bomb has a station of its own and the turret stays selected (ADR 85).
 
 export const crewWeapons = ['turret', 'glide', 'burst', 'laser', 'seeker'] as const;
 export type CrewWeapon = typeof crewWeapons[number];
@@ -198,10 +202,10 @@ export function crewMounts(slots: { turret: WeaponId } & Partial<Record<Exclude<
 }
 
 /**
- * `laser` launches a laser missile at the held designator's dot, and `seeker` a Seeker at its locked target. `glide`
- * launches a glide bomb whatever is selected, as its console does, so the guns stay on the yoke.
+ * `laser` launches a laser missile at the held designator's dot, and `seeker` a Seeker at its locked target. `drop-lock`
+ * lets that target go. `glide` launches a glide bomb whatever is selected, as its station does, so the guns stay on the yoke.
  */
-export const crewActions = ['cycle', 'launch', 'hold', 'laser', 'seeker', 'glide'] as const;
+export const crewActions = ['cycle', 'launch', 'hold', 'laser', 'seeker', 'drop-lock', 'glide'] as const;
 export type CrewAction = typeof crewActions[number];
 
 export interface CrewReadout {

@@ -9,7 +9,7 @@ import { font } from './panel-surface.ts';
 const em = 44, row = 60, body = 48, border = 4, gap = border + 2, wide = 1024, high = 256;
 /** How solid an outline is. */
 const edgeStrength = 0.85;
-const usual = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ·∞%&/-–—.,:!?\'’()+';
+const usual = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ·∞%&/-–—.,:!?\'’()+m';
 
 interface Letter { x: number; y: number; advance: number }
 
@@ -148,12 +148,17 @@ export class Lettering {
     this.tiles = this.layer = 0;
   }
 
-  box(x: number, y: number, width: number, height: number, color: string) {
-    displayTone(color, this.paperTone);
-    displayTone(color, this.inkTone);
+  /** What follows lies over it, and text stands on its colour. A `mark` covers nothing that follows, and has no text on it. */
+  box(x: number, y: number, width: number, height: number, color: string, mark = false) {
+    const { paperTone } = this, { r, g, b } = paperTone;
+    displayTone(color, paperTone);
     this.tile(x, y, width, height, 1, 1, 1, 1);
-    this.layer++;
+    if (!mark) this.layer++;
+    else [paperTone.r, paperTone.g, paperTone.b] = [r, g, b];
   }
+
+  /** Text that follows stands on this colour. */
+  on(color: string) { displayTone(color, this.paperTone); }
 
   /**
    * Centred text that fits `width`: it shrinks to `minimum` pixels before the letters are squeezed. An `edge` colour

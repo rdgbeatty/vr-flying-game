@@ -9,10 +9,10 @@
   - It covers about a hemisphere. Past that it waits at the rim, and takes its spot up again when it can.
 - **Glide bomb: the console stays on the right.** It gains lamps for the bombs left, a big ARM lever, a fixed stick, and a RIDE/SCREEN switch in place of the menu setting. Letting go of the stick returns the gunner to the seat while the bomb flies straight.
 - **Seeker: a lid on top of the yoke,** folded flat between the hands and lifted by a yellow handle, like a laptop. Three square windows show the missiles side-on. The yoke's trigger fires the Seeker while the lid is open, and the guns are quiet. There are no round tubes.
-- **Changed on 27 December,** after the first flights: the guns always work, the glide bomb needs no lock, its console has a key and goggles instead of the lever and the switch, and only the scope and the Seeker put each other away. The sections below say how.
+- **Changed on 27 and 28 December,** after the first flights and three rounds of drawings: the guns always work, only the scope and the Seeker put each other away, the Seeker's eye covers its button on the yoke, and the glide bomb has a station that is pulled down. The sections below say how.
 - **Not now:** a pointer for the pilot, or steering the aircraft from the sight. The laser must not replace talking.
 
-This replaces the handheld and grab-only parts of ADR 63, and moves the ride setting of [ADR 27](27-flown-glide-bomb.md) onto the console. The weapons, their numbers and the counters stay.
+This replaces the handheld and grab-only parts of ADR 63, and the ride setting of [ADR 27](27-flown-glide-bomb.md). The weapons, their numbers and the counters stay.
 
 **AI decision.** The laser scope comes first, as a rough version in the Bulwark nose only, for a headset playtest before the other fittings. The Kestrel and Portside keep the handheld designator until then.
 - **No protocol change.** The scope sends the same seat-local ray as the designator, from a lens under the nose. The lens sits 1.5 m below the gunner's eye, as low as the wire format allows. The room already lets the turret fire in the same message. Protocol stays 39.
@@ -41,80 +41,81 @@ An emulated Quest flew the whole sequence. The scope kept its dot within 3 m of 
 **AI decision.**
 - **The trigger you can see.** A red trigger stands on the inner side of each grip. It moves with the finger and glows only when a launch would go.
 - **The glass says what stops a launch:** TOO FAR, AIM AT GROUND, WAIT, NO MISSILES or NO PILOT, and GUIDING while a missile flies. The room refuses those launches silently, so a pull used to do nothing without a word. A refused pull enlarges the reason for a moment with a dry click, and a launch kicks the controller harder than a refusal. A test compares the scope's answer with the room's in each case.
-- **Missiles.** A lit missile, seen from the side, stands on the plate for each one left, and goes dark when fired. The Seeker lid uses the same shape ([`missile-lamp.ts`](../../src/scene-assets/missile-lamp.ts)).
+- **Missiles.** A lit missile, seen from the side, stands on the plate for each one left, and goes dark when fired. The Seeker uses the same shape ([`missile-lamp.ts`](../../src/scene-assets/missile-lamp.ts)).
 - **Zoom.** Two keys stand on the scope's shoulders, − on the left and + on the right. A free hand at a key presses it with the trigger, as every cockpit switch works, and the beam holds its spot meanwhile. A yellow pointer between them moves along four marks on the rim: ½×, 1×, 2× and 4×. The 1× mark is pale, because that is the framing the owner likes, and each haul starts there. A full push sweeps more slowly when zoomed in. On desktop, Z steps through the stops.
 - **The push.** While a hand holds a grip, a yellow ring leaves the middle of the glass in the direction of the push, and reaches a faint circle at full push.
 - **Cost.** One sign of painted letters ([ADR 91](91-painted-letters.md)) replaces the range and LIMIT pictures, so a changing range no longer sends a picture in flight.
 
 [Pushing](../phase-10-evidence/gunner-station-scope-push.jpg) · [4×](../phase-10-evidence/gunner-station-scope-zoom.jpg) · [Too far](../phase-10-evidence/gunner-station-scope-too-far.jpg)
 
-## The Seeker lid
+## The Seeker and the glide bomb: what the first versions taught
 
-**Owner decision.** On 27 December 2026 the owner chose the Seeker lid as the next fitting, ahead of the Portside's laser.
+The Seeker began on 27 December as a lid with a lock bar, launched with A or X. The glide bomb began as a console with an ARM lever and a RIDE switch, then a key and a pair of goggles. The owner flew each of them.
 
-**AI decision.** It replaces the handheld Seeker in the Bulwark nose. The Kestrel keeps its tube. The weapon, its lock and its counters are unchanged, and so is the protocol: the client sends the line of the guns as the ray the tube used to send.
-- **The lift.** A hand carries the yellow handle up and away, 0.20 m along its arc, or lifts it straight up. It uses the scope's haul, so it lags, catches near the end with a latch, and finishes by itself past halfway. Pushing it back down shuts it.
-- **One out at a time.** Locking the lid open sends the scope up, and hauling the scope down shuts the lid.
-- **Aiming.** The Seeker looks where the guns point, so the yoke, the gun sight and the box on the target do the aiming. The growl and the steady tone are the tube's.
-- **A or X launches it,** the button under the thumb of a hand on the yoke, and the button on top of each grip glows red once the Seeker has locked. The triggers stay the guns'. (The lid first took the yoke's trigger and quieted the guns.)
-- **Shut,** the lid shows SEEKER and a lit missile for each one left. **Open,** it faces the gunner's eye with three missile windows and a bar that fills as the lock builds, then reads LOCKED. It gives the same kinds of warning as the scope: NO LOCK after a pull too soon, WAIT, EMPTY and NO PILOT. The three plain lamps on the hinge in the design sheet became missiles, after the owner's note on the scope's.
-- **On desktop,** J opens and shuts it, and Space launches.
+**Owner decision,** 27 December 2026.
+- **The guns always work.** "It seems strange that the turret is disabled when it's still accessible", and with the bomb, "it feels like I should be able to grab both."
+- **No lock for the bomb.** "The point of the glide bomb is that you fly it to a target to destroy it."
+- **The bomb stays out of the way.** "This is a weapon you only use a few times." A quarter turn to the right is fine.
+- **The Seeker needs** an obvious way to fire, an obvious sign of a lock, and a way to drop a lock or change target. A big red button would do. It should "not require the user to figure out hand controller buttons".
+- **The bomb needs** its range left and the distance to the target instead of DETONATE, a picture that points straight ahead until launch, and a view from inside that is worth looking at.
 
-**Fixed on the way.** At a turret seat, a trigger that pressed a cockpit switch and was still held as the hand moved away fired the guns. That pull is now spent until it is let go.
+**Owner decision,** 28 and 29 December, from three rounds of drawings at true scale. The next two sections are what they picked. Yellow means grab and red means fire, on every fitting.
 
-[`tests/seeker-lid.test.ts`](../../tests/seeker-lid.test.ts) covers the lift, what the handle is clear of, the screen's angle, the lock bar, and the lid's answer against the room's in each case. An emulated Quest lifted the lid, pulled too soon, locked a truck and destroyed it with no round fired, then swapped to the scope and back. Reach, the lift's feel and aiming at aircraft need [a headset](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest). [Shut](../phase-10-evidence/gunner-station-lid-shut.jpg) · [Lifting](../phase-10-evidence/gunner-station-lid-lifting.jpg) · [Locked](../phase-10-evidence/gunner-station-lid-locked.jpg) · [No lock](../phase-10-evidence/gunner-station-lid-no-lock.jpg) · [With the scope down](../phase-10-evidence/gunner-station-lid-and-scope.jpg) · [Desktop](../phase-10-evidence/gunner-station-lid-desktop.jpg)
+**AI decision,** kept from the first versions. Protocol 42 and later.
+- **The marker counts as the target.** On the Islands the yellow marker stands 32 to 54 m over it, and the first Seeker never locked for a gunner who aimed there.
+- **The lock reaches 650 m,** still inside the AA guns' 700 m. From there to 1,600 m the Seeker says TOO FAR.
+- **A pull that pressed a switch is spent** until the trigger is let go. It used to fire the guns as the hand moved away.
+- **The aim message carries the bomb's steering** beside the turret's aim and trigger, so one hand can fly the bomb while the other fires.
+- **Stick steering.** A hand steers by moving, by turning the wrist, or by both. 10 cm or about 29° is full deflection. Pushed at the picture the bomb dives, and to the picture's right it turns right.
 
-### After the first headset flight
+## The Seeker's eye
 
-**Owner decision.** On 27 December 2026: "it seems strange that the turret is disabled when it's still accessible. I think I may have to reverse that decision". The guns now work whatever is out. Opening and aiming the lid was "pretty easy … intuitive, easy to grab", but the owner never got a lock, and the workflow for arming needs more thought and more testing.
+**Owner decision.** The Seeker's eye is the lid over its FIRE button, between the grips of the yoke. Lifted by its yellow handle, it stands up behind the button and shows what it sees. The ball turret aims it: it follows the guns until it locks, then follows its target, and **the lock stays while the guns point somewhere else**. Lamps fill round it as it locks, and brackets close on the target out in the world. To change target, press **DROP LOCK** and point at the next one. Nothing may touch the grips or the hands on them.
 
-**Why it never locked.** The lock looked only at the target's body, 2 m up, inside 8° and 480 m. On the Islands the yellow marker stands 32 to 54 m above the target, so a gunner who put the sight on the marker was pointing over the lock's cone until about 380 m away. That left a window from about 380 to 480 m.
+**AI decision.** Protocol 44.
+- **Losing a lock.** The room keeps it until the gunner drops it, launches or shuts the eye, or the target is destroyed. It also goes after a second beyond 800 m, more than 110° off the nose or behind a hill, so a ridge in passing does no harm.
+- **After DROP LOCK** or a launch the eye passes over that target for 2 seconds. Otherwise it would lock it again before the guns had moved.
+- **The missile leaves toward its target,** not along the guns.
+- **The eye turns up to 32°** on its arm, so the picture on its back stays readable. The picture itself always looks right at the target.
+- **The marks** ([`lock-cue.ts`](../../src/client/lock-cue.ts)) keep their size on screen. Both crew see the brackets, then **LOCKED**, the range and what it is. Small marks show the gunner what else is in reach. The Hollow Coast missions get them too. The old lock box had never been drawn there.
+- **A finger on FIRE or DROP LOCK** pulls the trigger, as at every cockpit switch. A or X no longer launches. FIRE stands up and lights only while a press will launch.
+- **A straight lift opens it** as well as following the handle round.
+- **The Kestrel** keeps its handheld tube, whose lock ends when it points away.
+- **On desktop,** J opens and shuts it, Space launches and X drops the lock.
 
-**AI decision.**
-- **The marker counts as the target.** Pointing at either one locks, and the missile still flies to the body.
-- **The lock reaches 650 m,** up from 480 m and still inside the AA guns' 700 m. Past that, out to 1,600 m, the bar says TOO FAR rather than nothing.
-- **A or X launches,** because the triggers belong to the guns again.
-- **Still open:** the guns and the Seeker point the same way, so swinging the guns to another target drops the lock.
+## The glide bomb station
 
-## The glide bomb console
+**Owner decision.** The bomb has a station a quarter turn to the stick hand's side. A headpiece with the bomb's picture rides a curved track down the inside of the turret's ball. As it comes, a chain opens the box in the sill, which holds FIRE, the stick and a range bar. Yellow handles on both move both. **Pulling it down arms the bomb,** with no key. "The lean-in (or pull to your face) works pretty well as a UI thing", so pulling the headpiece to the face puts the gunner in the bomb: a riveted nose with an instrument panel, the same range bar, and a yellow ▲ SEAT handle overhead for the way back. Someone who only uses the screen must be comfortable too. The range to the point under the crosshairs stands in the middle of the view, in metres, and there is no DETONATE. **The bomb launches only straight ahead, and its picture stays on the nose until it does.**
 
-**Owner decision.** On 27 December 2026 the owner asked for the console in the Bulwark, with notes to follow, and for the emulator's [gesture tests](../guides/gestures.md) to answer questions such as "Can you grab the yellow handle without catching a yoke grip". How it feels and whether it is fun stay questions for the headset.
+**AI decision.** Protocol 44.
+- **78° round,** not 90°. Any further and the headpiece would leave the ball. **Stick on left** mirrors it.
+- **Putting it away.** Push the headpiece up its track or straight away, or shut the lid. Pulling and pushing up are easy to confuse, because the track leads back over the gunner's head, so any push steeper than about 30° counts as up.
+- **Leaning in** to the picture also goes into the bomb, and leaning back comes out. The headpiece stays on without a hand. A push of 7 cm takes it off, and so does a pull of 7 cm on SEAT.
+- **The same way round.** The bomb's nose is where the gunner faces, not where the seat does, so the stick is in the same place in both and can stay in the hand from one to the other. The stick's rest position is wherever the hand has it as the bomb leaves.
+- **The range bar** shows how far the bomb can still fly and where the target falls on it, or how many metres short it is. The room sends the distance left. Range and brackets are pale on the rack, green in flight and amber when the bomb will not get there.
+- **No climbing.** A launch with the nose up leaves level. The bomb goes off where it hits and is lost at the end of its range, 1,200 m or 1,800 m with the [upgrade](64-progression-and-economy.md).
+- **On desktop,** G selects the bomb and Space launches it, and the player sees the same nose while it flies.
 
-**Owner decision.** The owner flew the first version the same day. It had a red lever thrown from SAFE to ARM, a RIDE/SCREEN switch, a lock from the turret's sight, and guns that went quiet while the bomb was armed. The notes:
-- **No lock.** "The point of the glide bomb is that you fly it to a target to destroy it. It doesn't need a lock."
-- **Out of the way.** The console cluttered the view. "This is a weapon you only use a few times." 90° to the right is fine.
-- **A key turn arms it,** and nobody should want to go back from ARM to SAFE. No levers.
-- **The guns and the bomb work together.** "It feels like I should be able to grab both."
-- **The screen is the default,** and a headset or goggles labelled as an optical link replaces the switch. Putting it on moves the gunner into the bomb, whose cockpit is minimal: one stick, a FIRE button and a way back to the seat.
-- The controls and jumping between the seat and the bomb are fine, though some players may find the jump odd.
+## What the emulator measured
 
-**AI decision.** Protocol 42.
-- **No lock.** The bomb leaves its rack under the nose along the guns' line, never above level. The room no longer tracks a lock for it, and the lock box, tone and glide range cue went with it. The Seeker keeps its own. The [long-range upgrade](64-progression-and-economy.md) now only lengthens the flight, 1,800 m instead of 1,200 m.
-- **Where it stands.** The screen is 70° round from straight ahead on the stick hand's side, and its near edge is past 50°, so a gunner who looks ahead does not see it. At 90° the frame of the nose is in the way.
-- **The key.** A hand takes the red key and turns it clockwise about 60° to ARM. It uses the scope's haul, so it lags, catches with a latch, and finishes by itself past halfway. The screen, the goggles and FIRE light up. OFF only darkens them again. Nothing else changes: the guns, the scope and the Seeker work on.
-- **FIRE** is a button on the panel, pressed with the trigger like every cockpit switch. The stick's own trigger does the same. In flight the button turns amber and reads DETONATE. B or Y on the hand with the stick does it too, and on any other hand still recenters.
-- **The stick** steers toward the picture it is flown by: pushed at the screen the bomb dives, and to the screen's right it turns right. A hand steers by moving, by turning the wrist, or by both, and 10 cm or about 29° is full deflection. Before launch, with no hand on the yoke, the stick turns the guns, which moves the picture and the line the bomb leaves on.
-- **Both at once.** The aim message carries the bomb's steering beside the turret's aim, trigger and tools, so one hand can fly the bomb while the other fires the guns.
-- **The goggles** sit on top of the screen above a lit OPTICAL LINK label, with yellow grips. A hand brings them to the gunner's eyes, and the view fades into the bomb: on its rack before launch, or in flight. They stay dark in the hand with the key at OFF or no bombs left. Let go of anywhere else, they fly home.
-- **The bomb's cockpit** is a bare green shell with a window, the same stick, the same button and the bombs left. A yellow handle over the window under RETURN TO SEAT is the goggles' grip: a pull of 7 cm takes them off into the hand. They also come off when the bomb bursts. The brackets that mark the way it flies sit on the world, not on the window. The steady frame replaces the ride's vignette.
-- **On desktop,** G selects the bomb and Space launches it, and the player sees the same cockpit while it flies.
+[`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts) measures from the shoulder of a seated gunner. The limit is 65 cm.
 
-**Measured in the emulator** by [`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts), from the shoulder of a seated gunner. The limit is 65 cm.
+| Control | Hand | Distance |
+| --- | --- | --- |
+| Seeker's yellow handle, shut and up | either | 36.0, 50.0 cm |
+| Seeker's FIRE and DROP LOCK | either | 40.9, 39.7 cm |
+| Station put away: sill handle, headpiece handles | right | 22.3, 45.0, 49.0 cm |
+| Station down: headpiece handles, sill handle | right | 38.1, 42.8, 33.9 cm |
+| Station's stick and FIRE | right | 23.6, 29.7 cm |
+| In the bomb: stick, FIRE, SEAT | right | 38.6, 53.6, 63.2 cm |
+| Scope grips | left, right | 41.8, 60.2 cm |
+| Scope's − and + keys | left | 47.9, 54.4 cm. The right hand has to stretch 70.1 and 65.2 cm |
+| Scope's yellow handle | left | 65.2 cm. A hand takes it from 10 cm nearer |
 
-| Control | Hand | Distance | Catches |
-| --- | --- | --- | --- |
-| Seeker lid's yellow handle | either | 38.8 cm | From 8 cm out on all six sides either hand takes the handle, never a yoke grip |
-| Glide stick | right | 28.9 cm | 8 cm ahead of it is nearer the key and 8 cm to its right nearer FIRE, which win there |
-| Key | right | 33.5 cm | 8 cm behind it is nearer the stick, which wins there |
-| FIRE button | right | 35.2 cm | |
-| Goggles | right | 53.9 cm | From 8 cm out on all six sides |
-| In the bomb: stick, FIRE, handle | right | 39.5, 46.0, 56.4 cm | |
-| Scope grips | left, right | 41.8, 60.2 cm | |
-| Scope's − and + keys | left | 47.9, 54.4 cm | The right hand has to stretch 70.1 and 65.2 cm |
-| Scope's yellow handle | left | 65.2 cm | A hand takes it from 10 cm nearer |
+From 8 cm out on all six sides a hand takes the handle it is at, and never a yoke grip. A handle misses at 10.5 cm and catches at 9.5 cm. A finger at the Seeker's FIRE or DROP LOCK presses that one, with either hand.
 
-The lid's handle, the stick, the key and the goggles each miss at 10.5 cm and catch at 9.5 cm. No part of the console is ever mistaken for the yoke. **Stick on left** gives the same distances the other way round.
+The suite also swings the guns away from a held lock while they fire, drops it, locks again and launches. It flies a bomb with one hand while the other fires the turret, and goes into the bomb and back by every way there is. [`tests/bomb-station.test.ts`](../../tests/bomb-station.test.ts) and [`tests/seeker-eye.test.ts`](../../tests/seeker-eye.test.ts) cover what the fittings are clear of, how a hand moves them, the lamps, the steering, and that each fitting's answer matches the room's. [`tests/seeker.test.ts`](../../tests/seeker.test.ts) covers how a lock is kept and lost.
 
-The same suite flies a bomb with one hand while the other turns and fires the turret, launches a Seeker and a bomb over the open lid, and goes into the bomb and back.
+Reach, comfort, how it feels to pull the headpiece on, and frame rate need [a headset](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
 
-[`tests/glide-console.test.ts`](../../tests/glide-console.test.ts) covers what the console is clear of, the key, the goggles, the lamps, the steering, and the screen's answer against the room's in each case. [Off](../phase-10-evidence/gunner-station-glide-off.jpg) · [Armed](../phase-10-evidence/gunner-station-glide-armed.jpg) · [Flying on the screen](../phase-10-evidence/gunner-station-glide-flying.jpg) · [The goggles](../phase-10-evidence/gunner-station-glide-goggles.jpg) · [In the bomb, on its rack](../phase-10-evidence/gunner-station-glide-rack.jpg) · [In the bomb, flying](../phase-10-evidence/gunner-station-glide-riding.jpg) · [Stick on left](../phase-10-evidence/gunner-station-glide-stick-on-left.jpg)
+[Seeker shut](../phase-10-evidence/gunner-station-seeker-shut.jpg) · [Locked, with the guns elsewhere](../phase-10-evidence/gunner-station-seeker-held.jpg) · [After DROP LOCK](../phase-10-evidence/gunner-station-seeker-dropped.jpg) · [Bomb station put away](../phase-10-evidence/gunner-station-bomb-away.jpg) · [Down](../phase-10-evidence/gunner-station-bomb-down.jpg) · [Flying it on the screen](../phase-10-evidence/gunner-station-bomb-flying.jpg) · [In the bomb](../phase-10-evidence/gunner-station-bomb-inside.jpg) · [Stick on left](../phase-10-evidence/gunner-station-bomb-stick-on-left.jpg)

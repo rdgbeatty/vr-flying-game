@@ -403,7 +403,7 @@ async function missionScenarios() {
     await until('The gunner should point above the range', () => (craft(bTrace, 'blue')?.aim.pitch ?? 0) > 0.25);
   };
   /**
-   * The Seeker (ADR 63): J takes it from its clip or opens the Bulwark's lid, the gunner holds it on a target's body, 2 m above the ground,
+   * The Seeker (ADR 63): J takes it from its clip or lifts the Bulwark's eye, the gunner holds it on a target's body, 2 m above the ground,
    * until both crew see the lock, and Space launches it. J then puts it back.
    */
   const seekTarget = async ({ id, position }: { id: string; position: Vec3 }, activity: Activity) => {
@@ -430,7 +430,7 @@ async function missionScenarios() {
       const dx = position[0] - glide.position[0], dz = position[2] - glide.position[2];
       const yawError = wrapAngle(Math.atan2(dx, -dz) - glide.yaw);
       const pitchError = Math.atan2(1 - glide.position[1], Math.hypot(dx, dz)) - glide.pitch;
-      // The gunner launched at the marker above the robot. Use the mouse flight controls to dive toward the robot itself.
+      // It left straight ahead of the aircraft. Use the mouse flight controls to dive toward the target.
       await b.mouse.move(width * (0.5 + 0.45 * clamp(yawError * 6)), height * (0.5 - 0.45 * clamp(pitchError * 6)));
       const command = bTrace.lastAim()?.glide;
       commandSent ||= command?.id === launch.id && Math.abs(command.pitch) > 0.05;

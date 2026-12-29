@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Group, type BufferAttribute } from '@iwsdk/core';
+import { Group, Vector3, type BufferAttribute } from '@iwsdk/core';
 
 // Letters are 20 pixels wide at the painted size, except the narrow digit 1.
 const context = new Proxy({} as Record<string | symbol, unknown>, {
@@ -13,8 +13,10 @@ const { GlareshieldStatus } = await import('../src/client/glareshield.ts');
 const { InstrumentPanel } = await import('../src/client/instruments.ts');
 const { WaypointLabel } = await import('../src/client/strike-view.ts');
 const { ScopeReadout } = await import('../src/client/scope-readout.ts');
-const { SeekerLid } = await import('../src/client/seeker-lid.ts');
-const { seekerLid } = await import('../src/scene-assets/seeker-lid.scene-asset.ts');
+const { SeekerEye } = await import('../src/client/seeker-eye.ts');
+const { seekerEye } = await import('../src/scene-assets/seeker-eye.scene-asset.ts');
+const { RangeBar } = await import('../src/client/range-bar.ts');
+const { AimGlass } = await import('../src/client/aim-glass.ts');
 
 function spread(sign: InstanceType<typeof Lettering>, from = 4) {
   const { geometry } = sign.mesh, { position } = geometry.attributes;
@@ -131,30 +133,45 @@ test('the laser scope\'s glass redraws only when its words change, and never sen
   assert.equal(letters.version, painted, 'every letter was painted before the flight');
 });
 
-test('the Seeker lid redraws its lock bar only as the lock builds, and never sends a picture', () => {
-  const lid = new SeekerLid(seekerLid.clone()), yoke = new Group(), cockpit = new Group().add(yoke);
-  const { mesh } = lid['sign'], letters = mesh.material.map!, uv = mesh.geometry.attributes.uv as BufferAttribute;
-  const facts = { pilot: true, rounds: 3, cooling: false }, frame = 1 / 72;
+test('the Seeker redraws its words only when they change, and never sends a picture', () => {
+  const eye = new SeekerEye(undefined as never, seekerEye.clone()), yoke = new Group(), cockpit = new Group().add(yoke);
+  const { mesh } = eye['sign'], letters = mesh.material.map!, uv = mesh.geometry.attributes.uv as BufferAttribute;
+  const facts = { pilot: true, rounds: 3, cooling: false }, frame = 1 / 72, guns = new Vector3(0, 0, -1);
   const lock = { ray: [0, 0, 0, 0, 0, -1000] as [number, number, number, number, number, number], target: 'west-1' };
-  const show = (tick: number, seeker?: typeof lock & { locked?: true }) => lid.show(frame, facts, seeker, tick);
+  const sight = { at: new Vector3(0, 0, -400), distance: 400, name: 'TRUCK' };
+  const show = (tick: number, seeker?: typeof lock & { locked?: true }) => eye.show(frame, facts, seeker, tick, guns, sight);
   show(0, { ...lock, locked: true });
-  assert.equal(lid.ready, false, 'a shut lid launches nothing');
-  lid.haul.send(true);
-  for (let i = 0; i < 40; i++) lid.move(frame, yoke, cockpit);
+  assert.equal(eye.ready, false, 'a shut eye launches nothing');
+  eye.haul.send(true);
+  for (let i = 0; i < 60; i++) eye.move(frame, yoke, cockpit);
   const painted = letters.version;
   show(10);
   const sent = uv.version;
   for (let tick = 11; tick < 40; tick++) show(tick);
   assert.equal(uv.version, sent, 'nothing changes while it looks for a target');
   for (let tick = 40; tick < 70; tick++) show(tick, lock);
-  assert.ok(uv.version > sent + 8 && uv.version <= sent + 24, 'the bar fills in steps');
-  assert.equal(lid.ready, false);
+  assert.ok(uv.version > sent && uv.version <= sent + 2, 'the lamps and the brackets show the lock building');
+  assert.equal(eye.ready, false);
   show(70, { ...lock, locked: true });
-  assert.equal(lid.ready, true);
-  lid.refuse();
+  assert.equal(eye.ready, true);
+  eye.refuse();
   for (const rounds of [2, 0]) for (const cooling of [true, false]) {
     Object.assign(facts, { rounds, cooling });
     show(80, lock);
   }
   assert.equal(letters.version, painted, 'every letter was painted before the flight');
+});
+
+test('the range bar and the sight on the bomb\'s picture redraw in steps of 10 m, and never send a picture', () => {
+  const bar = new RangeBar(0.3), glass = new AimGlass(0.0144), signs = [bar['sign'], glass['sign']];
+  const versions = () => signs.map(({ mesh }) => (mesh.geometry.attributes.uv as BufferAttribute).version);
+  const range = { point: 604, left: 1200, total: 1200 }, painted = signs.map(({ mesh }) => mesh.material.map!.version);
+  const show = () => { bar.show(range, true); glass.show(range, true); };
+  show();
+  const sent = versions();
+  for (const point of [600, 602, 599]) { range.point = point; show(); }
+  assert.deepEqual(versions(), sent);
+  for (let left = 1200; left >= 0; left -= 20) for (const point of [undefined, 90, 700, 1900]) { Object.assign(range, { left, point }); show(); }
+  bar.show(range, false);
+  assert.deepEqual(signs.map(({ mesh }) => mesh.material.map!.version), painted, 'every letter was painted before the flight');
 });

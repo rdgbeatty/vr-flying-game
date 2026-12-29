@@ -215,8 +215,9 @@ test('the long-range Glide flies 1,800 m, and only the gunner\'s own upgrade cou
     const range = new StrikeRange('crew', 0, undefined, new Terrain({ extent: 4096, seaLevel: 0, elevation: () => 0 }));
     const crew = loadCrew(bulwark.crewMounts);
     const [x, , z] = rangeTargets[1].position;
-    const from = { position: [x, 303, z + 1402] as Vec3, velocity: [0, 0, 0] as Vec3, orientation: level, throttle: 0.5, assist: true };
-    range.fireCrew('blue', from, bulwark.aimMount, { yaw: 0, pitch: Math.atan2(-300, 1400) }, bulwark.crewMounts, crew, 0, false, reach, 'glide');
+    const from = { position: [x, 303, z + 1402] as Vec3, velocity: [0, 0, 0] as Vec3, throttle: 0.5, assist: true,
+      orientation: orientationFromEuler(Math.atan2(-300, 1400), 0, 0, [0, 0, 0, 1]) };
+    range.fireCrew('blue', from, bulwark.aimMount, { yaw: 0, pitch: 0 }, bulwark.crewMounts, crew, 0, false, reach, 'glide');
     for (let tick = 1; tick <= 40 * SIM_HZ && range.snapshot(null).glides; tick++) range.step(tick);
     return range.snapshot(null).targets[1].health === 0;
   };

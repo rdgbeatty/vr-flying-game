@@ -8,7 +8,7 @@ import { dialPaper, printMaterial } from '../look/print-material.ts';
 import { trims } from '../look/trims.ts';
 import { closedPanel, openPanel, switchPanel } from '../scene-assets/cockpit.scene-asset.ts';
 import { gloveGeometry, pointGlove } from '../scene-assets/gloves.ts';
-import { showThumbButton, showTrigger } from './fire-trigger.ts';
+import { showTrigger } from './fire-trigger.ts';
 import { dress } from './dress.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { clamp } from '../shared/flight-math.ts';
@@ -141,9 +141,9 @@ function makersPlate(archetype: Archetype, open: boolean) {
   return plate;
 }
 
-/** A hand on a level bar closes over it; any other grip is upright. In the bomb the goggles' handle is a bar. */
-const overBar = (held: string | null, bomb: CockpitInput['bomb']) => Number(held === 'Throttle' || held === 'Scope Handle' ||
-  held === 'Lid Handle' || held === 'Optical Link' && Boolean(bomb?.link.on));
+/** A hand on a level bar closes over it; any other grip is upright, as the visor's handles are. */
+const overBar = ({ held, part }: CockpitInput['hands']['left']) => Number(held === 'Throttle' || held === 'Scope Handle' ||
+  held === 'Seeker Handle' || held === 'Seat Handle' || held === 'Station Handle' && part === 2);
 
 const leverHeight = 0.16;
 
@@ -210,7 +210,8 @@ export class CockpitView {
   private readonly rightGrip;
   private readonly leftTrigger;
   private readonly rightTrigger;
-  private readonly thumbButtons: readonly Mesh[];
+  /** The black box between the grips, which gives way to the Seeker where there is one. */
+  private readonly controlHead: Object3D;
   private pressed?: { action: CockpitAction; until: number };
   /** The instrument panel in each aircraft's trim, built when it is first flown, and the maker's plate on it. */
   private readonly shells = new Map<Archetype, Mesh>();
@@ -244,8 +245,12 @@ export class CockpitView {
     this.leftGrip.material = this.rightGrip.material = rubber;
     this.leftTrigger = yoke.getObjectByName('Nose left trigger') as Mesh;
     this.rightTrigger = yoke.getObjectByName('Nose right trigger') as Mesh;
-    this.thumbButtons = ['left', 'right'].map((side) => yoke.getObjectByName(`Nose ${side} button`) as Mesh);
-    yoke.add(dress(yoke, trims.bulwark));
+    const head = yoke.getObjectByName('Control head')!;
+    this.controlHead = new Group();
+    head.removeFromParent();
+    this.controlHead.add(head);
+    this.controlHead.add(dress(this.controlHead, trims.bulwark));
+    yoke.add(dress(yoke, trims.bulwark), this.controlHead);
     for (const [turret, trim] of [[this.turrets['powered-nose'], trims.bulwark], [this.turrets['ball-turret'], trims.bomber]] as const) {
       // The guns and the lower cage move, so they are dressed apart from the rest.
       for (const part of [turret.gimbal, turret.cage]) if (part.children.length) part.add(dress(part, trim, { take: true }));
@@ -271,7 +276,7 @@ export class CockpitView {
     world.createTransformEntity(this.root);
   }
 
-  /** The powered turret's yoke, which carries the Seeker's lid in the Bulwark. */
+  /** The powered turret's yoke, which carries the Seeker in the Bulwark. */
   get yokeMount(): Object3D { return this.yoke; }
 
   /** True while the cockpit shows the moving map's screen. */
@@ -354,8 +359,7 @@ export class CockpitView {
       this.rightGrip.material = right.held === 'Aim Grip' ? active : right.hover === 'Aim Grip' ? highlight : rubber;
       showTrigger(this.leftTrigger, -1, left.held === 'Aim Grip' && left.trigger, false);
       showTrigger(this.rightTrigger, 1, right.held === 'Aim Grip' && right.trigger, false);
-      // Lit while the Seeker is ready to go.
-      for (const button of this.thumbButtons) showThumbButton(button, Boolean(input.lid?.ready));
+      this.controlHead.visible = !input.seeker;
       this.yoke.updateMatrix();
       if (left.held === 'Aim Grip') this.left.position.copy(this.leftGrip.position).applyMatrix4(this.yoke.matrix);
       if (right.held === 'Aim Grip') this.right.position.copy(this.rightGrip.position).applyMatrix4(this.yoke.matrix);
@@ -367,9 +371,9 @@ export class CockpitView {
       if (right.held === 'Scope Handle') this.right.position.copy(handle);
       else if (right.held === 'Scope Grip') this.right.position.copy(grips[right.scopeGrip]);
     }
-    if (input.lid) {
-      if (left.held === 'Lid Handle') this.left.position.copy(input.lid.handle);
-      if (right.held === 'Lid Handle') this.right.position.copy(input.lid.handle);
+    if (input.seeker) {
+      if (left.held === 'Seeker Handle') this.left.position.copy(input.seeker.handle);
+      if (right.held === 'Seeker Handle') this.right.position.copy(input.seeker.handle);
     }
     this.turnGloves(input);
     this.lineUpHovered = this.lineUpOffered && (left.hover === 'line-up' || right.hover === 'line-up');
@@ -378,18 +382,20 @@ export class CockpitView {
     this.alert.update(pilot ? hudAlert(flight, field) : '');
   }
 
-  /** Shows the player's gloves where their hands are, on the bomb's stick or key if they hold it. */
+  /** Shows the player's gloves where their hands are, or on the part of the bomb's station they hold. */
   private placeGloves({ hands: { left, right }, bomb }: CockpitInput, immersive: boolean, parent: Object3D = this.root) {
     for (const [glove, hand] of [[this.left, left], [this.right, right]] as const) {
       if (glove.parent !== parent) parent.add(glove);
       glove.visible = immersive && hand.tracked;
-      glove.position.copy(bomb && hand.held === 'Glide Stick' ? bomb.grip : bomb && hand.held === 'Arm Key' ? bomb.handle : hand.pose);
+      const { held } = hand;
+      glove.position.copy(!bomb ? hand.pose : held === 'Glide Stick' ? bomb.grip : held === 'Seat Handle' ? bomb.seat :
+        held === 'Station Handle' || held === 'Visor' && !bomb.visor.on ? bomb.handles[hand.part] : hand.pose);
     }
   }
 
-  private turnGloves({ hands, bomb }: CockpitInput) {
-    this.left.geometry = this.gloveShapes.left[overBar(hands.left.held, bomb)];
-    this.right.geometry = this.gloveShapes.right[overBar(hands.right.held, bomb)];
+  private turnGloves({ hands }: CockpitInput) {
+    this.left.geometry = this.gloveShapes.left[overBar(hands.left)];
+    this.right.geometry = this.gloveShapes.right[overBar(hands.right)];
     pointGlove(this.left, -1);
     pointGlove(this.right, 1);
   }

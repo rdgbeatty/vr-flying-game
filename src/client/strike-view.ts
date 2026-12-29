@@ -1,7 +1,7 @@
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
   Object3D, RingGeometry, Sprite, SpriteMaterial, SRGBColorSpace,
-  Vector3, type World,
+  Vector3, type Camera, type World,
 } from '@iwsdk/core';
 import { fittedAircraft } from '../shared/upgrades.ts';
 import { clamp, rotateVector, type Vec3 } from '../shared/flight-math.ts';
@@ -21,13 +21,13 @@ import { PaintMaterial } from '../look/paint-material.ts';
 import { PuffMaterial } from '../look/puff-material.ts';
 import { lathe } from '../scene-assets/airframe.ts';
 import { joinGeometry } from '../scene-assets/cabin.ts';
-import { lockBoxTexture } from './lock-box.ts';
+import { LockCue, targetWord } from './lock-cue.ts';
+import { LockProgress } from './seeker-lock.ts';
 
 const forward = new Vector3(0, 0, -1);
 const missileBody = new CylinderGeometry(0.28, 0.28, 3.6, 8).rotateX(Math.PI / 2);
 const missileFlame = new CylinderGeometry(0.34, 0.05, 2.4, 8).rotateX(-Math.PI / 2).translate(0, 0, 3);
 import { AssetCue, ConvoyView, cueGold, cueReady, DefenseCue, marker } from './objective-views.ts';
-import { lampReady, lampWaiting } from './hand-tool.ts';
 import { TheaterView, type UnitModel } from './theater-view.ts';
 import { distanceLabel, type MapWaypoint } from './map-model.ts';
 import { Lettering, outlinedText } from './lettering.ts';
@@ -170,8 +170,17 @@ export class StrikeView {
   private readonly cursor = new EventCursor();
   shotRevision = 0;
   onShot?: (event: StrikeEvent) => void;
-  private readonly seekerTone: SpriteMaterial;
-  private readonly seekerLocked: SpriteMaterial;
+  /** The marks on what a Seeker is on. */
+  private readonly lockCue = new LockCue();
+  private readonly lockProgress = new LockProgress();
+  private lock: AircraftSnapshot['seeker'];
+  private lockBuilt = 0;
+  private lockOn = -1;
+  private lockName = '';
+  private observing = false;
+  /** Where a Seeker looks on its target, over its feet. */
+  private lockHeight = 0;
+  private readonly lockSight = { at: new Vector3(), distance: 0, name: '' };
   onEvent?: (event: StrikeEvent, snapshot: StrikeSnapshot, flight: AircraftSnapshot, own: boolean) => void;
   flakFrom?: Vec3;
   flakUntil = 0;
@@ -191,23 +200,12 @@ export class StrikeView {
     this.root.visible = false;
     this.dropCue.name = 'Bomb landing cue';
     this.dropCue.visible = false;
-    // The Seeker's box frames the target's body: amber while it growls, green once locked. The server only locks a
-    // target in clear sight, so skipping the depth test just keeps the target's own hull and the canopy frame off it.
-    const seekerMaterial = (color: number) => new SpriteMaterial({ map: lockBoxTexture(), color, toneMapped: false,
-      depthTest: false, depthWrite: false, transparent: true });
-    this.seekerTone = seekerMaterial(lampWaiting);
-    this.seekerLocked = seekerMaterial(lampReady);
     this.targets = models.map((model, index) => {
       const root = new Group();
       root.name = `Range target ${index + 1}`;
       const diamond = marker(4.2, 4.2, cueGold, Math.PI / 4);
       // Raise the markers into the windscreen during the default approach.
       diamond.name = 'Objective diamond';
-      const seekerBox = new Sprite(this.seekerTone);
-      seekerBox.name = 'Seeker lock box';
-      seekerBox.scale.set(8, 8, 1);
-      seekerBox.renderOrder = 9;
-      seekerBox.visible = false;
       diamond.position.y = missions.strike.markerHeight;
       const track = marker(8, 1.25, 0x2c2d26);
       track.name = 'Target health track';
@@ -227,9 +225,9 @@ export class StrikeView {
       const shield = armored.getObjectByName('Armor indicator')!;
       const shell = bunker.getObjectByName('Armor indicator')!;
       drone.visible = false;
-      root.add(model, drone, armored, bunker, diamond, seekerBox, track, health, stem, wreck);
+      root.add(model, drone, armored, bunker, diamond, track, health, stem, wreck);
       this.root.add(root);
-      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, seekerBox, track, health, stem,
+      return { root, model, drone, armored, bunker, shield, shell, wreck, diamond, track, health, stem,
         from: new Vector3(), to: new Vector3() };
     });
     for (const bomb of this.bombs) {
@@ -260,7 +258,7 @@ export class StrikeView {
     this.waypoint.add(this.waypointBeam, this.waypointGate, this.waypointMarker, this.waypointLabel.sprite);
     this.root.add(this.waypoint);
     this.convoy = new ConvoyView(truck);
-    this.root.add(this.convoy.root, this.defenseCue.root, this.assetCue.root);
+    this.root.add(this.convoy.root, this.defenseCue.root, this.assetCue.root, this.lockCue.root);
     world.createTransformEntity(this.root);
   }
 
@@ -337,16 +335,13 @@ export class StrikeView {
       }
       target.health.scale.x = 7.4 * (hp / spec.health);
       target.health.material.color.setHex(intact ? (spec.kind === 'armored' ? cyan : cueReady) : cueGold);
-      // The Seeker locks the body: 2 m up on a ground target, as the server aims.
-      target.seekerBox.visible = hp > 0 && flight?.seeker?.target === info.id;
-      target.seekerBox.material = flight?.seeker?.locked ? this.seekerLocked : this.seekerTone;
-      target.seekerBox.position.y = air ? 0 : 2;
       target.diamond.visible = hp > 0;
       target.diamond.material.color.setHex(spec.kind === 'armored' && intact ? cyan : cueGold);
       target.diamond.material.rotation = spec.kind ? 0 : Math.PI / 4;
       target.diamond.scale.x = spec.kind === 'bunker' ? 7.14 : 4.2;
     }
     this.receiveGunTargets(snapshot, definition, previous, ticks);
+    this.receiveLock(snapshot, tick, flight, observer, air);
     const mounts = flight && fittedAircraft(flight.archetype, flight.fit).weaponMounts;
     const bombMount = firesRockets(mounts) ? undefined : mounts?.bomb;
     if (flight?.weapons && firesRockets(mounts) && !observer && !snapshot.complete && flight.weapons.bomb !== 0 &&
@@ -406,6 +401,29 @@ export class StrikeView {
       }
     }
     this.gunTargets.length = snapshot.targets.length;
+  }
+
+  /** Follows the lock of the player's own aircraft, which both crew see. */
+  private receiveLock(snapshot: StrikeSnapshot, tick: number, flight: AircraftSnapshot | undefined, observer: boolean, air: boolean) {
+    const lock = this.lock = flight?.health === 0 ? undefined : flight?.seeker;
+    this.observing = observer;
+    this.lockBuilt = this.lockProgress.at(lock, tick);
+    this.lockOn = lock?.target ? snapshot.targets.findIndex(({ id }) => id === lock.target) : -1;
+    const spec = lock?.target ? this.targetSpec(snapshot, lock.target) : undefined;
+    this.lockName = targetWord(spec);
+    // The Seeker looks at the body: 2 m up on a ground target, as the room aims it.
+    this.lockHeight = air || spec?.kind === 'air' ? 0 : 2;
+  }
+
+  /** The target a Seeker is on, how far it is from `from`, and what to call it. */
+  seekerSight(from: Vector3) {
+    const target = this.lockOn < 0 ? undefined : this.gunTargets[this.lockOn], { lockSight } = this;
+    if (!target) return undefined;
+    const { x, y, z } = target.position;
+    lockSight.at.set(x, y + this.lockHeight, z);
+    lockSight.distance = lockSight.at.distanceTo(from);
+    lockSight.name = this.lockName;
+    return lockSight;
   }
 
   private receiveEvents(snapshot: StrikeSnapshot, tick: number, now: number, flight: AircraftSnapshot | undefined,
@@ -519,9 +537,14 @@ export class StrikeView {
    * `view` is the server tick, possibly fractional, of the aircraft poses being drawn. Gun rounds are timed from
    * the pose they were fired from on that clock, so each stream stays with the gun as drawn.
    */
-  render(now: number, view?: number) {
+  /** `camera` is where the player looks from. The marks on a Seeker's target are left out without it. */
+  render(now: number, view?: number, camera?: Camera) {
     this.renderBlast(now);
     if (!this.snapshot) return;
+    if (this.lock && camera) {
+      this.lockCue.show(this.gunTargets, this.lockOn, Boolean(this.lock.locked), this.lockBuilt, this.lockName, this.lockHeight,
+        this.observing ? seekerFlight.lock : 0, camera);
+    } else this.lockCue.hide();
     const blend = clamp((now - this.arrivedAt) / this.movePeriod, 0, 1);
     this.theater?.render(blend);
     this.assetCue.render(blend);

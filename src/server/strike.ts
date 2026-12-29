@@ -58,9 +58,11 @@ const glideSteeringTicks = 8;
 type Designator = { from: Vec3; direction: Vec3; spot: Vec3; distance: number; struck: boolean };
 /**
  * A held Seeker's ray in the world and the target it is held on, from `since`. It locks once held there for
- * `seekerFlight.lockTicks`. `far` says the only targets it points at are too far to lock.
+ * `seekerFlight.lockTicks`. `far` says the only targets it points at are too far to lock. An eye that `holds` its lock last
+ * saw the target at `seen`, and passes over the one the gunner `dropped` until `passUntil`.
  */
-type Seeker = { from: Vec3; heading: Vec3; target?: Target; far: boolean; since: number; locked: boolean };
+type Seeker = { from: Vec3; heading: Vec3; target?: Target; far: boolean; since: number; locked: boolean;
+  holds: boolean; seen: number; dropped?: Target; passUntil: number };
 /** A missile in flight. A Seeker flies to `target` while it lives. */
 type Missile = MissileFlight & { damage: number; expires: number; target?: Target; stats?: RunShot };
 
@@ -459,25 +461,57 @@ export class StrikeRange {
   /**
    * The gunner's held Seeker, cast from the aircraft pose they saw, or `undefined` when nobody holds it. It holds on
    * the target `lockTarget` finds along its ray, and locks once held there for `seekerFlight.lockTicks`. Moving to another
-   * target starts again ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   * target starts again ([ADR 63](../../docs/adr/63-gunner-tools.md)). One that `holds` stays on a locked target wherever
+   * the ray goes ([ADR 85](../../docs/adr/85-gunner-stations.md)).
    */
-  seek(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined, tick: number) {
+  seek(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined, tick: number, holds = false) {
     if (!ray || this.finished) {
       this.seekers.delete(aircraftId);
       return;
     }
     let seeker = this.seekers.get(aircraftId);
     if (!seeker) {
-      seeker = { from: [0, 0, 0], heading: [0, 0, 0], far: false, since: tick, locked: false };
+      seeker = { from: [0, 0, 0], heading: [0, 0, 0], far: false, since: tick, locked: false, holds, seen: tick, passUntil: 0 };
       this.seekers.set(aircraftId, seeker);
     }
     laserWorld(pose.position, pose.orientation, station, ray, seeker.from, seeker.heading);
+    if (seeker.holds && seeker.locked && this.keepsLock(seeker, pose, tick)) return;
+    if (tick >= seeker.passUntil) seeker.dropped = undefined;
     const target = this.lockTarget(seeker);
     if (target !== seeker.target) {
       seeker.target = target;
       seeker.since = tick;
     }
     seeker.locked = Boolean(target) && tick - seeker.since >= seekerFlight.lockTicks;
+    seeker.seen = tick;
+  }
+
+  /** Lets a locked target go. The Seeker then passes over it for a moment, so the gunner can point at the next one. */
+  dropLock(aircraftId: string, tick: number) {
+    const seeker = this.seekers.get(aircraftId);
+    if (!seeker?.locked) return;
+    seeker.dropped = seeker.target;
+    seeker.passUntil = tick + seekerFlight.passTicks;
+    seeker.target = undefined;
+    seeker.locked = false;
+  }
+
+  /**
+   * Whether an eye still has its locked target. It loses one that has gone at once, and one that is too far, behind the wings
+   * or behind a hill after a second, so a ridge in passing does not break the lock.
+   */
+  private keepsLock(seeker: Seeker, pose: ShotPose, tick: number) {
+    const target = seeker.target!;
+    if (!target.health || target.active === false) return false;
+    const { from } = seeker, end = this.aimPoint(target);
+    const dx = end[0] - from[0], dy = end[1] - from[1], dz = end[2] - from[2], distance = Math.hypot(dx, dy, dz);
+    const [nx, ny, nz] = rotateVector(pose.orientation, 0, 0, -1);
+    if (distance <= seekerFlight.keep && dx * nx + dy * ny + dz * nz >= Math.cos(seekerFlight.turns) * distance &&
+      !this.terrain.segmentBlocked(from, end)) {
+      seeker.seen = tick;
+      seeker.far = false;
+    }
+    return tick - seeker.seen < seekerFlight.lockTicks;
   }
 
   /** The target the held Seeker is on, and whether it has locked, or that what it points at is too far. */
@@ -490,7 +524,8 @@ export class StrikeRange {
 
   /**
    * Launches a Seeker at its locked target. It leaves from under the fuselage along the tube's ray and flies to the
-   * target on its own, so the gunner can put the tube down or lock the next one.
+   * target on its own, so the gunner can put the tube down or lock the next one. From an eye it leaves toward the target,
+   * and the eye lets the target go.
    */
   fireSeeker(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number) {
     const config = mounts.seeker;
@@ -499,27 +534,30 @@ export class StrikeRange {
     if (!config || this.finished || !target?.health || target.active === false || crew.ammo.seeker === 0 ||
       crew.readyAt.seeker > tick) return false;
     const position = mountPosition(pose, seekerFlight.launch);
+    const heading: Vec3 = [...seeker!.heading];
+    if (seeker!.holds) {
+      const to = this.aimPoint(target), distance = Math.hypot(to[0] - position[0], to[1] - position[1], to[2] - position[2]);
+      for (let axis = 0; axis < 3; axis++) heading[axis] = (to[axis] - position[axis]) / distance;
+    }
     const id = this.event(tick, 'drop', aircraftId, [...position], undefined, 'observer');
     this.missiles.set(id, {
-      id, kind: 'seeker', aircraftId, position, heading: [...seeker!.heading], damage: config.damage, target,
+      id, kind: 'seeker', aircraftId, position, heading, damage: config.damage, target,
       expires: tick + seekerFlight.seconds * SIM_HZ, stats: this.stats?.fire(aircraftId, 'observer', config.id, id, [...position], false),
     });
     crew.ammo.seeker--;
     crew.readyAt.seeker = tick + config.cooldown;
+    if (seeker!.holds) this.dropLock(aircraftId, tick);
     return true;
   }
 
   hasGlide(aircraftId: string) { return this.glides.has(aircraftId); }
 
-  /** Steers the bomb in flight, or sets it off. A command for one that has gone is ignored. */
-  steerGlide(aircraftId: string, { id, yaw, pitch, detonate }: GlideSteering, tick: number) {
+  /** Steers the bomb in flight. A command for one that has gone is ignored. */
+  steerGlide(aircraftId: string, { id, yaw, pitch }: GlideSteering, tick: number) {
     const glide = this.glides.get(aircraftId);
     if (!glide || glide.pose.id !== id) return;
-    if (detonate) this.impactGlide(glide, glide.pose.position, tick);
-    else {
-      glide.steering = { yaw, pitch };
-      glide.steersUntil = tick + glideSteeringTicks;
-    }
+    glide.steering = { yaw, pitch };
+    glide.steersUntil = tick + glideSteeringTicks;
   }
 
   idleGlide(aircraftId: string) {
@@ -546,12 +584,13 @@ export class StrikeRange {
       const from = mountPosition(pose, glideFlight.launch);
       const id = this.event(tick, 'drop', aircraftId, from, undefined, 'observer');
       const stats = this.stats?.fire(aircraftId, 'observer', config.id, id, from, false);
-      const [x, y, z] = this.aimRay(pose, mount, aim).heading;
+      // Straight ahead, wherever the guns point.
+      const [x, y, z] = rotateVector(pose.orientation, 0, 0, -1);
       const yaw = Math.atan2(x, -z);
       const pitch = clamp(Math.atan2(y, Math.hypot(x, z)), glideFlight.minPitch, 0);
       const position: Vec3 = [...from];
       const glide: Glide = {
-        pose: { id, aircraftId, position, yaw, pitch, turnRate: 0 },
+        pose: { id, aircraftId, position, yaw, pitch, turnRate: 0, left: reach.glide },
         ray: { from: position, heading: [0, 0, 0] }, damage: config.damage, expires: tick + reach.glide / glideFlight.speed * SIM_HZ,
         steering: { yaw: 0, pitch: 0 }, steersUntil: 0, stats,
       };
@@ -683,7 +722,10 @@ export class StrikeRange {
       }
       if (hit <= distance) this.impactGlide(glide, alongShot(pose.position, heading, hit), tick);
       else if (tick === glide.expires) this.glides.delete(aircraftId);
-      else for (let axis = 0; axis < 3; axis++) pose.position[axis] += heading[axis] * distance;
+      else {
+        for (let axis = 0; axis < 3; axis++) pose.position[axis] += heading[axis] * distance;
+        pose.left = Math.round((glide.expires - tick) * distance);
+      }
     }
   }
 
@@ -754,7 +796,7 @@ export class StrikeRange {
     let bestAlignment = acquireLock;
     seeker.far = false;
     for (const target of this.targets) {
-      if (!target.health || target.active === false) continue;
+      if (!target.health || target.active === false || target === seeker.dropped) continue;
       const [x, y, z] = target.position;
       const air = this.airTargets || target.definition.kind === 'air';
       const { end } = this;

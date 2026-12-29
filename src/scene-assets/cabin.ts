@@ -361,9 +361,9 @@ export function withoutTriangles(from: BufferGeometry, cut: (p: Vector3) => bool
   return result;
 }
 
-/** A tube through aircraft-local points. */
-export function tube(points: Vec3[], radius: number, segments = 16, radial = 6) {
-  return new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p))), segments, radius, radial);
+/** A tube through aircraft-local points, or round them when `closed`. */
+export function tube(points: Vec3[], radius: number, segments = 16, radial = 6, closed = false) {
+  return new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p)), closed), segments, radius, radial, closed);
 }
 
 /**

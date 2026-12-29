@@ -1,9 +1,9 @@
 import type { Vector3 } from '@iwsdk/core';
 import { clamp } from '../shared/flight-math.ts';
-import type { OpticalLink } from './optical-link.ts';
+import type { Visor } from './visor.ts';
 
 // Hauling a gunner's fitting out and putting it away ([ADR 85](../../docs/adr/85-gunner-stations.md)): the laser scope down
-// from the roof, the Seeker's lid up from the yoke, and the glide bomb's key round to ARM. A fitting has weight: it lags the
+// from the roof, the Seeker's eye up from the yoke, and the bomb's station down its track. A fitting has weight: it lags the
 // hand that hauls it, and goes the rest of the way by itself once the haul is nearly done or the hand lets go past halfway.
 
 /** How close to the end of its travel the fitting takes over from the hand. */
@@ -18,7 +18,7 @@ export class Haul {
   /** Locked out, with its weapon live. It stays open until the fitting has clearly started back. */
   open = false;
   hauling = false;
-  /** How far the hand goes between stowed and out, in metres, or in radians for a key. */
+  /** How far the hand goes between stowed and out, in metres, or 1 for a fitting that measures its way in travels. */
   private readonly length: number;
   private goal = 0;
   private from = 0;
@@ -27,7 +27,7 @@ export class Haul {
 
   constructor(length: number) { this.length = length; }
 
-  /** A hand takes the handle at `at`, in metres along its way, which falls as the fitting comes out. */
+  /** A hand takes the handle at `at` along its way, which falls as the fitting comes out. */
   grab(at: number) {
     this.hauling = true;
     this.from = this.wanted = this.travel;
@@ -78,29 +78,38 @@ export class Haul {
 export interface Fitting {
   readonly haul: Haul;
   readonly handle: Vector3;
-  /**
-   * Where a hand is along the handle's way, which falls as the fitting comes out. `twist` is how far the hand has turned
-   * clockwise since it took the handle, in radians.
-   */
-  along(hand: Vector3, twist: number): number;
-  /** Whether a pull of its trigger launches now. */
+  /** Where a hand is along the handle's way, which falls as the fitting comes out. */
+  along(hand: Vector3): number;
+  /** Whether a pull of its trigger, or a press of its button, launches now. */
   readonly ready: boolean;
 }
 
+/** What the gunner's hands work for the Seeker. */
+export interface SeekerControls extends Fitting {
+  /** The button that launches it, and the key that lets go of its target. */
+  readonly fire: Vector3;
+  readonly drop: Vector3;
+}
+
 /**
- * What the gunner's hands work for the glide bomb. Its haul is the key's. With the goggles on, the points are in the bomb's
- * cockpit rather than on the console, in the same frame round the gunner's eye.
+ * What the gunner's hands work for the glide bomb. With the visor at their face, the points are in the bomb's cockpit
+ * rather than on the station, in the same frame round the gunner's eye.
  */
 export interface GlideControls extends Fitting {
+  /** The visor's left and right handles and the one on the lid in the sill. Any of them hauls the station. */
+  readonly handles: readonly Vector3[];
+  /** Which of them the hand that hauls it has. */
+  part: number;
   /** The grip of the stick, which leans with the steering. */
   readonly grip: Vector3;
-  /** The button that launches a bomb and sets it off. */
+  /** The button that launches a bomb. */
   readonly fire: Vector3;
-  /** The goggles, or in the bomb the handle that takes them off. */
-  readonly linkHandle: Vector3;
-  readonly link: OpticalLink;
-  /** There is a picture to see in them: a bomb on its rack with the key at ARM, or one in flight. */
-  readonly live: boolean;
+  /** The handle in the bomb that goes back to the seat. */
+  readonly seat: Vector3;
+  readonly visor: Visor;
+  /** A hand at `hand` takes one of the visor's handles once it is down, and moves it, as `Visor.carry` says. */
+  takeVisor(hand: Vector3): void;
+  carryVisor(hand: Vector3): 'stow' | 'shut' | undefined;
   /** How far the picture the stick steers is turned from the seat's front, in radians to the left. */
   readonly heading: number;
 }

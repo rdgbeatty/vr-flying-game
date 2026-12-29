@@ -9,7 +9,7 @@ import { aimPitch, aimYaw, aircraftDefinitions, fireBlocked, pitchCommand, yawCo
 import { glideFlight, seekerFlight, standardReach, type CrewAction } from '../src/shared/weapons.ts';
 const crewMounts = aircraftDefinitions.bulwark.crewMounts;
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
-import { radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
+import { orientationFromEuler, radians, rotateVector, type Vec3 } from '../src/shared/flight-math.ts';
 import { PROTOCOL_VERSION as v, readClientMessage, type ClientMessage } from '../src/shared/protocol.ts';
 import { rangeMarkerHeight as targetMarkerHeight, rangeTargets as strikeTargets } from '../src/shared/missions/range.ts';
 import { loadCrew, StrikeRange } from '../src/server/strike.ts';
@@ -60,9 +60,9 @@ test('one bulwark pilot and gunner fire independently with seat-authorized comma
   assert.ok(state().weapons!.gun! < 80);
 });
 
-test('the glide bomb needs no target: it leaves the rack along the guns\' line, one at a time', () => {
+test('the glide bomb needs no target: it leaves the rack straight ahead wherever the guns point, one at a time', () => {
   const { state, strike, gunner, aim, step } = training();
-  // Well above the range, with nothing there.
+  // The guns point well above the range and to one side, with nothing there.
   aim(1, false, radians(30));
   step();
   gunner('cycle');
@@ -70,7 +70,9 @@ test('the glide bomb needs no target: it leaves the rack along the guns\' line, 
   gunner('launch');
   const [first] = strike().glides!;
   assert.equal(state().crew?.ammo.glide, 2);
-  assert.equal(first.pitch, 0, 'it cannot climb');
+  const [nx, , nz] = rotateVector(state().orientation, 0, 0, -1);
+  assert.ok(Math.abs(first.yaw - Math.atan2(nx, -nz)) < 1e-9, 'it leaves along the nose');
+  assert.equal(first.left, standardReach.glide);
   const rack = rotateVector(state().orientation, ...glideFlight.launch).map((n, i) => n + state().position[i]);
   assert.ok(Math.hypot(...first.position.map((n, i) => n - rack[i])) < 2, 'it leaves from under the nose');
   gunner('launch');
@@ -78,15 +80,16 @@ test('the glide bomb needs no target: it leaves the rack along the guns\' line, 
   assert.equal(strike().glides?.length, 1);
 });
 
-/** Launches a Glide from its rack on an aircraft placed so that the bomb starts at `position`. */
-function glideRange(position: Vec3, pitch: number) {
+/** Launches a Glide from its rack on an aircraft pitched to `pitch` and placed so that the bomb starts at `position`. */
+function glideRange(position: Vec3, pitch: number, guns = { yaw: 0, pitch: 0 }) {
   const range = new StrikeRange('crew');
   const crew = loadCrew(crewMounts);
   crew.weapon = 'glide';
-  const [x, y, z] = glideFlight.launch;
+  const orientation = orientationFromEuler(pitch, 0, 0, [0, 0, 0, 1]);
+  const [x, y, z] = rotateVector(orientation, ...glideFlight.launch);
   const pose = { position: [position[0] - x, position[1] - y, position[2] - z] as Vec3, velocity: [0, 0, 0] as Vec3,
-    orientation: [0, 0, 0, 1] as [number, number, number, number], throttle: 0.5, assist: true };
-  range.fireCrew('blue', pose, aircraftDefinitions.bulwark.aimMount, { yaw: 0, pitch }, crewMounts, crew, 0, false);
+    orientation, throttle: 0.5, assist: true };
+  range.fireCrew('blue', pose, aircraftDefinitions.bulwark.aimMount, guns, crewMounts, crew, 0, false);
   const snapshot = () => range.snapshot(null);
   const bomb = snapshot().glides![0];
   return { range, snapshot, bomb };
@@ -110,37 +113,27 @@ test('steering a flown Glide left lands left of the same unsteered shot', () => 
   assert.deepEqual(land(-1), left, 'the same steps and commands produce the same impact');
 });
 
-test('an unsteered Glide strikes what the guns point at, unless that is too steep', () => {
+test('an unsteered Glide strikes what the nose points at, unless that is too steep, and never climbs', () => {
   const [x, y, z] = strikeTargets[0].position;
   const strikes = (height: number, distance: number) => {
-    const { range, snapshot } = glideRange([x, y + height, z + distance], -Math.atan2(height, distance));
+    const { range, snapshot } = glideRange([x, y + height, z + distance], -Math.atan2(height, distance), { yaw: 1.2, pitch: 0.3 });
     for (let tick = 1; tick <= standardReach.glide / glideFlight.speed * SIM_HZ && snapshot().glides; tick++) range.step(tick);
     return snapshot().targets.some(({ health }, index) => health < (strikeTargets[index].crewHealth ?? strikeTargets[index].health));
   };
   assert.ok(strikes(150, 200));
   assert.ok(!strikes(280, 60), 'it overshoots at its steepest dive');
+  assert.equal(glideRange([0, 90, 0], 0.4).bomb.pitch, 0);
 });
 
 test('a level Glide expires on its timeout tick', () => {
   const { range, snapshot } = glideRange([-63, targetMarkerHeight, 85], 0);
   const timeout = standardReach.glide / glideFlight.speed * SIM_HZ;
   for (let tick = 1; tick < timeout; tick++) range.step(tick);
-  assert.ok(snapshot().glides?.length);
+  // The range bar on the station and in the bomb shows this.
+  assert.equal(snapshot().glides?.[0].left, glideFlight.speed * STEP);
   range.step(timeout);
   assert.equal(snapshot().glides, undefined);
   assert.equal(snapshot().score, 0);
-});
-
-test('an early Glide detonation releases control and applies splash to nearby targets only', () => {
-  const { range, snapshot, bomb } = glideRange([-63, 3, -45], 0.21);
-  for (let tick = 1; tick <= 100; tick++) range.step(tick);
-  assert.deepEqual(snapshot().targets.map(({ health }) => health), [48, 48, 120, 120]);
-  range.steerGlide('blue', { id: bomb.id + 1, yaw: 0, pitch: 0, detonate: true }, 100);
-  assert.ok(snapshot().glides?.length, 'a stale flight id cannot detonate a live shot');
-  range.steerGlide('blue', { id: bomb.id, yaw: 0, pitch: 0, detonate: true }, 100);
-  assert.equal(snapshot().glides, undefined);
-  assert.equal(snapshot().events.filter((event) => event.kind === 'impact').length, 1);
-  assert.deepEqual(snapshot().targets.map(({ health }) => health), [0, 0, 120, 120]);
 });
 
 function launchGlide({ state, strike, gunner, aim, step }: ReturnType<typeof training>) {
@@ -149,7 +142,7 @@ function launchGlide({ state, strike, gunner, aim, step }: ReturnType<typeof tra
   gunner('glide');
   const glide = strike().glides?.[0];
   assert.ok(glide);
-  assert.equal(state().crew!.weapon, 'turret', 'the console launches a bomb without selecting it');
+  assert.equal(state().crew!.weapon, 'turret', 'the station launches a bomb without selecting it');
   return glide;
 }
 
@@ -203,7 +196,7 @@ test('Assisted Crew keeps flying during Glide and taking controls cancels the fl
   assert.equal(strike().score, 0);
 });
 
-test('gunner disconnect and a mission restart cancel a Glide without detonating it', () => {
+test('gunner disconnect and a mission restart cancel a Glide without a burst', () => {
   const disconnected = training();
   launchGlide(disconnected);
   disconnected.room.leave('gunner', 0);
@@ -268,10 +261,10 @@ test('crew actions reject aircraft without a gunner, malformed requests and stal
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'pilot-reset' }), null);
   assert.equal(read({ type: 'crew', seq: 1, generation: 0, action: 'mark' }), null);
   assert.equal(read({ type: 'aim', seq: 1, generation: 0, fire: 'yes', command: { pitch: 0, yaw: 0 } }), null);
-  const steering = { type: 'aim', seq: 1, generation: 0, glide: { id: 2, yaw: -1, pitch: 0, detonate: true }, command: { pitch: 0, yaw: 0.5 } };
+  const steering = { type: 'aim', seq: 1, generation: 0, glide: { id: 2, yaw: -1, pitch: 0 }, command: { pitch: 0, yaw: 0.5 } };
   assert.deepEqual(read(steering), { ...steering, v });
   assert.deepEqual(read({ ...steering, glide: { id: 2, yaw: -4, pitch: 0 } }), { ...steering, glide: { id: 2, yaw: -1, pitch: 0 }, v });
-  for (const glide of [2, null, { id: 1.5, yaw: 0, pitch: 0 }, { id: 2, yaw: 0 }, { id: 2, yaw: 0, pitch: 0, detonate: false }]) {
+  for (const glide of [2, null, { id: 1.5, yaw: 0, pitch: 0 }, { id: 2, yaw: 0 }]) {
     assert.equal(read({ ...steering, glide }), null, JSON.stringify(glide));
   }
   const { send, state, gunner, aim } = training();

@@ -49,6 +49,8 @@ export interface GlidePose {
   yaw: number;
   pitch: number;
   turnRate: number;
+  /** Metres it can still fly before it is lost. */
+  left: number;
 }
 
 /** A missile in flight: a laser missile steering for its designator's dot, a Seeker flying to its locked target, or a pilot's rocket. */

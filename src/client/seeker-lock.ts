@@ -3,7 +3,7 @@ import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { seekerFlight } from '../shared/weapons.ts';
 import type { LaunchFacts } from './scope-launch.ts';
 
-// What the Seeker lid's screen shows ([ADR 85](../../docs/adr/85-gunner-stations.md)).
+// What the Seeker's picture says ([ADR 85](../../docs/adr/85-gunner-stations.md)).
 
 export type SeekerState = 'ready' | 'no-pilot' | 'empty' | 'cooling' | 'tracking' | 'far' | 'searching';
 type Lock = AircraftSnapshot['seeker'];

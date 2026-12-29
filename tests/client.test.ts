@@ -67,7 +67,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, seekerLid: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, seekerEye: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
     stabiliser: false, pipper: false, reach: standardReach, rockets: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
@@ -77,10 +77,10 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(bulwark.glideAvailable, true);
   assert.equal(bulwark.designator, true, 'the Bulwark nose carries the laser designator');
   assert.equal(bulwark.laserScope, true, 'on its pull-down scope');
-  assert.deepEqual([bulwark.seeker, bulwark.seekerLid], [true, true], 'and the Seeker, in a lid on the yoke');
+  assert.deepEqual([bulwark.seeker, bulwark.seekerEye], [true, true], 'and the Seeker, on the yoke');
   const kestrel = deriveSeat(seated('rotary', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
   assert.deepEqual([kestrel.seeker, kestrel.designator], [true, true]);
-  assert.deepEqual([kestrel.laserScope, kestrel.seekerLid], [false, false], 'the Kestrel\'s are handheld');
+  assert.deepEqual([kestrel.laserScope, kestrel.seekerEye], [false, false], 'the Kestrel\'s are handheld');
   assert.equal(bulwark.poweredTurret, true);
   assert.equal(bulwark.flies, false);
   assert.equal(bulwark.host, false);
@@ -622,7 +622,7 @@ test('the crew screen gives gunners their turret comfort, the lesson and the sea
   assert.deepEqual(tiles(guest.menu.view()).map(({ id }) => id), ['lobby', 'switch-seat']);
   const comfort = guest.page('comfort');
   assert.deepEqual(tiles(comfort).map(({ id }) => id),
-    ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach'], 'the glide bomb\'s view is a switch on its console (ADR 85)');
+    ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight', 'ride-turret', 'level-horizon', 'yoke-reach'], 'the visor of its station shows the view from the glide bomb (ADR 85)');
   assert.equal(tile(comfort, 'yoke-reach')!.detail, 'Standard');
   tile(comfort, 'yoke-reach')!.run!();
   assert.equal(guest.settings.value.yokeReach, 0.065);
@@ -975,7 +975,7 @@ test('flight text describes the seat', () => {
   const gunner = deriveSeat(crew, 'b', undefined);
   assert.match(controlGuide(gunner.capabilities, gunner.flight, crew.strike), /yoke handles/);
   // The Seeker is on J, since K is the map range (ADR 63), and the VR help card names it, not the retired Pulse.
-  assert.match(controlGuide(gunner.capabilities, gunner.flight, crew.strike), / J opens the Seeker's lid:/);
+  assert.match(controlGuide(gunner.capabilities, gunner.flight, crew.strike), / J opens the Seeker:/);
   const help = crewHelp(gunner.capabilities, gunner.flight);
   assert.ok(help.some((line) => /yellow handle between the yoke's grips for the Seeker/.test(line)) && help.some((line) => /yellow handle/.test(line)) && !help.some((line) => /designator's clip/.test(line)));
   assert.ok(!help.some((line) => /Pulse/.test(line)));

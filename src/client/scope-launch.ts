@@ -1,4 +1,4 @@
-// What the triggers of the laser scope and the glide bomb console would do, and the scope's zoom
+// What the trigger of the laser scope and the glide bomb's FIRE button would do, and the scope's zoom
 // ([ADR 85](../../docs/adr/85-gunner-stations.md)). The room refuses a launch without a word, so each says why before the
 // gunner pulls.
 
@@ -23,12 +23,12 @@ export function launchState({ pilot, rounds, guiding, cooling }: LaunchFacts, st
   return distance > reach ? 'far' : 'ready';
 }
 
-export type GlideState = 'ready' | 'flying' | 'off' | 'no-pilot' | 'empty' | 'cooling';
+export type GlideState = 'ready' | 'flying' | 'stowed' | 'no-pilot' | 'empty' | 'cooling';
 
-/** The same for the glide bomb, which needs no target. `armed` says its key is at ARM. */
+/** The same for the glide bomb, which needs no target. `armed` says its station is down. */
 export function glideState({ pilot, rounds, guiding, cooling }: LaunchFacts, armed: boolean): GlideState {
   if (guiding) return 'flying';
-  if (!armed) return 'off';
+  if (!armed) return 'stowed';
   if (!pilot) return 'no-pilot';
   if (rounds === 0) return 'empty';
   return cooling ? 'cooling' : 'ready';

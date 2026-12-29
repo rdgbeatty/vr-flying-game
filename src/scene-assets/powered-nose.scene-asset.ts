@@ -283,18 +283,12 @@ const bar = new Mesh(new CapsuleGeometry(0.02, 0.29, 4, 12).rotateZ(Math.PI / 2)
 bar.position.y = yokeGripHeight;
 poweredYoke.add(bar);
 const handle = new CapsuleGeometry(0.026, 0.084, 4, 9);
-const thumb = new CylinderGeometry(0.012, 0.012, 0.012, 10);
 for (const side of [-1, 1]) {
   const grip = new Mesh(handle, rubber);
   grip.name = side < 0 ? 'Nose left grip' : 'Nose right grip';
   grip.position.set(0.16 * side, yokeGripHeight, 0);
   grip.rotation.z = 0.12 * side;
   poweredYoke.add(grip);
-  // A or X on the controller, under the same thumb. The client lights it while it would launch a Seeker.
-  const button = new Mesh(thumb, lamp);
-  button.name = side < 0 ? 'Nose left button' : 'Nose right button';
-  button.position.set(0.16 * side - 0.008 * side, yokeGripHeight + 0.075, 0);
-  poweredYoke.add(button);
   const block = new Mesh(triggerBlock, steel);
   block.position.set(0.118 * side, yokeGripHeight + 0.062, 0.004);
   poweredYoke.add(block);

@@ -59,22 +59,21 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Limit.** Is LIMIT clear when the pilot turns too far, and does the beam come back where you left it?
   - **Stick on left, and a Quest 2.** Repeat the haul with the setting on. On a Quest 2, fly two minutes with the scope down, then again with `?scope=off` in the address, and compare.
 
-- **Seeker lid in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md#the-seeker-lid)).** Take the Bulwark gunner seat in Time on target, then a mission with enemy aircraft. On the first flight the lid was easy to open and aim, but nothing locked. That is fixed: the marker over a target now counts, and the lock reaches 650 m.
-  - **Locking.** Does it lock when you expect it to, on the marker and on the target? Is **TOO FAR** clear? Can you hold a fast aircraft long enough, steering with one hand or two?
-  - **Launching.** The triggers fire the guns, and A or X under your thumb launches. Is the button easy to find, and do you see it glow?
-  - **The order of things.** Lift, aim, wait, press. Does any step feel out of place or in the way?
-  - **Reading it.** Can you read the missiles and the lock bar without looking away from the target for long? Does the open lid hide anything you need?
-  - **Swapping.** Go from the lid to the scope and back in a hurry. Does one putting the other away feel right?
-  - **Frame rate.** Watch for dropped frames with the lid open and a mission busy.
+- **Seeker in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md#the-seekers-eye)).** Take the Bulwark gunner seat in Time on target, then a Hollow Coast mission with enemy aircraft.
+  - **Lifting it.** Is the yellow handle easy to find and lift between the grips? Does anything get in the way of your hands on the yoke?
+  - **Locking.** Do the closing brackets, the lamps and the tone make a lock obvious? Does it hold when you expect it to while you shoot at something else? Does it let go too easily or too late?
+  - **FIRE and DROP LOCK.** Can you press the right one without looking for long?
+  - **Reading it.** Can you read the picture while it looks off to the side? Does the open eye hide anything you need?
+  - **Frame rate.** Watch for dropped frames with the eye open and a mission busy.
 
-- **Glide bomb console in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md#the-glide-bomb-console)).** Take the Bulwark gunner seat in Time on target, alone and then with a pilot. The key, the goggles and the bomb's cockpit answer the notes from the first flight. Reach and grabs are [measured in the emulator](docs/guides/gestures.md).
-  - **Where it is.** Is it far enough round to forget, and close enough to use without twisting?
-  - **The key.** Does turning it feel like committing to something?
+- **Glide bomb station in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md#the-glide-bomb-station)).** Take the Bulwark gunner seat in Time on target, alone and then with a pilot. Reach and grabs are [measured in the emulator](docs/guides/gestures.md).
+  - **Hauling it down.** Does it feel like committing to something? Is a quarter turn round comfortable, and is the headpiece out of your way overhead when it is put away?
+  - **On the screen.** Is the picture comfortable for a whole flight without leaning in? Can you read the range under the crosshairs and the bar?
+  - **Pulling it to your face.** Is it clear that you can? Does your own headset get in the way? Do you ever go in or come out by accident, by leaning?
+  - **In the bomb.** Is the frame steady enough for comfort? Is the SEAT handle an obvious way back, and in reach?
+  - **Straight ahead.** Is it easy to line up a launch with the pilot?
   - **Both hands.** Fly the bomb with one hand and fire the turret with the other. Is it fun, or too much at once?
-  - **The goggles.** Is it clear what they are for? Do they go on easily, with your own headset in the way? Is the pull on the handle an obvious way back?
-  - **The bomb's cockpit.** Does the frame make the ride more comfortable? Does it need more, or less?
-  - **The stick.** At the console, forward is toward the screen. Does that feel right with the screen to your side?
-  - **Frame rate.** Watch for dropped frames while armed with the screen in view, and in the bomb, on each headset.
+  - **Frame rate.** Watch for dropped frames with the station down and its picture in view, and in the bomb, on each headset.
 
 - **Nose hold and stick expo ([ADR 95](docs/adr/95-hold-the-nose-and-stick-expo.md)).** Fly the Bulwark first, then the Swift.
   - **Release.** Pull to about 20° nose-up at full power and center the stick, gently and then briskly. Does the nose stay exactly where you left it? Repeat in a 30° bank and in a shallow dive.
@@ -128,7 +127,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **The pilot's view.** Does the pilot see the beam leave the nose and the dot on the ground, and does that help the crew talk about the target?
   - **Kestrel and Portside clips (10.8.4).** In the Kestrel, take the designator from ahead of the map while keeping the Seeker within reach. In the Portside, take it from above the window sill and check clearance around the scope and aim lever. Repeat with **Stick on left**. Aim through the port window and launch. Check whether the pilot can see the beam, dot and tool in the gunner's hand.
   - **Range readouts (10.8.1).** Is the range beside the turret ring readable while the pilot manoeuvres, and does it help choose when to fire? Try the Portside and the Lantern ball too: their gun sights show the range as well.
-- **The handheld Seeker (10.8.2, ADR 63).** Fly Low-level strike as a two-player crew in the Kestrel. The Bulwark's is now in a lid on the yoke.
+- **The handheld Seeker (10.8.2, ADR 63).** Fly Low-level strike as a two-player crew in the Kestrel. The Bulwark's is now on the yoke.
   - **Taking it.** It sits low on the centre console between the crew screen and the map. Can the gunner find it and take it with a squeeze, and is the clip in an easy reach? Does it get in the way of the designator or the crew screen? Try **Stick on left**.
   - **Locking.** Point the tube at a drone or a truck. The growl should rise for about a second and then hold a steady tone, while the ring and the box on the target turn from amber to green. Is the lock easy to hold while the pilot turns, and are the growl and the tone clear over the engine? Is 1 s about right?
   - **Firing.** Pull the trigger once locked. The missile should fly to the target on its own and kill a drone or a soft vehicle in one hit, while armor and bunkers barely notice. Three lamps on the tube count the rounds left.

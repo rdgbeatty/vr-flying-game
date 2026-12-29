@@ -840,6 +840,7 @@ export class Room {
       const { aimMount, crewMounts, laserLaunch } = aircraft.config;
       if (station.role !== 'observer' || !aimMount || !crewMounts) return;
       if (message.action === 'cycle') this.strike.cycle(aircraft.crew, crewMounts, (weapon) => this.gunnerHolds(player, weapon));
+      if (message.action === 'drop-lock') this.strike.dropLock(aircraft.spawn.id, this.tick);
       if (!this.hasPilot(aircraft)) return;
       if (message.action === 'laser' || message.action === 'seeker') {
         if (!this.gunnerHolds(player, message.action)) return;
@@ -1258,7 +1259,8 @@ export class Room {
         const gunnerStation = (laser || seeker) && config.stations.find((entry) => entry.role === 'observer');
         const seen = gunner && gunnerStation ? aircraft.history.at(this.tick, gunner.viewLag, state) : state;
         this.strike.designate(aircraft.spawn.id, seen, gunnerStation || config.stations[0], gunnerStation ? laser : undefined);
-        this.strike.seek(aircraft.spawn.id, seen, gunnerStation || config.stations[0], gunnerStation ? seeker : undefined, this.tick);
+        this.strike.seek(aircraft.spawn.id, seen, gunnerStation || config.stations[0], gunnerStation ? seeker : undefined, this.tick,
+          config.seekerEye);
       }
       this.stats?.observe(aircraft, recovery ? 'recovery' : autopilot ? 'autopilot' :
         aircraft.hold !== null || state.model === 'rotary-wing' && state.hold ? 'hold' : pilot?.flight ? 'pilot' : 'idle');

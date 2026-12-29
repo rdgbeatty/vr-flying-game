@@ -1,6 +1,6 @@
 import {
   Euler, IcosahedronGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type Object3D,
-  type Texture, type World,
+  type World,
 } from '@iwsdk/core';
 import { PaintMaterial } from '../look/paint-material.ts';
 import { wrapAngle } from '../shared/aircraft.ts';
@@ -8,7 +8,12 @@ import { clamp } from '../shared/flight-math.ts';
 import { aircraftSlots } from '../shared/missions/plan.ts';
 import type { GlidePose, StrikeSnapshot } from '../shared/strike.ts';
 import { glideFlight } from '../shared/weapons.ts';
-import { glideScreenSize } from '../scene-assets/glide-console.scene-asset.ts';
+import { face } from '../scene-assets/fittings.ts';
+import { visorScreen } from '../scene-assets/bomb-station.scene-asset.ts';
+import type { Vec3 } from '../shared/flight-math.ts';
+import type { Terrain } from '../shared/terrain/index.ts';
+import type { GunTarget } from './gun-aim.ts';
+import { castLaser, type LaserCast } from './laser-view.ts';
 import { drawPicture, pictureTarget } from './picture-target.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
 import { ViewCheck } from './view-check.ts';
@@ -60,29 +65,27 @@ class GlideTrack {
   }
 }
 
-/** Interpolated world models, the way into the bomb and back, and the picture on the gunner's console. */
+/** Interpolated world models, the way into the bomb and back, and the picture in the gunner's visor. */
 export class GlideView {
   private readonly world: World;
   private readonly tracks: ReadonlyMap<string, GlideTrack>;
-  private readonly target = pictureTarget(512, 512);
-  private readonly camera = new PerspectiveCamera(60, 1, 0.1, 5000);
+  private readonly target = pictureTarget(768, 465);
+  private readonly camera = new PerspectiveCamera(46, visorScreen[0] / visorScreen[1], 0.1, 5000);
   /** Black over the view while it moves between the seat and the bomb. */
   private readonly shade = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({
     color: 0, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
   }));
-  readonly monitor = new Mesh(new PlaneGeometry(glideScreenSize, glideScreenSize), new ShaderMaterial({
+  readonly monitor = new Mesh(face(visorScreen[0], visorScreen[1], 7), new ShaderMaterial({
     toneMapped: false,
-    uniforms: { sight: { value: null as Texture | null }, feed: { value: this.target.texture }, live: { value: 0 } },
+    uniforms: { feed: { value: this.target.texture }, live: { value: 0 } },
     vertexShader: screenVertex,
     fragmentShader: /* glsl */ `
-      uniform sampler2D sight;
       uniform sampler2D feed;
       uniform float live;
       varying vec2 screenUv;
       void main() {
         vec3 video = mix(vec3(0.007, 0.019, 0.024), sRGBTransferEOTF(texture2D(feed, screenUv)).rgb, live);
-        vec4 frame = texture2D(sight, screenUv);
-        gl_FragColor = vec4(mix(video, frame.rgb, frame.a * (0.28 + 0.72 * live)), 1.0);
+        gl_FragColor = vec4(video, 1.0);
         #include <colorspace_fragment>
       }
     `,
@@ -100,11 +103,19 @@ export class GlideView {
   /** The view from the gunner's bomb: the one that flies, or the next one on its rack. */
   readonly eye = new Vector3();
   readonly turn = new Quaternion();
+  /** The way it points: to the right of north and up, in radians. */
+  bearing = 0;
+  climb = 0;
   private readonly rack = new Vector3();
   private readonly angles = new Euler(0, 0, 0, 'YXZ');
+  private readonly ahead = new Vector3();
+  private readonly from: Vec3 = [0, 0, 0];
+  private readonly way: Vec3 = [0, 0, 0];
+  private readonly scratch: Vec3 = [0, 0, 0];
+  private readonly center: Vec3 = [0, 0, 0];
+  private readonly cast: LaserCast = { distance: 0, struck: false, onTarget: false };
 
-  /** `sight` marks the way the bomb flies. */
-  constructor(world: World, sight: Texture) {
+  constructor(world: World) {
     this.world = world;
     this.tracks = new Map(aircraftSlots.map((id) => [id, new GlideTrack(world)]));
     this.shade.name = 'Bomb view shade';
@@ -112,7 +123,6 @@ export class GlideView {
     this.shade.renderOrder = 990;
     this.shade.frustumCulled = false;
     this.shade.visible = false;
-    this.monitor.material.uniforms.sight.value = sight;
     this.monitor.name = 'Glide monitor display';
   }
 
@@ -129,6 +139,8 @@ export class GlideView {
     if (track) {
       this.eye.copy(track.eye);
       this.turn.copy(track.mesh.quaternion);
+      this.bearing = -track.mesh.rotation.y;
+      this.climb = track.mesh.rotation.x;
     }
     const { shade } = this, parent = immersive ? this.world.player.head : this.world.camera;
     if (shade.parent !== parent) parent.add(shade);
@@ -148,12 +160,23 @@ export class GlideView {
     return this.riding;
   }
 
-  /** Looks from the next bomb on its rack under `aircraft`, the way the room will send it: along `direction`, the guns' line. */
-  hang(aircraft: Object3D, { x, y, z }: Vector3) {
+  /** Looks from the next bomb on its rack under `aircraft`, the way the room will send it: along the nose, and no higher than level. */
+  hang(aircraft: Object3D) {
+    const { x, y, z } = this.ahead.set(0, 0, -1).applyQuaternion(aircraft.quaternion);
     const pitch = clamp(Math.atan2(y, Math.hypot(x, z)), glideFlight.minPitch, 0);
-    this.turn.setFromEuler(this.angles.set(pitch, -Math.atan2(x, -z), 0));
+    this.bearing = Math.atan2(x, -z);
+    this.climb = pitch;
+    this.turn.setFromEuler(this.angles.set(pitch, -this.bearing, 0));
     this.rack.set(...glideFlight.launch).applyQuaternion(aircraft.quaternion).add(aircraft.position);
     this.eye.set(0, 0, -eyeAhead).applyQuaternion(this.turn).add(this.rack);
+  }
+
+  /** How far it is to what the bomb points at, in metres, or undefined for open sky and far-off sea. */
+  distance(terrain: Terrain, targets: readonly GunTarget[]) {
+    this.eye.toArray(this.from);
+    this.ahead.set(0, 0, -1).applyQuaternion(this.turn).toArray(this.way);
+    const { distance, struck } = castLaser(this.from, this.way, terrain, targets, this.scratch, this.center, this.cast);
+    return struck ? distance : undefined;
   }
 
   clear() {
@@ -165,15 +188,15 @@ export class GlideView {
   }
 
   /**
-   * Draws the view from the bomb on the console's screen while it is `wanted`, 30 times a second at most and only while the
-   * screen is in view. `hidden` is what the picture leaves out. The first call for a seat draws one picture early, so its
-   * shaders are built before the gunner first turns the key.
+   * Draws the view from the bomb in the visor while it is `wanted`, 30 times a second at most and only while the visor is in
+   * view. `hidden` is what the picture leaves out. The first call for a seat draws one picture early, so its shaders are
+   * built before the gunner first pulls the station down.
    */
   updateMonitor(now: number, wanted: boolean, hidden: readonly Object3D[]) {
     const live = this.monitor.material.uniforms.live;
     if (!wanted) this.pictured = false;
     live.value = this.pictured ? 1 : 0;
-    if (this.warmed && (!wanted || now < this.nextMonitor || !this.inView.sees(this.world.camera, this.monitor, glideScreenSize * 0.75))) return;
+    if (this.warmed && (!wanted || now < this.nextMonitor || !this.inView.sees(this.world.camera, this.monitor, visorScreen[0] * 0.6))) return;
     this.warmed = true;
     this.nextMonitor = now + monitorPeriod;
     this.camera.position.copy(this.eye);
