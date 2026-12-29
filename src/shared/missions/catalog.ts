@@ -77,6 +77,11 @@ export interface MissionDefinition<Id extends string = Activity> {
   needsPilot?: true;
   /** Resetting the lead aircraft restarts the mission, because the objective follows it. */
   followsLead?: true;
+  /**
+   * Losing an aircraft returns to the last checkpoint instead of using up a life ([ADR 96](../../../docs/adr/96-checkpoints.md)).
+   * The mission's script must pick up from what is already achieved.
+   */
+  checkpoints?: true;
   /** The mission's rule: AA marks a theater mission, with lives and AA fire; `drones` and `armor` name the rest. */
   intensity?: 'drones' | 'armor' | 'aa';
   /** The mission's AA fire and lives. Standard by default. */
@@ -196,14 +201,14 @@ export const missions = {
     label: 'Theater strike', after: 'bomb-or-rearm', formerly: ['strike', 'crew'],
     rewards: [kills(4), objective({ depot: 60, table: 60, yards: 30 }), clear(60),
       bonus('yards', 'Millbridge yards too', 'yards'), noLosses, ...under(720)],
-    ...theater(theaterStrike),
+    ...theater(theaterStrike), checkpoints: true,
     spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
   },
   'north-field-raid': {
     label: 'North Field raid', after: 'theater-strike',
     rewards: [kills(4), objective({ airfield: 80, needles: 30 }), clear(60), destroyAll('all', 'Every target and gun'), noLosses,
       ...under(720)],
-    ...theater(northFieldRaid),
+    ...theater(northFieldRaid), checkpoints: true,
     // South of Kite Pass, the low route into the basin west of the Greyspine Range.
     spawn: { position: [-3500, 450, -600], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-3500, 300, -500] },
   },
@@ -272,14 +277,14 @@ export const missions = {
     label: 'Veteran Theater strike', after: 'theater-strike', veteran: 'theater-strike', aa: 'veteran',
     rewards: [kills(2, 10), objective({ depot: 35, table: 40, yards: 15 }), clear(20),
       bonus('yards', 'Millbridge yards too', 'yards'), noLosses, ...under(780)],
-    ...theater(veteranTheaterStrike),
+    ...theater(veteranTheaterStrike), checkpoints: true,
     spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
   },
   'veteran-north-field-raid': {
     label: 'Veteran North Field raid', after: 'north-field-raid', veteran: 'north-field-raid', aa: 'veteran',
     rewards: [kills(2, 10), objective({ airfield: 60, needles: 20 }), clear(25),
       destroyAll('all', 'Every target and gun'), noLosses, ...under(780)],
-    ...theater(veteranNorthFieldRaid),
+    ...theater(veteranNorthFieldRaid), checkpoints: true,
     spawn: { position: [-3500, 450, -600], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-3500, 300, -500] },
   },
   'veteran-valley-run': {

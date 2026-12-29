@@ -27,6 +27,7 @@ import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { createService, refitService, serviceReadout, stepService } from './service.ts';
 import { approachSpawn, updateBoundary, type BoundaryRecovery } from './aircraft-recovery.ts';
+import { checkpointSpawn, placeLabel, type CheckpointPlace } from './checkpoint.ts';
 import { captureStraightLevel, headingOf, straightLevelCommand, type StraightLevel } from './straight-level.ts';
 import { clearedMissions, items, toolItems, type Item, type Profile } from '../shared/progression.ts';
 import { completionPayouts, emptyEarnings, killPayout, objectivePayout, type Payout, type RunEarnings } from '../shared/rewards.ts';
@@ -87,6 +88,28 @@ export interface Aircraft extends BoundaryRecovery {
   /** The tick at which a requested line-up moves the aircraft, once the crew's views have faded out. */
   lineUpAt?: number;
 }
+
+/** An aircraft's health and rounds, with the capacities they were counted against. */
+interface Load {
+  /** 0 to 1, so it carries over to a pilot with other upgrades. */
+  health: number;
+  weapons?: Pick<WeaponReadout, 'gun' | 'bomb'>;
+  capacity?: Pick<WeaponReadout, 'gun' | 'bomb'>;
+  crew?: CrewReadout['ammo'];
+}
+
+/**
+ * What the crew goes back to after a loss ([ADR 96](../../docs/adr/96-checkpoints.md)): the mission as it was, and each
+ * aircraft's load and the place it starts again from.
+ */
+interface Checkpoint {
+  restore(): void;
+  aircraft: Map<string, { place: CheckpointPlace; load: Load }>;
+}
+
+/** Rounds after a change of capacity. An aircraft that had fired nothing gets the new full load. */
+const carriedRounds = (rounds: number | null, last: number | null | undefined, capacity: number | null) =>
+  rounds === null || capacity === null ? capacity : rounds === last ? capacity : Math.min(rounds, capacity);
 
 export interface RoomOptions {
   mode?: RoomMode;
@@ -163,6 +186,7 @@ export class Room {
   private kills = 0;
   private runStart = 0;
   private losses = 0;
+  private checkpoint?: Checkpoint;
   private serviced = false;
   private readonly achieved = new Set<string>();
   private readonly destroyed = new Set<string>();
@@ -316,6 +340,7 @@ export class Room {
     }
     this.phase = 'flying';
     for (const aircraft of this.aircraft.values()) this.updateAutopilot(aircraft);
+    this.saveCheckpoint();
   }
 
   private spawnAircraft(index: number, archetype: Archetype, position: Spawn['position']) {
@@ -359,10 +384,7 @@ export class Room {
     const full = loadWeapons(weaponMounts, this.strike.activity);
     const last = aircraft.service.pilotCapacity;
     for (const slot of ['gun', 'bomb'] as const) {
-      const rounds = weapons[slot], capacity = full[slot];
-      if (rounds === null || capacity === null) continue;
-      // An aircraft that has fired nothing takes the new pilot's full load.
-      weapons[slot] = rounds === last?.[slot] ? capacity : Math.min(rounds, capacity);
+      if (weapons[slot] !== null && full[slot] !== null) weapons[slot] = carriedRounds(weapons[slot], last?.[slot], full[slot]);
     }
     refitService(aircraft.service, full);
   }
@@ -495,12 +517,14 @@ export class Room {
       this.reset(aircraft);
       this.stats?.newAircraft(aircraft);
     }
+    this.saveCheckpoint();
   }
 
   /** Lands everyone back in the briefing. Players keep their chosen seats. */
   private toBriefing() {
     this.finishRun(this.terminalOutcome() ?? 'back-to-briefing');
     this.strike = undefined;
+    this.checkpoint = undefined;
     this.aircraft.clear();
     this.seatSwap = undefined;
     this.phase = 'briefing';
@@ -968,6 +992,79 @@ export class Room {
     }
   }
 
+  private loadOf({ health, config, weapons, crew, service }: Aircraft): Load {
+    return { health: health / config.health, ...(weapons ? { weapons: { gun: weapons.gun, bomb: weapons.bomb } } : {}),
+      ...(service.pilotCapacity ? { capacity: { ...service.pilotCapacity } } : {}), ...(crew ? { crew: { ...crew.ammo } } : {}) };
+  }
+
+  /**
+   * Records the mission and every aircraft's load as they are now. The `returning` aircraft, or all of them, start again
+   * from `place`; the others keep the place they had.
+   */
+  private saveCheckpoint(place: CheckpointPlace = { kind: 'start' }, returning?: Aircraft) {
+    const { strike, checkpoint: last } = this;
+    if (!strike || !this.definition.checkpoints) return;
+    const rewind = strike.save();
+    const { kills, serviced } = this;
+    const achieved = [...this.achieved], destroyed = [...this.destroyed];
+    const aircraft: Checkpoint['aircraft'] = new Map();
+    for (const [id, craft] of this.aircraft) {
+      const before = last?.aircraft.get(id);
+      const load = this.loadOf(craft);
+      // Bombs already falling can finish an objective after the aircraft that dropped them is gone.
+      if (!craft.health) load.health = before?.load.health ?? 1;
+      aircraft.set(id, { place: !returning || returning === craft ? place : before?.place ?? { kind: 'start' }, load });
+    }
+    this.checkpoint = { aircraft, restore: () => {
+      rewind();
+      this.kills = kills;
+      this.serviced = serviced;
+      this.achieved.clear();
+      for (const id of achieved) this.achieved.add(id);
+      this.destroyed.clear();
+      for (const id of destroyed) this.destroyed.add(id);
+    } };
+    if (place.kind !== 'start') this.stats?.event('checkpoint', { id: placeLabel(place), ...(returning ? { aircraft: returning.spawn.id } : {}) });
+  }
+
+  /** Whether somebody flies another aircraft beside this one. */
+  private hasWingman(aircraft: Aircraft) {
+    for (const other of this.aircraft.values()) if (other !== aircraft && this.hasPilot(other)) return true;
+    return false;
+  }
+
+  /** Puts a lost aircraft back in the air. */
+  private recover(aircraft: Aircraft, map: MapDefinition) {
+    const { checkpoint, strike } = this;
+    if (!checkpoint || strike!.succeeded) {
+      this.reset(aircraft, approachSpawn(aircraft.spawn, aircraft.state.position, aircraft.config, map));
+      return;
+    }
+    // A wingman's work stands, so only the lost aircraft goes back, with the rounds it had left. Kills and rounds go
+    // together: bringing back one without the other would make a loss a free rearm.
+    if (this.hasWingman(aircraft)) {
+      this.returnToCheckpoint(aircraft, checkpoint, map, this.loadOf(aircraft));
+      return;
+    }
+    checkpoint.restore();
+    this.stats?.event('rewind', { aircraft: aircraft.spawn.id });
+    for (const craft of this.aircraft.values()) this.returnToCheckpoint(craft, checkpoint, map);
+  }
+
+  private returnToCheckpoint(aircraft: Aircraft, { aircraft: saved }: Checkpoint, map: MapDefinition, spent?: Load) {
+    const { place, load } = saved.get(aircraft.spawn.id) ?? { place: { kind: 'start' as const }, load: undefined };
+    const rounds = spent ?? load;
+    this.reset(aircraft, checkpointSpawn(aircraft.spawn, place, this.strike!.waypoints, aircraft.config, map, this.strike!.liveGuns()));
+    const { weapons, crew, config } = aircraft;
+    if (load) aircraft.health = Math.max(1, Math.round(load.health * config.health));
+    if (weapons && rounds?.weapons) {
+      for (const slot of ['gun', 'bomb'] as const) weapons[slot] = carriedRounds(rounds.weapons[slot], rounds.capacity?.[slot], weapons[slot]);
+    }
+    if (crew && rounds?.crew) {
+      for (const slot of Object.keys(crew.ammo) as CrewWeapon[]) crew.ammo[slot] = Math.min(crew.ammo[slot], rounds.crew[slot]);
+    }
+  }
+
   private nextGeneration(id: string) {
     const generation = (this.generations.get(id) ?? -1) + 1;
     this.generations.set(id, generation);
@@ -998,8 +1095,9 @@ export class Room {
   }
 
   private stepService(aircraft: Aircraft, points: Parameters<typeof stepService>[1]) {
-    stepService(aircraft, points, this.stats);
+    const complete = stepService(aircraft, points, this.stats);
     if (aircraft.service.ticks > serviceCounts) this.serviced = true;
+    if (complete && this.phase === 'flying') this.saveCheckpoint({ kind: 'field', point: aircraft.service.point! }, aircraft);
   }
 
   step(now: number) {
@@ -1017,7 +1115,7 @@ export class Room {
     if (scripted && this.flightRuns) {
       for (const aircraft of this.aircraft.values()) {
         if (aircraft.respawnAt !== undefined && this.tick >= aircraft.respawnAt) {
-          this.reset(aircraft, approachSpawn(aircraft.spawn, aircraft.state.position, aircraft.config, map));
+          this.recover(aircraft, map);
         }
         if (aircraft.health && this.hasPilot(aircraft)) live.push(aircraft);
       }
@@ -1029,6 +1127,9 @@ export class Room {
     const observed = scripted ? live[0] : followed;
     this.strike?.step(this.tick, pilotPresent, observed?.state, observed?.spawn.id,
       live[1]?.state, live);
+    const achieved = this.strike?.takeAchieved();
+    const site = achieved === undefined ? undefined : definition.theater?.sites[achieved];
+    if (site && !this.strike!.succeeded) this.saveCheckpoint({ kind: 'site', site });
     for (const aircraft of live) if (!aircraft.health) this.loseAircraft(aircraft, 'damage');
     // Endless defense restocks the gunner at each new wave.
     if (definition.endless && this.strike?.wave !== wave && followed?.crew && followed.config.crewMounts) {
@@ -1232,6 +1333,9 @@ export class Room {
       aircraft: [...this.aircraft.values()].map((craft) => {
         const snapshot = aircraftSnapshot(craft, this.definition);
         if (!this.flightRuns) delete snapshot.respawnAt;
+        const place = this.strike && !this.strike.succeeded && snapshot.respawnAt !== undefined &&
+          this.checkpoint?.aircraft.get(craft.spawn.id)?.place;
+        if (place) snapshot.checkpoint = placeLabel(place);
         const occupant = craft.pilot.occupant;
         if (snapshot.weapons && !this.payloadAvailable(craft, occupant ? this.players.get(occupant) : undefined)) snapshot.weapons.bomb = 0;
         const poses = this.crewPoses(craft);

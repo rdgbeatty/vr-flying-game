@@ -20,7 +20,7 @@ export function flakGun({ behavior }: Partial<Pick<Unit, 'behavior'>>) {
 }
 
 /**
- * AA fire and the crew's lives. Standard missions fly `standard`, and Veteran missions fly `veteran`, the former Hard
+ * AA fire and the crew's lives, which a mission with checkpoints does not use (ADR 96). Standard missions fly `standard`, and Veteran missions fly `veteran`, the former Hard
  * fire, with the same three lives (ADR 64). `training` is First flak on Starter Island, where no loss ends the mission
  * (ADR 90).
  */

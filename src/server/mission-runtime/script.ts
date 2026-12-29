@@ -35,6 +35,8 @@ export interface MissionApi {
   revealed(unit: number): boolean;
   stage(id: string): void;
   achieve(id: string): void;
+  /** Whether an objective is done. A mission with checkpoints starts its script again with some already done. */
+  hasAchieved(id: string): boolean;
   score(points: number): void;
   complete(): void;
   fail(): void;

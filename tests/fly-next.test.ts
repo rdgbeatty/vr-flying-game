@@ -170,7 +170,7 @@ test('objective kills, a falling site and the completion each make a moment; opt
   const site = missionMoment(kill, cleared);
   assert.equal(site?.kind, 'site');
   assert.equal(site?.title, `${theaterStrike.sites.depot.label} destroyed`);
-  assert.equal(site?.detail, '1 site to go');
+  assert.equal(site?.detail, '1 site to go · Checkpoint');
   assert.ok(site?.position, 'the fireball goes where the last target fell');
 
   const complete = { ...cleared, complete: true };

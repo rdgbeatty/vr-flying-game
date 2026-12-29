@@ -60,6 +60,7 @@ function friendlyServicePoint(state: FlightState, points: readonly ServicePoint[
   }
 }
 
+/** Returns true on the tick a service completes. */
 export function stepService(aircraft: Aircraft, points: readonly ServicePoint[], stats?: RunStats) {
   const { service } = aircraft;
   const point = aircraft.health > 0 ? friendlyServicePoint(aircraft.state, points) : undefined;
@@ -72,8 +73,12 @@ export function stepService(aircraft: Aircraft, points: readonly ServicePoint[],
   if (point && service.ticks < serviceTicks) {
     service.ticks++;
     repairAndRearmAircraft(aircraft, stats);
-    if (service.ticks === serviceTicks) stats?.endService(aircraft.spawn.id, true);
+    if (service.ticks === serviceTicks) {
+      stats?.endService(aircraft.spawn.id, true);
+      return true;
+    }
   }
+  return false;
 }
 
 export function serviceReadout(service: Aircraft['service']) {

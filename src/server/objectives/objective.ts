@@ -71,6 +71,8 @@ export interface Objective {
   /** Health left of what the crew defends, 0 to 1. Missions that defend nothing leave it out. */
   readonly protectedShare?: number;
   restart(): void;
+  /** Records the objective as it is now. Calling the result puts it back, for a checkpoint ([ADR 96](../../../docs/adr/96-checkpoints.md)). */
+  save?(): () => void;
   /** Sets up a target before the first run and on each restart. */
   prepare?(target: Target): void;
   step(host: ObjectiveHost, step: ObjectiveStep): void;

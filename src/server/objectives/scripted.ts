@@ -85,6 +85,38 @@ export class ScriptedObjective implements Objective, MissionApi {
     this.timeline = this.script(this);
   }
 
+  /**
+   * A script is a running generator and cannot be copied, so going back starts it again. A script on a mission with
+   * checkpoints must pick up from what is already `achieved` and spawned.
+   */
+  save() {
+    const { tick, stageId } = this;
+    const achieved = [...this.achieved], found = [...this.found], progress = [...this.progressByUnit];
+    const groups = [...this.groups.values()].map(({ spawned }) => spawned);
+    const assets = [...this.assets.values()].map(({ health, moving, progress, position: [x, y, z] }) => ({ health, moving, progress, x, y, z }));
+    return () => {
+      this.failed = false;
+      this.tick = tick;
+      this.stageId = stageId;
+      this.achieved.clear();
+      for (const id of achieved) this.achieved.add(id);
+      this.found.clear();
+      for (const unit of found) this.found.add(unit);
+      progress.forEach((value, i) => { this.progressByUnit[i] = value; });
+      let i = 0;
+      for (const group of this.groups.values()) group.spawned = groups[i++];
+      i = 0;
+      for (const asset of this.assets.values()) {
+        const { health, moving, progress, x, y, z } = assets[i++];
+        asset.health = health;
+        asset.moving = moving;
+        asset.progress = progress;
+        asset.position[0] = x; asset.position[1] = y; asset.position[2] = z;
+      }
+      this.timeline = this.script(this);
+    };
+  }
+
   private resetAssets() {
     for (const asset of this.assets.values()) {
       asset.health = asset.definition.health;
@@ -207,6 +239,8 @@ export class ScriptedObjective implements Objective, MissionApi {
     this.stageId = id;
     this.host.stage?.(id);
   }
+
+  hasAchieved(id: string) { return this.achieved.has(id); }
 
   achieve(id: string) {
     if (!this.data.objectives[id]) throw new Error('Unknown objective ' + id);

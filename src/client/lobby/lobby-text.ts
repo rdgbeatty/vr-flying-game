@@ -24,14 +24,18 @@ const hollowCoastService = [
   'Helicopters can also rearm at Pad Seven or Watch Hill.',
 ] as const;
 
+/** One line, because the headset's briefing has little room. A crew that shares an aircraft goes back together (ADR 96). */
+const checkpointNote = (plan: FlightPlan) => 'Each cleared site and full rearm is a checkpoint. A loss returns ' +
+  (plan.aircraft.length > 1 ? 'only the pilot who went down.' : 'you to the last one, with no limit.');
+
 export function missionBrief(plan: FlightPlan): readonly string[] {
   const notes = missionNotes(plan.mission);
-  const { map, theater } = mission(plan.mission);
+  const { map, theater, checkpoints } = mission(plan.mission);
   if (map !== 'hollow-coast') return notes;
   const targets = Object.entries(theater?.siteObjectives ?? {})
     .filter(([, objective]) => objective.noun && !objective.secondary)
     .map(([id, { noun }]) => `${theater!.sites[id].label} · ${noun}`);
-  return [...notes, ...targets, ...hollowCoastService];
+  return [...notes, ...targets, ...hollowCoastService, ...(checkpoints ? [checkpointNote(plan)] : [])];
 }
 
 function missionNotes(id: Activity): readonly string[] {
@@ -59,7 +63,7 @@ function missionNotes(id: Activity): readonly string[] {
     case 'interdiction': return ['Stop the lead three or any eight vehicles in each column.', 'Stop both columns before they reach North Field.'];
     case 'coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.'];
     case 'intercept': return ['Intercept four waves of bombers. The escort drones are optional. Keep Gull Field standing.'];
-    case 'supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.',
+    case 'supply-run': return ['Deliver supplies to five landing zones, in order.',
       'Hold each landing for five seconds. The batteries are optional.'];
     case 'veteran-theater-strike': return ['Clear the armored trucks in the Gorge and the Table bunkers. The Millbridge yards and the guns are optional.',
       'Heavy flak on the Table reaches 1,100 m.', bunkerNote, ...veteranNotes];
@@ -77,7 +81,7 @@ function missionNotes(id: Activity): readonly string[] {
       'Heavy flak by the covered bridge reaches 1,100 m.', ...veteranNotes];
     case 'veteran-intercept': return ['Intercept four waves of four bombers. One whole wave loses Gull Field.',
       'Heavy flak beside Kite Pass reaches 1,100 m.', ...veteranNotes];
-    case 'veteran-supply-run': return ['Deliver supplies to five landing zones before the 18-minute deadline.',
+    case 'veteran-supply-run': return ['Deliver supplies to five landing zones, in order.',
       'Heavy flak above the Gorge reaches the bench: deal with it before you land.', ...veteranNotes];
     default: return [];
   }

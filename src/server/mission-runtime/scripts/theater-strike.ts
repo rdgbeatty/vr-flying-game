@@ -8,7 +8,8 @@ export function strikeScript(data: StrikeMission): MissionScript {
   const objectives = [...data.primaries, ...data.secondaries];
   return function* (api) {
     for (const group of Object.keys(data.groups)) api.spawn(group);
-    const done = new Set<string>();
+    // Back at a checkpoint, the script starts again with the finished sites already done.
+    const done = new Set<string>(objectives.filter(id => api.hasAchieved(id)));
     let stage = '';
     for (;;) {
       for (const id of objectives) {

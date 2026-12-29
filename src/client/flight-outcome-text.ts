@@ -19,7 +19,8 @@ export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, 
   const loss = flight.lossCause === 'crash' ? 'You Crashed' : 'Aircraft Lost';
   if (flight.respawnAt !== undefined) {
     const seconds = Math.ceil((flight.respawnAt - tick) / SIM_HZ);
-    return { kind: 'respawn', title: loss, detail: seconds > 0 ? `Respawning in ${seconds} s` : 'Respawning…' };
+    const action = flight.checkpoint ? `Back to ${flight.checkpoint}` : 'Respawning';
+    return { kind: 'respawn', title: loss, detail: seconds > 0 ? `${action} in ${seconds} s` : `${action}…` };
   }
   if (phase !== 'debrief') return;
   if (outcome === 'ended-by-host' && !dismissed) {

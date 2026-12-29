@@ -11,7 +11,7 @@ import { escortWaves } from '../src/shared/missions/escort.ts';
 import { coastAmbushes } from '../src/shared/missions/theater/coast-escort.ts';
 import { interdictionColumns, interdictionLeadCount } from '../src/shared/missions/theater/interdiction.ts';
 import { interceptWaves } from '../src/shared/missions/theater/intercept.ts';
-import { deliveryTicks, supplyDeadline, supplyStops } from '../src/shared/missions/theater/supply-run.ts';
+import { deliveryTicks, supplyStops } from '../src/shared/missions/theater/supply-run.ts';
 import type { StrikeActivity } from '../src/shared/strike.ts';
 import { flyingRoom } from './rooms.ts';
 
@@ -210,12 +210,11 @@ test('supply run stages five helicopter deliveries and requires five continuous 
   assert.deepEqual(rewards, [...supplyStops, 'clear']);
 });
 
-test('supply run fails if cargo is still undelivered at the deadline', () => {
+test('supply run has no time limit', () => {
   const { step, snapshot } = sortie('supply-run');
-  for (let tick = 0; tick <= supplyDeadline; tick++) step();
-  assert.equal(snapshot().complete, false);
-  assert.equal(snapshot().theater!.failed, true);
-  assert.deepEqual(snapshot().theater!.achieved, []);
+  for (let tick = 0; tick <= 30 * 60 * SIM_HZ; tick++) step();
+  assert.equal(snapshot().theater!.failed, false);
+  assert.equal(snapshot().theater!.stage, supplyStops[0]);
 });
 
 /** Straight-line cruise, firing passes, and time on the ground for a solo crew on Standard. */

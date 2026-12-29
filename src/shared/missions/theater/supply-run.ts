@@ -25,7 +25,6 @@ export const supplyStops = [...guardedStops, 'gull', 'ridge'] as const;
 export const deliveryTicks = 5 * SIM_HZ;
 /** Veteran (ADR 64) visits the same landing zones in another order. */
 export const veteranSupplyStops = ['ridge', 'gorge', 'watch', 'gull', 'millbridge'] as const;
-export const supplyDeadline = 18 * 60 * SIM_HZ;
 
 const units: Unit[] = [[465, -1410], [810, 1500], [-2650, -1250]].map(([x, z], index) => ({
   id: 'outpost-aa-' + (index + 1), group: guardedStops[index], kind: 'armored', position: ground(x, z),

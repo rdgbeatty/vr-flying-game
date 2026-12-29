@@ -2,13 +2,14 @@ import type { RunShot, RunStats } from './run-stats.ts';
 import type { WeaponId } from '../shared/weapons.ts';
 import { fireBlocked, muzzlePoint, wrapAngle, type AircraftDefinition, type AimMount, type Station } from '../shared/aircraft.ts';
 import type { FlightPose } from '../shared/flight-state.ts';
+import type { Gun } from './checkpoint.ts';
 import type { ShotPose } from './pose-history.ts';
 import { clamp, radians, rotateVector, type Vec3 } from '../shared/flight-math.ts';
 import { SIM_HZ, STEP } from '../shared/flight.ts';
 import { maps } from '../shared/maps.ts';
 import { mission, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
 import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
-import { aaTuning } from '../shared/missions/theater/damage.ts';
+import { aaTuning, flakGun } from '../shared/missions/theater/damage.ts';
 import type { Unit } from '../shared/missions/theater/types.ts';
 import type { AimCommand, GlideSteering } from '../shared/protocol.ts';
 import { laserTerrainDistance, laserWorld, type LaserRay } from '../shared/laser.ts';
@@ -138,6 +139,8 @@ export class StrikeRange {
   private readonly antiAir?: AntiAir;
   private readonly lossLimit: number;
   private aircraftLosses = 0;
+  /** The last objective achieved since `takeAchieved`. */
+  private achieved?: string;
   private readonly targets: Target[];
   private readonly drops: Drop[] = [];
   private readonly glides = new Map<string, Glide>();
@@ -167,7 +170,7 @@ export class StrikeRange {
     this.run = run;
     this.definition = mission(activity);
     const tuning = aaTuning[this.definition.aa ?? 'standard'];
-    this.lossLimit = tuning.lossLimit;
+    this.lossLimit = this.definition.checkpoints ? Infinity : tuning.lossLimit;
     if (this.definition.intensity === 'aa') this.antiAir = new AntiAir(terrain, tuning,
       (tick, kind, aircraft, position, end, damage) => {
         this.event(tick, kind, aircraft, position, end);
@@ -183,6 +186,7 @@ export class StrikeRange {
       targets: this.targets,
       achieve: (id) => {
         this.stats?.milestone('objective', id);
+        this.achieved = id;
         if (this.definition.theater) this.rewards?.objective?.(id);
       },
       stage: (id) => this.stats?.milestone('stage', id),
@@ -211,14 +215,10 @@ export class StrikeRange {
     this.complete = false;
     this.aborted = false;
     this.aircraftLosses = 0;
-    if (this.antiAir) this.antiAir.shells.length = 0;
+    this.achieved = undefined;
+    this.events.length = 0;
+    this.clearShots();
     this.objective.restart();
-    this.drops.length = this.events.length = 0;
-    this.glides.clear();
-    this.designators.clear();
-    this.seekers.clear();
-    this.missiles.clear();
-    this.projectiles.length = 0;
     for (const target of this.targets) {
       target.health = target.definition.health;
       target.renewAt = target.nextShot = 0;
@@ -253,13 +253,59 @@ export class StrikeRange {
   abort() {
     if (this.ended) return;
     this.aborted = true;
-    this.drops.length = 0;
+    this.clearShots();
+  }
+
+  /** Everything in flight, and the tools being held. */
+  private clearShots() {
+    this.drops.length = this.projectiles.length = 0;
     this.glides.clear();
     this.designators.clear();
     this.seekers.clear();
     this.missiles.clear();
-    this.projectiles.length = 0;
     if (this.antiAir) this.antiAir.shells.length = 0;
+  }
+
+  /** The objective achieved since the last call, if any. */
+  takeAchieved() {
+    const { achieved } = this;
+    this.achieved = undefined;
+    return achieved;
+  }
+
+  /**
+   * Records the mission as it is now. Calling the result brings back the targets destroyed since, and takes away
+   * whatever is in flight ([ADR 96](../../docs/adr/96-checkpoints.md)). The count of aircraft lost stays.
+   */
+  save() {
+    const { score } = this;
+    const targets = this.targets.map(({ health, active, position: [x, y, z] }) => ({ health, active, x, y, z }));
+    const objective = this.objective.save?.();
+    return () => {
+      this.score = score;
+      this.complete = false;
+      this.achieved = undefined;
+      this.clearShots();
+      this.targets.forEach((target, i) => {
+        const { health, active, x, y, z } = targets[i];
+        target.health = health;
+        target.active = active;
+        target.position = [x, y, z];
+        target.nextShot = 0;
+      });
+      objective?.();
+    };
+  }
+
+  /** Where the mission sends the crew now. */
+  get waypoints() { return this.objective.snapshot().theater?.waypoints ?? []; }
+
+  /** Every enemy gun still standing. */
+  liveGuns(): Gun[] {
+    return this.targets.flatMap(({ definition, health, active, position }) => {
+      const gun = health && active !== false ? flakGun(definition as Partial<Unit>) : undefined;
+      return gun ? [{ position, range: gun.range }] : [];
+    });
   }
 
   /** The lead aircraft crashed or left the play area. Missions that follow it fail. */

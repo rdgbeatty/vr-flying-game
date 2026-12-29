@@ -21,7 +21,7 @@ import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { FlightOutcome } from './flight-outcome.ts';
 import { flightOutcomeText } from './flight-outcome-text.ts';
-import { announceTicks, missionMoment, MomentBanner } from './mission-moments.ts';
+import { announceTicks, missionMoment, MomentBanner, rearmMoment } from './mission-moments.ts';
 import { challengeLines, earningsSummary } from './lobby/lobby-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
@@ -681,7 +681,7 @@ class FlightGame {
     if (this.outcome.active && snapshot.strike?.complete) this.audio.rest(false);
     else this.audio.receive(snapshot, this.session.seat, before, now, this.glideView.riding);
     this.glideView.receive(snapshot.strike, snapshot.tick, now);
-    this.receiveMoment(previous, flight !== undefined && flight !== null, now);
+    this.receiveMoment(previous, flight, now);
     const wasReady = this.range.dropReady;
     this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, Boolean(glide),
       this.mapContents?.waypoint);
@@ -721,15 +721,16 @@ class FlightGame {
    * Shows the kill, site or completion moment between two snapshots, and counts the announcement down to the debrief
    * ([ADR 65](../../docs/adr/65-mission-pacing.md)).
    */
-  private receiveMoment(previous: Snapshot | undefined, seated: boolean, now: number) {
+  private receiveMoment(previous: Snapshot | undefined, flight: AircraftSnapshot | null | undefined, now: number) {
     const { snapshot } = this.session;
     const strike = snapshot?.strike;
-    if (!snapshot || !strike || !seated) {
+    if (!snapshot || !strike || !flight) {
       this.banner.hide();
       return;
     }
     if (strike.complete && this.completed?.run !== strike.run) this.completed = { run: strike.run, tick: snapshot.tick };
-    const moment = missionMoment(previous?.strike, strike);
+    const moment = missionMoment(previous?.strike, strike) ??
+      rearmMoment(previous?.aircraft.find((craft) => craft.id === flight.id), flight, strike);
     if (moment) {
       this.banner.show(moment, now);
       this.audio.moment(moment.kind);

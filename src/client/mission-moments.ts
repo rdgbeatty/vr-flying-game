@@ -2,6 +2,7 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, 
 import type { Vec3 } from '../shared/flight-math.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import { mission } from '../shared/missions/catalog.ts';
+import type { AircraftSnapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import { siteProgress, targetsLeft } from './map-model.ts';
 import { fitText } from './panel-surface.ts';
@@ -14,7 +15,7 @@ import { sendPicture } from './pictures.ts';
 /** How long the completion banner counts down before the debrief opens. */
 export const announceTicks = 6 * SIM_HZ;
 
-export type MomentKind = 'kill' | 'bonus' | 'site' | 'complete';
+export type MomentKind = 'kill' | 'bonus' | 'checkpoint' | 'site' | 'complete';
 
 export interface Moment {
   kind: MomentKind;
@@ -45,7 +46,8 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
       for (const other of sites.values()) if (other.open && !other.objective.secondary) primaries++;
       return { kind: 'site', title: `${data.sites[id]?.label ?? 'Site'} destroyed`,
         position: fallen(previous, strike, site.objective.groups) ?? data.sites[id]?.position,
-        detail: site.objective.secondary ? 'Bonus site cleared' : primaries ? `${plural(primaries, 'site', 'sites')} to go` : 'Last site' };
+        detail: (site.objective.secondary ? 'Bonus site cleared' : primaries ? `${plural(primaries, 'site', 'sites')} to go` : 'Last site') +
+          (definition.checkpoints && primaries ? ' · Checkpoint' : '') };
     }
   }
   let kills = 0, bonus = false, position: Vec3 | undefined;
@@ -67,6 +69,14 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
     detail: bonus ? 'Bonus target' : left === undefined ? '' : left ? `${left} left` : 'All targets down' };
 }
 
+/** A full rearm is a checkpoint too ([ADR 96](../../docs/adr/96-checkpoints.md)). A finished site says so in its own moment. */
+export function rearmMoment(previous: AircraftSnapshot | undefined, flight: AircraftSnapshot, strike: StrikeSnapshot): Moment | undefined {
+  const { service } = flight;
+  if (!mission(strike.activity).checkpoints || strike.complete || service?.percent !== 100 || previous?.generation !== flight.generation ||
+    previous.service?.point !== service.point || previous.service.percent === 100) return;
+  return { kind: 'checkpoint', title: 'Rearmed', detail: `Checkpoint · ${service.point}` };
+}
+
 /** Where one of a site's objective units fell between the snapshots. */
 function fallen(previous: StrikeSnapshot, strike: StrikeSnapshot, groups: readonly string[]): Vec3 | undefined {
   const { units } = mission(strike.activity).theater!;
@@ -80,10 +90,11 @@ function fallen(previous: StrikeSnapshot, strike: StrikeSnapshot, groups: readon
 
 const WIDTH = 1024;
 const HEIGHT = 208;
-const durations: Record<MomentKind, number> = { kill: 1800, bonus: 1800, site: 3200, complete: Infinity };
+const durations: Record<MomentKind, number> = { kill: 1800, bonus: 1800, checkpoint: 3200, site: 3200, complete: Infinity };
 const colors: Record<MomentKind, { title: string; detail: string; edge: string }> = {
   kill: { title: '#fff5e5', detail: '#ffdb91', edge: 'rgba(255, 196, 133, 0.9)' },
   bonus: { title: '#e5fbff', detail: '#9fe6ff', edge: 'rgba(120, 210, 255, 0.9)' },
+  checkpoint: { title: '#eafff2', detail: '#bbffdc', edge: 'rgba(120, 255, 180, 0.95)' },
   site: { title: '#eafff2', detail: '#bbffdc', edge: 'rgba(120, 255, 180, 0.95)' },
   complete: { title: '#ffffff', detail: '#bbffdc', edge: 'rgba(120, 255, 180, 1)' },
 };

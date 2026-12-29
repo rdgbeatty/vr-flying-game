@@ -43,6 +43,8 @@ Theater damage can cause an aircraft loss, followed by a respawn near a friendly
 
 The glare shield strip, the gunner's display and the turret sight count the targets left to complete the mission. Each objective kill chimes and shows a banner, and a site that falls gets a fanfare and a fireball. When the last target falls, **MISSION COMPLETE** counts down for six seconds before the debrief. On the debrief, the host's **Fly next** launches the mission that the completion opened, or the next one at the same place, with the same aircraft and seats. If the crew cannot fly it yet, the room waits in the briefing with it chosen.
 
+**Losing an aircraft.** Theater strike, North Field raid and their Veteran versions have checkpoints and no limit on losses. The start, each cleared site and each full rearm save one, and the banner says so. After a loss, a crew sharing an aircraft goes back to the last checkpoint with the health and rounds it had then, and the targets hit since come back. If a wingman is flying the second aircraft, only the lost one goes back, with the rounds it had left. The run's time and losses still count toward the challenges. The other missions end on the third loss. [ADR 96](../adr/96-checkpoints.md)
+
 - **Theater strike.** Destroy the Gorge depot and the Table bunkers. The Millbridge yards are an optional bonus. The waypoints lead to the primary sites still standing.
 - **North Field raid.** Destroy the aircraft and fuel on North Field's apron. The Needles battery is an optional bonus. North Field is enemy ground: rearm at Gull Field or Ridge Strip.
 - **Valley run.** Fly the Slot canyon from its mouth to the relay at its north end, through each bend's checkpoint. Keep the caret on the rim band, right of the waypoint cue, out of the red: 3 s more than 15 m above the rim and the relay drives off. Destroy the relay, then land at Ridge Strip.
@@ -51,11 +53,11 @@ The glare shield strip, the gunner's display and the turret sight count the targ
 - **Hollow Coast convoy escort.** Follow the friendly convoy from Gull Field to Camp Ferris. Intercept each ambush on its approach, before it can fire on the trucks.
 - **Convoy interdiction.** Stop the lead three or any eight vehicles in each of two columns before they reach North Field. The first column carries heavier armor and the second leaves the Slot relay once the first is stopped. The covered bridge shelters passing trucks.
 - **Intercept.** Stop four waves of bombers and escort drones before the bombers reach Gull Field. Each bomber that gets through damages the airfield.
-- **Supply run.** Fly a helicopter from Pad Seven to Gorge bench, East Millbridge field, Watch Hill, Gull Field and Ridge Strip. Settle on the ground for five continuous seconds at each site and finish all five within 18 minutes.
+- **Supply run.** Fly a helicopter from Pad Seven to Gorge bench, East Millbridge field, Watch Hill, Gull Field and Ridge Strip. Settle on the ground for five continuous seconds at each site. There is no time limit.
 
 ### Veteran missions
 
-Completing a Hollow Coast mission opens its **Veteran** version, beside it on the Mission page. The goal is the same, but the layout changes, the flak fires faster and hits harder, and you meet new enemies. The mission still ends on the third loss. [ADR 64](../adr/64-progression-and-economy.md)
+Completing a Hollow Coast mission opens its **Veteran** version, beside it on the Mission page. The goal is the same, but the layout changes, the flak fires faster and hits harder, and you meet new enemies. Losing an aircraft works as it does in the Standard version. [ADR 64](../adr/64-progression-and-economy.md)
 
 - **Heavy flak** reaches 1,100 m and has its own, larger ring on the map. The **Laser range** upgrade outranges it. Otherwise use the terrain to get close.
 - **Mobile flak** drives along a road, parks and then fires. Hit it while it drives.

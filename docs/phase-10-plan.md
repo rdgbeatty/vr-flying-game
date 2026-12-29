@@ -25,6 +25,7 @@
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
 | [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid and 10.16.3 glide bomb console live and flown once, 27 December; the versions reworked from the owner's notes are built, headset checks open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
+| [10.18 Checkpoints](#1018-checkpoints) | Interview · Claude | — | [96](adr/96-checkpoints.md) | Theater strike and North Field raid built, with their Veteran versions; headset check open. The other Hollow Coast missions wait for it |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -1195,6 +1196,18 @@ The Kestrel and the Portside get the fittings that suit their cabins once the Bu
 
 **Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest), and a frame-time measurement on a Quest 2.
 
+## 10.18 Checkpoints
+
+**Why.** Three lives could end a 20-minute game in its last minute, and dying was the fastest way to rearm. The rules and their reasons are in [ADR 96](adr/96-checkpoints.md).
+
+**Built.** Theater strike, North Field raid and their Veteran versions. Supply run lost its time limit.
+
+**Left,** once the owner has flown these and likes the feel:
+- **Close air support, Convoy escort and Intercept:** save when every attacker is destroyed, never when a wave starts on its timer. In Close air support, wave 3 can start with the fort already too damaged to save.
+- **Supply run:** save at each delivery.
+- **Valley run, Search and Interdiction:** save at each objective.
+- Each script must first learn to start from the step it had reached.
+
 ## Parallel runs and ports
 
 Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Install dependencies with `npm ci --onnxruntime-node-install-cuda=skip`.
@@ -1218,6 +1231,7 @@ Each task runs in its own worktree under `~/wt/`, on the Linux filesystem. Insta
 | 10.15 | `p10/islands-training` | 8485 | 8215 |
 | 10.16 | `p10/gunner-stations` | 8487 | 8217–8219 |
 | 10.17 | `visual/pass` | 8443 | 8195 |
+| 10.18 | `p10/checkpoints` | 8488 | 8218 |
 | 10.9 Codex briefs | `p10/progression-<name>` | 8486 | 8216 |
 | Release | `main` | 8443 | 8081 |
 

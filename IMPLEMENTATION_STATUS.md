@@ -8,6 +8,12 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 ### Phase 10 headset playtest
 
+- **Checkpoints ([ADR 96](docs/adr/96-checkpoints.md)).** Fly Theater strike together in the Bulwark, and again as two Swifts.
+  - **The restart.** After a loss, do you know at once where you are and which way to go? Do you have time to settle before the next target?
+  - **The cost.** Does reflying from the last objective feel fair, or too long? Is going back with few or no rounds an interesting problem or an annoying one?
+  - **The banners.** Do you notice *Checkpoint* when a site falls and when a rearm finishes?
+  - **Two aircraft.** When one of you goes down, does it feel right that the other flies on and the targets stay destroyed?
+
 - **Dispatch desk ([guide](docs/dispatch-handoff.md), [ADR 89](docs/adr/89-dispatch-lobby.md)).** Open `https://flight.ryanbeatty.net/?practice&desk` in the headset and enter VR. Leave off `practice&` for Arcade.
   - **Reach and reading.** Can you read the signs, the aircraft plates and the lamps from your seat? Are the slips and the starter a comfortable turn away?
   - **Pointing.** Does the beam stop where you expect? Can you carry a miniature to a sign and let go without missing?

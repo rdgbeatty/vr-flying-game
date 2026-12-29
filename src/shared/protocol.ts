@@ -153,6 +153,8 @@ export interface AircraftSnapshot extends FlightPose {
   health?: number;
   lossCause?: 'crash' | 'damage';
   respawnAt?: number;
+  /** While waiting to return to a checkpoint, where that is. */
+  checkpoint?: string;
   boundary?: 'warning' | 'returning';
   aero?: FixedWingTelemetry;
   weapons?: WeaponReadout;
