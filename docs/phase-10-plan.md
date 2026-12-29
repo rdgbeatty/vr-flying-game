@@ -25,7 +25,7 @@
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
 | [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live in the Bulwark and approved in the headset, 27 December. 10.16.2 Seeker lid and 10.16.3 glide bomb console live and flown once, 27 December; the versions reworked from the owner's notes are built, headset checks open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
-| [10.18 Checkpoints](#1018-checkpoints) | Interview · Claude | — | [96](adr/96-checkpoints.md) | Theater strike and North Field raid built, with their Veteran versions; headset check open. The other Hollow Coast missions wait for it |
+| [10.18 Checkpoints](#1018-checkpoints) | Interview · Claude | — | [96](adr/96-checkpoints.md) | Theater strike and North Field raid live 28 December, with their Veteran versions; headset check open. The other Hollow Coast missions wait for it |
 
 **Lanes.** Owner decision 17 splits the work three ways.
 - **Codex, one run at a time** because of its usage budget: 10.1, then 10.2, 10.3, 10.5, 10.13 and 10.4.
@@ -1200,7 +1200,7 @@ The Kestrel and the Portside get the fittings that suit their cabins once the Bu
 
 **Why.** Three lives could end a 20-minute game in its last minute, and dying was the fastest way to rearm. The rules and their reasons are in [ADR 96](adr/96-checkpoints.md).
 
-**Built.** Theater strike, North Field raid and their Veteran versions. Supply run lost its time limit.
+**Live, 28 December.** Theater strike, North Field raid and their Veteran versions. Supply run lost its time limit. On the production server a two-client crew lost four aircraft and flew on, with its bombs and health back each time.
 
 **Left,** once the owner has flown these and likes the feel:
 - **Close air support, Convoy escort and Intercept:** save when every attacker is destroyed, never when a wave starts on its timer. In Close air support, wave 3 can start with the fort already too damaged to save.
