@@ -25,6 +25,8 @@ export interface Moment {
   position?: Vec3;
 }
 
+const andCheckpoint = ' · Checkpoint';
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /**
@@ -37,6 +39,8 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
   if (strike.complete && !previous.complete) return { kind: 'complete', title: 'Mission complete', detail: definition.label };
   if (strike.complete || strike.theater?.failed || definition.objective === 'range' || definition.endless) return;
   const data = definition.theater;
+  const saved = strike.theater?.checkpoint;
+  const reached = saved && saved[0] !== previous.theater?.checkpoint?.[0] ? saved : undefined;
   const sites = data?.siteObjectives && strike.theater ? siteProgress(data, strike) : undefined;
   if (data && sites && previous.theater) {
     const before = siteProgress(data, previous);
@@ -47,9 +51,10 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
       return { kind: 'site', title: `${data.sites[id]?.label ?? 'Site'} destroyed`,
         position: fallen(previous, strike, site.objective.groups) ?? data.sites[id]?.position,
         detail: (site.objective.secondary ? 'Bonus site cleared' : primaries ? `${plural(primaries, 'site', 'sites')} to go` : 'Last site') +
-          (definition.checkpoints && primaries ? ' · Checkpoint' : '') };
+          (reached ? andCheckpoint : '') };
     }
   }
+  if (reached) return { kind: 'checkpoint', title: 'Checkpoint', detail: reached[1] };
   let kills = 0, bonus = false, position: Vec3 | undefined;
   for (let i = 0; i < strike.targets.length; i++) {
     const before = previous.targets[i], after = strike.targets[i];
@@ -69,7 +74,14 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
     detail: bonus ? 'Bonus target' : left === undefined ? '' : left ? `${left} left` : 'All targets down' };
 }
 
-/** A full rearm is a checkpoint too ([ADR 96](../../docs/adr/96-checkpoints.md)). A finished site says so in its own moment. */
+/**
+ * The mission often saves its checkpoint a tick after the site falls, so the two can arrive in separate snapshots. The
+ * site keeps its banner and says both.
+ */
+export const joinMoments = (shown: Moment | undefined, next: Moment): Moment =>
+  shown?.kind === 'site' && next.kind === 'checkpoint' ? { ...shown, detail: shown.detail + andCheckpoint } : next;
+
+/** A full rearm is a checkpoint too ([ADR 96](../../docs/adr/96-checkpoints.md)). */
 export function rearmMoment(previous: AircraftSnapshot | undefined, flight: AircraftSnapshot, strike: StrikeSnapshot): Moment | undefined {
   const { service } = flight;
   if (!mission(strike.activity).checkpoints || strike.complete || service?.percent !== 100 || previous?.generation !== flight.generation ||

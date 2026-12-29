@@ -24,7 +24,7 @@
   - It changes the layout and the enemies.
   - It is harder in four ways: heavier AA, AA sites that outrange the guns, mobile and hidden AA, and more and tougher targets.
   - Enemy fighter dogfights stay outside the plan.
-- **There is one difficulty.** "I think we should do away with the 'relaxed' version of missions." Hard goes too, so the Difficulty picker goes. Standard keeps three lives, until [ADR 96](96-checkpoints.md) replaces them mission by mission.
+- **There is one difficulty.** "I think we should do away with the 'relaxed' version of missions." Hard goes too, so the Difficulty picker goes. Standard kept three lives until [ADR 96](96-checkpoints.md) replaced them.
 - **A loss costs only the run,** as it does now.
 - **Each reward pays once per profile,** as in [ADR 31](31-mission-tree.md). There is no replay wage. "Replays can clear optional objectives that were skipped the first time to pay more."
 - **The price curve.**

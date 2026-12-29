@@ -21,15 +21,24 @@ const rims = centre.map(([x, z], i) => {
   return Math.min(hollowCoastLandform(x + nx, z + nz), hollowCoastLandform(x - nx, z - nz));
 });
 
-/** The rim height in metres beside the Slot sample nearest (x, z). Allocation-free, for the HUD band. */
-export function slotRim(x: number, z: number) {
+function nearestSample(x: number, z: number) {
   let best = 0, nearest = Infinity;
   for (let i = 0; i < centre.length; i++) {
     const distance = (centre[i][0] - x) ** 2 + (centre[i][1] - z) ** 2;
     if (distance < nearest) { nearest = distance; best = i; }
   }
-  return rims[best];
+  return best;
 }
+
+/** The rim height in metres beside the Slot sample nearest (x, z). Allocation-free, for the HUD band. */
+export const slotRim = (x: number, z: number) => rims[nearestSample(x, z)];
+/** Metres from (x, z) to the Slot's centre line. */
+export function slotDistance(x: number, z: number) {
+  const [a, b] = centre[nearestSample(x, z)];
+  return Math.hypot(a - x, b - z);
+}
+/** An aircraft that has never come this near the Slot is too far off for the relay to notice. */
+export const sightDistance = 600;
 /** Seconds above the rim before the relay sees the crew. */
 export const seenSeconds = 3;
 /** Climbing this far above the rim counts; skimming the edge does not. */
@@ -44,6 +53,8 @@ const bowl: Waypoint = { label: 'Slot relay', position: [3800, 180, -3600] };
 const mouth: Waypoint = { label: 'Slot mouth', position: [3050, 170, 2150] };
 const home: Waypoint = { label: 'Ridge Strip', position: [1700, 150, 2650] };
 export const valleyCheckpoints = checkpoints.length;
+/** Where a crew that ran the whole canyon unseen goes back to. */
+export const slotEnd: Waypoint = { ...checkpoints[checkpoints.length - 1], label: 'the end of the Slot' };
 
 const escape: Vec3[] = road('North Road', [3800, -3600], [1600, -4120]);
 const bowlRoad = road('North Road', [3800, -3600], [2800, -3854]);
@@ -127,6 +138,7 @@ const valley = (list: UnitList, routes: TheaterData['routes'], trucks: string): 
   airfields: {},
   stages,
   objectives: { unseen: 'secondary', posts: 'secondary', relay: 'primary', home: 'primary' },
+  defeat: 'The Relay Got Away',
 });
 
 export const valleyRun = valley(standardUnits(), { escape }, 'command trucks');

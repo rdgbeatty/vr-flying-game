@@ -52,7 +52,7 @@ const tally = (group: typeof interdictionColumns[number]): StageTally =>
   ({ group, lead: interdictionLeadCount, any: interdictionKillCount });
 
 const interdiction = (units: Unit[], routes: TheaterData['routes']): TheaterData => ({
-  units, routes, sites: { relay, destination }, zones: {}, airfields: {},
+  units, routes, sites: { relay, destination, bridge: crossing }, zones: {}, airfields: {},
   groups: { column: { site: 'relay' }, reserve: { site: 'relay' }, aa: { site: 'destination' } },
   siteObjectives: { relay: { groups: interdictionColumns, achieved: 'stopped' } },
   stages: {
@@ -70,6 +70,7 @@ const interdiction = (units: Unit[], routes: TheaterData['routes']): TheaterData
       tally: tally('reserve'), waypoints: [needles, destination] },
   },
   objectives: { stopped: 'primary' },
+  defeat: 'The Column Got Through',
 });
 
 export const interdictionTheater = interdiction(units, { north: northRoad });

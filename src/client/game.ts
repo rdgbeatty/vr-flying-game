@@ -21,7 +21,7 @@ import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { FlightOutcome } from './flight-outcome.ts';
 import { flightOutcomeText } from './flight-outcome-text.ts';
-import { announceTicks, missionMoment, MomentBanner, rearmMoment } from './mission-moments.ts';
+import { announceTicks, joinMoments, missionMoment, MomentBanner, rearmMoment, type Moment } from './mission-moments.ts';
 import { challengeLines, earningsSummary } from './lobby/lobby-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
@@ -135,6 +135,7 @@ class FlightGame {
   private readonly banner: MomentBanner;
   /** The run this client saw complete, and the tick it first saw it, for the announcement's countdown. */
   private completed?: { run: number; tick: number };
+  private lastMoment?: { moment: Moment; at: number };
   private readonly input: CockpitInput;
   private readonly rig: PlayerRig;
   private readonly glideView: GlideView;
@@ -732,9 +733,15 @@ class FlightGame {
     const moment = missionMoment(previous?.strike, strike) ??
       rearmMoment(previous?.aircraft.find((craft) => craft.id === flight.id), flight, strike);
     if (moment) {
-      this.banner.show(moment, now);
-      this.audio.moment(moment.kind);
-      this.range.celebrate(moment.kind, moment.position, now);
+      const recent = this.lastMoment && now - this.lastMoment.at < 1000 ? this.lastMoment.moment : undefined;
+      const shown = joinMoments(recent, moment);
+      this.banner.show(shown, now);
+      this.lastMoment = { moment: shown, at: now };
+      // A site that has just been cheered isn't cheered again for its checkpoint.
+      if (shown === moment) {
+        this.audio.moment(moment.kind);
+        this.range.celebrate(moment.kind, moment.position, now);
+      }
     }
     if (strike.complete && this.completed?.run === strike.run) {
       this.banner.countdown(Math.ceil((this.completed.tick + announceTicks - snapshot.tick) / SIM_HZ));

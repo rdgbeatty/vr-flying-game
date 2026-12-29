@@ -79,12 +79,12 @@ export interface MissionDefinition<Id extends string = Activity> {
   followsLead?: true;
   /**
    * Losing an aircraft returns to the last checkpoint instead of using up a life ([ADR 96](../../../docs/adr/96-checkpoints.md)).
-   * The mission's script must pick up from what is already achieved.
+   * The mission's script must `remember` where it was.
    */
   checkpoints?: true;
-  /** The mission's rule: AA marks a theater mission, with lives and AA fire; `drones` and `armor` name the rest. */
+  /** The mission's rule: AA marks a theater mission, with AA fire and aircraft losses; `drones` and `armor` name the rest. */
   intensity?: 'drones' | 'armor' | 'aa';
-  /** The mission's AA fire and lives. Standard by default. */
+  /** The mission's AA fire. Standard by default. */
   aa?: keyof typeof aaTuning;
   /** The harder version of this Standard mission, which `after` names. It sits beside it on the place page (ADR 64). */
   veteran?: Id;
@@ -106,7 +106,7 @@ const realVehicles = (data: TheaterData, credits: number): RewardBucket => ({ ki
   perTarget: Object.fromEntries(data.units.filter(unit => unit.group.endsWith('-real')).map(unit => [unit.id, credits])) });
 const theater = (data: TheaterData) => ({ map: 'hollow-coast' as const, objective: 'scripted' as const, theater: data,
   targets: data.units, markerHeight: 5, loadout: { gun: 'full' as const, bomb: 'full' as const }, maxAircraft: 2,
-  needs: { weapon: true as const }, intensity: 'aa' as const });
+  needs: { weapon: true as const }, intensity: 'aa' as const, checkpoints: true as const });
 const challenge = (id: string, label: string, rule: ChallengeRule): RewardBucket => ({ kind: 'challenge', id, label, rule, credits: 20 });
 /** Finish within each time. Playtest values. */
 const under = (...seconds: number[]) => seconds.map((limit) =>
@@ -201,14 +201,14 @@ export const missions = {
     label: 'Theater strike', after: 'bomb-or-rearm', formerly: ['strike', 'crew'],
     rewards: [kills(4), objective({ depot: 60, table: 60, yards: 30 }), clear(60),
       bonus('yards', 'Millbridge yards too', 'yards'), noLosses, ...under(720)],
-    ...theater(theaterStrike), checkpoints: true,
+    ...theater(theaterStrike),
     spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
   },
   'north-field-raid': {
     label: 'North Field raid', after: 'theater-strike',
     rewards: [kills(4), objective({ airfield: 80, needles: 30 }), clear(60), destroyAll('all', 'Every target and gun'), noLosses,
       ...under(720)],
-    ...theater(northFieldRaid), checkpoints: true,
+    ...theater(northFieldRaid),
     // South of Kite Pass, the low route into the basin west of the Greyspine Range.
     spawn: { position: [-3500, 450, -600], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-3500, 300, -500] },
   },
@@ -241,7 +241,7 @@ export const missions = {
     map: 'hollow-coast', objective: 'scripted', theater: coastEscortTheater, targets: coastEscortTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'full' },
     spawn: { position: [-4175, 180, 3820], rotaryPosition: [-4110, 65, 3310], heading: 0, spacing: [45, 0, 0] },
-    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
+    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa', checkpoints: true,
   },
   interdiction: {
     label: 'Convoy interdiction', after: 'theater-strike',
@@ -249,7 +249,7 @@ export const missions = {
     map: 'hollow-coast', objective: 'scripted', theater: interdictionTheater, targets: interdictionTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'full' },
     spawn: { position: [1750, 230, 2450], heading: 0, spacing: [45, 0, 0] },
-    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
+    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa', checkpoints: true,
   },
   intercept: {
     label: 'Intercept', after: 'theater-strike',
@@ -259,7 +259,7 @@ export const missions = {
     map: 'hollow-coast', objective: 'scripted', theater: interceptTheater, targets: interceptTheater.units,
     loadout: { gun: 'full', bomb: 'none' },
     spawn: { position: [-4200, 95, 3300], heading: 0, spacing: [45, 0, 0] },
-    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa',
+    maxAircraft: 2, needs: {}, needsPilot: true, intensity: 'aa', checkpoints: true,
   },
   // The last lesson as well, so nothing on Hollow Coast opens before it.
   'supply-run': {
@@ -269,7 +269,7 @@ export const missions = {
     map: 'hollow-coast', objective: 'scripted', theater: supplyRunTheater, targets: supplyRunTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'full' },
     spawn: { position: [-750, 214, 950], heading: 0, spacing: [40, 0, 0] },
-    maxAircraft: 2, needs: { rotary: true }, needsPilot: true, intensity: 'aa',
+    maxAircraft: 2, needs: { rotary: true }, needsPilot: true, intensity: 'aa', checkpoints: true,
   },
   // Veteran missions (ADR 64): Hollow Coast again, once its Standard mission is complete, with the enemies of
   // `theater/places.ts`. Their pay is set so that 85–90% of all the credits in the game buys everything in the shop.
@@ -277,14 +277,14 @@ export const missions = {
     label: 'Veteran Theater strike', after: 'theater-strike', veteran: 'theater-strike', aa: 'veteran',
     rewards: [kills(2, 10), objective({ depot: 35, table: 40, yards: 15 }), clear(20),
       bonus('yards', 'Millbridge yards too', 'yards'), noLosses, ...under(780)],
-    ...theater(veteranTheaterStrike), checkpoints: true,
+    ...theater(veteranTheaterStrike),
     spawn: { position: [-900, 520, 1900], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-750, 240, 950] },
   },
   'veteran-north-field-raid': {
     label: 'Veteran North Field raid', after: 'north-field-raid', veteran: 'north-field-raid', aa: 'veteran',
     rewards: [kills(2, 10), objective({ airfield: 60, needles: 20 }), clear(25),
       destroyAll('all', 'Every target and gun'), noLosses, ...under(780)],
-    ...theater(veteranNorthFieldRaid), checkpoints: true,
+    ...theater(veteranNorthFieldRaid),
     spawn: { position: [-3500, 450, -600], heading: 0, spacing: [40, 0, 0], rotaryPosition: [-3500, 300, -500] },
   },
   'veteran-valley-run': {

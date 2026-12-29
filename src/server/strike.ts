@@ -10,7 +10,7 @@ import { maps } from '../shared/maps.ts';
 import { mission, startingRounds, type MissionDefinition } from '../shared/missions/catalog.ts';
 import { armorUp, outerArmor } from '../shared/missions/outer-island.ts';
 import { aaTuning, flakGun } from '../shared/missions/theater/damage.ts';
-import type { Unit } from '../shared/missions/theater/types.ts';
+import type { Unit, Waypoint } from '../shared/missions/theater/types.ts';
 import type { AimCommand, GlideSteering } from '../shared/protocol.ts';
 import { laserTerrainDistance, laserWorld, type LaserRay } from '../shared/laser.ts';
 import {
@@ -139,8 +139,8 @@ export class StrikeRange {
   private readonly antiAir?: AntiAir;
   private readonly lossLimit: number;
   private aircraftLosses = 0;
-  /** The last objective achieved since `takeAchieved`. */
-  private achieved?: string;
+  /** The checkpoint the mission has asked for since `takeCheckpoint`. */
+  private reached?: { place: Waypoint; toward?: Waypoint };
   private readonly targets: Target[];
   private readonly drops: Drop[] = [];
   private readonly glides = new Map<string, Glide>();
@@ -186,10 +186,10 @@ export class StrikeRange {
       targets: this.targets,
       achieve: (id) => {
         this.stats?.milestone('objective', id);
-        this.achieved = id;
         if (this.definition.theater) this.rewards?.objective?.(id);
       },
       stage: (id) => this.stats?.milestone('stage', id),
+      ...(this.definition.checkpoints ? { checkpoint: (place, toward) => { this.reached = { place, toward }; } } : {}),
       assetDamage: (id, amount, position) => this.stats?.event('asset-damage', { id, amount, targetPosition: position }),
       addScore: (points) => { this.score += points; },
       complete: () => { this.complete = true; },
@@ -215,7 +215,7 @@ export class StrikeRange {
     this.complete = false;
     this.aborted = false;
     this.aircraftLosses = 0;
-    this.achieved = undefined;
+    this.reached = undefined;
     this.events.length = 0;
     this.clearShots();
     this.objective.restart();
@@ -266,11 +266,11 @@ export class StrikeRange {
     if (this.antiAir) this.antiAir.shells.length = 0;
   }
 
-  /** The objective achieved since the last call, if any. */
-  takeAchieved() {
-    const { achieved } = this;
-    this.achieved = undefined;
-    return achieved;
+  /** The checkpoint the mission has asked for since the last call, if any. */
+  takeCheckpoint() {
+    const { reached } = this;
+    this.reached = undefined;
+    return reached;
   }
 
   /**
@@ -279,19 +279,19 @@ export class StrikeRange {
    */
   save() {
     const { score } = this;
-    const targets = this.targets.map(({ health, active, position: [x, y, z] }) => ({ health, active, x, y, z }));
+    const targets = this.targets.map(({ health, active, nextShot, position: [x, y, z] }) => ({ health, active, wait: nextShot - this.tick, x, y, z }));
     const objective = this.objective.save?.();
     return () => {
       this.score = score;
       this.complete = false;
-      this.achieved = undefined;
+      this.reached = undefined;
       this.clearShots();
       this.targets.forEach((target, i) => {
-        const { health, active, x, y, z } = targets[i];
+        const { health, active, wait, x, y, z } = targets[i];
         target.health = health;
         target.active = active;
         target.position = [x, y, z];
-        target.nextShot = 0;
+        target.nextShot = this.tick + wait;
       });
       objective?.();
     };
@@ -891,7 +891,8 @@ export class StrikeRange {
   snapshot(owner: string | null, cursor?: HealthCursor): StrikeSnapshot {
     const moving = this.definition.objective === 'defense';
     const objective = this.objective.snapshot(cursor, this.run);
-    if (objective.theater) objective.theater.failed = this.failed;
+    // A mission with checkpoints is never over: the crew goes back (ADR 96).
+    if (objective.theater) objective.theater.failed = this.failed && !this.definition.checkpoints;
     const flak = this.antiAir?.shells;
     return {
       activity: this.activity, run: this.run, score: this.score, complete: this.complete, owner,

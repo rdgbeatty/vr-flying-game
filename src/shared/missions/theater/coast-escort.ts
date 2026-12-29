@@ -72,6 +72,7 @@ const escort = (units: Unit[], routes: TheaterData['routes'], guns: TheaterData[
     secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris], trackSites: sites },
   },
   objectives: { rescued: 'primary' },
+  defeat: 'Convoy Lost',
 });
 
 export const coastEscortTheater = escort(units, routes, {});

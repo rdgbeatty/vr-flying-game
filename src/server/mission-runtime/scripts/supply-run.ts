@@ -2,7 +2,9 @@ import { deliveryTicks, supplyRunTheater, supplyStops, veteranSupplyStops } from
 import { holdFor, type MissionScript } from '../script.ts';
 
 const deliveries = (stops: readonly string[]): MissionScript => function* (api) {
-  for (const stop of stops) {
+  const at = api.remember({ stop: 0 });
+  for (; at.stop < stops.length; at.stop++) {
+    const stop = stops[at.stop];
     api.stage(stop);
     if (stop in supplyRunTheater.groups) api.spawn(stop);
     yield* holdFor(() => api.landedIn(stop), deliveryTicks);

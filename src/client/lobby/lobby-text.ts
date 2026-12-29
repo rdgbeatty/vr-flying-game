@@ -1,6 +1,6 @@
 import { aircraftDefinitions, type Archetype } from '../../shared/aircraft.ts';
 import { maps } from '../../shared/maps.ts';
-import { mission, missionsBefore, type Activity } from '../../shared/missions/catalog.ts';
+import { mission, missionsBefore, standardMission, type Activity } from '../../shared/missions/catalog.ts';
 import { missionPlace, places, type Branch, type PlaceId } from '../../shared/missions/places.ts';
 import { aircraftItems, missionOpen, ownsAircraft, sharedCrew, union, withMission, type FlightPlan } from '../../shared/missions/plan.ts';
 import { clearedMissions, items, type Item, type ItemKind, type ItemSeat, type Profile } from '../../shared/progression.ts';
@@ -19,14 +19,18 @@ export function planSummary(plan: FlightPlan) {
   return [planTitle(plan), maps[definition.map].label, aircraftSummary(plan)].join(' · ');
 }
 
-const hollowCoastService = [
-  'Rearm at Gull Field or Ridge Strip.',
-  'Helicopters can also rearm at Pad Seven or Watch Hill.',
-] as const;
+const hollowCoastService = 'Rearm at Gull Field or Ridge Strip. Helicopters can also use Pad Seven or Watch Hill.';
 
-/** One line, because the headset's briefing has little room. A crew that shares an aircraft goes back together (ADR 96). */
-const checkpointNote = (plan: FlightPlan) => 'Each cleared site and full rearm is a checkpoint. A loss returns ' +
-  (plan.aircraft.length > 1 ? 'only the pilot who went down.' : 'you to the last one, with no limit.');
+/** What saves a checkpoint besides a full rearm (ADR 96). */
+const saves: Partial<Record<Activity, string>> = {
+  'theater-strike': 'each cleared site', 'north-field-raid': 'each cleared site', search: 'each cleared area',
+  'supply-run': 'each delivery', intercept: 'the end of each wave', interdiction: 'the first column stopped',
+  'close-support': 'every attacker destroyed', 'coast-escort': 'every attacker destroyed',
+  'valley-run': 'the Slot flown unseen, the relay destroyed',
+};
+/** One line, because the headset's briefing has little room. A crew that shares an aircraft goes back together. */
+const checkpointNote = (plan: FlightPlan) => `Checkpoints: ${saves[standardMission(plan.mission)]}, and each full rearm. ` +
+  `A loss returns ${plan.aircraft.length > 1 ? 'only the pilot who went down.' : 'you to the last one, with no limit.'}`;
 
 export function missionBrief(plan: FlightPlan): readonly string[] {
   const notes = missionNotes(plan.mission);
@@ -35,7 +39,7 @@ export function missionBrief(plan: FlightPlan): readonly string[] {
   const targets = Object.entries(theater?.siteObjectives ?? {})
     .filter(([, objective]) => objective.noun && !objective.secondary)
     .map(([id, { noun }]) => `${theater!.sites[id].label} · ${noun}`);
-  return [...notes, ...targets, ...hollowCoastService, ...(checkpoints ? [checkpointNote(plan)] : [])];
+  return [...notes, ...targets, hollowCoastService, ...(checkpoints ? [checkpointNote(plan)] : [])];
 }
 
 function missionNotes(id: Activity): readonly string[] {

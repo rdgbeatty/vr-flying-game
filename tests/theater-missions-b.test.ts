@@ -39,7 +39,9 @@ function sortie(id: StrikeActivity) {
   const damage = (index: number, amount: number) => range['damage'](targets[index], amount, 'blue', tick);
   const kill = (index: number) => damage(index, targets[index].health);
   const asset = () => snapshot().theater!.assets![0];
-  return { definition, targets, range, snapshot, rewards, crew, step, until, damage, kill, asset, elapsed: () => tick / SIM_HZ };
+  /** The objective is lost. The crew goes back to a checkpoint (ADR 96), so the snapshot doesn't call the mission failed. */
+  const lost = () => range.failed;
+  return { definition, targets, range, lost, snapshot, rewards, crew, step, until, damage, kill, asset, elapsed: () => tick / SIM_HZ };
 }
 
 for (const id of ['coast-escort', 'escort'] as const) {
@@ -74,11 +76,11 @@ for (const id of ['coast-escort', 'escort'] as const) {
   });
 
   test(`${id} fails when unopposed scouts destroy the convoy`, () => {
-    const { range, snapshot, until, asset } = sortie(id);
+    const { range, snapshot, until, asset, lost } = sortie(id);
     until(() => range['finished']);
     assert.equal(asset()[0], 0);
     assert.equal(snapshot().complete, false);
-    assert.equal(snapshot().theater!.failed, true);
+    assert.equal(lost(), true);
   });
 }
 
@@ -112,7 +114,7 @@ test('interdiction requires stopping the lead three or destroying eight vehicles
 });
 
 test('interdiction fails if the column reaches North Field, via the covered bridge and Needles', () => {
-  const { definition, range, snapshot, until, elapsed } = sortie('interdiction');
+  const { definition, range, snapshot, until, elapsed, lost } = sortie('interdiction');
   const terrain = maps['hollow-coast'].terrain;
   const data = definition.theater!;
   const bridge = data.stages.bridge.waypoints[0].position;
@@ -126,18 +128,18 @@ test('interdiction fails if the column reaches North Field, via the covered brid
     assert.equal(terrain.obstacleAt(probe), undefined, probe.join(','));
   }
   until(() => range['finished']);
-  assert.equal(snapshot().theater!.failed, true);
+  assert.equal(lost(), true);
   assert.ok(elapsed() >= 600 && elapsed() <= 1200);
 });
 
 test('interdiction also fails if the reserve column reaches North Field', () => {
-  const { step, kill, range, until, snapshot } = sortie('interdiction');
+  const { step, kill, range, until, snapshot, lost } = sortie('interdiction');
   step();
   for (let i = 0; i < interdictionLeadCount; i++) kill(i);
   step();
   until(() => range['finished']);
   assert.equal(snapshot().complete, false);
-  assert.equal(snapshot().theater!.failed, true);
+  assert.equal(lost(), true);
 });
 
 test('intercept clears after four waves and escort drones fire on nearby aircraft', () => {
@@ -166,7 +168,7 @@ test('intercept clears after four waves and escort drones fire on nearby aircraf
 });
 
 test('a bomber that reaches Gull Field damages it once and despawns, and further leaks fail intercept', () => {
-  const { definition, range, until, asset, snapshot } = sortie('intercept');
+  const { definition, range, until, asset, snapshot, lost } = sortie('intercept');
   const terrain = maps[definition.map].terrain;
   for (const points of Object.values(definition.theater!.routes)) {
     points.slice(1).forEach((point, index) => assert.equal(terrain.segmentBlocked(points[index], point), false));
@@ -176,7 +178,7 @@ test('a bomber that reaches Gull Field damages it once and despawns, and further
   until(() => asset()[0] === 25);
   until(() => range['finished']);
   assert.equal(asset()[0], 0);
-  assert.equal(snapshot().theater!.failed, true);
+  assert.equal(lost(), true);
 });
 
 test('supply run stages five helicopter deliveries and requires five continuous seconds on the ground', () => {
@@ -211,9 +213,9 @@ test('supply run stages five helicopter deliveries and requires five continuous 
 });
 
 test('supply run has no time limit', () => {
-  const { step, snapshot } = sortie('supply-run');
+  const { step, snapshot, lost } = sortie('supply-run');
   for (let tick = 0; tick <= 30 * 60 * SIM_HZ; tick++) step();
-  assert.equal(snapshot().theater!.failed, false);
+  assert.equal(lost(), false);
   assert.equal(snapshot().theater!.stage, supplyStops[0]);
 });
 

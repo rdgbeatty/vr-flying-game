@@ -107,6 +107,7 @@ const search = (list: UnitList, routes: TheaterData['routes']): TheaterData => (
     run: { text: 'Stop the run to North Field', waypoints: [northField], trackSites: { run: northField } },
   },
   objectives: { town: 'primary', needles: 'primary', run: 'primary' },
+  defeat: 'They Reached North Field',
 });
 
 export const searchTheater = search(standardUnits(), { east, west, run: runRoute });

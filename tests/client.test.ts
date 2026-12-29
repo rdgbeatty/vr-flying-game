@@ -523,8 +523,7 @@ test('every Hollow Coast briefing names the friendly runways and forward helicop
   for (const id of activities) {
     const notes = missionBrief(fromMission(id));
     if (mission(id).map === 'hollow-coast') {
-      assert.ok(notes.includes('Rearm at Gull Field or Ridge Strip.'), id);
-      assert.ok(notes.includes('Helicopters can also rearm at Pad Seven or Watch Hill.'), id);
+      assert.ok(notes.includes('Rearm at Gull Field or Ridge Strip. Helicopters can also use Pad Seven or Watch Hill.'), id);
     } else assert.ok(!notes.some((line) => line.includes('Gull Field')), id);
   }
 });

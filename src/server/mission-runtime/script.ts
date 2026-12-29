@@ -1,4 +1,5 @@
 import type { Vec3 } from '../../shared/flight-math.ts';
+import type { Waypoint } from '../../shared/missions/theater/types.ts';
 import type { Terrain } from '../../shared/terrain/index.ts';
 import type { CrewAircraft } from '../objectives/objective.ts';
 
@@ -27,6 +28,7 @@ export interface MissionApi {
   assetHealth(asset: string): number;
   /** Progress of a route asset from 0 to 1. */
   assetProgress(asset: string): number;
+  assetPosition(asset: string): Readonly<Vec3>;
   /** Starts a route asset moving. */
   moveAsset(asset: string): void;
   damageAsset(asset: string, amount: number): void;
@@ -35,8 +37,17 @@ export interface MissionApi {
   revealed(unit: number): boolean;
   stage(id: string): void;
   achieve(id: string): void;
-  /** Whether an objective is done. A mission with checkpoints starts its script again with some already done. */
-  hasAchieved(id: string): boolean;
+  /**
+   * What the script must remember to go back to a checkpoint ([ADR 96](../../../docs/adr/96-checkpoints.md)). A running
+   * script cannot be saved, so it starts again from the top, and this returns its own `start` object as it was when the
+   * checkpoint was saved. Keep every step and count in it, and change it only between yields.
+   */
+  remember<T extends object>(start: T): T;
+  /**
+   * Saves a checkpoint, on a mission that has them. The crew starts again near `place`, facing `toward` or else the
+   * nearest waypoint. Achieving an objective named after a site saves one there by itself.
+   */
+  checkpoint(place: Waypoint, toward?: Waypoint): void;
   score(points: number): void;
   complete(): void;
   fail(): void;

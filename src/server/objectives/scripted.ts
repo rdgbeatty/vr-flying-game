@@ -1,7 +1,7 @@
 import { fireDefenseDrone } from './defense.ts';
 import type { Vec3 } from '../../shared/flight-math.ts';
 import { isGrounded, type FlightPose } from '../../shared/flight-state.ts';
-import type { Asset, TheaterData, TheaterSnapshot } from '../../shared/missions/theater/types.ts';
+import type { Asset, TheaterData, TheaterSnapshot, Waypoint } from '../../shared/missions/theater/types.ts';
 import { onGround, path, unitMotion, type Motion } from '../mission-runtime/behaviors.ts';
 import type { MissionApi, MissionScript, ScriptTerrain } from '../mission-runtime/script.ts';
 import type { CrewAircraft, Objective, ObjectiveHost, ObjectiveStep, Target } from './objective.ts';
@@ -46,6 +46,10 @@ export class ScriptedObjective implements Objective, MissionApi {
   private readonly from: Vec3 = [0, 0, 0];
   private readonly to: Vec3 = [0, 0, 0];
   private timeline: Generator<void, void>;
+  /** What the script remembers, saved with a checkpoint. */
+  private memory?: object;
+  /** The last checkpoint the script saved, for the crew's banner. */
+  private reached?: TheaterSnapshot['checkpoint'];
   private lead?: FlightPose;
   private wingman?: FlightPose;
 
@@ -75,6 +79,7 @@ export class ScriptedObjective implements Objective, MissionApi {
     this.failed = false;
     this.tick = 0;
     this.stageId = '';
+    this.memory = this.reached = undefined;
     this.achieved.clear();
     this.found.clear();
     this.lead = this.wingman = undefined;
@@ -85,12 +90,10 @@ export class ScriptedObjective implements Objective, MissionApi {
     this.timeline = this.script(this);
   }
 
-  /**
-   * A script is a running generator and cannot be copied, so going back starts it again. A script on a mission with
-   * checkpoints must pick up from what is already `achieved` and spawned.
-   */
+  /** A script is a running generator and cannot be copied, so going back starts it again with what it had remembered. */
   save() {
-    const { tick, stageId } = this;
+    const { tick, stageId, reached } = this;
+    const memory = structuredClone(this.memory);
     const achieved = [...this.achieved], found = [...this.found], progress = [...this.progressByUnit];
     const groups = [...this.groups.values()].map(({ spawned }) => spawned);
     const assets = [...this.assets.values()].map(({ health, moving, progress, position: [x, y, z] }) => ({ health, moving, progress, x, y, z }));
@@ -98,6 +101,8 @@ export class ScriptedObjective implements Objective, MissionApi {
       this.failed = false;
       this.tick = tick;
       this.stageId = stageId;
+      this.reached = reached;
+      this.memory = structuredClone(memory);
       this.achieved.clear();
       for (const id of achieved) this.achieved.add(id);
       this.found.clear();
@@ -218,6 +223,7 @@ export class ScriptedObjective implements Objective, MissionApi {
 
   assetHealth(id: string) { return this.asset(id).health; }
   assetProgress(id: string) { return this.asset(id).progress; }
+  assetPosition(id: string): Readonly<Vec3> { return this.asset(id).position; }
 
   moveAsset(id: string) {
     const asset = this.asset(id);
@@ -240,13 +246,20 @@ export class ScriptedObjective implements Objective, MissionApi {
     this.host.stage?.(id);
   }
 
-  hasAchieved(id: string) { return this.achieved.has(id); }
+  remember<T extends object>(start: T) { return (this.memory ??= start) as T; }
+
+  checkpoint(place: Waypoint, toward?: Waypoint) {
+    if (!this.host.checkpoint) return;
+    this.reached = [this.tick, place.label];
+    this.host.checkpoint(place, toward);
+  }
 
   achieve(id: string) {
     if (!this.data.objectives[id]) throw new Error('Unknown objective ' + id);
     if (this.achieved.has(id)) return;
     this.achieved.add(id);
     this.host.achieve?.(id);
+    if (this.data.sites[id]) this.checkpoint(this.data.sites[id]);
     if (this.data.objectives[id] === 'primary') this.complete();
   }
 
@@ -338,6 +351,7 @@ export class ScriptedObjective implements Objective, MissionApi {
       for (const { health: left, position: [x, y, z] } of this.assets.values()) theater.assets.push([left, x, y, z]);
     }
     if (this.found.size) theater.revealed = [...this.found];
+    if (this.reached) theater.checkpoint = this.reached;
     return { theater };
   }
 }

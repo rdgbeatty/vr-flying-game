@@ -1,9 +1,13 @@
-import { interdictionColumns, interdictionKillCount, interdictionLeadCount } from '../../../shared/missions/theater/interdiction.ts';
+import { interdictionColumns, interdictionKillCount, interdictionLeadCount, interdictionTheater } from '../../../shared/missions/theater/interdiction.ts';
 import type { MissionScript } from '../script.ts';
 
+const { bridge, relay } = interdictionTheater.sites;
+
 export const interdictionScript: MissionScript = function* (api) {
+  const at = api.remember({ column: 0 });
   api.spawn('aa');
-  for (const group of interdictionColumns) {
+  for (; at.column < interdictionColumns.length; at.column++) {
+    const group = interdictionColumns[at.column];
     const prefix = group === 'reserve' ? 'reserve-' : '';
     api.spawn(group);
     api.stage(prefix + 'approach');
@@ -25,6 +29,8 @@ export const interdictionScript: MissionScript = function* (api) {
       yield;
     }
     api.despawn(group);
+    // The second column leaves the relay and comes to the bridge.
+    if (at.column + 1 < interdictionColumns.length) api.checkpoint(bridge, relay);
   }
   api.achieve('stopped');
 };

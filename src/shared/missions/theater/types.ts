@@ -95,6 +95,8 @@ export interface TheaterData {
   stages: Record<string, Stage>;
   objectives: Record<string, 'primary' | 'secondary'>;
   assets?: Record<string, Asset>;
+  /** Said when the mission is lost without losing the aircraft, such as `Convoy Lost`. */
+  defeat?: string;
 }
 
 /** Unit indices refer to immutable catalog order. Health changes use ordered WebSocket delivery. */
@@ -110,4 +112,6 @@ export interface TheaterSnapshot {
   assets?: [health: number, x: number, y: number, z: number][];
   /** Hidden units the crew has found, by unit index. */
   revealed?: number[];
+  /** The last checkpoint the mission saved: when, and what the crew calls the place. */
+  checkpoint?: [tick: number, label: string];
 }

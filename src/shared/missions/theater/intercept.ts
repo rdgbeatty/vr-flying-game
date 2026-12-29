@@ -7,6 +7,9 @@ const terrain = maps['hollow-coast'].terrain;
 const gull: Waypoint = { label: 'Gull Field', position: [-4200, terrain.heightAt(-4200, 3000), 3000] };
 export const interceptWaves = ['wave-1', 'wave-2', 'wave-3', 'wave-4'] as const;
 export const bomberDamage = 25;
+/** Where a crew waits for the next wave after going back to a checkpoint: over the field, facing the raid. */
+export const raidWatch: Waypoint = { label: gull.label, position: [gull.position[0], 600, gull.position[2]] };
+export const raidNorth: Waypoint = { label: 'Bombers', position: [gull.position[0], 1150, -1800] };
 
 interface Raid {
   /** Where each wave crosses the range, west to east. */
@@ -59,6 +62,7 @@ function intercept({ sites, routes, units }: ReturnType<typeof raid>, guns: Thea
       [wave + '-clear', { text: index === interceptWaves.length - 1 ? 'Gull Field secured' : 'Watch for the next wave', waypoints: [gull] }],
     ])),
     objectives: Object.fromEntries(interceptWaves.map(id => [id, 'primary'])),
+    defeat: 'Gull Field Lost',
   };
   data.siteObjectives = Object.fromEntries(interceptWaves.map(wave => [wave, {
     groups: bomberGroups(data, wave), noun: 'bombers', achieved: wave,

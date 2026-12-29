@@ -7,7 +7,7 @@ import type { AssetAttack, SiteObjective, TheaterData, Waypoint } from './types.
 // ridges until its last bend, where its group appears. A group that reaches the fort shoots at it from 150 m.
 
 const fort: Vec3 = [-600, 51, 2450];
-const fortWaypoint: Waypoint = { label: 'Fort Lowen', position: [-600, 250, 2450] };
+export const fortWaypoint: Waypoint = { label: 'Fort Lowen', position: [-600, 250, 2450] };
 /** The end of each route, inside the attack range of the fort. */
 const gates: Record<string, Vec3> = { valley: [-590, 0, 2560], gully: [-500, 0, 2390], pass: [-720, 0, 2470] };
 
@@ -97,6 +97,7 @@ function support(waves: SupportWaves, veteran: boolean): TheaterData {
     },
     objectives: { waves: 'primary', fort: 'secondary', guns: 'secondary' },
     assets: { fort: { label: 'Fort Lowen', health: 400, position: fort } },
+    defeat: 'Fort Lowen Lost',
   };
 }
 

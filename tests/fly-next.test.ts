@@ -10,7 +10,7 @@ import type { Profile } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type Snapshot } from '../src/shared/protocol.ts';
 import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { flightOutcomeText } from '../src/client/flight-outcome-text.ts';
-import { announceTicks, missionMoment } from '../src/client/mission-moments.ts';
+import { announceTicks, joinMoments, missionMoment } from '../src/client/mission-moments.ts';
 import { targetsLeft, siteProgress } from '../src/client/map-model.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 
@@ -166,12 +166,22 @@ test('objective kills, a falling site and the completion each make a moment; opt
   assert.equal(missionMoment(strike, killing(strike, unitsOf('yards').slice(0, 1)))?.kind, 'bonus');
   assert.equal(missionMoment(strike, strike), undefined);
 
-  const cleared = killing(kill, rest, ['depot']);
+  const fallen = killing(kill, rest, ['depot']);
+  const cleared = { ...fallen, theater: { ...fallen.theater!, checkpoint: [400, 'Gorge depot'] as [number, string] } };
   const site = missionMoment(kill, cleared);
   assert.equal(site?.kind, 'site');
   assert.equal(site?.title, `${theaterStrike.sites.depot.label} destroyed`);
   assert.equal(site?.detail, '1 site to go · Checkpoint');
   assert.ok(site?.position, 'the fireball goes where the last target fell');
+  // The checkpoint can come a snapshot after the site. The site keeps its banner and says both.
+  const alone = missionMoment(kill, fallen)!, saved = missionMoment(fallen, cleared)!;
+  assert.equal(alone.detail, '1 site to go');
+  assert.deepEqual(saved, { kind: 'checkpoint', title: 'Checkpoint', detail: 'Gorge depot' });
+  assert.deepEqual(joinMoments(alone, saved), site);
+  assert.equal(joinMoments(undefined, saved), saved);
+  const next = missionMoment(strike, kill)!;
+  assert.equal(joinMoments(alone, next), next);
+  assert.equal(missionMoment(cleared, { ...cleared }), undefined, 'a checkpoint is announced once');
 
   const complete = { ...cleared, complete: true };
   assert.deepEqual(missionMoment(cleared, complete), { kind: 'complete', title: 'Mission complete', detail: 'Theater strike' });

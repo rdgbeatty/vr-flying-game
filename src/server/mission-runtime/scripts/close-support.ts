@@ -1,34 +1,39 @@
 import { SIM_HZ } from '../../../shared/flight.ts';
-import { supportWaves, veteranSupportWaves, waveGroup, type SupportWaves } from '../../../shared/missions/theater/close-support.ts';
+import { fortWaypoint, supportWaves, veteranSupportWaves, waveGroup, type SupportWaves } from '../../../shared/missions/theater/close-support.ts';
 import { until, type MissionScript } from '../script.ts';
 
 /** The next wave comes once this one is destroyed, or after this long. */
 const waveSeconds = 150;
 
 const supportScript = (waves: SupportWaves): MissionScript => function* (api) {
-  const fortHealth = api.assetHealth('fort');
+  // `began` is the tick the present wave appeared, or -1 before the first.
+  const at = api.remember({ wave: 0, began: -1, health: api.assetHealth('fort') });
   api.spawn('guns');
-  api.stage('ingress');
-  yield* until(() => api.inZone('fort') || api.tick > 90 * SIM_HZ);
+  if (at.began < 0) {
+    api.stage('ingress');
+    yield* until(() => api.inZone('fort') || api.tick > 90 * SIM_HZ);
+  }
   const lost = () => api.assetHealth('fort') === 0;
-  const spawned: string[] = [];
-  for (let wave = 0; wave < waves.length; wave++) {
-    const groups = waves[wave].map(([route]) => waveGroup(wave, route));
-    for (const group of groups) api.spawn(group);
-    spawned.push(...groups);
-    api.stage(`wave-${wave + 1}`);
-    const start = api.tick;
-    const last = wave === waves.length - 1;
-    yield* until(() => lost() || spawned.every(group => api.groupDestroyed(group)) ||
-      !last && api.tick - start > waveSeconds * SIM_HZ);
+  for (; at.wave < waves.length; at.wave++, at.began = -1) {
+    const spawned = waves.slice(0, at.wave + 1).flatMap((groups, wave) => groups.map(([route]) => waveGroup(wave, route)));
+    if (at.began < 0) {
+      for (const group of spawned) api.spawn(group);
+      api.stage(`wave-${at.wave + 1}`);
+      at.began = api.tick;
+    }
+    const last = at.wave === waves.length - 1;
+    const clear = () => spawned.every(group => api.groupDestroyed(group));
+    yield* until(() => lost() || clear() || !last && api.tick - at.began > waveSeconds * SIM_HZ);
     if (lost()) {
       api.fail();
       return;
     }
+    // Never while attackers are left: the next wave comes on its timer, and the fort may not outlast both.
+    if (!last && clear()) api.checkpoint(fortWaypoint);
   }
   api.score(60);
   if (api.groupDestroyed('guns')) api.achieve('guns');
-  if (api.assetHealth('fort') >= fortHealth / 2) {
+  if (api.assetHealth('fort') >= at.health / 2) {
     api.score(40);
     api.achieve('fort');
   }

@@ -6,11 +6,14 @@ import { checkpointSpawn, clearSeconds, type CheckpointPlace } from '../src/serv
 import type { ScriptedObjective } from '../src/server/objectives/scripted.ts';
 import type { Award } from '../src/server/profiles.ts';
 import { StrikeRange } from '../src/server/strike.ts';
+import type { Vec3 } from '../src/shared/flight-math.ts';
+import type { FlightState } from '../src/shared/flight-state.ts';
 import { aircraftDefinitions, type Archetype } from '../src/shared/aircraft.ts';
 import { neutralFlight, SIM_HZ, spawnFlight, STEP, stepFlight } from '../src/shared/flight.ts';
 import { boundaryClearance, maps } from '../src/shared/maps.ts';
 import { mission, missions, spawnPoints, type Activity } from '../src/shared/missions/catalog.ts';
-import type { Unit } from '../src/shared/missions/theater/types.ts';
+import type { Unit, Waypoint } from '../src/shared/missions/theater/types.ts';
+import { deliveryTicks } from '../src/shared/missions/theater/supply-run.ts';
 import type { StrikeActivity } from '../src/shared/strike.ts';
 import { flyingRoom, type Preset } from './rooms.ts';
 
@@ -41,55 +44,180 @@ function sortie(preset: Preset = 'shared', id: Activity = 'theater-strike', awar
 }
 const wait = 5 * SIM_HZ;
 
-test('the strikes and their Veteran versions have checkpoints', () => {
-  assert.deepEqual(withCheckpoints, ['theater-strike', 'north-field-raid', 'veteran-theater-strike', 'veteran-north-field-raid']);
+test('every Hollow Coast mission has checkpoints, and practice keeps three lives', () => {
+  const coast = (Object.keys(missions) as Activity[]).filter((id) => mission(id).map === 'hollow-coast' && mission(id).theater);
+  assert.equal(coast.length, 18);
+  assert.deepEqual(withCheckpoints, coast);
+  assert.equal(mission('runtime-practice').checkpoints, undefined);
 });
 
-test('every checkpoint restarts level, clear of the ground, out of the guns\' reach and no nearer the next target', () => {
-  let slowest = 0;
+/** What the flak needs to know about an aircraft. */
+const stand = { spawn: { id: 'blue', archetype: 'helicopter', position: [0, 0, 0] as Vec3, heading: 0 } as const, config: aircraftDefinitions.helicopter };
+
+/** Ground units that shoot at the crew. The crew below leaves them alone, which makes every restart as hard as it gets. */
+const isGun = (unit: Unit) => /(^|-)(aa|guns|pickets)$/.test(unit.group) || unit.behavior.kind === 'aa' || unit.behavior.kind === 'mobile';
+
+/**
+ * Plays a whole mission with a crew that is always where the mission sends it, on the ground and stopped, and destroys
+ * one target every `pace` seconds. `pilot.wild` destroys everything at once.
+ */
+function playthrough(id: StrikeActivity, pace = 5) {
+  const range = new StrikeRange(id);
+  const objective = range['objective'] as ScriptedObjective;
+  const pilot = { tick: 0, wild: false };
+  const craft = { ...stand, health: 100, state: { model: 'rotary-wing', landed: true, position: [0, 0, 0] as Vec3, velocity: [0, 0, 0] as Vec3,
+    orientation: [0, 0, 0, 1], throttle: 0, assist: true } as unknown as FlightState };
+  // Two bombers get through, so a checkpoint has to remember them.
+  const spared = (unit: Unit) => isGun(unit) || /^wave-[12]-bomber-3$/.test(unit.group);
+  const step = () => {
+    const live = range['targets'].filter(({ definition, active, health }) => active && health && !spared(definition as Unit));
+    // North Field raid ends at its one required site, so the optional one goes first.
+    if (id.endsWith('north-field-raid')) live.reverse();
+    if (pilot.wild) for (const target of live) range['damage'](target, 9999, 'blue', pilot.tick);
+    else if (live.length && objective.tick % (pace * SIM_HZ) === 0) range['damage'](live[0], 9999, 'blue', pilot.tick);
+    const [x, y, z] = id.endsWith('search') && live.length ? live[0].position : range.waypoints[0]?.position ?? mission(id).spawn.position;
+    craft.state.position = [x, id.endsWith('search') ? y + 150 : y, z];
+    craft.health = 100;
+    range.step(++pilot.tick, true, craft.state, 'blue', undefined, [craft]);
+  };
+  const state = () => {
+    const { theater, score } = range.snapshot(null);
+    const { stage, groups, achieved, revealed, assets, checkpoint } = theater!;
+    return { tick: objective.tick, stage, score, groups, achieved, revealed, assets, checkpoint,
+      units: range['targets'].map(({ health, active, position }) => active ? [health, ...position] : null) };
+  };
+  return { range, objective, pilot, step, state };
+}
+
+test('every checkpoint restarts level, clear of the ground, out of the guns\' reach and no nearer the next target', (t) => {
+  const flown = new Set<string>();
+  let restarts = 0, slowest = 0;
   for (const id of withCheckpoints) {
     const definition = mission(id);
-    const { sites, objectives } = definition.theater!;
-    const primaries = Object.keys(objectives).filter((site) => objectives[site] === 'primary');
-    const places: CheckpointPlace[] = [
-      ...Object.keys(objectives).map((site) => ({ kind: 'site' as const, site: sites[site] })),
-      ...map.servicePoints.filter(({ friendly }) => friendly).map((point) => ({ kind: 'field' as const, point })),
-    ];
-    // Each set of primaries still standing, with every gun alive, which is the hardest case.
-    const guns = new StrikeRange(id);
-    guns.step(1, true, undefined, undefined, undefined, []);
-    for (const place of places) for (const left of primaries) {
-      if (place.kind === 'site' && place.site === sites[left]) continue;
-      for (const archetype of ['trainer', 'swift', 'bulwark', 'fortress', 'bomber', 'helicopter'] as Archetype[]) {
-        const config = aircraftDefinitions[archetype];
-        if (place.kind === 'field' && place.point.kind === 'helipad' && config.model === 'fixed-wing') continue;
-        const spawn = { id: 'blue', archetype, position: spawnPoints(id, [archetype])[0], heading: 0 };
-        const began = performance.now();
-        const restart = checkpointSpawn(spawn, place, [sites[left]], config, map, guns.liveGuns());
-        slowest = Math.max(slowest, performance.now() - began);
-        const name = `${id} · ${place.kind === 'site' ? place.site.label : place.kind === 'field' ? place.point.label : ''} → ${left} · ${archetype}`;
-        assert.notDeepEqual(restart, spawn, `${name} found a place`);
-        const [x, y, z] = restart.position;
-        assert.ok(boundaryClearance(map.bounds, x, z) > 0 && y < map.bounds.ceiling, `${name} is inside the map`);
-        if (place.kind === 'site') {
-          const [tx, , tz] = sites[left].position, [sx, , sz] = place.site.position;
-          assert.ok(Math.hypot(tx - x, tz - z) >= Math.hypot(tx - sx, tz - sz) - 1, `${name} gains no ground`);
-        }
-        for (const gun of guns.liveGuns()) {
-          const from: [number, number, number] = [gun.position[0], gun.position[1] + 4.4, gun.position[2]];
-          assert.ok(Math.hypot(from[0] - x, from[1] - y, from[2] - z) > gun.range || map.terrain.segmentBlocked(from, [x, y, z]),
-            `${name} is out of reach`);
-        }
-        // Hands off the controls.
-        const state = spawnFlight(restart, config);
-        for (let tick = 0; tick < clearSeconds * SIM_HZ; tick++) {
-          assert.equal(stepFlight(state, neutralFlight(state.throttle), config, STEP, undefined, map.terrain), false,
-            `${name} is still flying after ${tick / SIM_HZ} s`);
-        }
+    const { range, step } = playthrough(id);
+    const places: { place: CheckpointPlace; waypoints: readonly Waypoint[]; guns: ReturnType<StrikeRange['liveGuns']> }[] = [];
+    let saves = 0, stage = '';
+    for (let tick = 0; tick < 30 * 60 * SIM_HZ && !range.succeeded; tick++) {
+      step();
+      const now = { waypoints: range.waypoints, guns: range.liveGuns() };
+      const reached = range.takeCheckpoint();
+      if (reached && !range.succeeded) {
+        places.push({ ...now, place: { kind: 'site', site: reached.place, toward: reached.toward } });
+        saves++;
+      }
+      const next = range.snapshot(null).theater!.stage;
+      if (next === stage) continue;
+      stage = next;
+      for (const point of map.servicePoints) if (point.friendly) places.push({ ...now, place: { kind: 'field', point } });
+    }
+    assert.ok(range.succeeded, `${id} can be completed`);
+    assert.ok(saves, `${id} saves a checkpoint along the way`);
+    const archetypes: Archetype[] = definition.needs.rotary ? ['helicopter'] :
+      ['trainer', 'swift', 'bulwark', 'fortress', 'bomber', 'helicopter'];
+    for (const { place, waypoints, guns } of places) for (const archetype of archetypes) {
+      if (place.kind === 'start') continue;
+      const config = aircraftDefinitions[archetype];
+      if (place.kind === 'field' && place.point.kind === 'helipad' && config.model === 'fixed-wing') continue;
+      const spawn = { id: 'blue', archetype, position: spawnPoints(id, [archetype])[0], heading: 0 };
+      const began = performance.now();
+      const restart = checkpointSpawn(spawn, place, waypoints, config, map, guns);
+      slowest = Math.max(slowest, performance.now() - began);
+      restarts++;
+      const name = `${id} · ${place.kind === 'site' ? place.site.label : place.point.label} · ${archetype}`;
+      assert.notDeepEqual(restart, spawn, `${name} found a place`);
+      const [x, y, z] = restart.position;
+      assert.ok(boundaryClearance(map.bounds, x, z) > 0 && y < map.bounds.ceiling, `${name} is inside the map`);
+      if (place.kind === 'site') {
+        const [sx, , sz] = place.site.position;
+        const from = (px: number, pz: number) => Math.min(...(place.toward ? [place.toward] : waypoints)
+          .filter(({ position }) => Math.hypot(position[0] - sx, position[2] - sz) >= 100)
+          .map(({ position }) => Math.hypot(position[0] - px, position[2] - pz)));
+        assert.ok(from(x, z) >= from(sx, sz) - 1 || place.toward === undefined && waypoints.length > 1, `${name} gains no ground`);
+      }
+      for (const gun of guns) {
+        const from: Vec3 = [gun.position[0], gun.position[1] + 4.4, gun.position[2]];
+        assert.ok(Math.hypot(from[0] - x, from[1] - y, from[2] - z) > gun.range || map.terrain.segmentBlocked(from, [x, y, z]),
+          `${name} is out of reach`);
+      }
+      // Hands off the controls. Many restarts are the same, so each is flown once.
+      const key = JSON.stringify([archetype, restart.position, restart.heading]);
+      if (flown.has(key)) continue;
+      flown.add(key);
+      const state = spawnFlight(restart, config);
+      for (let tick = 0; tick < clearSeconds * SIM_HZ; tick++) {
+        assert.equal(stepFlight(state, neutralFlight(state.throttle), config, STEP, undefined, map.terrain), false,
+          `${name} is still flying after ${tick / SIM_HZ} s`);
       }
     }
   }
-  console.log(`  slowest restart search ${slowest.toFixed(1)} ms`);
+  t.diagnostic(`${restarts} restarts, ${flown.size} flown, slowest search ${slowest.toFixed(1)} ms`);
+});
+
+test('a mission that goes back again and again plays out exactly as one that never did', () => {
+  // Supply run is below: a crew that goes back has to land again, so its five seconds start over.
+  for (const id of withCheckpoints.filter((activity) => !activity.endsWith('supply-run'))) {
+    const straight = playthrough(id, 14), rewound = playthrough(id, 14);
+    const trace = new Map<number, ReturnType<typeof straight.state>>();
+    for (let tick = 0; tick < 30 * 60 * SIM_HZ && !straight.range.succeeded; tick++) {
+      straight.step();
+      if (straight.objective.tick % 97 === 0) trace.set(straight.objective.tick, straight.state());
+    }
+    assert.ok(straight.range.succeeded, `${id} can be completed`);
+    const end = straight.state();
+    let rewinds = 0, next = 7 * SIM_HZ;
+    while (!rewound.range.succeeded && rewound.objective.tick <= end.tick) {
+      rewound.step();
+      if (rewound.objective.tick % 97 === 0) assert.deepEqual(rewound.state(), trace.get(rewound.objective.tick), `${id} after ${rewinds} rewinds`);
+      if (rewound.objective.tick < next || rewound.range.succeeded) continue;
+      // Any moment can be saved, because a rearm can finish at any moment. Then the crew does something else entirely.
+      next += 19 * SIM_HZ;
+      const restore = rewound.range.save();
+      rewound.pilot.wild = rewinds++ % 2 === 0;
+      for (let i = 0; i < 12 * SIM_HZ && !rewound.range.succeeded; i++) rewound.step();
+      rewound.pilot.wild = false;
+      restore();
+    }
+    assert.ok(rewinds, id);
+    assert.deepEqual(rewound.state(), end, id);
+  }
+});
+
+test('a bomber that got through never flies in twice', () => {
+  const range = new StrikeRange('intercept');
+  let tick = 0;
+  const field = () => range.snapshot(null).theater!.assets![0][0];
+  const until = (condition: () => boolean) => {
+    for (let i = 0; i < 5 * 60 * SIM_HZ && !condition(); i++) range.step(++tick, true, undefined, undefined, undefined, []);
+    assert.ok(condition());
+  };
+  // The three bombers come about a second apart, and the crew's rearm finishes between the first and the second.
+  until(() => field() === 75);
+  const restore = range.save();
+  until(() => field() === 25);
+  restore();
+  assert.equal(field(), 75);
+  until(() => range.snapshot(null).theater!.stage === 'wave-1-clear');
+  assert.equal(field(), 25);
+});
+
+test('going back on a Supply run keeps the deliveries made and starts the landing again', () => {
+  for (const id of ['supply-run', 'veteran-supply-run'] as const) {
+    const { range, objective, step, state } = playthrough(id);
+    let restore: (() => void) | undefined;
+    while (!range.succeeded) {
+      step();
+      if (state().achieved.length === 2 && objective.tick % 60 === 0) restore ??= range.save();
+    }
+    restore!();
+    const { stage } = state();
+    assert.equal(state().achieved.length, 2, id);
+    for (let tick = 0; tick < deliveryTicks - 1; tick++) step();
+    assert.equal(state().stage, stage);
+    step();
+    assert.equal(state().achieved.length, 3);
+    while (!range.succeeded) step();
+    assert.equal(state().achieved.length, 5);
+  }
 });
 
 test('a loss returns the crew to the last objective, with the targets, health and rounds of that moment', () => {
@@ -192,7 +320,7 @@ test('a full rearm is a checkpoint, and the crew leaves the field again with tha
   assert.ok(state !== aircraft.state && aircraft.state.position[1] > runway.surface + 50, 'already flying');
 });
 
-test('no number of losses ends the mission, and other missions keep three lives', () => {
+test('no number of losses ends the mission, and practice keeps three lives', () => {
   const { room, step, crash } = sortie();
   for (let loss = 1; loss <= 6; loss++) {
     crash();
@@ -200,12 +328,118 @@ test('no number of losses ends the mission, and other missions keep three lives'
     assert.equal(room.snapshot().phase, 'flying');
     assert.equal(room.snapshot().strike!.aircraftLosses, loss);
   }
-  const other = sortie('shared', 'close-support');
+  const practice = sortie('shared', 'runtime-practice');
   for (let loss = 1; loss <= 3; loss++) {
-    other.crash();
-    other.step(wait);
+    practice.crash();
+    practice.step(wait);
   }
-  assert.equal(other.room.snapshot().phase, 'debrief');
+  assert.equal(practice.room.snapshot().phase, 'debrief');
+});
+
+test('losing the fort sends every aircraft back, without counting a loss', () => {
+  for (const preset of ['shared', 'separate'] as const) {
+    const { room, strike, step, craft, units, destroy, clear, crash, theater } = sortie(preset, 'close-support');
+    const objective = strike['objective'] as ScriptedObjective;
+    const crew = [...room['aircraft'].values()];
+    const overFort = () => crew.forEach(({ state }, i) => { state.position = [-600 + 60 * i, 600, 2450]; });
+    overFort();
+    step(2);
+    assert.equal(theater().stage, 'wave-1');
+    objective.damageAsset('fort', 150);
+    clear('w1-valley');
+    step(3);
+    assert.equal(theater().stage, 'wave-2');
+    assert.deepEqual(theater().checkpoint![1], 'Fort Lowen');
+    destroy(units('w2-gully')[0]);
+    step(1);
+    objective.damageAsset('fort', 400);
+    const generations = crew.map(({ generation }) => generation);
+    step(2);
+
+    const lost = room.snapshot();
+    assert.equal(lost.phase, 'flying');
+    assert.equal(lost.strike!.theater!.failed, false, 'the mission is not over');
+    for (const flight of lost.aircraft) {
+      assert.deepEqual(flightOutcomeText(lost, flight, false),
+        { kind: 'respawn', title: 'Fort Lowen Lost', detail: 'Back to Fort Lowen in 5 s' });
+    }
+    // Nothing happens to anyone while they wait.
+    const before = crew.map(({ state }) => [...state.position]);
+    step(60);
+    assert.deepEqual(crew.map(({ state }) => [...state.position]), before);
+    step(wait);
+
+    assert.equal(theater().stage, 'wave-2');
+    assert.equal(theater().assets![0][0], 250, 'the fort as it was at the checkpoint');
+    assert.ok(units('w2-gully').every(({ health, definition }) => health === definition.health));
+    assert.equal(strike.failed, false);
+    crew.forEach(({ generation, health, config }, i) => {
+      assert.ok(generation > generations[i]);
+      assert.equal(health, config.health);
+    });
+    assert.equal(room.snapshot().strike!.aircraftLosses, 0);
+    // The mission runs on, and an aircraft can still be lost.
+    crash();
+    step(wait);
+    assert.ok(craft().health > 0);
+    assert.equal(room.snapshot().strike!.aircraftLosses, 1);
+  }
+});
+
+test('a rearm finished just before the fort falls is not where the crew goes back to', () => {
+  for (const preset of ['shared', 'separate'] as const) {
+    const { room, strike, step, craft, clear, crash, theater } = sortie(preset, 'close-support');
+    const objective = strike['objective'] as ScriptedObjective;
+    for (const { state } of room['aircraft'].values()) state.position = [-600, 600, 2450];
+    step(2);
+    clear('w1-valley');
+    step(3);
+    objective.damageAsset('fort', 390);
+    const point = map.servicePoints.find(({ label }) => label === 'Ridge Strip')!;
+    room['saveCheckpoint']({ kind: 'field', point }, craft());
+    // Losing the aircraft goes back to the rearm, with the fort about to fall.
+    crash();
+    assert.equal(room.snapshot().aircraft[0].checkpoint, 'Ridge Strip');
+    step(wait);
+    assert.equal(theater().assets![0][0], 10);
+    // Losing the fort goes back to the last wave that was beaten, for everyone.
+    objective.damageAsset('fort', 10);
+    step(2);
+    for (const flight of room.snapshot().aircraft) assert.equal(flight.checkpoint, 'Fort Lowen');
+    step(wait);
+    assert.equal(theater().assets![0][0], 400);
+    assert.equal(theater().stage, 'wave-2');
+    // And from then on a crash goes there too.
+    crash();
+    assert.equal(room.snapshot().aircraft[0].checkpoint, 'Fort Lowen');
+  }
+});
+
+test('a crew shot down as the fort falls goes back once', () => {
+  const { room, strike, step, craft, crash, theater } = sortie('shared', 'close-support');
+  craft().state.position = [-600, 600, 2450];
+  step(2);
+  crash();
+  step(60);
+  (strike['objective'] as ScriptedObjective).damageAsset('fort', 400);
+  step(2);
+  assert.equal(room.snapshot().aircraft[0].respawnAt, room['rewindAt']);
+  step(wait);
+  assert.equal(craft().respawnAt, undefined);
+  assert.equal(theater().assets![0][0], 400);
+  assert.equal(room.snapshot().strike!.aircraftLosses, 1);
+});
+
+test('only an aircraft that has been near the Slot can give the crew away', () => {
+  const spotted = (x: number, y: number, z: number) => {
+    const range = new StrikeRange('valley-run');
+    const fly = (position: Vec3) => ({ ...stand, health: 100, state: { model: 'rotary-wing', landed: false, position, velocity: [0, 0, 0] } as unknown as FlightState });
+    const runner = fly([3050, 170, 2150]), wingman = fly([x, y, z]);
+    for (let tick = 1; tick < 6 * SIM_HZ; tick++) range.step(tick, true, runner.state, 'blue', wingman.state, [runner, wingman]);
+    return range.snapshot(null).theater!.stage === 'escape';
+  };
+  assert.equal(spotted(-4200, 900, 4300), false, 'back at the start, on the way to the Slot');
+  assert.equal(spotted(3100, 900, 1200), true, 'high over the canyon');
 });
 
 test('with a wingman flying, only the lost aircraft goes back, with the rounds it had left', () => {
@@ -283,30 +517,9 @@ test('Retry starts over from the beginning', () => {
 });
 
 test('the briefing explains the checkpoints a crew has', () => {
-  const line = (id: Activity, aircraft: Archetype[]) => missionBrief({ mission: id, aircraft }).find((note) => note.includes('checkpoint'));
+  const line = (id: Activity, aircraft: Archetype[]) => missionBrief({ mission: id, aircraft }).find((note) => note.includes('Checkpoints'));
   assert.match(line('theater-strike', ['bulwark'])!, /returns you to the last one, with no limit/);
   assert.match(line('theater-strike', ['swift', 'swift'])!, /returns only the pilot who went down/);
-  assert.equal(line('close-support', ['bulwark']), undefined);
-});
-
-test('after going back, a Veteran mission plays out as it did before, moving and hidden guns included', () => {
-  for (const id of withCheckpoints.filter((activity) => mission(activity).veteran)) {
-    const range = new StrikeRange(id);
-    let tick = 0;
-    const play = (ticks: number) => {
-      for (let i = 0; i < ticks; i++) range.step(++tick, true, undefined, undefined, undefined, []);
-      const { theater } = range.snapshot(null);
-      return { stage: theater!.stage, groups: theater!.groups, achieved: theater!.achieved, revealed: theater!.revealed,
-        units: range['targets'].map(({ health, position }) => [health, ...position]) };
-    };
-    const saved = play(40 * SIM_HZ);
-    const restore = range.save();
-    const before = play(75 * SIM_HZ);
-    assert.notDeepEqual(before.units, saved.units, `${id} has guns that move`);
-    for (const target of range['targets'].slice(0, 6)) range['damage'](target, 9999, 'blue', tick);
-    (range['objective'] as ScriptedObjective).reveal(0);
-    play(SIM_HZ);
-    restore();
-    assert.deepEqual(play(75 * SIM_HZ), before, id);
-  }
+  for (const id of withCheckpoints) assert.doesNotMatch(line(id, ['bulwark'])!, /undefined/, id);
+  assert.equal(line('runtime-practice', ['trainer']), undefined);
 });

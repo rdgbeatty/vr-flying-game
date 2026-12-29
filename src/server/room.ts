@@ -130,6 +130,8 @@ type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'ai
 const viewLag = (tick: number, view: number | undefined, previous: number) => view === undefined ? previous : tick + 1 - view;
 /** A landing counts as a service stop after a second of repairs. A mission that ends on a runway finishes before then. */
 const serviceCounts = SIM_HZ;
+/** From losing the aircraft or the mission to flying again. */
+const RESPAWN_TICKS = 5 * SIM_HZ;
 /** Time for both crew views to fade out before a line-up moves the aircraft. */
 const LINE_UP_TICKS = Math.round(0.3 * SIM_HZ);
 
@@ -187,6 +189,10 @@ export class Room {
   private runStart = 0;
   private losses = 0;
   private checkpoint?: Checkpoint;
+  /** The last checkpoint that was not a rearm. A rearm can finish seconds before the fort falls, so losing the fort returns here. */
+  private secured?: Checkpoint;
+  /** The mission itself was lost, such as the convoy: everyone goes back to the checkpoint at this tick. */
+  private rewindAt?: number;
   private serviced = false;
   private readonly achieved = new Set<string>();
   private readonly destroyed = new Set<string>();
@@ -483,7 +489,7 @@ export class Room {
     const strike = this.strike;
     if (!strike) return;
     if (strike.succeeded) return 'completed';
-    if (strike.failed) return strike.failedOnLosses ? 'failed-losses' : 'failed-objective';
+    if (strike.failed && !this.checkpoint) return strike.failedOnLosses ? 'failed-losses' : 'failed-objective';
     if (strike.aborted) return 'ended-by-host';
   }
 
@@ -510,6 +516,7 @@ export class Room {
     if (!this.strike) return;
     this.finishRun(this.terminalOutcome() ?? 'retried');
     this.strike.restart(++this.run);
+    this.rewindAt = undefined;
     this.startRun(now);
     this.strike.stats = this.stats;
     this.phase = 'flying';
@@ -524,7 +531,7 @@ export class Room {
   private toBriefing() {
     this.finishRun(this.terminalOutcome() ?? 'back-to-briefing');
     this.strike = undefined;
-    this.checkpoint = undefined;
+    this.checkpoint = this.secured = this.rewindAt = undefined;
     this.aircraft.clear();
     this.seatSwap = undefined;
     this.phase = 'briefing';
@@ -1003,7 +1010,7 @@ export class Room {
    */
   private saveCheckpoint(place: CheckpointPlace = { kind: 'start' }, returning?: Aircraft) {
     const { strike, checkpoint: last } = this;
-    if (!strike || !this.definition.checkpoints) return;
+    if (!strike || !this.definition.checkpoints || strike.failed) return;
     const rewind = strike.save();
     const { kills, serviced } = this;
     const achieved = [...this.achieved], destroyed = [...this.destroyed];
@@ -1024,6 +1031,7 @@ export class Room {
       this.destroyed.clear();
       for (const id of destroyed) this.destroyed.add(id);
     } };
+    if (place.kind !== 'field') this.secured = this.checkpoint;
     if (place.kind !== 'start') this.stats?.event('checkpoint', { id: placeLabel(place), ...(returning ? { aircraft: returning.spawn.id } : {}) });
   }
 
@@ -1042,13 +1050,26 @@ export class Room {
     }
     // A wingman's work stands, so only the lost aircraft goes back, with the rounds it had left. Kills and rounds go
     // together: bringing back one without the other would make a loss a free rearm.
-    if (this.hasWingman(aircraft)) {
+    if (this.rewindAt === undefined && this.hasWingman(aircraft)) {
       this.returnToCheckpoint(aircraft, checkpoint, map, this.loadOf(aircraft));
       return;
     }
     checkpoint.restore();
-    this.stats?.event('rewind', { aircraft: aircraft.spawn.id });
+    this.stats?.event('rewind', this.rewindAt === undefined ? { aircraft: aircraft.spawn.id } : { id: 'objective' });
+    this.rewindAt = undefined;
     for (const craft of this.aircraft.values()) this.returnToCheckpoint(craft, checkpoint, map);
+  }
+
+  /** The fort, the convoy or the targets are gone, but not the aircraft. Everyone goes back, as after a loss. */
+  private loseObjective() {
+    this.rewindAt = this.tick + RESPAWN_TICKS;
+    this.checkpoint = this.secured;
+    for (const aircraft of this.aircraft.values()) {
+      aircraft.respawnAt = this.rewindAt;
+      if (!aircraft.health) continue;
+      aircraft.lossCause = 'objective';
+      this.standDown(aircraft);
+    }
   }
 
   private returnToCheckpoint(aircraft: Aircraft, { aircraft: saved }: Checkpoint, map: MapDefinition, spent?: Load) {
@@ -1076,12 +1097,20 @@ export class Room {
 
   private get flightRuns() { return this.phase === 'flying' || this.strike?.succeeded === true; }
 
-  private loseAircraft(aircraft: Aircraft, cause: NonNullable<AircraftSnapshot['lossCause']>) {
+  private loseAircraft(aircraft: Aircraft, cause: 'crash' | 'damage') {
     if (cause === 'crash') this.stats?.damage(aircraft.spawn.id, aircraft.health, 'crash', aircraft.state.position);
     this.stats?.loss(aircraft, cause === 'crash' ? 'crash' : undefined);
     this.losses++;
     aircraft.health = 0;
     aircraft.lossCause = cause;
+    this.standDown(aircraft);
+    if (!this.strike!.succeeded) this.strike!.aircraftLost();
+    if (this.strike!.failed && !this.checkpoint) this.phase = 'debrief';
+    else aircraft.respawnAt = this.rewindAt ?? this.tick + RESPAWN_TICKS;
+  }
+
+  /** The crew waits to go back: no controls, no guns and no guided weapons in flight. */
+  private standDown(aircraft: Aircraft) {
     aircraft.boundary = undefined;
     aircraft.warningSince = undefined;
     aircraft.recovery = undefined;
@@ -1089,9 +1118,6 @@ export class Room {
     this.stopGunnerFire(aircraft);
     this.strike!.cancelGlide(aircraft.spawn.id);
     this.strike!.cancelCrewShots(aircraft.spawn.id);
-    if (!this.strike!.succeeded) this.strike!.aircraftLost();
-    if (this.strike!.failed) this.phase = 'debrief';
-    else aircraft.respawnAt = this.tick + 5 * SIM_HZ;
   }
 
   private stepService(aircraft: Aircraft, points: Parameters<typeof stepService>[1]) {
@@ -1127,9 +1153,9 @@ export class Room {
     const observed = scripted ? live[0] : followed;
     this.strike?.step(this.tick, pilotPresent, observed?.state, observed?.spawn.id,
       live[1]?.state, live);
-    const achieved = this.strike?.takeAchieved();
-    const site = achieved === undefined ? undefined : definition.theater?.sites[achieved];
-    if (site && !this.strike!.succeeded) this.saveCheckpoint({ kind: 'site', site });
+    const reached = this.strike?.takeCheckpoint();
+    if (reached && !this.strike!.succeeded) this.saveCheckpoint({ kind: 'site', site: reached.place, toward: reached.toward });
+    if (this.checkpoint && this.strike?.failed && this.rewindAt === undefined) this.loseObjective();
     for (const aircraft of live) if (!aircraft.health) this.loseAircraft(aircraft, 'damage');
     // Endless defense restocks the gunner at each new wave.
     if (definition.endless && this.strike?.wave !== wave && followed?.crew && followed.config.crewMounts) {
@@ -1141,10 +1167,11 @@ export class Room {
       this.finishRun(outcome);
     }
     const halted = Boolean(definition.followsLead && this.strike?.failed);
-    const availableService = this.phase === 'flying' ? servicePoints : noService;
+    const held = this.rewindAt !== undefined;
+    const availableService = this.phase === 'flying' && !held ? servicePoints : noService;
     for (const aircraft of this.aircraft.values()) {
       if (aircraft.lineUpAt !== undefined && this.tick >= aircraft.lineUpAt) this.lineUp(aircraft, map);
-      if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || !this.flightRuns)) {
+      if (!this.hasPilot(aircraft) || halted || theater && (!aircraft.health || held || !this.flightRuns)) {
         this.stats?.trackGap(aircraft);
         this.stepService(aircraft, availableService);
         continue;
@@ -1236,7 +1263,7 @@ export class Room {
       this.stats?.observe(aircraft, recovery ? 'recovery' : autopilot ? 'autopilot' :
         aircraft.hold !== null || state.model === 'rotary-wing' && state.hold ? 'hold' : pilot?.flight ? 'pilot' : 'idle');
     }
-    if (this.stats && this.strike?.failed) this.finishRun(this.terminalOutcome()!);
+    if (this.stats && this.strike?.failed && !this.checkpoint) this.finishRun(this.terminalOutcome()!);
   }
 
   private owner() { return this.players.keys().next().value ?? null; }

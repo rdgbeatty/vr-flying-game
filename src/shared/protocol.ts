@@ -151,7 +151,8 @@ export interface AircraftSnapshot extends FlightPose {
   fit?: number;
   /** Theater damage applies to the whole aircraft. Zero means it is destroyed. */
   health?: number;
-  lossCause?: 'crash' | 'damage';
+  /** `objective` means the mission was lost rather than the aircraft, and the crew goes back to its checkpoint. */
+  lossCause?: 'crash' | 'damage' | 'objective';
   respawnAt?: number;
   /** While waiting to return to a checkpoint, where that is. */
   checkpoint?: string;

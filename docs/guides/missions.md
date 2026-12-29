@@ -35,7 +35,7 @@ Open the game with `?practice` and choose **Start practice game**. In the briefi
 - **Hollow Coast free flight.** Launch from Gull Field to explore Hollow Coast with unlimited ammunition. Follow the Long Valley through the Gorge or try the Slot canyon.
 - **Theater runtime practice.** Fly the staged range on Starter Island in a Trainer. Follow the heading caret and magenta beam as waypoints change. Look for the convoy, the air patrol, and ground targets along the way. [Moving map controls](controls.md#moving-map)
 
-Theater damage can cause an aircraft loss, followed by a respawn near a friendly airfield or pad. The mission ends on the third loss. Land and slow down at a friendly service point to rearm and repair. Check the service percentage before taking off. [Damage and respawn](../adr/35-damage-and-respawn.md) · [Wave 2 integration](../adr/42-wave-2-integration.md)
+Anti-aircraft fire can bring an aircraft down. On Hollow Coast that returns you to the last [checkpoint](#hollow-coast-missions); in Theater runtime practice you come back near the start, and the third loss ends the mission. Land and slow down at a friendly service point to rearm and repair. Check the service percentage before taking off. [Damage and respawn](../adr/35-damage-and-respawn.md) · [Wave 2 integration](../adr/42-wave-2-integration.md)
 
 ## Hollow Coast missions
 
@@ -43,7 +43,24 @@ Theater damage can cause an aircraft loss, followed by a respawn near a friendly
 
 The glare shield strip, the gunner's display and the turret sight count the targets left to complete the mission. Each objective kill chimes and shows a banner, and a site that falls gets a fanfare and a fireball. When the last target falls, **MISSION COMPLETE** counts down for six seconds before the debrief. On the debrief, the host's **Fly next** launches the mission that the completion opened, or the next one at the same place, with the same aircraft and seats. If the crew cannot fly it yet, the room waits in the briefing with it chosen.
 
-**Losing an aircraft.** Theater strike, North Field raid and their Veteran versions have checkpoints and no limit on losses. The start, each cleared site and each full rearm save one, and the banner says so. After a loss, a crew sharing an aircraft goes back to the last checkpoint with the health and rounds it had then, and the targets hit since come back. If a wingman is flying the second aircraft, only the lost one goes back, with the rounds it had left. The run's time and losses still count toward the challenges. The other missions end on the third loss. [ADR 96](../adr/96-checkpoints.md)
+**Checkpoints.** There is no limit on losses. The start, each full rearm and the moments below save a checkpoint, and a banner says so.
+
+| Mission | Saves a checkpoint |
+| --- | --- |
+| Theater strike, North Field raid | Each cleared site |
+| Search | Each cleared area |
+| Supply run | Each delivery |
+| Intercept | The end of each wave |
+| Close air support, Convoy escort | Every attacker destroyed |
+| Interdiction | The first column stopped |
+| Valley run | The Slot flown unseen, then the relay destroyed |
+
+- **Sharing an aircraft:** after a loss you both go back to the last checkpoint with the health and rounds you had then, and the targets hit since come back.
+- **Flying two aircraft:** only the one that went down goes back, with the rounds it had left.
+- **Losing the mission,** such as the convoy or an escaping column, sends everyone back to the start or the last checkpoint in the table. A rearm since then doesn't count.
+- **Challenges** still count the run's time and every aircraft lost.
+
+[ADR 96](../adr/96-checkpoints.md)
 
 - **Theater strike.** Destroy the Gorge depot and the Table bunkers. The Millbridge yards are an optional bonus. The waypoints lead to the primary sites still standing.
 - **North Field raid.** Destroy the aircraft and fuel on North Field's apron. The Needles battery is an optional bonus. North Field is enemy ground: rearm at Gull Field or Ridge Strip.
@@ -57,7 +74,7 @@ The glare shield strip, the gunner's display and the turret sight count the targ
 
 ### Veteran missions
 
-Completing a Hollow Coast mission opens its **Veteran** version, beside it on the Mission page. The goal is the same, but the layout changes, the flak fires faster and hits harder, and you meet new enemies. Losing an aircraft works as it does in the Standard version. [ADR 64](../adr/64-progression-and-economy.md)
+Completing a Hollow Coast mission opens its **Veteran** version, beside it on the Mission page. The goal is the same, but the layout changes, the flak fires faster and hits harder, and you meet new enemies. Checkpoints work as they do in the Standard version. [ADR 64](../adr/64-progression-and-economy.md)
 
 - **Heavy flak** reaches 1,100 m and has its own, larger ring on the map. The **Laser range** upgrade outranges it. Otherwise use the terrain to get close.
 - **Mobile flak** drives along a road, parks and then fires. Hit it while it drives.

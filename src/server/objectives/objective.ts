@@ -2,6 +2,7 @@ import type { HealthCursor } from './scripted.ts';
 import type { Vec3 } from '../../shared/flight-math.ts';
 import type { FlightPose, FlightState } from '../../shared/flight-state.ts';
 import type { MissionTarget } from '../../shared/missions/catalog.ts';
+import type { Waypoint } from '../../shared/missions/theater/types.ts';
 import type { StrikeSnapshot, WeaponReadout } from '../../shared/strike.ts';
 
 /** A mission target as the server tracks it. */
@@ -32,6 +33,8 @@ export interface ObjectiveHost {
   readonly targets: readonly Target[];
   achieve?(id: string): void;
   stage?(id: string): void;
+  /** Only on missions with checkpoints. */
+  checkpoint?(place: Waypoint, toward?: Waypoint): void;
   assetDamage?(id: string, amount: number, position: Vec3): void;
   addScore(points: number): void;
   /** Completes the mission. */

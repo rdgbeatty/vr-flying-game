@@ -16,7 +16,8 @@ export interface FlightOutcomeNotice {
 export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, dismissed: boolean, outcome?: RunOutcome,
   announcedAt = -Infinity): FlightOutcomeNotice | undefined {
   const { strike, tick, phase } = snapshot;
-  const loss = flight.lossCause === 'crash' ? 'You Crashed' : 'Aircraft Lost';
+  const loss = flight.lossCause === 'crash' ? 'You Crashed' :
+    flight.lossCause === 'objective' ? mission(snapshot.plan.mission).theater?.defeat ?? 'Objective Lost' : 'Aircraft Lost';
   if (flight.respawnAt !== undefined) {
     const seconds = Math.ceil((flight.respawnAt - tick) / SIM_HZ);
     const action = flight.checkpoint ? `Back to ${flight.checkpoint}` : 'Respawning';
