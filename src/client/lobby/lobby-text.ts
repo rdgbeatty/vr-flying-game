@@ -262,7 +262,7 @@ export const shopPages = [
     { heading: 'Upgrades · each for one aircraft, whenever you fly it', seat: 'pilot', kinds: ['upgrade'] },
   ] },
   { id: 'gunner', label: 'Gunner', detail: 'Yours when you take the gun', groups: [
-    { heading: 'Tools · at every station that has a clip for them', seat: 'gunner', kinds: ['tool'] },
+    { heading: 'Weapons · at every station built for them', seat: 'gunner', kinds: ['tool'] },
     { heading: 'Upgrades · at every station', seat: 'gunner', kinds: ['upgrade'] },
   ] },
 ] as const satisfies readonly { id: string; label: string; detail: string;

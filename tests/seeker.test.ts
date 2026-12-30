@@ -27,7 +27,7 @@ function body(activity: StrikeActivity, id: string): Vec3 {
 }
 
 /** A Bulwark held level at `position`, its gunner pointing the Seeker at a target, or putting it down. */
-function range(activity: StrikeActivity, position: Vec3, holds = false) {
+function range(activity: StrikeActivity, position: Vec3) {
   const strike = new StrikeRange(activity);
   const crew = loadCrew(crewMounts);
   const pose = { position, velocity: [0, 0, -40] as Vec3, orientation: level, throttle: 0.5, assist: true };
@@ -35,21 +35,21 @@ function range(activity: StrikeActivity, position: Vec3, holds = false) {
   const hold = (id: string | undefined, ticks = 1) => {
     for (let i = 0; i < ticks; i++) {
       tick++;
-      strike.seek('blue', pose, station, id === undefined ? undefined : seekerRay(position, level, station, body(activity, id)), tick, holds);
+      strike.seek('blue', pose, station, id === undefined ? undefined : seekerRay(position, level, station, body(activity, id)), tick);
       strike.step(tick);
     }
   };
   const fire = () => strike.fireSeeker('blue', pose, crewMounts, crew, tick);
   const drop = () => strike.dropLock('blue', tick);
   const health = (id: string) => strike.snapshot(null).targets.find((target) => target.id === id)!.health;
-  /** Steps with the tube put down until no missile flies. */
+  /** Steps with the eye shut until no missile flies. */
   const fly = () => {
     for (let i = 0; i < seekerFlight.seconds * SIM_HZ + 2 && strike.snapshot(null).missiles; i++) hold(undefined);
   };
   return { strike, crew, pose, hold, fire, drop, health, fly, lock: () => strike.seekerLock('blue'), tick: () => tick };
 }
 
-test('the Seeker replaces the Pulse as a handheld tool in the Bulwark nose and the Kestrel', () => {
+test('the Bulwark nose and the Kestrel carry the Seeker, which is never the selected weapon', () => {
   assert.equal('pulse' in weapons, false);
   for (const archetype of ['bulwark', 'helicopter'] as const) {
     const mounts = aircraftDefinitions[archetype].crewMounts!;
@@ -72,26 +72,21 @@ test('aim messages carry one held tool: a Seeker ray or a designator beam, not b
   assert.equal(message({ seeker, laser: seeker }), null);
 });
 
-test('the Seeker locks after a second held on one target and starts again on another', () => {
-  // From here the two near robots are about 20° apart, outside the lock's 12° release cone.
+test('the Seeker locks after a second held on one target, and starts again on another before then', () => {
   const { hold, lock, fire } = range('crew', [-63, 20, -150]);
   hold('east-1', seekerFlight.lockTicks);
   assert.deepEqual(lock(), { target: 'east-1', locked: false }, 'it growls before it locks');
   assert.equal(fire(), false, 'it cannot launch before the lock');
-  hold('east-1');
-  assert.deepEqual(lock(), { target: 'east-1', locked: true });
   hold('west-1');
   assert.deepEqual(lock(), { target: 'west-1', locked: false }, 'a new target starts the lock again');
   hold('west-1', seekerFlight.lockTicks);
-  assert.equal(lock()?.locked, true);
+  assert.deepEqual(lock(), { target: 'west-1', locked: true });
   hold(undefined);
-  assert.equal(lock(), undefined, 'putting the tube down drops the lock');
+  assert.equal(lock(), undefined, 'shutting the eye drops the lock');
 });
 
-test('the Bulwark\'s eye keeps its lock while the guns point elsewhere, until the gunner drops it', () => {
-  assert.equal(bulwark.seekerEye, true);
-  assert.equal('seekerEye' in aircraftDefinitions.helicopter, false, 'the Kestrel\'s tube loses it when it points away');
-  const { hold, drop, lock } = range('crew', [-63, 20, -150], true);
+test('a Seeker keeps its lock while the guns point elsewhere, until the gunner drops it', () => {
+  const { hold, drop, lock } = range('crew', [-63, 20, -150]);
   hold('east-1', seekerFlight.lockTicks);
   hold('west-1');
   assert.deepEqual(lock(), { target: 'west-1', locked: false }, 'before it locks, it goes where the guns do');
@@ -108,7 +103,7 @@ test('the Bulwark\'s eye keeps its lock while the guns point elsewhere, until th
 });
 
 test('a dropped target is passed over for two seconds, so the gunner has time to point at the next', () => {
-  const { strike, hold, drop, lock } = range('crew', [-63, 60, -40], true);
+  const { strike, hold, drop, lock } = range('crew', [-63, 60, -40]);
   // One stands behind it, which the Seeker would find instead.
   for (const target of strike['targets']) target.active = target.definition.id === 'east-1';
   hold('east-1', seekerFlight.lockTicks + 1);
@@ -125,7 +120,7 @@ test('a dropped target is passed over for two seconds, so the gunner has time to
 });
 
 test('an eye loses a lock that goes too far or behind the wings after a second, and a destroyed target at once', () => {
-  const { pose, strike, hold, lock, fire, health } = range('crew', [-63, 60, -40], true);
+  const { pose, strike, hold, lock, fire, health } = range('crew', [-63, 60, -40]);
   const start = pose.position, [x, , z] = body('crew', 'east-1');
   hold('east-1', seekerFlight.lockTicks + 1);
   pose.position = [x, 60, z + seekerFlight.keep + 20];
@@ -148,7 +143,7 @@ test('an eye loses a lock that goes too far or behind the wings after a second, 
 });
 
 test('an eye launches toward its target and lets it go, so the next can be locked while the first missile flies', () => {
-  const { strike, hold, fire, fly, health, lock } = range('crew', [-63, 20, -150], true);
+  const { strike, hold, fire, fly, health, lock } = range('crew', [-63, 20, -150]);
   hold('east-1', seekerFlight.lockTicks + 1);
   hold('west-1', 3);
   assert.equal(fire(), true, 'with the guns on another target');

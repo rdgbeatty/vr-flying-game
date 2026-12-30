@@ -14,7 +14,7 @@
 
 This replaces the handheld and grab-only parts of ADR 63, and the ride setting of [ADR 27](27-flown-glide-bomb.md). The weapons, their numbers and the counters stay.
 
-**AI decision.** The laser scope comes first, as a rough version in the Bulwark nose only, for a headset playtest before the other fittings. The Kestrel and Portside keep the handheld designator until then.
+**AI decision.** The laser scope comes first, as a rough version in the Bulwark nose only, for a headset playtest before the other fittings. The Kestrel and Portside kept the handheld designator until [their own fittings](#the-kestrels-dash) replaced it.
 - **No protocol change.** The scope sends the same seat-local ray as the designator, from a lens under the nose. The lens sits 1.5 m below the gunner's eye, as low as the wire format allows. The room already lets the turret fire in the same message. Protocol stays 39.
 - **The haul.** The handle travels 0.52 m. The scope lags the hand, catches at 93%, and finishes by itself if let go past halfway. A small push on the handle does not cut the beam.
 - **The start.** The beam starts at the gun sight's mark, so the gunner points the guns roughly and then hauls.
@@ -80,7 +80,7 @@ The Seeker began on 27 December as a lid with a lock bar, launched with A or X. 
 - **The marks** ([`lock-cue.ts`](../../src/client/lock-cue.ts)) keep their size on screen. Both crew see the brackets, then **LOCKED**, the range and what it is. Small marks show the gunner what else is in reach. The Hollow Coast missions get them too. The old lock box had never been drawn there.
 - **A finger on FIRE or DROP LOCK** pulls the trigger, as at every cockpit switch. A or X no longer launches. FIRE stands up and lights only while a press will launch.
 - **A straight lift opens it** as well as following the handle round.
-- **The Kestrel** keeps its handheld tube, whose lock ends when it points away.
+- **The Kestrel's** is the same eye, [on its dash](#the-kestrels-dash).
 - **On desktop,** J opens and shuts it, Space launches and X drops the lock.
 
 ## The glide bomb station
@@ -96,7 +96,46 @@ The Seeker began on 27 December as a lid with a lock bar, launched with A or X. 
 - **No climbing.** A launch with the nose up leaves level. The bomb goes off where it hits and is lost at the end of its range, 1,200 m or 1,800 m with the [upgrade](64-progression-and-economy.md).
 - **On desktop,** G selects the bomb and Space launches it, and the player sees the same nose while it flies.
 
+## The Kestrel's dash
+
+**Owner decision,** 29 December 2026, from drawings at true scale. "I like everything in the dash." The laser scope lies flat in the dash, on the free hand's side, and tips up when its yellow handle is lifted. The Seeker stands beside it. The orange stick stays as it was, so one hand flies the guns and the other does the rest. **The scope must not turn sideways as it opens:** "The laser looks weird when it rotates a few degrees as it's being opened."
+
+**Owner decision.** No sight ball on the rotor mast. "Not right now, possibly not ever. If gameplay dictates a need for it, I'll see if it makes any sense."
+
+**AI decision.** Protocol 45.
+- **The dash bends toward the gunner** there, by 26°. The scope is turned that way from the start, so it opens on one hinge. A test holds it to that.
+- **The scope is the Bulwark's own,** with the same glass, grips, triggers, zoom keys and steady beam. Only the way it is put away differs: the hand lifts it 14 cm, where the Bulwark's comes down 52.
+- **The Seeker is the Bulwark's own** too, aimed by the stick instead of the yoke. Its lock stays while the guns point elsewhere, which the handheld tube's did not.
+- **The scope and the Seeker put each other away,** as in the Bulwark.
+- **The beam leaves the chin,** 1.4 m ahead of the gunner.
+
+## The Portside's window gun
+
+**Owner decision,** 29 December 2026. The gunner holds the gun by its own two grips and swings it. **Haul to load:** the yellow handle on the cannon beside the guns comes back with a THUNK, and then the same red triggers fire the cannon. Pushed forward, they fire the guns again. A plate says which of the two is loaded and what is left of both.
+
+**AI decision.** Protocol 45.
+- **One hand or two.** Either grip swings the gun. It turns exactly as far as the hand does, whatever **Control sensitivity** says, so the grip stays in it. A hand that joins or lets go moves nothing.
+- **With the cannon loaded the guns are quiet,** which is what hauling the handle chooses. This is the one exception to "the guns always work".
+- **The triggers glow** only while the loaded cannon would fire. The guns need no such sign.
+- **A and X do nothing here** any more, and neither does pointing a controller. The lever is gone. G still switches on desktop.
+- **The room is told `cannon` or `guns`** rather than "the next one", so a message that comes twice does no harm.
+- **The plate sits low and faces the eye,** so it hides nothing that the guns themselves do not.
+- **With Stick on left** the gun stays the same, because it is held with both hands. Only the laser's box changes sides.
+
+## The Portside's screen
+
+**Owner decision,** 29 December 2026. The gunship's laser is a screen rather than a scope, "to keep it a little different than the Bulwark". It lies face down in a box beside the leg nearest the nose. Hauled up by its yellow handle it comes round like the lid of a case and stands facing the gunner, while a camera ball swings down outside the window.
+
+**AI decision.** Protocol 45.
+- **Everything else is the scope's:** grips, red triggers, zoom keys, missile lamps and the beam that stays where it is left.
+- **The beam leaves the ball,** which looks where the screen does. It covers everything on the left of the aircraft, from the nose to the tail and straight down. Past that it says LIMIT.
+- **The PORT SCOPE screen is gone,** and its zoom switch with it. A gunner who has not bought the laser scope has no box and no zoomed picture.
+- **On desktop** the screen is off to the side of the view, so the range stands beside the dot as well.
+- **The window ledge is narrower,** so the screen comes up past it, and the ammunition boxes stand farther back.
+
 ## What the emulator measured
+
+### The Bulwark
 
 [`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts) measures from the shoulder of a seated gunner. The limit is 65 cm.
 
@@ -116,6 +155,28 @@ From 8 cm out on all six sides a hand takes the handle it is at, and never a yok
 
 The suite also swings the guns away from a held lock while they fire, drops it, locks again and launches. It flies a bomb with one hand while the other fires the turret, and goes into the bomb and back by every way there is. [`tests/bomb-station.test.ts`](../../tests/bomb-station.test.ts) and [`tests/seeker-eye.test.ts`](../../tests/seeker-eye.test.ts) cover what the fittings are clear of, how a hand moves them, the lamps, the steering, and that each fitting's answer matches the room's. [`tests/seeker.test.ts`](../../tests/seeker.test.ts) covers how a lock is kept and lost.
 
-Reach, comfort, how it feels to pull the headpiece on, and frame rate need [a headset](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
-
 [Seeker shut](../phase-10-evidence/gunner-station-seeker-shut.jpg) · [Locked, with the guns elsewhere](../phase-10-evidence/gunner-station-seeker-held.jpg) · [After DROP LOCK](../phase-10-evidence/gunner-station-seeker-dropped.jpg) · [Bomb station put away](../phase-10-evidence/gunner-station-bomb-away.jpg) · [Down](../phase-10-evidence/gunner-station-bomb-down.jpg) · [Flying it on the screen](../phase-10-evidence/gunner-station-bomb-flying.jpg) · [In the bomb](../phase-10-evidence/gunner-station-bomb-inside.jpg) · [Stick on left](../phase-10-evidence/gunner-station-bomb-stick-on-left.jpg)
+
+### The Kestrel and the Portside
+
+[`tests/cabin-gestures.ts`](../../tests/cabin-gestures.ts) measures these in the same way. The distances with **Stick on left** are the mirror image.
+
+| Control | Hand | Distance |
+| --- | --- | --- |
+| Kestrel scope's yellow handle, flat and up | left | 44.1, 41.9 cm |
+| Scope grips | left | 43.0, 55.8 cm |
+| Scope's − and + keys | left | 48.8, 55.5 cm |
+| Seeker's yellow handle, shut and up | left | 49.9, 61.3 cm |
+| Seeker's FIRE and DROP LOCK | left | 54.8, 53.9 cm |
+| Portside gun's grips | left, right | 40.3, 38.4 cm |
+| Cannon's handle, forward | right | 59.2 cm with the gun straight ahead. Swung far to the left it is out of reach |
+| Screen's yellow handle, in the box and up | right | 46.6, 62.1 cm |
+| Screen's near grip and + key | right | 58.8, 58.5 cm. The far grip and the − key are a stretch of 69.8 and 67.5 cm |
+
+One hand steers the beam and launches in each aircraft while the other swings and fires the guns. A second hand that takes the window gun, or lets go of it, moves it by less than a degree. [`tests/cabin-stations.test.ts`](../../tests/cabin-stations.test.ts) checks that the Kestrel's scope never turns to a side, that the Portside's screen clears the cabin on its way up, what its ball can see, that the plate hides nothing the guns do not, and when each trigger glows.
+
+**Known limits.** The window gun hides what lies more than about 14° below straight ahead, as it did before, so a level gunship has to bank for close targets. The PORT SCOPE used to show them, and now only the laser's screen does. The pilot of the Kestrel sits beside the gunner and doesn't see the scope or the Seeker move.
+
+[Kestrel's dash](../phase-10-evidence/gunner-station-kestrel-dash.jpg) · [Scope and guns together](../phase-10-evidence/gunner-station-kestrel-scope.jpg) · [Seeker locked](../phase-10-evidence/gunner-station-kestrel-seeker.jpg) · [Stick on left](../phase-10-evidence/gunner-station-kestrel-stick-on-left.jpg) · [Window gun](../phase-10-evidence/gunner-station-portside-gun.jpg) · [Cannon loaded](../phase-10-evidence/gunner-station-portside-cannon.jpg) · [Laser's box](../phase-10-evidence/gunner-station-portside-box.jpg) · [Screen and guns together](../phase-10-evidence/gunner-station-portside-screen.jpg) · [Stick on left](../phase-10-evidence/gunner-station-portside-stick-on-left.jpg)
+
+Reach, comfort, how it feels to pull the headpiece on, and frame rate need [a headset](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).

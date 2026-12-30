@@ -14,6 +14,8 @@ import {
   slab, tube, type Eye,
 } from './cabin.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
+import { plate } from './control-panel.scene-asset.ts';
+import { cannonPlace, gunCrossbar, gunGrip, gunPad } from './window-gun.scene-asset.ts';
 
 const paint = airframeMaterial('gunship');
 const slate = new PaintMaterial({ color: 0x3d5c4c });
@@ -148,12 +150,14 @@ for (const side of [-1, 1]) {
 // The window sill and the gun's pintle post. The gun itself is the `portGun` turret model.
 const mount = definition.aimMount;
 const sill = 0.15;
-kit.add(new BoxGeometry(0.20, 0.05, 2.4), cabinMaterials.structure, [mount.position[0] + 0.03, sill, mount.position[2]]);
+// It is cut back round the gun, so the grips swing over it, and narrow, so the laser scope's screen comes up past it.
+for (const end of [-1, 1]) kit.add(new BoxGeometry(0.12, 0.05, 0.80), cabinMaterials.structure, [mount.position[0] - 0.01, sill, mount.position[2] + end * 0.80]);
+kit.add(new BoxGeometry(0.05, 0.05, 0.84), cabinMaterials.structure, [mount.position[0] - 0.045, sill, mount.position[2]]);
 kit.add(new CylinderGeometry(0.03, 0.045, mount.position[1] - sill - 0.08, 10), cabinMaterials.metal,
   [mount.position[0], (mount.position[1] - 0.08 + sill) / 2, mount.position[2]]);
-// Ammunition boxes on the floor, below and aft of the gun.
-kit.add(new BoxGeometry(0.34, 0.26, 0.24), gunMetal, [mount.position[0] + 0.32, gunnerFloor + 0.13, mount.position[2] + 0.66]);
-kit.add(new BoxGeometry(0.34, 0.26, 0.24), gunMetal, [mount.position[0] + 0.32, gunnerFloor + 0.13, mount.position[2] + 0.92]);
+// Ammunition boxes on the floor, aft of the gun and clear of the laser scope's box on either side of the seat.
+kit.add(new BoxGeometry(0.34, 0.26, 0.24), gunMetal, [mount.position[0] + 0.32, gunnerFloor + 0.13, mount.position[2] + 1.00]);
+kit.add(new BoxGeometry(0.34, 0.26, 0.24), gunMetal, [mount.position[0] + 0.32, gunnerFloor + 0.13, mount.position[2] + 1.26]);
 // The cabin ends at a bulkhead ahead of the tailplane and fin roots, so they never show inside it.
 kit.add(bulkhead(hull, cabinEnd), cabinMaterials.structure);
 cabin(fortress, hull, open, paint, kit, 96, 64);
@@ -187,8 +191,6 @@ for (const side of [-1, 1]) {
   gun.add(new CylinderGeometry(0.013, 0.013, reach - jacket - 0.16, 8).rotateX(Math.PI / 2), gunMetal,
     [x, 0, -(reach + jacket + 0.08) / 2]);
   gun.add(new CylinderGeometry(0.02, 0.017, 0.05, 8).rotateX(Math.PI / 2), gunMetal, [x, 0, -reach + 0.025]);
-  // Spade grip.
-  gun.add(tube([[x, -0.01, 0.18], [x * 1.25, -0.04, 0.24], [x * 1.3, -0.10, 0.25]], 0.016, 8), cabinMaterials.upholstery);
   const tip = new Object3D();
   tip.name = 'Muzzle';
   tip.position.set(x, 0, -reach);
@@ -196,6 +198,24 @@ for (const side of [-1, 1]) {
 }
 gun.add(new BoxGeometry(0.07, 0.11, 0.16), cream, [-spacing - 0.07, -0.01, 0.0]);
 gun.add(new BoxGeometry(0.035, 0.045, 0.035), gunMetal, [0, 0.06, -0.12]);
+// The gunner holds it by two grips on a bar across the back. The pads are a little thinner than the ones in the gunner's own
+// cockpit (`window-gun.scene-asset.ts`), which cover them.
+gun.add(tube(gunCrossbar, 0.011, 40, 10), cabinMaterials.metal);
+for (const side of [-1, 1]) gun.add(tube(gunPad, 0.0165, 12, 10), cabinMaterials.upholstery, [side * gunGrip[0], gunGrip[1], gunGrip[2]], [0.10, 0, side * 0.04]);
+// The cannon, square and slotted, on the right of the guns.
+{
+  const { x, y } = cannonPlace;
+  gun.add(plate(0.098, 0.098, 0.32, 0.016), gunMetal, [x, y, 0.225]);
+  gun.add(plate(0.078, 0.078, 0.36, 0.014), cabinMaterials.metal, [x, y, -0.095]);
+  for (let i = 0; i < 5; i++) for (const side of [-1, 1]) {
+    gun.add(new BoxGeometry(0.004, 0.030, 0.034), gunMetal, [x + side * 0.0385, y, -0.15 - i * 0.062]);
+    gun.add(new BoxGeometry(0.030, 0.004, 0.034), gunMetal, [x, y + 0.0385, -0.15 - i * 0.062]);
+  }
+  gun.add(plate(0.050, 0.050, 0.20, 0.010), gunMetal, [x, y, -0.45]);
+  gun.add(plate(0.086, 0.062, 0.095, 0.010), cabinMaterials.metal, [x, y, -0.6325]);
+  for (const z of [-0.660, -0.697]) gun.add(new BoxGeometry(0.090, 0.030, 0.014), gunMetal, [x, y, z]);
+  for (const [z, height, depth] of [[0, 0.030, 0.070], [-0.13, 0.024, 0.040]] as const) gun.add(new BoxGeometry(0.115, height, depth), cabinMaterials.metal, [0.125, -0.033, z]);
+}
 gun.build(swivel);
 
 export const convoyTruck = new Group();

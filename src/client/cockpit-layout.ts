@@ -1,7 +1,6 @@
-import { Euler, Vector3 } from '@iwsdk/core';
+import { Vector3 } from '@iwsdk/core';
 import type { Archetype, SeatRole } from '../shared/aircraft.ts';
 import { radians, type Vec3 } from '../shared/flight-math.ts';
-import type { HandheldTool } from '../shared/weapons.ts';
 import type { ConsoleSwitch, PanelSpec, Placement, SideConsole } from '../scene-assets/control-panel.scene-asset.ts';
 
 // Seat-local positions of cockpit controls in metres, relative to the eye point, with the seat facing -Z.
@@ -11,9 +10,6 @@ export const controlLocations = {
   throttle: new Vector3(-0.31, -0.43, -0.48),
   aim: new Vector3(0.22, -0.38, -0.39),
 };
-
-/** The Portside gunner's scope, low on the right below the port window. Mirrored with Stick on left. */
-export const scopePlacement = { position: [0.50, -0.36, -0.40] as Vec3, pitch: -0.55, yaw: -0.85 };
 
 /** A screen at `position` with its face turned toward the eye. */
 function facing(position: Vec3, scale = 1): Placement {
@@ -80,11 +76,6 @@ const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
     scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.50), map: [-0.42, -0.40, -0.34], mapScale: 0.8 },
 };
 
-const scopeTurn = new Euler();
-const zoomOffset = new Vector3();
-const zoomNormal = new Vector3();
-const zoomUp = new Vector3();
-
 /** Whether a seat's consoles carry the moving map. Seats on a turret bracket have no room for one. */
 export function seatHasMap(archetype: Archetype, role: SeatRole) {
   return Boolean(panels[`${archetype}/${role}`].map);
@@ -100,69 +91,32 @@ export function panelSpec(archetype: Archetype, role: SeatRole, switches: readon
   const flip = ([x, y, z]: Vec3): Vec3 => [x * side, y, z];
   const flipConsole = (entry?: SideConsole) => entry && { ...entry, inner: entry.inner * side, outer: entry.outer * side };
   const flipPoint = (entry?: readonly [number, number]) => entry && [entry[0] * side, entry[1]] as const;
-  let zoom: Placement | undefined;
-  if (switches.includes('zoom')) {
-    // Below the scope's inboard corner, on its shelf and at its angle.
-    const { position, pitch, yaw } = scopePlacement;
-    scopeTurn.set(pitch, yaw, 0, 'YXZ');
-    zoomOffset.set(-0.12, -0.16, 0.01).applyEuler(scopeTurn);
-    zoomNormal.set(0, 0, 1).applyEuler(scopeTurn);
-    zoomUp.set(0, 1, 0).applyEuler(scopeTurn);
-    zoom = {
-      position: flip([position[0] + zoomOffset.x, position[1] + zoomOffset.y, position[2] + zoomOffset.z]),
-      normal: flip(zoomNormal.toArray() as Vec3), up: flip(zoomUp.toArray() as Vec3),
-    };
-  }
   return {
     screen: facing(flip(seat.screen), seat.scale ?? 1), mount: seat.mount, switches,
     free: flipConsole(seat.free), stick: flipConsole(seat.stick),
     toggles: seat.toggles?.map((entry) => flipPoint(entry)!), bomb: flipPoint(seat.bomb),
     gate: seat.gate ? flipPoint([controlLocations.throttle.x, controlLocations.throttle.z]) : undefined,
-    zoom,
     map: seat.map && facing(flip(seat.map), seat.mapScale ?? 1), mapConsole: seat.mapConsole,
   };
 }
 
-/**
- * Where a gunner's handheld tools hang in their clips, seat-local ([ADR 63](../../docs/adr/63-gunner-tools.md)). They sit
- * on the free hand's side, the left before mirroring, so that hand leaves the yoke or aim grip for one while the other
- * keeps aiming the turret. In the Bulwark nose the laser is a scope (`laserScopePlace`) and the Seeker an eye on the yoke
- * (`SeekerEye`) rather than tools. In the Kestrel the designator hangs ahead of the map and above the Seeker.
- * In the Portside it hangs above the window sill, across from the scope and aim grip.
- * The Bulwark nose has none: its glide bomb has a station of its own (`bombStationSide`). They ride with the seat like the screens.
- */
-const toolClips: Partial<Record<`${Archetype}/${SeatRole}`, Partial<Record<HandheldTool, readonly [number, number, number]>>>> = {
-  'helicopter/observer': { laser: [-0.32, -0.315, -0.52], seeker: [-0.30, -0.56, -0.20] },
-  'fortress/observer': { laser: [-0.34, -0.24, -0.43] },
-};
-
-/** Where a station's `tool` hangs, seat-local, or undefined for a station without that tool. */
-export function toolClip(tool: HandheldTool, archetype: Archetype, role: SeatRole, mirror: boolean, out: Vector3) {
-  const clip = toolClips[`${archetype}/${role}`]?.[tool];
-  if (!clip) return undefined;
-  return out.set(mirror ? -clip[0] : clip[0], clip[1], clip[2]);
-}
-
-/** Where a seat's laser scope hangs ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
+/** Where a seat's laser scope is ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
 export interface ScopePlacement {
-  /** The hinge at the head's top edge, seat-local, and its height folded and down. */
-  readonly x: number;
-  readonly z: number;
-  readonly folded: number;
-  readonly down: number;
-  /** Where the column meets the roof. */
-  readonly roof: number;
-  /** The lens under the nose where the beam starts, in the aircraft's frame. */
-  readonly lens: Vec3;
+  /** 1 where it is with the stick in the right hand, and -1 for the mirror of that. */
+  readonly side: 1 | -1;
+  /** The lens on the airframe where the beam starts, in the aircraft's frame. The Portside's is on the scope's own camera ball. */
+  readonly lens?: Vec3;
 }
 
-/** On the free hand's side, clear of the view over the nose, with its handle within reach overhead. */
-const scopeLeft: ScopePlacement = { x: -0.307, z: -0.50, folded: 0.33, down: 0.03, roof: 0.60, lens: [0, -0.70, -2.40] };
-const scopeRight: ScopePlacement = { ...scopeLeft, x: -scopeLeft.x };
+const lenses: Partial<Record<Archetype, Vec3 | null>> = { bulwark: [0, -0.70, -2.40], helicopter: [0, -0.66, -2.25], fortress: null };
+const scopePlaces = Object.fromEntries(Object.entries(lenses).map(([archetype, lens]) => {
+  const place = (side: 1 | -1): ScopePlacement => lens ? { side, lens } : { side };
+  return [archetype, { right: place(1), left: place(-1) }];
+})) as Partial<Record<Archetype, Record<'left' | 'right', ScopePlacement>>>;
 
-/** The laser scope of a station that has one fitted instead of a handheld designator: the Bulwark nose. */
+/** The laser scope of a station that carries one: the Bulwark's in the roof, the Kestrel's in the dash and the Portside's screen. */
 export function laserScopePlace(archetype: Archetype, role: SeatRole, mirror: boolean) {
-  return archetype === 'bulwark' && role === 'observer' ? mirror ? scopeRight : scopeLeft : undefined;
+  return role === 'observer' ? scopePlaces[archetype]?.[mirror ? 'left' : 'right'] : undefined;
 }
 
 /**
@@ -185,10 +139,15 @@ export function noseGrip(side: 'left' | 'right', reach: number, out: Vector3) {
 /** The gunner's mission sign at full size, in metres. */
 export const missionSignWidth = 0.50;
 
-/** Where that sign stands in the seat's frame. It is clear of the guns with the turret at rest. */
-export function missionSign(station: 'turret' | 'window' | 'cabin', besideScope = false): { position: [number, number, number]; turn: number; scale: number } {
+/**
+ * Where that sign stands in the seat's frame. It is clear of the guns with the turret at rest, and moves aside for a scope that
+ * is out in front of it.
+ */
+export function missionSign(station: 'turret' | 'window' | 'dash' | 'cabin', besideScope = false): { position: [number, number, number]; turn: number; scale: number } {
   if (station === 'turret') return { position: [besideScope ? -0.085 : -0.34, -0.42, -0.81], turn: 0, scale: 0.74 };
   // Beside the window gun's ammunition box, turned to face the gunner.
   if (station === 'window') return { position: [-0.50, -0.16, -0.78], turn: 0.35, scale: 0.9 };
+  // On the empty side of the dash, below anything the gunner aims at.
+  if (station === 'dash' && besideScope) return { position: [0.19, -0.385, -0.74], turn: 0, scale: 0.85 };
   return { position: [-0.32, -0.18, -0.78], turn: 0, scale: 1 };
 }

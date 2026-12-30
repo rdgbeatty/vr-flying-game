@@ -133,9 +133,9 @@ export const rocketFlight = { reach: 600, speed: 240, radius: 6, spread: 1.55, p
  * as too far, out to `sees` metres. Its blast catches targets
  * within `radius`. Armor and bunkers take `soft` of its damage, so they stay the laser missile's and glide bomb's job.
  *
- * A Seeker with an eye of its own (`seekerEye`) keeps a locked target wherever the guns point, until the gunner drops it,
- * out to `keep` metres and `turns` radians off the nose. It passes over a dropped target for `passTicks`, so the gunner can
- * point at the next one ([ADR 85](../../docs/adr/85-gunner-stations.md)).
+ * Its eye keeps a locked target wherever the guns point, until the gunner drops it, out to `keep` metres and `turns` radians
+ * off the nose. It passes over a dropped target for `passTicks`, so the gunner can point at the next one
+ * ([ADR 85](../../docs/adr/85-gunner-stations.md)).
  */
 export const seekerFlight = {
   lock: 650, sees: 1600, keep: 800, turns: radians(110), passTicks: 60,
@@ -167,14 +167,14 @@ export function pilotMounts(gun: [WeaponId, Vec3], bomb: [WeaponId, Vec3]): Pilo
   return { gun: mount(gun), bomb: mount(bomb) };
 }
 
-// Gunner stations carry up to four weapon slots and cycle through them in mount order on desktop. Handheld tools are
-// picked up rather than cycled (ADR 63): the laser designator and the Seeker are live while the gunner holds them. In VR
-// the glide bomb has a station of its own and the turret stays selected (ADR 85).
+// Gunner stations carry up to four weapon slots and cycle through them in mount order on desktop. The laser and the Seeker are
+// hauled out rather than cycled to, and are live while they are out (ADR 85). In VR the glide bomb has a station of its own and
+// the turret stays selected.
 
 export const crewWeapons = ['turret', 'glide', 'burst', 'laser', 'seeker'] as const;
 export type CrewWeapon = typeof crewWeapons[number];
-export const handheldTools = ['laser', 'seeker'] as const satisfies readonly CrewWeapon[];
-export type HandheldTool = typeof handheldTools[number];
+const hauledWeapons = ['laser', 'seeker'] as const satisfies readonly CrewWeapon[];
+export type HauledWeapon = typeof hauledWeapons[number];
 export const crewWeaponLabels: Record<CrewWeapon, string> = {
   turret: 'Turret', glide: 'Glide bomb', burst: 'Burst cannon', laser: 'Laser missile', seeker: 'Seeker',
 };
@@ -192,7 +192,7 @@ export interface CrewMounts {
 /** Fills a gunner station's slots from the weapon catalog. The turret slot is required. */
 export function crewMounts(slots: { turret: WeaponId } & Partial<Record<Exclude<CrewWeapon, 'turret'>, WeaponId>>): CrewMounts {
   const order = (Object.keys(slots) as CrewWeapon[])
-    .filter((slot) => crewWeapons.includes(slot) && !(handheldTools as readonly CrewWeapon[]).includes(slot));
+    .filter((slot) => crewWeapons.includes(slot) && !(hauledWeapons as readonly CrewWeapon[]).includes(slot));
   const mounts: Record<string, unknown> = { order };
   for (const slot of Object.keys(slots) as CrewWeapon[]) {
     const { kind, cooldown, ammo, damage } = weapons[slots[slot]!] as WeaponDefinition;
@@ -202,10 +202,11 @@ export function crewMounts(slots: { turret: WeaponId } & Partial<Record<Exclude<
 }
 
 /**
- * `laser` launches a laser missile at the held designator's dot, and `seeker` a Seeker at its locked target. `drop-lock`
+ * `laser` launches a laser missile at the designator's dot, and `seeker` a Seeker at its locked target. `drop-lock`
  * lets that target go. `glide` launches a glide bomb whatever is selected, as its station does, so the guns stay on the yoke.
+ * `cannon` loads the cannon beside the guns and `guns` changes back, as the handle on the Portside's gun does.
  */
-export const crewActions = ['cycle', 'launch', 'hold', 'laser', 'seeker', 'drop-lock', 'glide'] as const;
+export const crewActions = ['cycle', 'launch', 'hold', 'laser', 'seeker', 'drop-lock', 'glide', 'guns', 'cannon'] as const;
 export type CrewAction = typeof crewActions[number];
 
 export interface CrewReadout {

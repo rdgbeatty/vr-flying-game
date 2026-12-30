@@ -6,7 +6,7 @@ import type { SeatCapabilities, SeatSwitchOffer } from './seat-context.ts';
  * Everything else is on the crew screen ([ADR 29](../../docs/adr/29-control-panels.md)). LINE UP is a prompt on the map's
  * face, the crew screen and a key ([ADR 61](../../docs/adr/61-line-up-after-service.md)).
  */
-export const panelSwitches = ['assist', 'hold', 'drop', 'zoom', 'map-mode', 'map-range'] as const;
+export const panelSwitches = ['assist', 'hold', 'drop', 'map-mode', 'map-range'] as const;
 export type PanelSwitch = typeof panelSwitches[number];
 /** Every action a seat can take from a console switch, the crew screen, the desktop panel or a key. */
 export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gunner-help' | 'lobby' | 'switch-seat' | 'line-up';
@@ -14,8 +14,8 @@ export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gun
 export type ZoomKeyAction = 'zoom-in' | 'zoom-out';
 /** What the glide bomb's station says: a launch, and a try to launch before it is down and locked. */
 export type StationAction = 'glide' | 'bomb-stowed';
-/** `drop-lock` lets go of the Seeker's target. */
-export type CockpitAction = SwitchAction | ZoomKeyAction | StationAction | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'drop-lock' | 'map';
+/** `drop-lock` lets go of the Seeker's target, and `zoom` is the desktop's one key for the scope's zoom. */
+export type CockpitAction = SwitchAction | ZoomKeyAction | StationAction | 'zoom' | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'drop-lock' | 'map';
 
 /** The read-only seat state shared by input, the cockpit and the flight panel. */
 export interface SeatControls {
@@ -37,7 +37,6 @@ export function switchVisible({ capabilities: seat, seatSwitch }: SeatControls, 
     case 'map-mode':
     case 'map-range': return Boolean(seat.role);
     case 'switch-seat': return seatSwitch.available;
-    case 'zoom': return seat.scopeAvailable;
     case 'gunner-help': return seat.gunner && seat.poweredTurret;
     case 'drop': return seat.armedAircraft && !seat.payloadLocked && (!seat.crewPilot || seat.payloadPilot);
     case 'restart': return (seat.armedAircraft || seat.crewPilot || seat.gunner) && seat.host;

@@ -23,7 +23,7 @@
 | [10.14 follow-up · Pitch and stall recovery](flight-handling-investigation.md#implementation-brief) | Technical · Codex or Claude | 10.14 | 76, 77 | Implemented, headset check open. |
 | Headset scene counters | Technical · Claude | 10.13 | 74 | Done, protocol 32 |
 | [10.15 Islands as training](#1015-islands-as-training) | Interview and creative · Claude | 10.9.2 | [90](adr/90-islands-training.md) | Live 26 December, headset check open |
-| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live and approved in the headset, 27 December. 10.16.2 Seeker and 10.16.3 glide bomb station redesigned from the owner's notes and three rounds of drawings, live 29 December (protocol 44), headset checks open |
+| [10.16 Gunner stations](#1016-gunner-stations) | Interview and creative · Claude | 10.8 | 85 | Interviewed 23 December. 10.16.1 laser scope live and approved in the headset, 27 December. 10.16.2 Seeker and 10.16.3 glide bomb station redesigned from the owner's notes and three rounds of drawings, live 29 December (protocol 44). 10.16.4 Kestrel and Portside stations live 30 December (protocol 45). Headset checks open |
 | [10.17 Visual pass](#1017-visual-pass) | Creative · Claude | — | 87 | Live 26 December (protocol 40); headset check open |
 | [10.18 Checkpoints](#1018-checkpoints) | Interview · Claude | — | [96](adr/96-checkpoints.md) | Live 28 December in all nine Hollow Coast missions and their Veteran versions; headset check open |
 | [10.19 Close air support in rounds](#1019-close-air-support-in-rounds) | Interview · Claude | 10.18 | [97](adr/97-fort-rounds.md) | Live 29 December; headset check open |
@@ -1187,7 +1187,7 @@ if (knots > 155 || throttle < 1) {
 
 ### 10.16.4 The other stations
 
-The Kestrel and the Portside get the fittings that suit their cabins once the Bulwark's have been flown. The handheld designator and Seeker go then.
+**Live, 30 December,** headset check open. Protocol 45. The Kestrel's laser scope lies in the dash with the Seeker beside it. The Portside's gunner holds the window gun by its grips, hauls a handle to load the cannon, and hauls a screen out of a box for the laser. The handheld designator and Seeker are gone. [How it works](adr/85-gunner-stations.md#the-kestrels-dash)
 
 ## 10.17 Visual pass
 

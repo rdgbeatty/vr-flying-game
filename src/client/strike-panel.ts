@@ -94,7 +94,7 @@ export class StrikePanel {
     pilotPresent: boolean, seat: SeatCapabilities, direction: string, debrief: boolean, targetsLeft?: number) {
     const { poweredTurret } = seat;
     const takeControls = flight.autopilot === 'take-controls' && !debrief;
-    const place = missionSign(poweredTurret ? 'turret' : seat.windowGun ? 'window' : 'cabin', this.besideScope);
+    const place = missionSign(poweredTurret ? 'turret' : seat.windowGun ? 'window' : seat.designator || seat.seeker ? 'dash' : 'cabin', this.besideScope);
     const { mesh } = this.display;
     mesh.position.set(...place.position);
     mesh.rotation.y = place.turn;

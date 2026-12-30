@@ -1,5 +1,7 @@
 # ADR 63 — Gunner weapons as tools
 
+**Replaced in part.** The handheld tools and their clips are gone. Fittings of the aircraft carry the same weapons ([ADR 85](85-gunner-stations.md)).
+
 **Owner decision.** From the [10.8 interview](../phase-10-plan.md#108-gunner-weapons-as-tools) on 8 December 2026, after the playtest found the turret "a wonderful grab and use item" ([Phase 10 owner decisions 2, 12 and 13](../phase-10-plan.md#owner-decisions)):
 - **Roster: each tool has one job and its own grip.**
   - The **turret** (yoke or grip) handles aircraft, vehicles and soft targets at close range.

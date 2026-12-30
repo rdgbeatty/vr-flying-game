@@ -33,6 +33,12 @@ const engraved = (words: string, paper = brass, ink = dark): Draw => (pen, w, h)
   pen.strokeRect(h * 0.09, h * 0.09, w - h * 0.18, h * 0.82);
   write(pen, words, w / 2, h * 0.54, h * 0.62, ink, 700, w - h * 0.5);
 };
+/** A word on a plate that says whether it is on. */
+const state = (word: string, on: boolean): Draw => (pen, w, h) => {
+  pen.fillStyle = on ? '#7dff8a' : '#38403a';
+  pen.fillRect(0, 0, w, h);
+  write(pen, word, w / 2, h * 0.54, h * 0.80, on ? '#0d1a10' : '#8d978c', 700, w - h * 0.5);
+};
 /** The lit face of a FIRE button. */
 const face = (word: string): Draw => (pen, w, h) => {
   const glow = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.6);
@@ -97,6 +103,11 @@ const drawings: Record<Placard, Draw> = {
     pen.stroke();
     write(pen, 'SEEKER', w / 2, w * 0.51, w * 0.215, dark, 800);
   },
+  laser: engraved('LASER', '#d9694d', '#24100c'),
+  guns: state('GUNS', true),
+  'guns-off': state('GUNS', false),
+  cannon: state('CANNON', true),
+  'cannon-off': state('CANNON', false),
   'bombs-eye': engraved("BOMB'S EYE", '#ffc873'),
   'glide-bomb': engraved('GLIDE BOMB'),
   'glide-bomb-name'(pen, w, h) { write(pen, 'GLIDE BOMB', w / 2, h * 0.55, h * 0.84, '#f7e9ca', 700, w * 0.98); },

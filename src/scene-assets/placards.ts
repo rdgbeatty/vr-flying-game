@@ -10,6 +10,7 @@ const sizes = {
   hazard: [380, 300], fire: [320, 200], away: [320, 200], 'drop-lock': [440, 84], seeker: [208, 72], 'seeker-cap': [264, 264],
   'bombs-eye': [480, 108], 'glide-bomb': [420, 90], 'glide-bomb-name': [480, 90], badge: [360, 360], seat: [480, 90], maker: [424, 216],
   height: [280, 280], heading: [280, 280], 'heading-mark': [280, 280], horizon: [280, 280], bombs: [318, 404], fuses: [318, 404],
+  laser: [276, 90], guns: [294, 75], 'guns-off': [294, 75], cannon: [336, 75], 'cannon-off': [336, 75],
 } as const;
 export type Placard = keyof typeof sizes;
 interface Place { readonly x: number; readonly y: number; readonly width: number; readonly height: number }

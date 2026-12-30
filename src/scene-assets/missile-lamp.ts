@@ -23,6 +23,19 @@ export function bombLamp(length: number) {
   return silhouette(length / 2, upper);
 }
 
+/** One of the cannon's shells standing up: a case with a rounded nose. */
+export function shellLamp(height: number) {
+  const half = height * 0.175, shoulder = height * 0.04, tip = height / 2;
+  const shape = new Shape();
+  shape.moveTo(-half, -tip);
+  shape.lineTo(half, -tip);
+  shape.lineTo(half, shoulder);
+  shape.quadraticCurveTo(half * 0.88, tip * 0.76, 0, tip);
+  shape.quadraticCurveTo(-half * 0.88, tip * 0.76, -half, shoulder);
+  shape.closePath();
+  return new ShapeGeometry(shape, 6);
+}
+
 /** A shape with its nose at (`nose`, 0) and the same outline above and below. */
 function silhouette(nose: number, upper: readonly (readonly [number, number])[]) {
   const shape = new Shape();

@@ -54,15 +54,15 @@ type Glide = {
   pose: GlidePose; ray: { from: Vec3; heading: Vec3 }; damage: number; expires: number; steersUntil: number; steering: AimCommand; stats?: RunShot;
 };
 const glideSteeringTicks = 8;
-/** A held designator's beam in the world, and where it strikes within the designator's range. */
+/** A designator's beam in the world, and where it strikes within the designator's range. */
 type Designator = { from: Vec3; direction: Vec3; spot: Vec3; distance: number; struck: boolean };
 /**
- * A held Seeker's ray in the world and the target it is held on, from `since`. It locks once held there for
- * `seekerFlight.lockTicks`. `far` says the only targets it points at are too far to lock. An eye that `holds` its lock last
- * saw the target at `seen`, and passes over the one the gunner `dropped` until `passUntil`.
+ * A Seeker's ray in the world and the target it is held on, from `since`. It locks once held there for
+ * `seekerFlight.lockTicks`. `far` says the only targets it points at are too far to lock. It last saw a locked target at
+ * `seen`, and passes over the one the gunner `dropped` until `passUntil`.
  */
 type Seeker = { from: Vec3; heading: Vec3; target?: Target; far: boolean; since: number; locked: boolean;
-  holds: boolean; seen: number; dropped?: Target; passUntil: number };
+  seen: number; dropped?: Target; passUntil: number };
 /** A missile in flight. A Seeker flies to `target` while it lives. */
 type Missile = MissileFlight & { damage: number; expires: number; target?: Target; stats?: RunShot };
 
@@ -387,6 +387,11 @@ export class StrikeRange {
     crew.weapon = order[next];
   }
 
+  /** Loads the cannon, or changes back to the guns, at a station that has both. */
+  load(crew: CrewReadout, mounts: CrewMounts, weapon: 'turret' | 'burst') {
+    if (mounts[weapon]) crew.weapon = weapon;
+  }
+
   /** Cancels the gunner's guided missiles in flight, as an aircraft reset or a gunner leaving does. Rockets fly on. */
   cancelCrewShots(aircraftId: string) {
     for (const [id, missile] of this.missiles) {
@@ -397,7 +402,7 @@ export class StrikeRange {
   cancelGlide(aircraftId: string) { this.glides.delete(aircraftId); }
 
   /**
-   * The gunner's held designator, cast from the aircraft pose they saw, or `undefined` when nobody holds it. The
+   * The gunner's designator, cast from the aircraft pose they saw, or `undefined` while it is put away. The
    * beam stops at the first terrain, solid or live target within the designator's range ([ADR 63](../../docs/adr/63-gunner-tools.md)).
    */
   designate(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined) {
@@ -423,14 +428,14 @@ export class StrikeRange {
     for (let axis = 0; axis < 3; axis++) spot[axis] = from[axis] + direction[axis] * distance;
   }
 
-  /** The held designator's dot, where its beam strikes within range. */
+  /** The designator's dot, where its beam strikes within range. */
   designatorSpot(aircraftId: string): Vec3 | undefined {
     const laser = this.designators.get(aircraftId);
     return laser?.struck ? laser.spot : undefined;
   }
 
   /**
-   * Launches a laser missile at the held designator's dot, if the dot is within the missile's reach and no other
+   * Launches a laser missile at the designator's dot, if the dot is within the missile's reach and no other
    * of this aircraft's missiles is in flight. It leaves along the launcher bearing and turns for the dot.
    */
   fireLaser(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number,
@@ -459,23 +464,22 @@ export class StrikeRange {
   }
 
   /**
-   * The gunner's held Seeker, cast from the aircraft pose they saw, or `undefined` when nobody holds it. It holds on
-   * the target `lockTarget` finds along its ray, and locks once held there for `seekerFlight.lockTicks`. Moving to another
-   * target starts again ([ADR 63](../../docs/adr/63-gunner-tools.md)). One that `holds` stays on a locked target wherever
-   * the ray goes ([ADR 85](../../docs/adr/85-gunner-stations.md)).
+   * The gunner's Seeker, cast from the aircraft pose they saw, or `undefined` while its eye is shut. It holds on the target
+   * `lockTarget` finds along its ray, and locks once held there for `seekerFlight.lockTicks`. Moving to another target starts
+   * again. Its eye stays on a locked target wherever the ray goes ([ADR 85](../../docs/adr/85-gunner-stations.md)).
    */
-  seek(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined, tick: number, holds = false) {
+  seek(aircraftId: string, pose: ShotPose, station: Station, ray: LaserRay | undefined, tick: number) {
     if (!ray || this.finished) {
       this.seekers.delete(aircraftId);
       return;
     }
     let seeker = this.seekers.get(aircraftId);
     if (!seeker) {
-      seeker = { from: [0, 0, 0], heading: [0, 0, 0], far: false, since: tick, locked: false, holds, seen: tick, passUntil: 0 };
+      seeker = { from: [0, 0, 0], heading: [0, 0, 0], far: false, since: tick, locked: false, seen: tick, passUntil: 0 };
       this.seekers.set(aircraftId, seeker);
     }
     laserWorld(pose.position, pose.orientation, station, ray, seeker.from, seeker.heading);
-    if (seeker.holds && seeker.locked && this.keepsLock(seeker, pose, tick)) return;
+    if (seeker.locked && this.keepsLock(seeker, pose, tick)) return;
     if (tick >= seeker.passUntil) seeker.dropped = undefined;
     const target = this.lockTarget(seeker);
     if (target !== seeker.target) {
@@ -514,7 +518,7 @@ export class StrikeRange {
     return tick - seeker.seen < seekerFlight.lockTicks;
   }
 
-  /** The target the held Seeker is on, and whether it has locked, or that what it points at is too far. */
+  /** The target the Seeker is on, and whether it has locked, or that what it points at is too far. */
   seekerLock(aircraftId: string): { target?: string; locked: boolean; far?: true } | undefined {
     const seeker = this.seekers.get(aircraftId);
     if (!seeker) return undefined;
@@ -523,9 +527,8 @@ export class StrikeRange {
   }
 
   /**
-   * Launches a Seeker at its locked target. It leaves from under the fuselage along the tube's ray and flies to the
-   * target on its own, so the gunner can put the tube down or lock the next one. From an eye it leaves toward the target,
-   * and the eye lets the target go.
+   * Launches a Seeker at its locked target. It leaves from under the fuselage toward the target and flies there on its own,
+   * and the eye lets the target go, so the gunner can lock the next one.
    */
   fireSeeker(aircraftId: string, pose: ShotPose, mounts: CrewMounts, crew: CrewReadout, tick: number) {
     const config = mounts.seeker;
@@ -534,11 +537,8 @@ export class StrikeRange {
     if (!config || this.finished || !target?.health || target.active === false || crew.ammo.seeker === 0 ||
       crew.readyAt.seeker > tick) return false;
     const position = mountPosition(pose, seekerFlight.launch);
-    const heading: Vec3 = [...seeker!.heading];
-    if (seeker!.holds) {
-      const to = this.aimPoint(target), distance = Math.hypot(to[0] - position[0], to[1] - position[1], to[2] - position[2]);
-      for (let axis = 0; axis < 3; axis++) heading[axis] = (to[axis] - position[axis]) / distance;
-    }
+    const to = this.aimPoint(target), distance = Math.hypot(to[0] - position[0], to[1] - position[1], to[2] - position[2]);
+    const heading = position.map((from, axis) => (to[axis] - from) / distance) as Vec3;
     const id = this.event(tick, 'drop', aircraftId, [...position], undefined, 'observer');
     this.missiles.set(id, {
       id, kind: 'seeker', aircraftId, position, heading, damage: config.damage, target,
@@ -546,7 +546,7 @@ export class StrikeRange {
     });
     crew.ammo.seeker--;
     crew.readyAt.seeker = tick + config.cooldown;
-    if (seeker!.holds) this.dropLock(aircraftId, tick);
+    this.dropLock(aircraftId, tick);
     return true;
   }
 

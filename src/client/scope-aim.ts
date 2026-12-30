@@ -2,14 +2,13 @@ import { Quaternion, Vector3 } from '@iwsdk/core';
 import { clamp, radians } from '../shared/flight-math.ts';
 
 // Where the laser scope looks ([ADR 85](../../docs/adr/85-gunner-stations.md)). The beam holds a point in the world while
-// the aircraft turns and moves, and the gunner steers it from there. It leaves a lens under the nose, so it reaches
-// about a hemisphere: at the rim it waits, rather than point through the aircraft, and takes the point up again when
+// the aircraft turns and moves, and the gunner steers it from there. It leaves a lens on the outside of the aircraft, so it
+// reaches about a hemisphere: at the rim it waits, rather than point through the aircraft, and takes the point up again when
 // the pilot brings it back.
 
-/** The beam reaches this far above the airframe's level. */
+/** The beam of a lens under the nose reaches this far above the airframe's level. */
 export const scopeRim = radians(5);
-const rimHeight = Math.sin(scopeRim);
-const rimLevel = Math.cos(scopeRim);
+const below = [0, -1, 0] as const;
 /** How fast the picture turns to put the horizon level, in radians a second: slow enough to follow as a spot passes below. */
 const levelRate = 2.5;
 const vertical = new Vector3(0, 1, 0);
@@ -34,6 +33,15 @@ export class ScopeAim {
   private readonly across = new Vector3();
   private readonly level = new Vector3();
   private readonly airframe = new Quaternion();
+  /** The middle of its reach in the airframe, and the least a beam within reach points along that. */
+  private readonly middle: Vector3;
+  private readonly least: number;
+
+  /** It reaches `beyond` radians past square to `middle`, which is straight down for a lens under the nose. */
+  constructor(middle: readonly [number, number, number] = below, beyond = scopeRim) {
+    this.middle = new Vector3(...middle);
+    this.least = -Math.sin(beyond);
+  }
 
   /** Starts along `direction`, a world direction. */
   begin(direction: Vector3) {
@@ -57,7 +65,7 @@ export class ScopeAim {
       up.addScaledVector(direction, -up.dot(direction)).normalize();
     }
     right.crossVectors(direction, up);
-    this.level.copy(vertical).applyQuaternion(aircraft);
+    this.level.copy(this.middle).negate().applyQuaternion(aircraft);
     this.rimAngle = Math.atan2(this.level.dot(up), this.level.dot(right));
   }
 
@@ -71,15 +79,16 @@ export class ScopeAim {
     this.holding = struck;
   }
 
-  /** Stops the beam at the rim, on the same bearing from the airframe. */
+  /** Stops the beam at the rim, on the same bearing from the middle of its reach. */
   private keepInReach(aircraft: Quaternion) {
-    const { direction } = this;
+    const { direction, middle, least } = this;
     direction.applyQuaternion(this.airframe);
-    const beyond = direction.y > rimHeight;
+    const along = direction.dot(middle), beyond = along < least;
     if (beyond) {
-      const level = Math.hypot(direction.x, direction.z);
-      if (level > 1e-6) direction.set(direction.x / level * rimLevel, rimHeight, direction.z / level * rimLevel);
-      else direction.set(0, rimHeight, -rimLevel);
+      direction.addScaledVector(middle, -along);
+      // Straight away from the middle has no bearing, so it goes ahead.
+      if (direction.lengthSq() < 1e-12) direction.set(0, 0, -1);
+      direction.normalize().multiplyScalar(Math.sqrt(1 - least * least)).addScaledVector(middle, least);
     }
     direction.applyQuaternion(aircraft).normalize();
     return beyond;

@@ -1,10 +1,12 @@
 import type { Vector3 } from '@iwsdk/core';
 import { clamp } from '../shared/flight-math.ts';
+import type { AimCommand } from '../shared/protocol.ts';
 import type { Visor } from './visor.ts';
 
-// Hauling a gunner's fitting out and putting it away ([ADR 85](../../docs/adr/85-gunner-stations.md)): the laser scope down
-// from the roof, the Seeker's eye up from the yoke, and the bomb's station down its track. A fitting has weight: it lags the
-// hand that hauls it, and goes the rest of the way by itself once the haul is nearly done or the hand lets go past halfway.
+// Hauling a gunner's fitting out and putting it away ([ADR 85](../../docs/adr/85-gunner-stations.md)): the laser scope out of
+// the roof or the dash, the Seeker's eye off its button, the bomb's station down its track, and the cannon's handle back. A
+// fitting has weight: it lags the hand that hauls it, and goes the rest of the way by itself once the haul is nearly done or
+// the hand lets go past halfway.
 
 /** How close to the end of its travel the fitting takes over from the hand. */
 const catchAt = 0.93;
@@ -114,11 +116,20 @@ export interface GlideControls extends Fitting {
   readonly heading: number;
 }
 
+/** What the Portside gunner's hands work on the window gun. Its yellow handle, hauled back, loads the cannon. */
+export interface GunControls extends Fitting {
+  readonly grips: { readonly left: Vector3; readonly right: Vector3 };
+  /** The aim a hand at `hand` holds the gun at by one of its grips, in radians. Only its changes count. */
+  bearing(side: 'left' | 'right', hand: Vector3, out: AimCommand): void;
+}
+
 /** What the gunner's hands work on the laser scope. */
 export interface ScopeControls extends Fitting {
   readonly grips: { readonly left: Vector3; readonly right: Vector3 };
   /** The keys on its shoulders. */
   readonly zoomKeys: { readonly 'zoom-in': Vector3; readonly 'zoom-out': Vector3 };
+  /** How far its picture is turned from the seat's front, in radians to the left, so a push to the right is to its right. */
+  readonly heading: number;
   /** How far the grips are pushed, -1 to 1: positive is right and up in the picture. */
   readonly steer: { yaw: number; pitch: number };
   /** Where the hands hold the grips, for the glass to show: right and up from the middle, 1 at full push. */

@@ -54,7 +54,7 @@ export class FlightPanel {
     }, { platform: 'desktop' });
     element('gunner-lesson-next').onclick = () => actions.advanceLesson();
     element('gunner-lesson-skip').onclick = () => actions.dismissLesson();
-    for (const action of ['drop', 'hold', 'zoom'] as const) element(action).onclick = () => actions.action(action);
+    for (const action of ['drop', 'hold'] as const) element(action).onclick = () => actions.action(action);
     element('map-mode').onclick = () => actions.action('map-mode');
     element('map-range').onclick = () => actions.action('map-range');
     element('map-close').onclick = () => actions.action('map');
@@ -164,7 +164,7 @@ export class FlightPanel {
     if (!station || !definition) return;
     element('station').textContent = stationTitle(definition, station, capabilities);
     element('strike-panel').hidden = !showsStrikePanel(capabilities);
-    for (const action of ['drop', 'hold', 'zoom'] as const) {
+    for (const action of ['drop', 'hold'] as const) {
       element(action).hidden = action === 'drop' ? !dropAvailable(controls) : !switchVisible(controls, action);
     }
     element('drop').textContent = dropLabel(capabilities);
@@ -207,8 +207,6 @@ export class FlightPanel {
     const text = waypointText(label, distanceLabel(distance), turn * 180 / Math.PI);
     if (text !== this.waypoint) line.textContent = this.waypoint = text;
   }
-
-  setZoom(zoom: number) { element('zoom').textContent = `Scope ${zoom}×`; }
 
   cursor(visible: boolean, pointer: CockpitInput['pointer']) {
     const cursor = element('aim-cursor');

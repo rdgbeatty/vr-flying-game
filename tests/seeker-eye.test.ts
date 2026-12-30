@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Color, type InstancedMesh, type Mesh, type Object3D, Quaternion, Vector3, type World } from '@iwsdk/core';
 import { flyingRoom, seekerRay } from './rooms.ts';
-import { bombStationSide, laserScopePlace, noseGrip, toolClip } from '../src/client/cockpit-layout.ts';
-import { lampReady, lampWaiting } from '../src/client/hand-tool.ts';
+import { bombStationSide, laserScopePlace, noseGrip } from '../src/client/cockpit-layout.ts';
+import { lampReady, lampWaiting } from '../src/client/fitting-parts.ts';
+import { trims } from '../src/look/trims.ts';
 import { flownForGunner, pilotPresent } from '../src/client/seat-context.ts';
 import { LockProgress, seekerState } from '../src/client/seeker-lock.ts';
 import { eyeGlass, eyeLamps } from '../src/scene-assets/seeker-eye.scene-asset.ts';
@@ -29,6 +30,8 @@ const context = new Proxy({} as Record<string | symbol, unknown>, {
 Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } });
 const { SeekerEye } = await import('../src/client/seeker-eye.ts');
 const { seekerEye } = await import('../src/scene-assets/seeker-eye.scene-asset.ts');
+const { RoofScope } = await import('../src/client/laser-scope.ts');
+const { laserScope } = await import('../src/scene-assets/laser-scope.scene-asset.ts');
 const { Group } = await import('@iwsdk/core');
 
 const yokeAt = noseGrip('left', 0, new Vector3()).setX(0).add(new Vector3(0, -yokeGripHeight, 0));
@@ -39,7 +42,7 @@ function fitted(travel = 0) {
   const cockpit = new Group(), yoke = new Group();
   yoke.position.copy(yokeAt);
   cockpit.add(yoke);
-  const eye = new SeekerEye(undefined as unknown as World, seekerEye.clone());
+  const eye = new SeekerEye(undefined as unknown as World, seekerEye.clone(), trims.bulwark);
   const move = (count = 1) => {
     const changes: string[] = [];
     for (let i = 0; i < count; i++) {
@@ -56,6 +59,13 @@ function fitted(travel = 0) {
   };
   return { eye, move, open, cockpit, yoke };
 }
+/** The laser scope's handle overhead, or hauled down. */
+function roofHandle(travel: number) {
+  const scope = new RoofScope(undefined as unknown as World, laserScope.clone()), cockpit = new Group();
+  scope.haul.travel = scope.haul['goal'] = travel;
+  scope.move(frame, cockpit, cockpit, laserScopePlace('bulwark', 'observer', false)!, undefined, ahead);
+  return scope.handle;
+}
 /** Where the handle is as the eye turns, which is how a hand carries it. */
 const onArc = (travel: number) => fitted(travel).eye.handle.clone();
 
@@ -69,15 +79,12 @@ test('the handle, FIRE and DROP LOCK sit between the gloves and clear of every o
         const grip = noseGrip(side, 0, new Vector3());
         assert.ok(point.distanceTo(grip) > 0.13, `${name} is ${point.distanceTo(grip).toFixed(3)} m from the ${side} grip`);
       }
-      const { x, folded, z, down } = laserScopePlace('bulwark', 'observer', false)!;
-      for (const y of [folded, down - 0.32]) assert.ok(point.distanceTo(new Vector3(x, y, z)) > 0.25, 'the scope\'s handle');
+      for (const travel of [0, 1]) assert.ok(point.distanceTo(roofHandle(travel)) > 0.25, 'the scope\'s handle');
     }
   }
   assert.ok(eye.handle.distanceTo(eye.fire) > 0.10 && eye.fire.distanceTo(eye.drop) > 0.05,
     `${eye.handle.distanceTo(eye.fire).toFixed(3)} m from the handle to FIRE, ${eye.fire.distanceTo(eye.drop).toFixed(3)} m to DROP LOCK`);
   assert.equal(bombStationSide('helicopter', 'observer', false), undefined);
-  assert.equal(toolClip('seeker', 'bulwark', 'observer', false, new Vector3()), undefined, 'the handheld one is gone');
-  assert.ok(toolClip('seeker', 'helicopter', 'observer', false, new Vector3()), 'the Kestrel keeps its own');
 });
 
 test('nothing of it touches the gloves on the grips, shut, open or on the way', () => {

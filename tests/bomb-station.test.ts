@@ -5,7 +5,7 @@ import { training } from './rooms.ts';
 import { laserScopePlace, noseGrip, bombStationSide, stationHeading } from '../src/client/cockpit-layout.ts';
 import type { StationHands } from '../src/client/bomb-station.ts';
 import type { BombRange } from '../src/client/aim-glass.ts';
-import { lampOff, lampReady, lampWaiting } from '../src/client/hand-tool.ts';
+import { lampOff, lampReady, lampWaiting } from '../src/client/fitting-parts.ts';
 import { glideState } from '../src/client/scope-launch.ts';
 import { flownForGunner, pilotPresent } from '../src/client/seat-context.ts';
 import { stickPush, stickSteering, stickTilt } from '../src/client/stick-tilt.ts';
@@ -104,7 +104,7 @@ test('the station stands inside the nose, a quarter turn from the front and clea
     const screen = cockpit.getObjectByName('Station screen')!, at = screen.getWorldPosition(new Vector3());
     assert.ok(new Vector3(0, 0, 1).transformDirection(screen.matrixWorld).angleTo(at.negate()) < 0.02, 'the picture faces the eye');
     const scope = laserScopePlace('bulwark', 'observer', mirror)!;
-    assert.ok(Math.sign(scope.x) !== Math.sign(station.grip.x), 'the scope hangs on the other side');
+    assert.ok(scope.side === Math.sign(station.grip.x), 'the scope hangs on the other side');
     move();
   }
 });
@@ -128,9 +128,9 @@ test('Stick on left is the mirror image, with its words still readable', () => {
 test('any of the yellow handles hauls the headpiece and the sill together, and pushes both away again', () => {
   for (const mirror of [false, true]) for (const part of [0, 1, 2]) {
     const { station, move } = fitted(mirror);
+    // The way that handle goes, measured on a station that moves by itself.
+    const guide = fitted(mirror);
     const path = (from: number, to: number, share: number) => {
-      // The way that handle goes, measured on a station that moves by itself.
-      const guide = fitted(mirror);
       guide.station.haul.travel = from + (to - from) * share;
       guide.station.haul['goal'] = guide.station.haul.travel;
       guide.move();

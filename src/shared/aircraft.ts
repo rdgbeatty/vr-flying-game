@@ -90,11 +90,6 @@ interface Airframe {
   bankLimit: number;
   weaponMounts?: PilotMounts;
   crewMounts?: CrewMounts;
-  /**
-   * The gunner's Seeker is an eye built into the station, which turns by itself: a lock holds until the gunner drops it
-   * ([ADR 85](../../docs/adr/85-gunner-stations.md)). A handheld one loses its target when it is pointed away.
-   */
-  seekerEye?: true;
   /** Laser missile launcher in aircraft-local metres, with bearing left of the nose in radians. */
   laserLaunch?: { position: Vec3; heading?: number };
   aimMount?: AimMount;
@@ -104,8 +99,6 @@ interface Airframe {
     turret: 'crewTurret' | 'poweredNose' | 'bellyTurret' | 'portGun';
     /** The direction the gunner faces, for pilot hints. */
     faces: 'forward' | 'port' | 'rear';
-    /** A zoomable sensor scope at the gunner station. */
-    scope?: boolean;
   };
 }
 
@@ -177,7 +170,7 @@ export const aircraftDefinitions = {
       { ...pilot, eye: [0, 1.20, -1.55] },
       { ...observer, eye: [0, 0.30, -2.90] },
     ], crewMounts: crewMounts({ turret: 'nose-turret', glide: 'glide-bomb', laser: 'laser-missile', seeker: 'seeker' }),
-    seekerEye: true, laserLaunch: { position: [0, -1.05, -1.2] },
+    laserLaunch: { position: [0, -1.05, -1.2] },
     // The nose ball fills the nose, so the pilot's gun sits in the lip of the hull below it.
     weaponMounts: pilotGuns([0, -0.88, -3.86]),
     // The Trainer's wing with a heavier, slower roll. Longer legs keep the propellers and the lip's gun off the runway.
@@ -197,7 +190,7 @@ export const aircraftDefinitions = {
     // with the twin gun on a pintle at the sill just below eye level. The cabin between them is open.
     stations: [{ ...pilot, eye: [0, 1.0, -3.6] },
       { ...observer, eye: [-0.72, 0.55, 2.65], heading: Math.PI / 2, desktopView: { yaw: 1.15, pitch: 0.75 } }],
-    gunner: { station: 'port-window', turret: 'portGun', faces: 'port', scope: true },
+    gunner: { station: 'port-window', turret: 'portGun', faces: 'port' },
     // The window gun model is built from these numbers, so its barrel tips are where the server fires from.
     aimMount: {
       position: [-1.38, 0.31, 2.65], heading: Math.PI / 2, yawLimit: 1.10, pitchLimit: 0.6,

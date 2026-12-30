@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { trims } from '../src/look/trims.ts';
 import { test } from 'node:test';
 import { Group, Vector3, type BufferAttribute } from '@iwsdk/core';
 
@@ -118,23 +119,23 @@ test('the laser scope\'s glass redraws only when its words change, and never sen
   const readout = new ScopeReadout(), { mesh } = readout, letters = mesh.material.map!, uv = mesh.geometry.attributes.uv as BufferAttribute;
   const painted = letters.version, tiles = () => mesh.geometry.drawRange.count / 6;
   const outlined = (text: string) => 2 * text.replaceAll(' ', '').length;
-  readout.show('ready', false, 312, false);
+  readout.show('ready', false, 312, false, 1);
   assert.equal(tiles(), outlined('310 m'), 'a launch that will go needs no words: the trigger is lit');
   const sent = uv.version;
-  readout.show('ready', false, 308, false);
+  readout.show('ready', false, 308, false, 1);
   assert.equal(uv.version, sent, 'within the same 10 m');
-  readout.show('far', true, 900, false);
+  readout.show('far', true, 900, false, 1);
   assert.equal(tiles(), outlined('LIMIT' + '900 m'), 'at the rim it says LIMIT');
-  readout.show('far', true, 900, true);
+  readout.show('far', true, 900, true, 1);
   assert.equal(tiles(), outlined('TOO FAR' + '900 m'), 'until a pull of the trigger asks why');
   for (const state of ['guiding', 'no-pilot', 'empty', 'cooling', 'sky', 'far'] as const) {
-    for (let distance = 0; distance < 2000; distance += 90) readout.show(state, false, distance, false);
+    for (let distance = 0; distance < 2000; distance += 90) readout.show(state, false, distance, false, 1);
   }
   assert.equal(letters.version, painted, 'every letter was painted before the flight');
 });
 
 test('the Seeker redraws its words only when they change, and never sends a picture', () => {
-  const eye = new SeekerEye(undefined as never, seekerEye.clone()), yoke = new Group(), cockpit = new Group().add(yoke);
+  const eye = new SeekerEye(undefined as never, seekerEye.clone(), trims.bulwark), yoke = new Group(), cockpit = new Group().add(yoke);
   const { mesh } = eye['sign'], letters = mesh.material.map!, uv = mesh.geometry.attributes.uv as BufferAttribute;
   const facts = { pilot: true, rounds: 3, cooling: false }, frame = 1 / 72, guns = new Vector3(0, 0, -1);
   const lock = { ray: [0, 0, 0, 0, 0, -1000] as [number, number, number, number, number, number], target: 'west-1' };

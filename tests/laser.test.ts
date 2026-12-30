@@ -71,7 +71,7 @@ test('aim messages carry a valid designator beam and refuse a malformed one', ()
   assert.equal(message('beam'), null);
 });
 
-test('the designator is a handheld tool that A/X never cycles to', () => {
+test('the laser is never the selected weapon, so A or X never reaches it', () => {
   assert.equal(aircraftDefinitions.bomber.crewMounts.laser, undefined);
   for (const [definition, order] of [
     [bulwark, ['turret', 'glide']],

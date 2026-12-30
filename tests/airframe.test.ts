@@ -6,15 +6,13 @@ import type { Vec3 } from '../src/shared/flight-math.ts';
 import { bluePlane, swiftPlane, bulwarkPlane } from '../src/scene-assets/aircraft.scene-asset.ts';
 import { bomber } from '../src/scene-assets/bomber.scene-asset.ts';
 import { crewTurret } from '../src/scene-assets/crew-turret.scene-asset.ts';
-import { designator, designatorLens } from '../src/scene-assets/designator.scene-asset.ts';
 import { fortress, portGun } from '../src/scene-assets/fortress.scene-asset.ts';
 import { helicopter } from '../src/scene-assets/helicopter.scene-asset.ts';
 import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior } from '../src/scene-assets/powered-nose.scene-asset.ts';
 import {
   assemblePanel, controlPanel, crewScreenHeight, crewScreenSize, mapLineUpButton, mapScreenSize, type ConsoleSwitch,
 } from '../src/scene-assets/control-panel.scene-asset.ts';
-import { controlLocations, missionSign, missionSignWidth, panelSpec, scopePlacement, toolClip } from '../src/client/cockpit-layout.ts';
-import { HandTool } from '../src/client/hand-tool.ts';
+import { controlLocations, missionSign, missionSignWidth, panelSpec } from '../src/client/cockpit-layout.ts';
 import { poseTurretGimbal } from '../src/client/turret-pose.ts';
 import { gearSpeed } from '../src/client/landing-gear.ts';
 import { trimFor } from '../src/shared/fixed-wing.ts';
@@ -216,38 +214,6 @@ test('the Portside gun clears the airframe, and fires level or down past the win
   assert.deepEqual(failures.slice(0, 8), []);
 });
 
-test('the Kestrel and Portside designators stow inside the cabin and clear of the controls', () => {
-  for (const archetype of ['helicopter', 'fortress'] as const) {
-    const station = aircraftDefinitions[archetype].stations[1];
-    const enclosure = visibleMeshes(shellOf(archetype));
-    for (const mirror of [false, true]) {
-      const clip = toolClip('laser', archetype, station.role, mirror, new Vector3());
-      const label = `${archetype}${mirror ? ' with Stick on left' : ''}`;
-      assert.ok(clip, `${label} needs a clip`);
-      assert.ok(mirror ? clip.x > 0 : clip.x < 0, `${label} clip goes on the free hand's side`);
-
-      const cockpit = new Group();
-      const model = designator.clone();
-      const tool = new HandTool(model, 'Crewmate designator', ['Designator lamp 1', 'Designator lamp 2'], designatorLens);
-      tool.stow(cockpit, clip);
-      const { min, max } = new Box3().setFromObject(model, true);
-      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
-        const point = seatPoint(station.eye, station.heading, [x, y, z]);
-        assert.ok(enclosure.some((mesh) => insideMesh(mesh, point)), `${label} stowed designator leaves the cabin`);
-      }
-
-      const stickSide = mirror ? -1 : 1;
-      const aim = controlLocations.aim.clone();
-      aim.x *= stickSide;
-      assert.ok(clip.distanceTo(aim) > 0.27, `${label} clip and aim-grip grab areas overlap`);
-      const neighbor = archetype === 'fortress' ? new Vector3(...scopePlacement.position) :
-        toolClip('seeker', archetype, station.role, false, new Vector3())!;
-      neighbor.x *= stickSide;
-      assert.ok(clip.distanceTo(neighbor) > 0.2, `${label} clip is too close to the scope or Seeker`);
-    }
-  }
-});
-
 test('each laser missile launcher fires clear of the airframe', () => {
   for (const archetype of archetypes) {
     const definition: AircraftDefinition = aircraftDefinitions[archetype];
@@ -345,7 +311,7 @@ test('crew in shared cabins can see each other', () => {
 /** The consoles one seat gets, with every switch it can show, in the seat's frame. */
 function seatPanel(archetype: Archetype, role: 'pilot' | 'observer', mirror: boolean) {
   const definition: AircraftDefinition = aircraftDefinitions[archetype];
-  const switches: ConsoleSwitch[] = [...(role === 'pilot' ? ['assist', 'hold', 'drop'] as const : definition.gunner?.scope ? ['zoom'] as const : []),
+  const switches: ConsoleSwitch[] = [...(role === 'pilot' ? ['assist', 'hold', 'drop'] as const : []),
     'map-mode', 'map-range'];
   const panel = assemblePanel(controlPanel, panelSpec(archetype, role, switches, mirror));
   panel.root.updateMatrixWorld(true);

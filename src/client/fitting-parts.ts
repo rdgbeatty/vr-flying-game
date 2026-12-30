@@ -4,10 +4,12 @@ import { fireRise } from '../scene-assets/fittings.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import { showTrigger } from './fire-trigger.ts';
 import { handMaterial, type HandState } from './hand-state.ts';
-import { lampOff, lampReady, lampWaiting } from './hand-tool.ts';
 
-// The working parts that the gunner's Seeker, the bomb station and the bomb's own cockpit share
+// The working parts that the gunner's fittings and the bomb's own cockpit share
 // ([ADR 85](../../docs/adr/85-gunner-stations.md)).
+
+/** The colours of a round's lamp: gone, ready, and one that flies or cannot go yet. */
+export const lampOff = 0x2b2e27, lampReady = 0x7dff8a, lampWaiting = 0xffb35c;
 
 /** Where a part's origin is in the frame of `seat`. */
 export function seatPoint(seat: Object3D, part: Object3D, out: Vector3) {

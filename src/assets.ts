@@ -14,10 +14,11 @@ import { bluePlane, orangePlane, swiftPlane, bulwarkPlane } from './scene-assets
 import { ballTurretInterior, bellyTurret, poweredNose, poweredNoseInterior, poweredYoke } from './scene-assets/powered-nose.scene-asset.ts';
 import { gunnerStations } from './scene-assets/gunner-stations.scene-asset.ts';
 import { crewFigure } from './scene-assets/crew-figure.scene-asset.ts';
-import { designator } from './scene-assets/designator.scene-asset.ts';
+import { dashScope } from './scene-assets/dash-scope.scene-asset.ts';
+import { gunshipEye } from './scene-assets/gunship-eye.scene-asset.ts';
 import { laserScope } from './scene-assets/laser-scope.scene-asset.ts';
-import { seeker } from './scene-assets/seeker.scene-asset.ts';
 import { seekerEye } from './scene-assets/seeker-eye.scene-asset.ts';
+import { windowGun } from './scene-assets/window-gun.scene-asset.ts';
 import { bombCockpit } from './scene-assets/bomb-cockpit.scene-asset.ts';
 import { bombStation } from './scene-assets/bomb-station.scene-asset.ts';
 import { armoredTruck, enemyTruck, gunTruck, hardenedBunker, heavyFlak, mobileFlak } from './scene-assets/veteran-targets.scene-asset.ts';
@@ -28,6 +29,6 @@ export default defineAssets({
   island, outerIsland, hollowCoast, bluePlane, orangePlane, swiftPlane, helicopter, cockpitShell, rangeTarget, crewTurret,
   fortress, convoyTruck, portGun, bomber, defenseDrone, gunnerStations, controlPanel,
   bulwarkPlane, poweredNose, poweredNoseInterior, poweredYoke, ballTurretInterior, bellyTurret, armoredTarget, bunkerTarget,
-  crewFigure, designator, laserScope, seeker, seekerEye, bombStation, bombCockpit, parkedAircraft, enemyBomber,
+  crewFigure, laserScope, dashScope, gunshipEye, windowGun, seekerEye, bombStation, bombCockpit, parkedAircraft, enemyBomber,
   heavyFlak, mobileFlak, armoredTruck, hardenedBunker, enemyTruck, gunTruck,
 });

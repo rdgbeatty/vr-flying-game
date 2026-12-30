@@ -2,25 +2,26 @@ import {
   CircleGeometry, Color, type InstancedMesh, Matrix4, Mesh, type MeshBasicMaterial, type Object3D, PerspectiveCamera, Quaternion, ShaderMaterial,
   Vector2, Vector3, type World,
 } from '@iwsdk/core';
-import { trims } from '../look/trims.ts';
+import type { Trim } from '../look/trims.ts';
 import { blockTilt, eyeGlass, eyeLamps, eyeTurn } from '../scene-assets/seeker-eye.scene-asset.ts';
 import { clamp, radians } from '../shared/flight-math.ts';
+import type { Station } from '../shared/aircraft.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { fit } from './fit.ts';
-import { FireButton, RoundLamps, seatPoint } from './fitting-parts.ts';
+import { FireButton, lampReady, lampWaiting, RoundLamps, seatPoint } from './fitting-parts.ts';
 import { gestureTargets } from './gesture-targets.ts';
 import { handMaterial, type HandState } from './hand-state.ts';
-import { lampReady, lampWaiting } from './hand-tool.ts';
 import { Haul, type SeekerControls } from './haul.ts';
 import { Lettering, outlinedSign } from './lettering.ts';
 import { drawPicture, pictureTarget } from './picture-target.ts';
 import type { LaunchFacts } from './scope-launch.ts';
+import { SeatRay } from './seat-ray.ts';
 import { LockProgress, seekerState, type SeekerState } from './seeker-lock.ts';
 import { ViewCheck } from './view-check.ts';
 
-// The Bulwark nose gunner's Seeker ([ADR 85](../../docs/adr/85-gunner-stations.md)), on the turret's yoke. A hand lifts its eye
-// off the FIRE button, and it wakes. It looks along the guns until it has a target, and then at that, so the turret is free
-// again once it locks. The picture on its back shows what it sees.
+// A gunner's Seeker ([ADR 85](../../docs/adr/85-gunner-stations.md)), on the yoke of the Bulwark's turret and on the Kestrel's
+// dash. A hand lifts its eye off the FIRE button, and it wakes. It looks along the guns until it has a target, and then at that,
+// so the guns are free again once it locks. The picture on its back shows what it sees.
 
 /** What the eye is on. `at` is in the world. */
 interface SeekerSight { readonly at: Vector3; distance: number; name: string }
@@ -32,6 +33,7 @@ const tracked = 48, building = 21, locked = 17;
 const closest = radians(1.8), widest = radians(12), searching = radians(11);
 /** How high the handle is over the hinge, in metres. */
 const handleRise = { shut: -0.104, open: 0.172 } as const;
+const underEye = new Vector3(0.09, -0.14, -0.28);
 const mix = (from: number, to: number, share: number) => from + (to - from) * share;
 const picturePeriod = 1000 / 30;
 /** How long a pressed key stays in, and how long the picture says AWAY, in seconds. */
@@ -53,6 +55,7 @@ export class SeekerEye implements SeekerControls {
   readonly fire = new Vector3();
   readonly drop = new Vector3();
   ready = false;
+  private readonly seatRay = new SeatRay();
   private readonly world: World;
   private readonly root: Object3D;
   private readonly hinge: Object3D;
@@ -96,11 +99,11 @@ export class SeekerEye implements SeekerControls {
   private readonly mount = new Quaternion();
   private readonly swing = new Quaternion();
 
-  constructor(world: World, model: Object3D) {
+  constructor(world: World, model: Object3D, trim: Trim) {
     this.world = world;
     this.root = model;
     this.root.visible = false;
-    fit(model, trims.bulwark);
+    fit(model, trim);
     const named = (name: string) => model.getObjectByName(name)!;
     this.hinge = named('Seeker hinge');
     this.arm = named('Seeker arm');
@@ -176,13 +179,21 @@ export class SeekerEye implements SeekerControls {
     this.root.visible = false;
   }
 
+  /** Where the room looks for a target: along the guns, from just below the gunner's eye. */
+  get ray() { return this.seatRay.ray; }
+
+  /** Writes that ray for the aim message. `guns` is the way they point in the world. */
+  point(cockpit: Object3D, aircraft: Object3D, station: Station, guns: Vector3) {
+    this.seatRay.write(aircraft, station, this.local.copy(underEye).applyMatrix4(cockpit.matrixWorld), guns);
+  }
+
   /** A press that will launch nothing: the picture says why, brighter for a moment. */
   refuse() { this.refused = 0.9; }
 
   press() { this.button.press(); }
   pressDrop() { this.keyIn = keyPress; }
 
-  /** Turns the eye on the yoke, `mount`, in the seat's frame `cockpit`, and says when it has just locked up or shut. */
+  /** Turns the eye on its foot, `mount`, in the seat's frame `cockpit`, and says when it has just locked up or shut. */
   move(dt: number, mount: Object3D, cockpit: Object3D) {
     if (this.root.parent !== mount) mount.add(this.root);
     this.root.visible = true;

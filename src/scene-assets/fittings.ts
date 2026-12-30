@@ -112,8 +112,8 @@ export function handle(parent: Object3D, name: string, points: Vec3[], radius: n
 const lampLight = new MeshBasicMaterial({ toneMapped: false });
 const off = new Color(0x24302a), still = new Matrix4();
 /** A row of lit shapes from `at` along +X, on a dark strip: one for each round, coloured by the client. */
-export function lampRow(parent: Object3D, name: string, shape: BufferGeometry, size: number, [x, y, z]: Vec3, gap: number, count = 3) {
-  for (let i = 0; i < count; i++) add(parent, box(size + 0.005, size * 0.64, 0.0016), role.dark, [x + i * gap, y, z]);
+export function lampRow(parent: Object3D, name: string, shape: BufferGeometry, size: number, [x, y, z]: Vec3, gap: number, count = 3, high = size * 0.64) {
+  for (let i = 0; i < count; i++) add(parent, box(size + 0.005, high, 0.0016), role.dark, [x + i * gap, y, z]);
   const row = new InstancedMesh(shape, lampLight, count);
   row.name = name;
   row.userData.lamp = true;

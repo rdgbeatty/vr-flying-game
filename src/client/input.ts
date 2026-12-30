@@ -3,11 +3,11 @@ import { clamp, deadZone, expoCurve, neutralFlight } from '../shared/flight.ts';
 import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import { handheldTools, type HandheldTool } from '../shared/weapons.ts';
+import type { HauledWeapon } from '../shared/weapons.ts';
 import type { CockpitAction, SeatControls, SwitchAction, ZoomKeyAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
-import type { Fitting, GlideControls, ScopeControls, SeekerControls } from './haul.ts';
+import type { Fitting, GlideControls, GunControls, ScopeControls, SeekerControls } from './haul.ts';
 import { stickSteering } from './stick-tilt.ts';
 import { pullOff } from './visor.ts';
 import type { CockpitSettings, Store } from './settings.ts';
@@ -18,18 +18,14 @@ const thumbstickDeadZone = 0.14;
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
 /** The parts of the gunner's fittings a hand holds ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
-type FittingControl = 'Scope Handle' | 'Scope Grip' | 'Seeker Handle' | 'Station Handle' | 'Visor' | 'Glide Stick' | 'Seat Handle';
+type FittingControl = 'Scope Handle' | 'Scope Grip' | 'Seeker Handle' | 'Cocking Handle' | 'Station Handle' | 'Visor' | 'Glide Stick' | 'Seat Handle';
 const fittingControls: ReadonlySet<unknown> = new Set<FittingControl>(
-  ['Scope Handle', 'Scope Grip', 'Seeker Handle', 'Station Handle', 'Visor', 'Glide Stick', 'Seat Handle']);
-type Control = 'Stick' | 'Throttle' | 'Aim Grip' | 'Designator' | 'Seeker' | FittingControl;
-/** The control a hand takes from each tool's clip. */
-const toolControls = { laser: 'Designator', seeker: 'Seeker' } as const satisfies Record<HandheldTool, Control>;
-const heldTool = (control: Control | CockpitAction | null): HandheldTool | null =>
-  control === 'Designator' ? 'laser' : control === 'Seeker' ? 'seeker' : null;
-/** The desktop key that takes each tool and puts it back. */
-const toolKeys = { KeyL: 'laser', KeyJ: 'seeker' } as const satisfies Record<string, HandheldTool>;
-/** How near a hand must be to a tool's clip, or a fitting's handle or grips, to take it, in metres. */
-const clipRadius = 0.10;
+  ['Scope Handle', 'Scope Grip', 'Seeker Handle', 'Cocking Handle', 'Station Handle', 'Visor', 'Glide Stick', 'Seat Handle']);
+type Control = 'Stick' | 'Throttle' | 'Aim Grip' | FittingControl;
+/** The desktop key that takes each guided weapon out and puts it away. */
+const toolKeys = { KeyL: 'laser', KeyJ: 'seeker' } as const satisfies Record<string, HauledWeapon>;
+/** How near a hand must be to a fitting's handle or grips to take it, in metres. */
+const handleRadius = 0.10;
 /** How far a grip is pushed for full deflection, in metres, on the yoke and the laser scope. */
 const fullPush = 0.075;
 
@@ -80,8 +76,8 @@ interface Hand {
   spent: boolean;
   thumbX: number;
   thumbY: number;
-  /** The laser scope grip this hand is at or holding. */
-  scopeGrip: 'left' | 'right';
+  /** Which grip of the laser scope or the window gun this hand is at or holding. */
+  grip: 'left' | 'right';
   /** Which of the bomb station's handles it is at or holding. */
   part: number;
 }
@@ -90,7 +86,7 @@ function makeHand(): Hand {
   return {
     pose: new Vector3(), origin: new Vector3(), turn: new Quaternion(), turnAtGrab: new Quaternion(), aimAtGrab: { yaw: 0, pitch: 0 },
     held: null, hover: null, tracked: false, armed: false, stickReady: false, squeeze: false,
-    trigger: false, triggerDown: false, faceDown: false, spent: false, thumbX: 0, thumbY: 0, scopeGrip: 'left', part: 0,
+    trigger: false, triggerDown: false, faceDown: false, spent: false, thumbX: 0, thumbY: 0, grip: 'left', part: 0,
   };
 }
 
@@ -105,9 +101,6 @@ export class CockpitInput {
   /** Where the pilot has the stick, before expo shapes it into `flight`. The cockpit's stick is drawn here. */
   readonly stick = { pitch: 0, roll: 0 };
   readonly aim: AimCommand = { yaw: 0, pitch: 0 };
-  /** Seat-local displacement of the hand holding the Portside aiming lever. */
-  readonly windowGrip = new Vector3();
-  private readonly windowGrab = new Vector3();
   readonly glide: AimCommand = { yaw: 0, pitch: 0 };
   flyingGlide = false;
   readonly pointer = { x: 0, y: 0, active: false, dirty: false };
@@ -123,24 +116,19 @@ export class CockpitInput {
   viewRoll = 0;
   private yokeOwners = 0;
   private yokeSafe = false;
-  scopeZoom = 1;
   gun = false;
   /** The console switches in the seat's frame, set by the cockpit for the current seat. */
   switchPoints: readonly { action: SwitchAction; point: Vector3 }[] = [];
   /** Hands at the crew screen, which takes their buttons and thumbstick while they are there. */
   atScreen: { readonly left: boolean; readonly right: boolean } = { left: false, right: false };
+  /** The guided weapon a desktop gunner has out: L takes the laser scope and J the Seeker, and the same key puts it away. */
+  tool: HauledWeapon | null = null;
   /**
-   * The handheld tools' clips in the seat's frame, set by the game for a seat that carries them
-   * ([ADR 63](../../docs/adr/63-gunner-tools.md)). In VR a hand squeezes at a clip to take its tool and lets go to put
-   * it back; on desktop L takes the laser designator and J the Seeker, and the same key puts it back. The gunner holds
-   * one tool at a time, so the aim message carries at most one.
+   * The Portside's window gun, set by the game for its gunner ([ADR 85](../../docs/adr/85-gunner-stations.md)). Either hand
+   * takes either grip and swings the gun, and a trigger beside each grip fires it. The yellow handle loads the cannon.
    */
-  readonly toolClips: Record<HandheldTool, Vector3 | null> = { laser: null, seeker: null };
-  /** The tool in hand, and in VR the hand holding it; on desktop the hand is null. */
-  tool: HandheldTool | null = null;
-  toolHand: 'left' | 'right' | null = null;
-  /** The held tool's grip position and pointing rotation in the seat's frame, as hand poses are. */
-  readonly toolPose = { position: new Vector3(), rotation: new Quaternion() };
+  windowGun: GunControls | null = null;
+  private gunOwners = 0;
   /**
    * The laser scope of a seat that has one, set by the game ([ADR 85](../../docs/adr/85-gunner-stations.md)). In VR a hand
    * hauls it down by its handle and pushes it back up, and either hand steers it by its grips. The guns stay on the
@@ -167,6 +155,8 @@ export class CockpitInput {
   private readonly goal = new Vector3();
   private readonly direction = new Vector3();
   private readonly rayRotation = new Quaternion();
+  private readonly bearing: AimCommand = { yaw: 0, pitch: 0 };
+  private readonly bearingAtGrab: AimCommand = { yaw: 0, pitch: 0 };
   private readonly stickMoved = new Vector3();
   // IWER labels all synthetic space positions as emulated. A native controller
   // reporting an estimated position cannot safely drive a held lever.
@@ -207,7 +197,6 @@ export class CockpitInput {
       const tool = toolKeys[event.code as keyof typeof toolKeys];
       if (tool && (tool === 'laser' ? seat.designator : seat.seeker)) {
         this.tool = this.tool === tool ? null : tool;
-        this.toolHand = null;
         return;
       }
       const action = actions.get(event.code);
@@ -264,20 +253,14 @@ export class CockpitInput {
     }, { passive: false });
   }
 
-  /** What the fire control launches: the pointed tool's missile, or the selected guided weapon. */
+  /** What the desktop's fire key launches: the missile of the one that is out, or the selected weapon. */
   private launchAction(): CockpitAction {
-    return this.tool === 'laser' || this.tool === 'seeker' ? this.tool : 'launch';
+    return this.tool ?? 'launch';
   }
 
   private hasControl() { return this.keys.has('ControlLeft') || this.keys.has('ControlRight'); }
 
-  /** Puts back the tool in hand, as a fitting locks out: the gunner has one out at a time. */
-  dropTool() {
-    if (this.toolHand) this.hands[this.toolHand].held = null;
-    this.tool = this.toolHand = null;
-  }
-
-  /** Turns the gunner's aim without letting go of the lever: a held grip keeps its place from the new aim. */
+  /** Turns the gunner's aim without letting go of the grip: a held one keeps its place from the new aim. */
   setAim(yaw: number, pitch: number) {
     for (const side of SIDES) {
       const { aimAtGrab } = this.hands[side];
@@ -286,17 +269,6 @@ export class CockpitInput {
     }
     this.aim.yaw = yaw;
     this.aim.pitch = pitch;
-  }
-
-  cycleScopeZoom() {
-    this.scopeZoom = this.scopeZoom === 4 ? 1 : this.scopeZoom * 2;
-    for (const side of SIDES) {
-      const hand = this.hands[side];
-      if (hand.held !== 'Aim Grip') continue;
-      hand.origin.copy(hand.pose);
-      hand.aimAtGrab.yaw = this.aim.yaw;
-      hand.aimAtGrab.pitch = this.aim.pitch;
-    }
   }
 
   /** Drops every held control and key. */
@@ -313,11 +285,11 @@ export class CockpitInput {
     this.yokeOwners = 0;
     this.yokeSafe = false;
     this.yoke.yaw = this.yoke.pitch = 0;
-    this.windowGrip.set(0, 0, 0);
     this.slew = 0;
-    this.tool = this.toolHand = null;
-    this.scopeOwners = 0;
+    this.tool = null;
+    this.scopeOwners = this.gunOwners = 0;
     this.seeker?.haul.release();
+    this.windowGun?.haul.release();
     this.bomb?.haul.release();
     this.bomb?.visor.release();
     if (this.scope) {
@@ -388,8 +360,8 @@ export class CockpitInput {
       if (Math.abs(x) > 0.14 || Math.abs(y) > 0.14) {
         this.pointer.active = false;
         this.pointer.dirty = false;
-        this.aim.yaw = clamp(this.aim.yaw + deadZone(x, 0.14) * dt * sensitivity / this.scopeZoom);
-        this.aim.pitch = clamp(this.aim.pitch - deadZone(y, 0.14) * dt * sensitivity / this.scopeZoom);
+        this.aim.yaw = clamp(this.aim.yaw + deadZone(x, 0.14) * dt * sensitivity);
+        this.aim.pitch = clamp(this.aim.pitch - deadZone(y, 0.14) * dt * sensitivity);
       }
     } else {
       const right = k.has('KeyD') || k.has('ArrowRight');
@@ -405,7 +377,7 @@ export class CockpitInput {
       this.flight.throttle = clamp(this.flight.throttle + (Number(more) - Number(less)) * dt * 0.36, 0, 1);
     }
     if (!this.flyingGlide && (seat.armedAircraft || seat.gunner)) {
-      // With a tool in hand, the fire control launches its missile instead of firing the turret.
+      // With a guided weapon out, the fire key launches its missile instead of firing the turret.
       this.gun = !this.tool && (k.has('Space') || use(0));
       if (use(1) && !this.padBomb) this.action(seat.gunner ? 'cycle' : 'drop');
       if (seat.gunner && use(0) && !this.padFire) this.action(this.launchAction());
@@ -436,7 +408,6 @@ export class CockpitInput {
     const pilot = seat.role === 'pilot';
     const stickSide = mirror ? 'left' : 'right';
     this.glide.yaw = this.glide.pitch = 0;
-    this.windowGrip.set(0, 0, 0);
     const linked = this.bomb?.visor.on ?? false;
     if (linked !== this.wasInBomb) {
       // The hands are somewhere else now. The visor stays in the hand that moved it, and so does the stick, which steers from where
@@ -464,7 +435,6 @@ export class CockpitInput {
       const space = source?.gripSpace;
       const tracking = space && frame.getPose(space, reference);
       if (!pad || !tracking || (tracking.emulatedPosition && !this.iwer)) {
-        if (this.toolHand === side) this.tool = this.toolHand = null;
         // A hand out of the cameras' sight for a moment still has the bomb's stick if it still squeezes. The bomb flies
         // straight until it is seen again.
         if (hand.held === 'Glide Stick' && pad?.getButtonPressed(InputComponent.Squeeze)) {
@@ -501,44 +471,22 @@ export class CockpitInput {
       const location = control === 'Aim Grip' ? controlLocations.aim :
         control === 'Stick' ? controlLocations.stick : controlLocations.throttle;
       this.goal.copy(location);
-      if (seat.poweredTurret && control === 'Aim Grip') noseGrip(side, this.noseReach, this.goal);
+      if (this.windowGun) this.nearestGrip(hand, other, this.windowGun);
+      else if (seat.poweredTurret && control === 'Aim Grip') noseGrip(side, this.noseReach, this.goal);
       else if (mirror) this.goal.x *= -1;
       if (control === 'Throttle') this.goal.z -= (this.flight.throttle - 0.5) * 0.22;
-      const grabRadius = seat.poweredTurret ? 0.135 : 0.17;
+      const grabRadius = seat.poweredTurret || this.windowGun ? 0.135 : 0.17;
       const reach = hand.pose.distanceToSquared(this.goal);
       hand.hover = reach < grabRadius ** 2 && !linked ? control : null;
-      // A tool's clip, when no tool is in hand and the clip is nearer than the grip.
-      let nearer = hand.hover === null ? Infinity : reach;
-      for (const tool of handheldTools) {
-        const clip = this.toolClips[tool];
-        if (!clip || this.tool !== null || linked) continue;
-        const toClip = hand.pose.distanceToSquared(clip);
-        if (toClip >= clipRadius ** 2 || toClip >= nearer) continue;
-        hand.hover = toolControls[tool];
-        nearer = toClip;
-      }
-      if (!hand.held) hand.hover = this.reachFitting(hand, nearer) ?? hand.hover;
+      if (!hand.held) hand.hover = this.reachFitting(hand, hand.hover === null ? Infinity : reach) ?? hand.hover;
       const switchNear = this.pressSwitch(hand, pad, squeeze);
       hand.armed = readyAfterMenu(hand.armed, atScreen, !squeeze && !trigger && !pad.getButtonPressed(InputComponent.B_Button) &&
         !pad.getButtonPressed(InputComponent.Y_Button) &&
         !pad.getButtonPressed(InputComponent.A_Button) && !pad.getButtonPressed(InputComponent.X_Button));
       if (!squeeze) hand.held = null;
-      if (this.toolHand === side && heldTool(hand.held) === null) this.tool = this.toolHand = null;
-      const clipped = heldTool(hand.hover);
-      if (hand.armed && squeeze && !hand.squeeze && clipped && !hand.held) {
-        hand.held = toolControls[clipped];
-        this.tool = clipped;
-        this.toolHand = side;
-        // One beam or Seeker out at a time: taking a tool sends the others home.
-        this.scope?.haul.send(false);
-        this.seeker?.haul.send(false);
-        pulse(pad, 0.3, 45);
-      }
-      if (hand.armed && squeeze && !hand.squeeze && hand.hover === control &&
-        (!seat.windowGun || other.held !== 'Aim Grip')) {
+      if (hand.armed && squeeze && !hand.squeeze && hand.hover === control) {
         hand.held = control;
         hand.origin.copy(hand.pose);
-        if (seat.windowGun) this.windowGrab.copy(hand.pose);
         hand.aimAtGrab.yaw = this.aim.yaw;
         hand.aimAtGrab.pitch = this.aim.pitch;
         pulse(pad, 0.18, 35);
@@ -550,14 +498,7 @@ export class CockpitInput {
       if (seat.armedAircraft && side === stickSide && face) this.action('drop');
       // The throttle hand's A or X works the hold, so neither frequent pilot action needs a reach.
       if ((seat.crewPilot || seat.rotaryPilot) && side !== stickSide && face) this.action('hold');
-      if (seat.scopeAvailable && hand.armed && pad.getButtonDown(InputComponent.Thumbstick)) this.action('zoom');
-      const holding = heldTool(hand.held);
-      if (holding) {
-        // The tool points along the controller's pointing ray; the model sits at the grip.
-        this.toolPose.position.copy(hand.pose);
-        this.toolPose.rotation.copy(hand.turn);
-        if (hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action(holding);
-      } else if (hand.held === 'Scope Grip') {
+      if (hand.held === 'Scope Grip') {
         // The guns' trigger is on the yoke, so this one launches at the beam's dot.
         if (hand.armed && pad.getButtonDown(InputComponent.Trigger) && this.scope) {
           hand.spent = true;
@@ -583,17 +524,17 @@ export class CockpitInput {
         this.flight.throttle = clamp(this.flight.throttle + (hand.origin.z - hand.pose.z) * (seat.rotaryPilot ? 2.8 : 3.8), 0, 1);
         hand.origin.copy(hand.pose);
       } else if (hand.held === 'Aim Grip' && !seat.poweredTurret) {
-        this.aim.yaw = clamp(hand.aimAtGrab.yaw + (hand.pose.x - hand.origin.x) * sensitivity / (0.20 * this.scopeZoom));
-        const elevation = seat.windowGun ? hand.pose.z - hand.origin.z : hand.pose.y - hand.origin.y;
-        this.aim.pitch = clamp(hand.aimAtGrab.pitch + elevation * sensitivity / (0.16 * this.scopeZoom));
-        if (seat.windowGun) this.windowGrip.subVectors(hand.pose, this.windowGrab);
+        if (!this.windowGun) {
+          this.aim.yaw = clamp(hand.aimAtGrab.yaw + (hand.pose.x - hand.origin.x) * sensitivity / 0.20);
+          this.aim.pitch = clamp(hand.aimAtGrab.pitch + (hand.pose.y - hand.origin.y) * sensitivity / 0.16);
+        }
         if (seat.gunner && hand.armed && trigger) {
           this.gun = true;
-          // The grip fires only guns: a trigger pull fires the Burst cannon where the station has one.
-          if (seat.gunChoice && pad.getButtonDown(InputComponent.Trigger)) this.action('launch');
+          // The trigger fires the cannon too, once a pull, while its handle is back.
+          if (hand.triggerDown && (this.windowGun ? this.windowGun.haul.open : seat.gunChoice)) this.action('launch');
         }
-      } else if (!pilot && !seat.poweredTurret && !linked && mount && hand.armed && trigger && !switchNear &&
-        (!seat.windowGun || other.held !== 'Aim Grip')) {
+      } else if (!pilot && !seat.poweredTurret && !this.windowGun && !linked && mount && hand.armed && trigger && !switchNear &&
+        !isFitting(hand.held) && other.held !== 'Aim Grip') {
         const ray = frame.getPose(source.targetRaySpace, reference);
         if (ray) {
           const q = ray.transform.orientation;
@@ -603,9 +544,10 @@ export class CockpitInput {
           this.aim.pitch = pitchCommand(mount, Math.asin(this.direction.y) * sensitivity);
         }
       }
-      // Grab only (ADR 63): the tool in hand is the weapon, so A or X cycles only between two built-in guns.
-      if (seat.gunChoice && face) this.action('cycle');
+      // The Lantern's yoke has two guns and no fitting to choose between them.
+      if (seat.gunChoice && !seat.windowGun && face) this.action('cycle');
     }
+    if (this.windowGun) this.updateWindowGun(world, this.windowGun, mount);
     if (this.seeker) this.haulFitting(world, this.seeker, 'Seeker Handle');
     if (this.scope) this.updateScope(world, this.scope, sensitivity);
     if (this.bomb) {
@@ -678,7 +620,7 @@ export class CockpitInput {
     hand.turnAtGrab.copy(hand.turn);
     if (hand.held === 'Station Handle') this.bomb!.part = hand.part;
     const hauled = hand.held === 'Scope Handle' ? this.scope : hand.held === 'Seeker Handle' ? this.seeker :
-      hand.held === 'Station Handle' ? this.bomb : null;
+      hand.held === 'Cocking Handle' ? this.windowGun : hand.held === 'Station Handle' ? this.bomb : null;
     hauled?.haul.grab(hauled.along(hand.pose));
     if (hand.held === 'Visor') this.bomb!.takeVisor(hand.pose);
     pulse(pad, 0.3, 45);
@@ -692,7 +634,7 @@ export class CockpitInput {
     const { bomb } = this, linked = bomb?.visor.on;
     const scope = linked ? null : this.scope, seeker = linked ? null : this.seeker;
     let near: Control | null = null;
-    let nearer = Math.min(nearest, clipRadius ** 2);
+    let nearer = Math.min(nearest, handleRadius ** 2);
     if (bomb) {
       const toStick = bomb.haul.open || linked ? hand.pose.distanceToSquared(bomb.grip) : Infinity;
       if (toStick < nearer) {
@@ -714,6 +656,11 @@ export class CockpitInput {
         nearer = toHandle;
       }
     }
+    const toCocking = this.windowGun ? hand.pose.distanceToSquared(this.windowGun.handle) : Infinity;
+    if (toCocking < nearer) {
+      near = 'Cocking Handle';
+      nearer = toCocking;
+    }
     const toSeeker = seeker ? hand.pose.distanceToSquared(seeker.handle) : Infinity;
     if (toSeeker < nearer) {
       near = 'Seeker Handle';
@@ -729,7 +676,7 @@ export class CockpitInput {
       const toGrip = hand.pose.distanceToSquared(scope.grips[side]);
       if (toGrip >= nearer) continue;
       near = 'Scope Grip';
-      hand.scopeGrip = side;
+      hand.grip = side;
       nearer = toGrip;
     }
     return near;
@@ -773,7 +720,7 @@ export class CockpitInput {
   }
 
   /** Moves a fitting with the hand on its handle. */
-  private haulFitting(world: World, fitting: Fitting, handle: 'Scope Handle' | 'Seeker Handle' | 'Station Handle') {
+  private haulFitting(world: World, fitting: Fitting, handle: 'Scope Handle' | 'Seeker Handle' | 'Cocking Handle' | 'Station Handle') {
     const { haul } = fitting;
     const side = this.hands.left.held === handle ? 'left' : this.hands.right.held === handle ? 'right' : undefined;
     if (!side) return haul.release();
@@ -783,6 +730,45 @@ export class CockpitInput {
     // It has caught, and goes home by itself.
     hand.held = null;
     pulse(world.input.xr.gamepads[side], 1, 90);
+  }
+
+  /** Puts the window gun's grip nearest a hand in `goal`, and in `hand.grip`. One hand holds each. */
+  private nearestGrip(hand: Hand, other: Hand, { grips }: GunControls) {
+    if (hand.held === 'Aim Grip') return this.goal.copy(grips[hand.grip]);
+    const near = hand.pose.distanceToSquared(grips.left) < hand.pose.distanceToSquared(grips.right) ? 'left' : 'right';
+    hand.grip = other.held !== 'Aim Grip' || other.grip !== near ? near : near === 'left' ? 'right' : 'left';
+    return this.goal.copy(grips[hand.grip]);
+  }
+
+  /**
+   * Swings the window gun with the hands on its grips, about its pivot, and works the cannon's handle. It turns as far as the
+   * hands do whatever the sensitivity, so the grips stay in them.
+   */
+  private updateWindowGun(world: World, gun: GunControls, mount: AimMount | undefined) {
+    this.haulFitting(world, gun, 'Cocking Handle');
+    const { aim, bearing, bearingAtGrab } = this;
+    let owners = 0, yaw = 0, pitch = 0;
+    for (const side of SIDES) if (this.hands[side].held === 'Aim Grip') owners += side === 'left' ? 1 : 2;
+    const taken = owners !== this.gunOwners;
+    this.gunOwners = owners;
+    if (!owners || !mount) return;
+    for (const side of SIDES) {
+      const hand = this.hands[side];
+      if (hand.held !== 'Aim Grip') continue;
+      if (taken) {
+        // A hand that joins or leaves changes nothing about where the gun points.
+        hand.origin.copy(hand.pose);
+        hand.aimAtGrab.yaw = aim.yaw;
+        hand.aimAtGrab.pitch = aim.pitch;
+      }
+      gun.bearing(side, hand.pose, bearing);
+      gun.bearing(side, hand.origin, bearingAtGrab);
+      yaw += hand.aimAtGrab.yaw + (bearing.yaw - bearingAtGrab.yaw) / mount.yawLimit;
+      pitch += hand.aimAtGrab.pitch + (bearing.pitch - bearingAtGrab.pitch) / mount.pitchLimit;
+    }
+    const count = owners === 3 ? 2 : 1;
+    aim.yaw = clamp(yaw / count);
+    aim.pitch = clamp(pitch / count);
   }
 
   /** Hauls the scope, and steers it by how far the hands on its grips have pushed. */
@@ -798,7 +784,9 @@ export class CockpitInput {
       this.scopeOwners = owners;
     }
     const count = Math.max(1, Number(leftHeld) + Number(rightHeld));
-    const lateral = (leftHeld ? left.pose.x - left.origin.x : 0) + (rightHeld ? right.pose.x - right.origin.x : 0);
+    const cos = Math.cos(scope.heading), sin = Math.sin(scope.heading);
+    const lateral = (leftHeld ? (left.pose.x - left.origin.x) * cos - (left.pose.z - left.origin.z) * sin : 0) +
+      (rightHeld ? (right.pose.x - right.origin.x) * cos - (right.pose.z - right.origin.z) * sin : 0);
     const vertical = (leftHeld ? left.pose.y - left.origin.y : 0) + (rightHeld ? right.pose.y - right.origin.y : 0);
     const across = lateral / count * sensitivity / fullPush, up = vertical / count * sensitivity / fullPush;
     steer.yaw = clamp(deadZone(across, 0.13));
@@ -862,10 +850,10 @@ export class CockpitInput {
     }
     // A grip transition or tracking loss must not turn an already-held trigger into a shot.
     if (!left.trigger && !right.trigger) this.yokeSafe = true;
-    // A hand holding a tool or a fitting never fires the guns with its trigger.
-    const leftFire = left.armed && !left.spent && heldTool(left.held) === null && !isFitting(left.held) &&
+    // A hand holding a fitting never fires the guns with its trigger.
+    const leftFire = left.armed && !left.spent && !isFitting(left.held) &&
       (leftHeld || (!owners && stick === left && (left.hover === null || left.hover === 'Aim Grip')));
-    const rightFire = right.armed && !right.spent && heldTool(right.held) === null && !isFitting(right.held) &&
+    const rightFire = right.armed && !right.spent && !isFitting(right.held) &&
       (rightHeld || (!owners && stick === right && (right.hover === null || right.hover === 'Aim Grip')));
     if (!gunner || linked || !this.yokeSafe) return;
     this.gun = (leftFire && left.trigger) || (rightFire && right.trigger);

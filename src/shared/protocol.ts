@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 44;
+export const PROTOCOL_VERSION = 45;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -171,14 +171,14 @@ export interface AircraftSnapshot extends FlightPose {
   /** The tracked poses of a two-seat crew sharing a cabin, sent while both seats are occupied. */
   poses?: Partial<Record<SeatRole, CrewPose>>;
   /**
-   * The gunner's designator while held: its beam, seat-local to the gunner's station, and the dot where the server
+   * The gunner's designator while it is out: its beam, seat-local to the gunner's station, and the dot where the server
    * found it striking terrain or a target within the designator's range.
    */
   laser?: { ray: LaserRay; spot?: Vec3 };
   /**
-   * The gunner's Seeker while held: its pointing ray, seat-local to the gunner's station, and the target it is
+   * The gunner's Seeker while it is out: its pointing ray, seat-local to the gunner's station, and the target it is
    * held on. `locked` is set once it has been held there long enough to launch, and `far` while the only targets it
-   * points at are too far away to lock. With a `seekerEye` a locked target may be well away from the ray.
+   * points at are too far away to lock. A locked target may be well away from the ray.
    */
   seeker?: { ray: LaserRay; target?: string; locked?: true; far?: true };
 }

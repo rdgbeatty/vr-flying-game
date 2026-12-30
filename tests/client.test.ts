@@ -67,7 +67,7 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(pilot.station?.input, 'flight');
   assert.deepEqual({ ...pilot.capabilities }, {
     role: 'pilot', flies: true, armedAircraft: true, payloadLocked: false, crewPilot: false, payloadPilot: false,
-    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, seekerEye: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+    rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false,
     stabiliser: false, pipper: false, reach: standardReach, rockets: false, host: true,
   });
   assert.equal(deriveSeat(strike, 'stranger', undefined).seat, undefined);
@@ -76,17 +76,14 @@ test('seat capabilities follow the aircraft, role and mission', () => {
   assert.equal(bulwark.gunner, true);
   assert.equal(bulwark.glideAvailable, true);
   assert.equal(bulwark.designator, true, 'the Bulwark nose carries the laser designator');
-  assert.equal(bulwark.laserScope, true, 'on its pull-down scope');
-  assert.deepEqual([bulwark.seeker, bulwark.seekerEye], [true, true], 'and the Seeker, on the yoke');
+  assert.equal(bulwark.seeker, true, 'and the Seeker');
   const kestrel = deriveSeat(seated('rotary', 'crew', { a: 'blue/pilot', b: 'blue/observer' }), 'b', undefined).capabilities;
   assert.deepEqual([kestrel.seeker, kestrel.designator], [true, true]);
-  assert.deepEqual([kestrel.laserScope, kestrel.seekerEye], [false, false], 'the Kestrel\'s are handheld');
   assert.equal(bulwark.poweredTurret, true);
   assert.equal(bulwark.flies, false);
   assert.equal(bulwark.host, false);
 
   const gunship = deriveSeat(seated('fortress', 'escort', { a: 'blue/observer' }), 'a', undefined).capabilities;
-  assert.equal(gunship.scopeAvailable, true);
   assert.equal(gunship.windowGun, true);
   assert.equal(gunship.designator, true);
   assert.equal(gunship.gunChoice, true);
@@ -126,7 +123,7 @@ test('cockpit switches match the seat', () => {
   assert.equal(switchVisible(controls(strike, 'a'), 'hold'), false);
   const crew = seated('shared', 'crew', { a: 'blue/pilot', b: 'blue/observer' });
   assert.equal(switchVisible(controls(crew, 'a'), 'hold'), true);
-  assert.deepEqual([...panelSwitches], ['assist', 'hold', 'drop', 'zoom', 'map-mode', 'map-range'],
+  assert.deepEqual([...panelSwitches], ['assist', 'hold', 'drop', 'map-mode', 'map-range'],
     'only frequent actions are console switches');
   assert.equal(switchVisible(controls(crew, 'b'), 'map-mode'), true, 'every seat reads the map');
   assert.equal(switchVisible(controls(crew, 'b'), 'assist'), false);
@@ -402,7 +399,7 @@ test('lobby labels match between desktop and VR', () => {
   assert.deepEqual([...shopItems(client, 'crew', ['aircraft']), ...shopItems(client, 'gunner', ['tool'])].map(({ name, tag, affordable }) => [name, tag, affordable]), [
     ['Bulwark', 'Owned', false], ['Swift', '400 credits', false], ['Kestrel helicopter', '500 credits', false],
     ['Portside Gunship', '600 credits', false], ['Lantern Bomber', '650 credits', false],
-    ['Laser designator', '150 credits', true], ['Seeker', '200 credits', false], ['Glide stick', '250 credits', false],
+    ['Laser scope', '150 credits', true], ['Seeker', '200 credits', false], ['Glide bomb', '250 credits', false],
   ]);
 
   const arcade = new Room(code, { mode: 'arcade' });
@@ -643,7 +640,8 @@ test('the crew screen gives gunners their turret comfort, the lesson and the sea
   assert.deepEqual(alone.taken, ['switch-seat']);
 
   const port = crew(seated('fortress', 'escort', { a: 'blue/observer' }), 'a');
-  assert.ok(port.page('help').notes.some((line) => /ZOOM/.test(line)));
+  const portHelp = port.page('help').notes.join(' ');
+  for (const word of ['either grip', 'load the cannon', 'laser scope']) assert.ok(portHelp.includes(word), `the Portside's help says ${word}`);
   assert.deepEqual(tiles(port.page('comfort')).map(({ id }) => id), ['recenter', 'volume', 'ambience', 'mirror', 'sensitivity', 'seatHeight'],
     'the turret rows stay off a window gunner\'s screen');
   assert.deepEqual(tiles(port.page('help')), [], 'the lesson is for powered turrets');
@@ -806,7 +804,7 @@ test('the Hangar shop groups items by who owns them, with prices and what the pl
   assert.equal(tile(view(), 'kestrel-armor')!.detail, 'Kestrel · 25% more health', 'an upgrade names its aircraft');
   tile(view(), 'shop-gunner')!.run!();
   assert.deepEqual(rows(), [pages,
-    ['Tools · at every station that has a clip for them', ['designator', 'seeker', 'glide']],
+    ['Weapons · at every station built for them', ['designator', 'seeker', 'glide']],
     ['Upgrades · at every station', ['pipper', 'stabiliser', 'laser-range', 'glide-range']],
   ]);
   const gunner = view();

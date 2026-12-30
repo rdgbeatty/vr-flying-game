@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Quaternion, Vector3 } from '@iwsdk/core';
 import { flyingRoom } from './rooms.ts';
-import { laserScopePlace, toolClip } from '../src/client/cockpit-layout.ts';
+import { laserScopePlace } from '../src/client/cockpit-layout.ts';
 import { flownForGunner, pilotPresent } from '../src/client/seat-context.ts';
 import { ScopeAim, scopeRim, steerRate } from '../src/client/scope-aim.ts';
 import { launchState, ScopeZoom, zoomStops } from '../src/client/scope-launch.ts';
 import { Haul } from '../src/client/haul.ts';
-import { haulLength } from '../src/client/laser-scope.ts';
+import { roofHaul as haulLength } from '../src/client/laser-scope.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 import { POSITION_RANGE, POSITION_SCALE } from '../src/shared/crew-pose.ts';
 import { neutralFlight, SIM_HZ, STEP } from '../src/shared/flight.ts';
@@ -22,7 +22,7 @@ import { PROTOCOL_VERSION as v } from '../src/shared/protocol.ts';
 const frame = 1 / 72;
 const still = { yaw: 0, pitch: 0 };
 const view = radians(5);
-const place = laserScopePlace('bulwark', 'observer', false)!;
+const place = laserScopePlace('bulwark', 'observer', false)!, beamLens = place.lens!;
 const angle = (a: Vector3, b: Vector3) => a.angleTo(b) / radians(1);
 const attitude = (pitch: number, yaw: number, roll: number) => new Quaternion(...orientationFromEuler(pitch, yaw, roll));
 
@@ -81,16 +81,16 @@ test('a hand brushing the handle does not cut the beam', () => {
   assert.ok(haul.open && haul.travel === 1);
 });
 
-test('the scope hangs from the roof on the free hand\'s side, with a lens the ray can carry', () => {
-  const mirrored = laserScopePlace('bulwark', 'observer', true)!;
-  assert.equal(mirrored.x, -place.x);
-  assert.ok(place.x < 0);
+test('each gunner\'s scope changes sides with the stick, and has a lens the ray can carry', () => {
+  assert.deepEqual([place.side, laserScopePlace('bulwark', 'observer', true)!.side], [1, -1]);
   assert.equal(laserScopePlace('bulwark', 'pilot', false), undefined);
-  assert.equal(laserScopePlace('helicopter', 'observer', false), undefined, 'the Kestrel keeps its handheld designator');
-  assert.equal(toolClip('laser', 'bulwark', 'observer', false, new Vector3()), undefined, 'and the Bulwark has none');
-  const { eye } = aircraftDefinitions.bulwark.stations[1];
-  for (let axis = 0; axis < 3; axis++) {
-    assert.ok(Math.abs(place.lens[axis] - eye[axis]) <= POSITION_RANGE / POSITION_SCALE + 1e-9, 'the wire format reaches the lens');
+  assert.equal(laserScopePlace('bomber', 'observer', false), undefined, 'the Lantern has none');
+  assert.equal(laserScopePlace('fortress', 'observer', false)!.lens, undefined, 'the Portside\'s beam leaves its camera ball');
+  for (const archetype of ['bulwark', 'helicopter'] as const) {
+    const { eye } = aircraftDefinitions[archetype].stations[1], { lens } = laserScopePlace(archetype, 'observer', false)!;
+    for (let axis = 0; axis < 3; axis++) {
+      assert.ok(Math.abs(lens![axis] - eye[axis]) <= POSITION_RANGE / POSITION_SCALE + 1e-9, `the wire format reaches the ${archetype}'s lens`);
+    }
   }
 });
 
@@ -221,19 +221,19 @@ test('the scope says a launch will go exactly when the room launches one', () =>
     const aim = () => {
       const { position, orientation, generation } = craft();
       if (pilot) send('pilot', { v, type: 'flight', seq: ++seq, generation, command: neutralFlight(0.5) });
-      const lens = new Vector3(...place.lens).applyQuaternion(new Quaternion(...orientation)).add(new Vector3(...position));
+      const lens = new Vector3(...beamLens).applyQuaternion(new Quaternion(...orientation)).add(new Vector3(...position));
       // Down to the ground `distance` away, or up at the sky.
       const drop = lens.y - terrain.heightAt(lens.x, lens.z - distance);
       const direction = (distance ? new Vector3(0, -drop, -Math.sqrt(distance ** 2 - drop ** 2)) : new Vector3(0, 0.08, -1))
         .applyQuaternion(new Quaternion(...orientation).invert());
       send('gunner', { v, type: 'aim', seq: ++seq, generation, command: { yaw: 0, pitch: 0 },
-        laser: quantizeLaser(place.lens[0] - eye[0], place.lens[1] - eye[1], place.lens[2] - eye[2], direction.x, direction.y, direction.z) });
+        laser: quantizeLaser(beamLens[0] - eye[0], beamLens[1] - eye[1], beamLens[2] - eye[2], direction.x, direction.y, direction.z) });
       room.step(time() + STEP * 1000);
     };
     const pull = () => {
       const { crew, laser, position, orientation, generation } = craft();
       const missiles = room.snapshot().strike!.missiles ?? [];
-      const lens = new Vector3(...place.lens).applyQuaternion(new Quaternion(...orientation)).add(new Vector3(...position));
+      const lens = new Vector3(...beamLens).applyQuaternion(new Quaternion(...orientation)).add(new Vector3(...position));
       const state = launchState({ pilot: flownForGunner(pilotPresent(room.snapshot(), craft()), craft()), rounds: crew!.ammo.laser, guiding: missiles.length > 0,
         cooling: crew!.readyAt.laser > room.tick }, Boolean(laser?.spot), laser?.spot ? lens.distanceTo(new Vector3(...laser.spot)) : 0, reach);
       send('gunner', { v, type: 'crew', seq: ++seq, generation, action: 'laser' });
@@ -278,10 +278,10 @@ test('in a hard roll the room keeps the dot on the spot, and the guns fire meanw
     if (pose && tick % 2 === 0) {
       at.set(...pose.position);
       facing.set(...pose.orientation);
-      lens.set(...place.lens).applyQuaternion(facing).add(at);
+      lens.set(...beamLens).applyQuaternion(facing).add(at);
       direction.subVectors(spot, lens).applyQuaternion(facing.invert());
       send('gunner', { v, type: 'aim', seq: ++seq, generation, command: { yaw: 0, pitch: 0 }, fire: tick > 10, view: pose.tick,
-        laser: quantizeLaser(place.lens[0] - eye[0], place.lens[1] - eye[1], place.lens[2] - eye[2], direction.x, direction.y, direction.z) });
+        laser: quantizeLaser(beamLens[0] - eye[0], beamLens[1] - eye[1], beamLens[2] - eye[2], direction.x, direction.y, direction.z) });
     }
     room.step(time() + STEP * 1000);
     steepest = Math.max(steepest, Math.abs(Math.atan2(2 * (orientation[0] * orientation[1] + orientation[2] * orientation[3]),

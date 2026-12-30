@@ -27,8 +27,12 @@ export class ScopeReadout {
   private top = '';
   private color = '';
   private refused = false;
+  private times = 0;
+  /** The gunship's screen has no rim with a scale, so its zoom is in words. */
+  private readonly wide: boolean;
 
-  constructor() {
+  constructor(wide = false) {
+    this.wide = wide;
     this.mesh.name = 'Scope readout';
     this.mesh.position.z = 0.004;
     this.mesh.visible = false;
@@ -41,21 +45,24 @@ export class ScopeReadout {
    * Shows the scope's state, redrawn only when a word changes. For a moment after a trigger pull that launched nothing,
    * `refused` makes the reason bright and large.
    */
-  show(state: LaunchState, limited: boolean, distance: number | undefined, refused: boolean) {
+  show(state: LaunchState, limited: boolean, distance: number | undefined, refused: boolean, times: number) {
     // At the rim the gunner first needs to know why the beam left its spot.
     const [top, tone] = limited && !refused ? ['LIMIT', caution] as const : lines[state];
     const range = distance === undefined ? '' : rangeText(distance);
     const far = state === 'far';
-    if (top === this.top && tone === this.color && range === this.range && far === this.far && refused === this.refused) return;
+    if (top === this.top && tone === this.color && range === this.range && far === this.far && refused === this.refused &&
+      (times === this.times || !this.wide)) return;
     this.top = top;
     this.color = tone;
     this.range = range;
     this.far = far;
     this.refused = refused;
+    this.times = times;
     const { sign } = this;
     sign.clear(size);
     if (top) sign.line(top, middle, 112, 300, refused ? 46 : 36, 24, refused ? '#ffffff' : tone, edge);
     if (range) sign.line(range, middle, 398, 190, 60, 40, far ? caution : good, edge);
+    if (this.wide) sign.line(times < 1 ? 'WIDE' : `${times}x`, 462, 398, 96, 40, 30, plain, edge);
     sign.show();
   }
 }

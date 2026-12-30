@@ -185,7 +185,7 @@ controlPanel.name = 'Control panel parts';
 controlPanel.add(screenUnit(), mapUnit(), toggleSwitch(), guardedSwitch(), pushButton());
 
 /** Placard legends, one per row of the placard texture, in this order. */
-export const placardLegends = ['ASSIST', 'HOLD', 'BOMB', 'ZOOM', 'ON', 'ARM', 'MODE', 'RANGE'] as const;
+export const placardLegends = ['ASSIST', 'HOLD', 'BOMB', 'ON', 'ARM', 'MODE', 'RANGE'] as const;
 export type PlacardLegend = typeof placardLegends[number];
 
 /** A part's placement in a seat's frame: its face's centre, the face's outward normal and which way is up on it. */
@@ -212,7 +212,7 @@ export interface SideConsole {
 }
 
 /** The switches a console can carry. */
-export type ConsoleSwitch = 'assist' | 'hold' | 'drop' | 'zoom' | 'map-mode' | 'map-range';
+export type ConsoleSwitch = 'assist' | 'hold' | 'drop' | 'map-mode' | 'map-range';
 
 export interface PanelSpec {
   /** The crew screen, raised on the free hand's console or bracketed to a turret seat. */
@@ -227,7 +227,6 @@ export interface PanelSpec {
   readonly bomb?: readonly [number, number];
   /** A throttle gate cut into the free console's top (x, z of its centre), for a pilot. */
   readonly gate?: readonly [number, number];
-  readonly zoom?: Placement;
   /** The moving map, raised on the console named by `mapConsole`, with its MODE and RANGE buttons below the face. */
   readonly map?: Placement;
   readonly mapConsole?: 'free' | 'stick';
@@ -312,13 +311,12 @@ function sideConsole(root: Group, name: string, side: SideConsole) {
 
 const placardSize = { width: 0.058, height: 0.0145, small: 0.022 };
 const legendOf: Record<ConsoleSwitch, PlacardLegend> = {
-  assist: 'ASSIST', hold: 'HOLD', drop: 'BOMB', zoom: 'ZOOM', 'map-mode': 'MODE', 'map-range': 'RANGE',
+  assist: 'ASSIST', hold: 'HOLD', drop: 'BOMB', 'map-mode': 'MODE', 'map-range': 'RANGE',
 };
 
 /**
  * Builds one seat's consoles from the prototypes: the free hand's side console with the crew screen raised on its aft
- * end and the toggles set into its top, the stick side's console with the guarded bomb switch, and the scope's zoom
- * button. Static parts merge into one mesh per material, and every placard into one mesh, so a whole panel costs a
+ * end and the toggles set into its top, and the stick side's console with the guarded bomb switch. Static parts merge into one mesh per material, and every placard into one mesh, so a whole panel costs a
  * few draw calls. `placards` is the material carrying the legend texture; without it the placards are left out.
  */
 export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material): AssembledPanel {
@@ -337,7 +335,7 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
     place(owner, placement);
     root.add(owner);
     part(owner, plate(0.054, 0.078, 0.004, 0.006), bezelPaint, [0, -0.006, 0.0005], 'Switch bezel');
-    const button = action === 'zoom' || action === 'map-mode' || action === 'map-range';
+    const button = action === 'map-mode' || action === 'map-range';
     const name = action === 'drop' ? 'Guarded switch' : button ? 'Push button' : 'Toggle switch';
     const control = prototype(name);
     control.position.set(0, 0.004, 0.0005);
@@ -409,16 +407,6 @@ export function assemblePanel(parts: Group, spec: PanelSpec, placards?: Material
   const toggles = spec.switches.filter((action) => action === 'assist' || action === 'hold');
   if (spec.free && spec.toggles) toggles.forEach((action, index) => fit(onTop(spec.free!, spec.toggles![index]), action));
   if (spec.stick && spec.bomb && spec.switches.includes('drop')) fit(onTop(spec.stick, spec.bomb), 'drop');
-  if (spec.zoom && spec.switches.includes('zoom')) {
-    const plateGroup = new Group();
-    place(plateGroup, spec.zoom);
-    root.add(plateGroup);
-    part(plateGroup, plate(0.075, 0.1, 0.01, 0.008), faceplate, [0, 0, 0], 'Zoom faceplate');
-    part(plateGroup, plate(0.089, 0.114, 0.05, 0.012), housing, [0, 0, -0.006], 'Zoom housing');
-    screws(plateGroup, 0.063, 0.088, 0.0015);
-    fit({ position: spec.zoom.position, normal: spec.zoom.normal, up: spec.zoom.up }, 'zoom');
-  }
-
   root.updateMatrixWorld(true);
   const points = (Object.keys(levers) as ConsoleSwitch[]).map((action) =>
     ({ action, point: levers[action]!.getWorldPosition(new Vector3()) }));

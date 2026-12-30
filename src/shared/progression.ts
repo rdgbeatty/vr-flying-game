@@ -49,13 +49,13 @@ export const items = {
   'bomber-rack': upgrade('bomber', 'rack', 'Bomb rack', 150, 'Six bombs instead of four'),
   'bomber-heavy': upgrade('bomber', 'heavy', 'Heavy bombs', 200, 'Blast reaches 40 m instead of 29 m'),
   'bomber-armor': upgrade('bomber', 'armor', 'Armor plate', 200, '25% more health'),
-  designator: { name: 'Laser designator', kind: 'tool', seat: 'gunner', cost: 150, line: 'Laser missiles fly to your dot · Bulwark, Kestrel, Portside' },
+  designator: { name: 'Laser scope', kind: 'tool', seat: 'gunner', cost: 150, line: 'Laser missiles fly to your dot · Bulwark, Kestrel, Portside' },
   seeker: { name: 'Seeker', kind: 'tool', seat: 'gunner', cost: 200, line: 'Missiles that chase a locked target · Bulwark, Kestrel' },
-  glide: { name: 'Glide stick', kind: 'tool', seat: 'gunner', cost: 250, line: 'Glide bombs you steer to the target · Bulwark' },
+  glide: { name: 'Glide bomb', kind: 'tool', seat: 'gunner', cost: 250, line: 'Glide bombs you steer to the target · Bulwark' },
   pipper: { name: 'Lead pipper', kind: 'upgrade', seat: 'gunner', cost: 100, line: 'A pip shows where to aim at a moving target · every turret' },
   stabiliser: { name: 'Turret stabiliser', kind: 'upgrade', seat: 'gunner', cost: 200, line: 'Guns stay on their point while the pilot turns · every turret' },
-  'laser-range': { name: 'Laser range', kind: 'upgrade', seat: 'gunner', cost: 150, line: 'Laser missiles reach 1,200 m, past the AA · needs the designator' },
-  'glide-range': { name: 'Long-range glide bomb', kind: 'upgrade', seat: 'gunner', cost: 200, line: 'Glide bombs fly 1,800 m instead of 1,200 m · needs the Glide stick' },
+  'laser-range': { name: 'Laser range', kind: 'upgrade', seat: 'gunner', cost: 150, line: 'Laser missiles reach 1,200 m, past the AA · needs the Laser scope' },
+  'glide-range': { name: 'Long-range glide bomb', kind: 'upgrade', seat: 'gunner', cost: 200, line: 'Glide bombs fly 1,800 m instead of 1,200 m · needs the Glide bomb' },
 } as const satisfies Record<string, ItemDefinition>;
 
 export type Item = keyof typeof items;

@@ -47,7 +47,7 @@ The desk currently starts a drag when the pointing direction changes by about 6.
 
 ### What is not covered yet
 
-The first suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The second covers the Bulwark gunner's yoke, laser scope, Seeker and glide bomb station. The handheld tools' clips have no targets, so [register one](#make-a-new-control-discoverable) before testing those. Steering the scope, the other seats and helicopters are also untested here.
+The first suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The second covers the Bulwark gunner's yoke, laser scope, Seeker and glide bomb station, and the third the Kestrel's and the Portside's gunners. The Lantern's ball, the other pilots' seats and flying a helicopter are untested here.
 
 ### Seated baseline, 27 December 2026
 
@@ -61,7 +61,7 @@ In the default practice layout the centre miniature was 53.8 cm from either shou
 
 ## The Bulwark gunner's suite
 
-[`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts) plays six solo games, three at a time, each in its own browser, with the aircraft held still over the range. Allow about four minutes. `CASES=hands,bomb` plays only those. Don't run it beside `test:gestures`, because a checkout can host only one IWSDK server.
+[`tests/gunner-gestures.ts`](../../tests/gunner-gestures.ts) plays six solo games, three at a time, each in its own browser, with the aircraft held still over the range. Allow about four minutes. `CASES=hands,bomb` plays only those. Don't run it beside another gesture suite, because a checkout can host only one IWSDK server.
 
 | Case | What it answers |
 | --- | --- |
@@ -77,6 +77,21 @@ In the default practice layout the centre miniature was 53.8 cm from either shou
 `xr.twist()` turns a hand about the way it points, and `xr.press()` presses A or X. The bomb lands after 20 seconds at most, and a screenshot takes the page a moment, so level the bomb off before a long check and wait for a lock again after a picture.
 
 To add a gunner case, start from `board()` in [`tests/gunner-seat.ts`](../../tests/gunner-seat.ts) and pass the case to `run()`. `SHOT_SCALE=1` makes the screenshots sharp enough to read. The emulator draws its own controllers over them, which the game does not.
+
+## The Kestrel's and the Portside's suite
+
+`npm run test:gestures:cabins` runs [`tests/cabin-gestures.ts`](../../tests/cabin-gestures.ts), nine solo games in the same way. Allow about three and a half minutes.
+
+| Case | What it answers |
+| --- | --- |
+| `scope`, `screen` | How far the controls of the Kestrel's scope and the Portside's screen are, whether a handle misses at 10.5 cm and catches at 9.5 cm, a small pull that springs back, and putting them away. The Kestrel's handle may not move to a side as it rises. |
+| `beam`, `ball` | Steering the beam and launching with one hand while the other fires the guns. |
+| `seeker` | The Seeker shutting the scope, a lock that holds while the guns turn away and fire, FIRE and DROP LOCK. |
+| `gun` | Swinging the window gun with one hand and with two, and that nothing jumps as a hand joins or lets go. |
+| `cannon` | A short pull that does nothing, loading, one shell from a trigger while the guns stay quiet, no change from A, and the guns again. |
+| `kestrelLeft`, `portsideLeft` | The same reach and the same hauls with **Stick on left**. |
+
+Don't edit anything under `src` while a suite plays. The page reloads and the case fails.
 
 ## Drive a hand interactively
 

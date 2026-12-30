@@ -5,10 +5,9 @@ import { bombDials, bombStand, bombTrim, panelRange } from '../scene-assets/bomb
 import type { AimCommand } from '../shared/protocol.ts';
 import { AimGlass, type BombRange } from './aim-glass.ts';
 import { fit } from './fit.ts';
-import { BombStick, FireButton, RoundLamps, seatPoint, type FireState } from './fitting-parts.ts';
+import { BombStick, FireButton, RoundLamps, seatPoint, type FireState, lampReady, lampWaiting } from './fitting-parts.ts';
 import { gestureTargets } from './gesture-targets.ts';
 import { handMaterial, type HandState } from './hand-state.ts';
-import { lampReady, lampWaiting } from './hand-tool.ts';
 import { Lettering } from './lettering.ts';
 import { RangeBar } from './range-bar.ts';
 import type { LaunchFacts } from './scope-launch.ts';

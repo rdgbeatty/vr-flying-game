@@ -1,5 +1,5 @@
 import {
-  CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, Quaternion,
+  CanvasTexture, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Quaternion,
   SRGBColorSpace, Vector3, type World,
 } from '@iwsdk/core';
 import { interiorMaterial } from '../look/interior-material.ts';
@@ -11,18 +11,17 @@ import { gloveGeometry, pointGlove } from '../scene-assets/gloves.ts';
 import { showTrigger } from './fire-trigger.ts';
 import { dress } from './dress.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
-import { clamp } from '../shared/flight-math.ts';
 import { aircraftDefinitions, archetypes, type AimMount, type Archetype, type GunnerStation } from '../shared/aircraft.ts';
 import { InstrumentPanel } from './instruments.ts';
 import type { CockpitInput } from './input.ts';
 import { panelSwitches, switchVisible, type CockpitAction, type SeatControls, type SwitchAction } from './cockpit-actions.ts';
-import { controlLocations, panelSpec, scopePlacement } from './cockpit-layout.ts';
+import { controlLocations, panelSpec } from './cockpit-layout.ts';
 import { gestureTargets } from './gesture-targets.ts';
 import {
   assemblePanel, lampOff, lampOn, panelMaterials, placardLegends, type AssembledPanel,
 } from '../scene-assets/control-panel.scene-asset.ts';
 import type { CockpitSettings } from './settings.ts';
-import { GunnerScope } from './gunner-scope.ts';
+import { dashSeeker } from '../scene-assets/dash-scope.scene-asset.ts';
 import { yokeGripHeight } from '../scene-assets/powered-nose.scene-asset.ts';
 import { StrikePanel } from './strike-panel.ts';
 import { poseTurretGimbal } from './turret-pose.ts';
@@ -42,8 +41,7 @@ const gloves = new PaintMaterial({ vertexColors: true, gloss: 0.15, shadowed: tr
 const noseReady = new MeshBasicMaterial({ color: 0xb5c984 });
 /** Names of the interiors in `scene-assets/gunner-stations.scene-asset.ts`. Powered turrets have their own models. */
 const gunnerInteriors: Record<GunnerStation, string | undefined> = {
-  'ball-turret': undefined, 'port-window': 'Port gunship station', 'helicopter-glazing': 'Helicopter glazing',
-  'powered-nose': undefined,
+  'ball-turret': undefined, 'port-window': undefined, 'helicopter-glazing': 'Helicopter glazing', 'powered-nose': undefined,
 };
 const noseLimit = new MeshBasicMaterial({ color: 0xffba69 });
 
@@ -143,7 +141,7 @@ function makersPlate(archetype: Archetype, open: boolean) {
 
 /** A hand on a level bar closes over it; any other grip is upright, as the visor's handles are. */
 const overBar = ({ held, part }: CockpitInput['hands']['left']) => Number(held === 'Throttle' || held === 'Scope Handle' ||
-  held === 'Seeker Handle' || held === 'Seat Handle' || held === 'Station Handle' && part === 2);
+  held === 'Seeker Handle' || held === 'Cocking Handle' || held === 'Seat Handle' || held === 'Station Handle' && part === 2);
 
 const leverHeight = 0.16;
 
@@ -185,7 +183,6 @@ export class CockpitView {
   private readonly right = new Mesh(this.gloveShapes.right[0], gloves);
   private readonly instruments: InstrumentPanel;
   readonly strike: StrikePanel;
-  readonly scope = new GunnerScope(this.root);
   private readonly alert = new HudAlert(this.root);
   readonly rimBand = new RimBand(this.root);
   private readonly placards = placardMaterial();
@@ -210,6 +207,9 @@ export class CockpitView {
   private readonly rightGrip;
   private readonly leftTrigger;
   private readonly rightTrigger;
+  /** Where the Kestrel's Seeker stands on the dash, and the cover over the well of a scope the gunner does not have. */
+  private readonly dashFoot = new Object3D();
+  private readonly wellCover: Object3D;
   /** The black box between the grips, which gives way to the Seeker where there is one. */
   private readonly controlHead: Object3D;
   private pressed?: { action: CockpitAction; until: number };
@@ -258,9 +258,12 @@ export class CockpitView {
       turret.root.add(dress(turret.root, trim, { take: true, skip: [turret.gimbal, turret.cage] }));
       turret.root.visible = false;
     }
-    for (const station of gunnerStations.children) {
-      station.add(dress(station, station.name === gunnerInteriors['port-window'] ? trims.fortress : trims.helicopter, { take: true }));
-    }
+    const dash = gunnerStations.getObjectByName(gunnerInteriors['helicopter-glazing']!)!;
+    this.wellCover = dash.getObjectByName('Scope well cover')!;
+    this.wellCover.add(dress(this.wellCover, trims.helicopter, { take: true }));
+    dash.add(dress(dash, trims.helicopter, { take: true, skip: [this.wellCover] }));
+    this.dashFoot.name = 'Dash Seeker foot';
+    this.root.add(this.dashFoot);
     this.instruments = new InstrumentPanel(shell.getObjectByName('Instrument faces') as Group);
     this.boards = { closed: [closedPanel, switchPanel].map((name) => shell.getObjectByName(name)!), open: [shell.getObjectByName(openPanel)!] };
     // Only a dressed copy of either panel ever shows.
@@ -276,8 +279,8 @@ export class CockpitView {
     world.createTransformEntity(this.root);
   }
 
-  /** The powered turret's yoke, which carries the Seeker in the Bulwark. */
-  get yokeMount(): Object3D { return this.yoke; }
+  /** What carries the Seeker: the powered turret's yoke in the Bulwark, and the dash in the Kestrel. */
+  get seekerMount(): Object3D { return this.turret ? this.yoke : this.dashFoot; }
 
   /** True while the cockpit shows the moving map's screen. */
   get mapShown() { return this.root.visible && Boolean(this.mapScreen?.parent && this.mapScreen.visible); }
@@ -326,23 +329,17 @@ export class CockpitView {
     const interior = definition.gunner ? gunnerInteriors[definition.gunner.station] : undefined;
     const interiors = this.gunnerStations.children;
     for (let i = 0; i < interiors.length; i++) interiors[i].visible = interiors[i].name === interior;
-    this.scope.screen.visible = seat.scopeAvailable;
+    this.wellCover.visible = !input.scope;
     this.wear(flight.archetype);
     this.renderPanel(controls, settings.mirror, flight, input, now);
     this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
-    this.aiming.assembly.visible = !pilot && !seat.poweredTurret;
+    this.aiming.assembly.visible = !pilot && !seat.poweredTurret && !seat.windowGun;
     this.stick.assembly.position.x = controlLocations.stick.x * side;
     this.throttle.assembly.position.x = controlLocations.throttle.x * side;
     this.aiming.assembly.position.x = controlLocations.aim.x * side;
     this.stick.pivot.rotation.set(input.stick.pitch * 0.53, 0, -input.stick.roll * 0.53);
     this.throttle.pivot.rotation.x = -(input.flight.throttle - 0.5) * 1.35;
-    if (seat.windowGun && immersive) {
-      // Keep physical lever travel independent of aim sensitivity, scope zoom and turret stops.
-      const { x, y, z } = input.windowGrip;
-      const height = Math.max(leverHeight * 0.5, leverHeight + y);
-      this.aiming.pivot.rotation.set(clamp(Math.atan2(z, height), -0.8, 0.8), 0,
-        clamp(-Math.atan2(x, Math.hypot(height, z)), -0.8, 0.8));
-    } else this.aiming.pivot.rotation.set(input.aim.pitch * 0.45, 0, -input.aim.yaw * 0.63);
+    this.aiming.pivot.rotation.set(input.aim.pitch * 0.45, 0, -input.aim.yaw * 0.63);
     this.stick.handle.material = left.held === 'Stick' || right.held === 'Stick' ? knob :
       left.hover === 'Stick' || right.hover === 'Stick' ? highlight : knob;
     this.throttle.handle.material = left.held === 'Throttle' || right.held === 'Throttle' ? lever :
@@ -367,9 +364,16 @@ export class CockpitView {
     if (input.scope) {
       const { handle, grips } = input.scope;
       if (left.held === 'Scope Handle') this.left.position.copy(handle);
-      else if (left.held === 'Scope Grip') this.left.position.copy(grips[left.scopeGrip]);
+      else if (left.held === 'Scope Grip') this.left.position.copy(grips[left.grip]);
       if (right.held === 'Scope Handle') this.right.position.copy(handle);
-      else if (right.held === 'Scope Grip') this.right.position.copy(grips[right.scopeGrip]);
+      else if (right.held === 'Scope Grip') this.right.position.copy(grips[right.grip]);
+    }
+    if (input.windowGun) {
+      const { handle, grips } = input.windowGun;
+      if (left.held === 'Cocking Handle') this.left.position.copy(handle);
+      else if (left.held === 'Aim Grip') this.left.position.copy(grips[left.grip]);
+      if (right.held === 'Cocking Handle') this.right.position.copy(handle);
+      else if (right.held === 'Aim Grip') this.right.position.copy(grips[right.grip]);
     }
     if (input.seeker) {
       if (left.held === 'Seeker Handle') this.left.position.copy(input.seeker.handle);
@@ -467,8 +471,8 @@ export class CockpitView {
       const hovered = left.hover === action || right.hover === action;
       const clicked = this.pressed?.action === action && now < this.pressed.until;
       const on = action === 'assist' ? flight.assist : action === 'hold' ? Boolean(flight.headingHold || flight.rotaryHold) :
-        action === 'zoom' ? input.scopeZoom > 1 : action === 'map-mode' ? this.mapNorthUp : false;
-      const button = action === 'zoom' || action === 'map-mode' || action === 'map-range';
+        action === 'map-mode' ? this.mapNorthUp : false;
+      const button = action === 'map-mode' || action === 'map-range';
       const resting = button ? (on ? lampOn : panelMaterials.capPaint) : panelMaterials.chrome;
       lever.material = clicked ? active : hovered ? highlight : resting;
       if (button) lever.position.z = clicked ? 0.003 : 0.007;
@@ -500,11 +504,10 @@ export class CockpitView {
     }
     this.root.add(panel.root);
     this.placeSwitches();
-    // The port scope and its shelf move to the free hand's side with the rest of the layout.
-    const side = mirror ? -1 : 1;
-    this.scope.screen.position.set(scopePlacement.position[0] * side, scopePlacement.position[1], scopePlacement.position[2]);
-    this.scope.screen.rotation.set(scopePlacement.pitch, scopePlacement.yaw * side, 0, 'YXZ');
+    // The gunner's dash moves to the free hand's side with the rest of the layout.
+    const side = mirror ? -1 : 1, [x, y, z] = dashSeeker;
     this.gunnerStations.scale.x = side;
+    this.dashFoot.position.set(x * side, y, z);
   }
 
   private placeSwitches() {

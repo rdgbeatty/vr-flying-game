@@ -3,16 +3,11 @@
 import assert from 'node:assert/strict';
 import { Euler, Quaternion } from '@iwsdk/core';
 import { run, shot, type Exercise } from './gesture-run.ts';
-import { board, type Side } from './gunner-seat.ts';
+import { board, look, type Side } from './gunner-seat.ts';
 import { distance, offset, type Point } from './xr.ts';
 
 type Seat = Parameters<Parameters<typeof board>[3]>[0];
 
-const look = async ({ xr }: Seat, yaw: number, pitch: number) => {
-  const { x, y, z, w } = new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ'));
-  await xr.command('set_transform', { device: 'headset', position: xr.head, orientation: { x, y, z, w } });
-  await xr.frames(8);
-};
 /** Hauls the glide bomb's station down by the handle on its sill, or puts it away. */
 const haul = async ({ xr, release }: Seat, side: Side, down = true) => {
   const lid = await xr.target('grip/sill'), out = side === 'right' ? 1 : -1, way = down ? 1 : -1;

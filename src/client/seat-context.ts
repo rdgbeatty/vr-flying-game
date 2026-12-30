@@ -33,24 +33,18 @@ export interface SeatCapabilities {
   /** A gunner who has the glide bomb, at a station that carries it. As with every tool, Arcade needs it bought. */
   readonly glideAvailable: boolean;
   /**
-   * A gunner choosing between two built-in guns, the Portside and Lantern's turret and Burst cannon. In VR only they
-   * cycle with A or X; everywhere else the tool in hand is the weapon ([ADR 63](../../docs/adr/63-gunner-tools.md)).
+   * A gunner with a cannon beside the guns: the Portside, which loads it by a handle on the gun, and the Lantern, where A or X
+   * changes over ([ADR 85](../../docs/adr/85-gunner-stations.md)).
    */
   readonly gunChoice: boolean;
-  /** A gunner who has the laser designator, at a station that carries its missiles ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
+  /** A gunner who has the laser designator, which is the scope of a station that carries its missiles. */
   readonly designator: boolean;
-  /** That designator is the Bulwark nose's pull-down scope rather than a handheld one ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
-  readonly laserScope: boolean;
-  /** A gunner who has the Seeker, at a station that carries it ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
+  /** A gunner who has the Seeker, at a station that carries it. */
   readonly seeker: boolean;
-  /** That Seeker is the lid on the Bulwark nose's yoke rather than a handheld one ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
-  readonly seekerEye: boolean;
   /** The observer seat of a powered turret slewed with the two-handed yoke: the Bulwark nose or the Lantern ball. */
   readonly poweredTurret: boolean;
-  /** A gunner with the Portside Gunship's fore-and-aft aiming lever. */
+  /** The Portside's gunner, who holds the window gun by its grips. */
   readonly windowGun: boolean;
-  /** A gunner with the Portside Gunship scope. */
-  readonly scopeAvailable: boolean;
   /** The gunner's turret holds its point while the aircraft moves ([ADR 64](../../docs/adr/64-progression-and-economy.md)). */
   readonly stabiliser: boolean;
   /** The gunner's sight marks where to aim at a moving target. */
@@ -83,7 +77,7 @@ export interface SeatContext {
 
 export const noCapabilities: SeatCapabilities = Object.freeze({
   role: undefined, flies: false, armedAircraft: false, payloadLocked: false, rockets: false, crewPilot: false, payloadPilot: false,
-  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, laserScope: false, seeker: false, seekerEye: false, poweredTurret: false, windowGun: false, scopeAvailable: false,
+  rotaryPilot: false, gunner: false, glideAvailable: false, gunChoice: false, designator: false, seeker: false, poweredTurret: false, windowGun: false,
   stabiliser: false, pipper: false, reach: standardReach, host: false,
 });
 
@@ -133,12 +127,9 @@ export function deriveSeat(snapshot: Snapshot | undefined, playerId: string | un
       glideAvailable: gunner && Boolean(definition.crewMounts?.glide) && owns('glide'),
       gunChoice: gunner && Boolean(definition.crewMounts?.burst),
       designator: gunner && Boolean(definition.crewMounts?.laser) && owns('designator'),
-      laserScope: gunner && definition.gunner?.station === 'powered-nose' && Boolean(definition.crewMounts?.laser) && owns('designator'),
       seeker: gunner && Boolean(definition.crewMounts?.seeker) && owns('seeker'),
-      seekerEye: gunner && definition.gunner?.station === 'powered-nose' && Boolean(definition.crewMounts?.seeker) && owns('seeker'),
       poweredTurret: role === 'observer' && poweredStation(definition.gunner?.station),
       windowGun: gunner && definition.gunner?.station === 'port-window',
-      scopeAvailable: gunner && Boolean(definition.gunner?.scope),
       stabiliser: gunner && upgraded('stabiliser'),
       pipper: gunner && upgraded('pipper'),
       reach: gunner ? gunnerReach(upgraded('laser-range'), upgraded('glide-range')) : standardReach,
