@@ -20,10 +20,10 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **The waves.** Does each one feel different? Is the gun in wave 2 a good job for the gunner?
   - **The alarm.** Let a wave reach the gate once. Do you notice it, and does the waypoint take you to the trucks?
   - **Length.** Does it feel long? Wave 4 would be trimmed first.
-- **Convoy escort's repairs (ADR 97).** Fly the Hollow Coast one.
+- **Convoy escort, one ambush at a time (ADR 97).** Fly the Hollow Coast one.
   - **The repair.** Do you notice that a beaten ambush repairs the convoy?
   - **Finding them.** Does the waypoint take you to the trucks? Does the alarm come in time to act on?
-  - **The start.** Nothing attacks for more than four minutes. Is that a pleasant flight or a dull one?
+  - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
 - **Dispatch desk ([guide](docs/dispatch-handoff.md), [ADR 89](docs/adr/89-dispatch-lobby.md)).** Open `https://flight.ryanbeatty.net/?practice&desk` in the headset and enter VR. Leave off `practice&` for Arcade.
   - **Reach and reading.** Can you read the signs, the aircraft plates and the lamps from your seat? Are the slips and the starter a comfortable turn away?

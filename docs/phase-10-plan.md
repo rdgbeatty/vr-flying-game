@@ -1211,11 +1211,9 @@ The Kestrel and the Portside get the fittings that suit their cabins once the Bu
 
 **Live, 29 December.** Four separate waves that wait for the crew, a fort that is repaired after each one, an alarm, a banner for every wave, and a waypoint that follows the leading truck. Both versions.
 
-**Also live, 29 December.** The Hollow Coast **Convoy escort** repairs the convoy after each beaten ambush, with the same alarm and waypoint. Both versions. [ADR 97](adr/97-fort-rounds.md#convoy-escort)
+**Also live, 29 December.** The Hollow Coast **Convoy escort** sends its four ambushes one at a time. Each beaten one repairs the convoy and saves a checkpoint, with the same alarm and waypoint. Both versions. [ADR 97](adr/97-fort-rounds.md#convoy-escort)
 
-**Left.**
-- The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
-- **Convoy escort's ambushes** still come in overlapping pairs, so it has one useful checkpoint, and its first four minutes are empty. Sending them one at a time would fix both. The owner has not decided.
+**Left.** The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
 
 ## Parallel runs and ports
 

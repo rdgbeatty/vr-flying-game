@@ -58,7 +58,7 @@ for (const id of ['coast-escort', 'escort'] as const) {
         const [a, b, c] = targets[index].position;
         return Math.hypot(x - a, y - b, z - c);
       };
-      if (id === 'coast-escort') assert.ok(spawnDistance(indices[0]) >= 2000 && spawnDistance(indices[0]) <= 3000, group);
+      if (id === 'coast-escort') assert.ok(spawnDistance(indices[0]) >= 2000 && spawnDistance(indices[0]) <= 4000, group);
       const startingPosition = [...targets[indices[0]].position];
       for (let i = 0; i < 15; i++) step();
       assert.notDeepEqual(targets[indices[0]].position, startingPosition);
@@ -73,7 +73,8 @@ for (const id of ['coast-escort', 'escort'] as const) {
     assert.equal(asset()[0], 100);
     assert.ok(!snapshot().events.some(event => event.kind === 'asset-fire'));
     assert.deepEqual(rewards, ['rescued', 'clear']);
-    if (id === 'coast-escort') assert.ok(elapsed() >= 600 && elapsed() <= 1200);
+    // The convoy's drive sets the time, and has to leave some for the 14-minute challenge.
+    if (id === 'coast-escort') assert.ok(elapsed() >= 600 && elapsed() < 840);
   });
 
   test(`${id} fails when unopposed scouts destroy the convoy`, () => {
@@ -85,48 +86,84 @@ for (const id of ['coast-escort', 'escort'] as const) {
   });
 }
 
-test('Hollow Coast escort repairs the convoy after each beaten ambush, and saves once the road is clear', () => {
-  for (const [id, ambushes] of [['coast-escort', coastAmbushes], ['veteran-coast-escort', veteranAmbushes]] as const) {
-    const { definition, range, targets, snapshot, step, until, kill, asset } = sortie(id);
-    const data = definition.theater!, order = ambushes.map((ambush) => ambush.id);
-    const saved = () => snapshot().theater!.checkpoint?.[0];
-    const sprung = (group: string) => until(() => snapshot().theater!.groups.includes(group));
-    const beat = (group: string) => {
-      targets.forEach((_, index) => { if (data.units[index].group === group) kill(index); });
+const escorts = [['coast-escort', coastAmbushes], ['veteran-coast-escort', veteranAmbushes]] as const;
+const ambushed = (id: (typeof escorts)[number][0]) => {
+  const flight = sortie(id), { definition, targets, snapshot, step, until, kill } = flight;
+  const out = (group: string) => snapshot().theater!.groups.includes(group);
+  return { ...flight, out, sprung: (group: string) => until(() => out(group)),
+    saved: () => snapshot().theater!.checkpoint?.[0],
+    beat: (group: string) => {
+      targets.forEach((_, index) => { if (definition.theater!.units[index].group === group) kill(index); });
       step();
-    };
-    // Two ambushes are on the road at once. The first beaten one repairs the convoy, but a save now could be hopeless.
-    sprung(order[1]);
-    until(() => asset()[0] <= 80);
-    const worst = asset()[0] / 100;
-    beat(order[0]);
-    assert.equal(asset()[0], 100, `${id}: repaired with an ambush still on the road`);
-    assert.equal(saved(), undefined);
-    beat(order[1]);
-    assert.ok(saved(), `${id}: saved with the road clear`);
-    assert.equal(range.protectedShare, worst, 'the bonus remembers the damage');
+    } };
+};
 
-    // The next ambush destroys the convoy. The crew goes back to a whole one, with the same ambushes still to come.
-    const [first, back] = [saved(), range.save()];
-    sprung(order[2]);
-    until(() => asset()[0] < 100);
-    back();
-    assert.equal(asset()[0], 100);
-    assert.deepEqual(snapshot().theater!.groups.filter((group) => group !== 'guns').sort(), [order[0], order[1]].sort());
-    assert.equal(saved(), first);
+test('Hollow Coast escort sends one ambush at a time, with time to meet each on the road', () => {
+  for (const [id, ambushes] of escorts) {
+    ambushes.forEach(({ id: group }, number) => {
+      const { sprung, beat, until, asset, lost, elapsed, out } = ambushed(id);
+      for (const { id: before } of ambushes.slice(0, number)) { sprung(before); beat(before); }
+      sprung(group);
+      const set = elapsed();
+      if (!number) assert.ok(set < 30, `${id}: the first sets out after ${set.toFixed(0)} s`);
+      until(() => asset()[0] < 100);
+      const warning = elapsed() - set;
+      assert.ok(warning > 100, `${id}: ${group} fires after ${warning.toFixed(0)} s`);
+      // Left alone, it destroys the convoy, and nothing else joins in.
+      until(lost);
+      assert.ok(ambushes.slice(number + 1).every((later) => !out(later.id)), `${id}: ${group} is alone on the road`);
+    });
+  }
+});
 
-    // A repair happens once for each ambush, not whenever the road is clear.
-    sprung(order[2]);
-    beat(order[2]);
-    (range['objective'] as ScriptedObjective).damageAsset('convoy', 10);
-    step();
-    assert.equal(asset()[0], 90);
-    sprung(order[3]);
-    beat(order[3]);
-    assert.equal(asset()[0], 100);
+test('Hollow Coast escort repairs the convoy and saves after each beaten ambush', () => {
+  for (const [id, ambushes] of escorts) {
+    const { range, snapshot, sprung, beat, until, asset, saved, out, step } = ambushed(id);
+    const convoy = range['objective'] as ScriptedObjective;
+    let last = -1;
+    ambushes.forEach(({ id: group }, number) => {
+      sprung(group);
+      convoy.damageAsset('convoy', asset()[0] - 70);
+      beat(group);
+      assert.equal(asset()[0], 100, `${id}: ${group}`);
+      assert.ok(saved()! > last, `${id}: a checkpoint after ${group}`);
+      last = saved()!;
+      assert.equal(range.protectedShare, 0.7, 'the bonus remembers the damage');
+      if (number !== 1) return;
+      // Hurt again, and then back to the checkpoint: whole, with the later ambushes still to come.
+      const back = range.save();
+      sprung(ambushes[2].id);
+      convoy.damageAsset('convoy', 20);
+      back();
+      assert.equal(asset()[0], 100);
+      assert.ok(!out(ambushes[2].id) && saved() === last);
+      // A repair comes only with a beaten ambush.
+      convoy.damageAsset('convoy', 10);
+      step();
+      assert.equal(asset()[0], 90);
+    });
     until(() => range['finished']);
     assert.equal(snapshot().complete, true);
-    assert.equal(range.protectedShare, worst);
+  }
+});
+
+test('Hollow Coast escort gives a crew that has fallen behind a pause, and waits for it at the camp', () => {
+  for (const [id, ambushes] of escorts) {
+    const { range, snapshot, sprung, beat, until, out, elapsed } = ambushed(id);
+    const convoy = range['objective'] as ScriptedObjective;
+    sprung(ambushes[0].id);
+    // The crew shields the convoy but takes the whole drive over the first ambush.
+    until(() => { convoy.repairAsset('convoy'); return convoy.assetProgress('convoy') >= 1; });
+    for (const [number, { id: group }] of ambushes.entries()) {
+      assert.ok(ambushes.slice(number + 1).every((later) => !out(later.id)));
+      assert.equal(snapshot().theater!.stage, 'secure');
+      beat(group);
+      const from = elapsed(), next = ambushes[number + 1];
+      if (!next) break;
+      sprung(next.id);
+      assert.ok(Math.abs(elapsed() - from - 20) < 1, `${id}: ${next.id} after ${(elapsed() - from).toFixed(1)} s`);
+    }
+    assert.equal(snapshot().complete, true);
   }
 });
 

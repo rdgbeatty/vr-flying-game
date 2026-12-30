@@ -18,17 +18,21 @@ const ferris: Waypoint = { label: 'Camp Ferris', position: ground(-120, -650) };
 const toCamp = [...valley.slice(0, 110), ferris.position];
 const convoy = [gull.position, ...coast.slice(10, 31), ...toCamp];
 
+/**
+ * One ambush at a time (ADR 97). Each sets out once the convoy is this far along and the ambush before it is beaten:
+ * up behind the convoy, head-on along the coast, out of Hook Gully, and from beyond the camp.
+ */
 export const coastAmbushes = [
-  { id: 'east', progress: 0.33 },
-  { id: 'pass', progress: 0.37 },
-  { id: 'gully', progress: 0.74 },
-  { id: 'gorge', progress: 0.83 },
+  { id: 'pass', progress: 0.03 },
+  { id: 'east', progress: 0.28 },
+  { id: 'gully', progress: 0.6 },
+  { id: 'gorge', progress: 0.82 },
 ] as const;
 
 const routes: TheaterData['routes'] = {
   convoy,
-  east: [...coast.slice(32, 41).reverse(), ...toCamp],
-  pass: [...pass.slice(1, 9).reverse(), ...road('Pass Road link'), ...coast.slice(12, 31), ...toCamp],
+  east: [...coast.slice(32, 46).reverse(), ...toCamp],
+  pass: [...pass.slice(1, 13).reverse(), ...road('Pass Road link'), ...coast.slice(12, 31), ...toCamp],
   gully: [...gully, ...toCamp.slice(64)],
   gorge: [...valley.slice(109, 144).reverse(), ferris.position],
 };
@@ -43,14 +47,14 @@ const units: Unit[] = coastAmbushes.flatMap(({ id }) =>
   Array.from({ length: 3 }, (_, index): Unit => ({ ...patrol(id, index), kind: 'vehicle', health: 38 })));
 
 /**
- * Veteran (ADR 64): the ambushes come in another order, each led by an armored truck. Guns wait along the road from the
+ * Veteran (ADR 64): the last two ambushes swap places, and an armored truck leads each one. Guns wait along the road from the
  * start: heavy flak over the plain, one that drives the Gully Track, and one hidden above the Gorge road.
  */
 export const veteranAmbushes = [
-  { id: 'pass', progress: 0.3 },
-  { id: 'east', progress: 0.42 },
-  { id: 'gorge', progress: 0.72 },
-  { id: 'gully', progress: 0.76 },
+  { id: 'pass', progress: 0.03 },
+  { id: 'east', progress: 0.28 },
+  { id: 'gorge', progress: 0.6 },
+  { id: 'gully', progress: 0.82 },
 ] as const;
 const gunRoad = [...gully].reverse();
 const veteranUnits: Unit[] = [

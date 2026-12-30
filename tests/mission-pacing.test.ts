@@ -80,10 +80,10 @@ function craft(position: Vec3, landed: boolean, rotary: boolean): CrewAircraft {
 function harness(data: TheaterData, script: MissionScript) {
   const targets: Target[] = data.units.map(definition => ({ definition, health: definition.health,
     position: [...definition.position], renewAt: 0, nextShot: 0 }));
-  const result = { complete: false, achieved: [] as string[], saved: true };
+  const result = { complete: false, achieved: [] as string[], saved: true, checkpoints: 0 };
   const host: ObjectiveHost = { targets, complete: () => { result.complete = true; }, achieve: id => result.achieved.push(id),
     addScore() {}, clearDrops() {}, holdDrops() {}, fireAtLead() {}, fireAA() {}, assetFire() {},
-    checkpoint: () => { result.saved = true; } };
+    checkpoint: () => { result.saved = true; result.checkpoints++; } };
   const objective = new ScriptedObjective(data, script, host, map.terrain);
   let tick = 0;
   const step = (aircraft: CrewAircraft[]) => objective.step(host, { tick: ++tick, aircraft, lead: aircraft[0]?.state,
@@ -201,7 +201,7 @@ function paced(id: Activity, script: MissionScript, crew: Crew, options: Options
     }
   }
   return { complete: run.result.complete, failed: run.objective.failed, minutes: run.tick / SIM_HZ / 60, rearms,
-    losses: (options.losses ?? 0) - losses };
+    losses: (options.losses ?? 0) - losses, checkpoints: run.result.checkpoints, kept: run.objective.protectedShare };
 }
 
 const groupOf = (data: TheaterData, i: number) => data.units[i].group;
@@ -288,5 +288,17 @@ test('in Close air support being shot down costs one wave, not the mission', t =
     t.diagnostic(`${id}: ${clean.minutes.toFixed(1)} min, ${shotDown.minutes.toFixed(1)} min with a loss`);
     assert.ok(shotDown.complete && shotDown.losses === 1, id);
     assert.ok(shotDown.minutes - clean.minutes < 2, id);
+  }
+});
+
+test('Convoy escort saves after each ambush, for a quick crew and a slow one', t => {
+  for (const [id, script, options] of missions.filter(([id]) => standardMission(id) === 'coast-escort')) {
+    const beside: Options = { ...options, explore: run => [...run.objective.assetPosition('convoy')] as Vec3 };
+    for (const station of [1, playtestCrew.station, 4, 5.5]) {
+      const { complete, checkpoints, kept, minutes } = paced(id, script, { ...playtestCrew, station }, beside);
+      t.diagnostic(`${id} x${station}: ${minutes.toFixed(1)} min, ${checkpoints} checkpoints, convoy never below ${Math.round(kept * 100)}%`);
+      assert.ok(complete && checkpoints === 4, `${id} x${station}`);
+      if (station <= playtestCrew.station) assert.ok(kept >= 0.75, `${id} x${station}: a crew that stays with the convoy can earn the challenge`);
+    }
   }
 });

@@ -26,13 +26,25 @@
 
 ## Convoy escort
 
-**Owner decision, 29 December 2026.** The Hollow Coast convoy is repaired after each beaten ambush, in Standard and Veteran.
-- **The repair comes with each ambush, the checkpoint once the road is clear.** The four ambushes come in two overlapping pairs, so the first of a pair to fall repairs the convoy while the other is still driving.
+**Owner decisions, 29 December 2026.** The Hollow Coast convoy is repaired after each beaten ambush, and the ambushes come one at a time, starting earlier. Both apply to Standard and Veteran.
+
+They used to come in two overlapping pairs. The first pair set out after four quiet minutes, and the first checkpoint came about nine minutes in.
+
+| Ambush | Sets out | Standard | Veteran |
+| --- | --- | --- | --- |
+| 1 | 0:24 | Pass Road, up behind the convoy | The same |
+| 2 | 3:45 | Coastal plain, head-on | The same |
+| 3 | 8:01 | Hook Gully, from the side | Gorge, to wait at the camp |
+| 4 | 10:58 | Gorge, to wait at the camp | Hook Gully |
+
+- **An ambush waits until the one before it is beaten,** and 20 seconds more, so two never overlap. The convoy drives on. If it reaches the camp first, the rest of the ambushes come there.
+- **Each beaten ambush repairs the convoy and saves a checkpoint.**
 - **"Convoy never below 75%" counts the lowest point,** like the fort's bonus.
-- **The convoy keeps its 100 health.** Left alone, one of the last two ambushes destroys it about 50 seconds after the first hit, much like a wave at the fort.
+- **The convoy keeps its 100 health.** Left alone, each ambush first fires at least 100 seconds after it sets out, and it destroys the convoy.
 
-**Why it matters.** In the crew model, a crew that takes half again as long over each truck saved a checkpoint with the convoy at 54% and lost it to the next pair. With the repair it wins.
+**In the crew model** a mission takes 13.4 minutes, set by the convoy's drive, with four checkpoints at any skill. A crew that stays with the convoy usually beats each ambush before it fires. Before the repair, a slowish crew saved with the convoy at 54% and lost it to the next pair.
 
-**AI decisions.** The alarm and the waypoint that follows the leading truck work here too. Nothing else about the mission changed, and a page from before the release still works, so the protocol stays at 44.
-
-**Known limit.** The pairs overlap, so a mission has one useful checkpoint, about nine minutes in, besides rearms. Nothing attacks for the first four minutes. Ambushes that come one at a time would fix both, and the owner has not been asked before this release.
+**AI decisions.**
+- **The Pass Road and coastal trucks start farther back,** which gives the crew time to meet them. Other roads are unchanged.
+- **The alarm and the waypoint that follows the leading truck** work here too.
+- **The protocol stays at 44.** A page from before the release still works.

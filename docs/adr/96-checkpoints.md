@@ -17,7 +17,7 @@
 | Supply run | Each delivery |
 | Intercept | The end of each wave |
 | Close air support | Each beaten wave |
-| Convoy escort | Every attacker destroyed |
+| Convoy escort | Each beaten ambush |
 | Interdiction | The first column stopped |
 | Valley run | The Slot flown unseen, then the relay destroyed |
 

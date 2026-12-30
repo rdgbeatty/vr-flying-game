@@ -275,11 +275,9 @@ test('Convoy escort warns of danger to the convoy, announces each repair and poi
   assert.deepEqual(banners(400 * SIM_HZ, () => convoy() < 90), ['alarm: Convoy in danger · Attackers within 500 m',
     'alarm: Convoy under fire · Attackers in range']);
   // The waypoint is on the truck that leads, not where its ambush began.
-  const lead = alive('east')[0], { waypoint } = new MapModel().update(last, 'blue');
+  const lead = alive('pass')[0], { waypoint } = new MapModel().update(last, 'blue');
   assert.ok(Math.hypot(waypoint!.x - lead.position[0], waypoint!.z - lead.position[2]) < 1);
-  beat('east');
-  assert.deepEqual(banners(3), ['site: Coastal plain patrol destroyed · Convoy repaired'], 'the other ambush is still on the road');
-  assert.equal(convoy(), 100);
   beat('pass');
   assert.deepEqual(banners(3), ['site: Pass Road patrol destroyed · Convoy repaired · Checkpoint']);
+  assert.equal(convoy(), 100);
 });

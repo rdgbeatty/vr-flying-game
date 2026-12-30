@@ -25,7 +25,7 @@ const hollowCoastService = 'Rearm at Gull Field or Ridge Strip. Helicopters can 
 const saves: Partial<Record<Activity, string>> = {
   'theater-strike': 'each cleared site', 'north-field-raid': 'each cleared site', search: 'each cleared area',
   'supply-run': 'each delivery', intercept: 'the end of each wave', interdiction: 'the first column stopped',
-  'close-support': 'each beaten wave', 'coast-escort': 'every attacker on the road destroyed',
+  'close-support': 'each beaten wave', 'coast-escort': 'each beaten ambush',
   'valley-run': 'the Slot flown unseen, the relay destroyed',
 };
 /** One line, because the headset's briefing has little room. A crew that shares an aircraft goes back together. */
