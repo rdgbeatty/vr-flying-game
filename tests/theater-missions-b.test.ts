@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { ScriptedObjective } from '../src/server/objectives/scripted.ts';
 import { StrikeRange } from '../src/server/strike.ts';
 import { path } from '../src/server/mission-runtime/behaviors.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
@@ -8,7 +9,7 @@ import type { Vec3 } from '../src/shared/flight-math.ts';
 import { maps } from '../src/shared/maps.ts';
 import { mission, missionBlocker } from '../src/shared/missions/catalog.ts';
 import { escortWaves } from '../src/shared/missions/escort.ts';
-import { coastAmbushes } from '../src/shared/missions/theater/coast-escort.ts';
+import { coastAmbushes, veteranAmbushes } from '../src/shared/missions/theater/coast-escort.ts';
 import { interdictionColumns, interdictionLeadCount } from '../src/shared/missions/theater/interdiction.ts';
 import { interceptWaves } from '../src/shared/missions/theater/intercept.ts';
 import { deliveryTicks, supplyStops } from '../src/shared/missions/theater/supply-run.ts';
@@ -84,17 +85,49 @@ for (const id of ['coast-escort', 'escort'] as const) {
   });
 }
 
-test('Hollow Coast escort recovers after the crew misses a group on its approach', () => {
-  const { definition, range, targets, snapshot, until, kill, asset } = sortie('coast-escort');
-  until(() => asset()[0] < 100);
-  assert.ok(snapshot().events.some(event => event.kind === 'asset-fire'));
-  for (const { id } of coastAmbushes) {
-    until(() => snapshot().theater!.groups.includes(id));
-    targets.forEach((_, index) => { if (definition.theater!.units[index].group === id) kill(index); });
+test('Hollow Coast escort repairs the convoy after each beaten ambush, and saves once the road is clear', () => {
+  for (const [id, ambushes] of [['coast-escort', coastAmbushes], ['veteran-coast-escort', veteranAmbushes]] as const) {
+    const { definition, range, targets, snapshot, step, until, kill, asset } = sortie(id);
+    const data = definition.theater!, order = ambushes.map((ambush) => ambush.id);
+    const saved = () => snapshot().theater!.checkpoint?.[0];
+    const sprung = (group: string) => until(() => snapshot().theater!.groups.includes(group));
+    const beat = (group: string) => {
+      targets.forEach((_, index) => { if (data.units[index].group === group) kill(index); });
+      step();
+    };
+    // Two ambushes are on the road at once. The first beaten one repairs the convoy, but a save now could be hopeless.
+    sprung(order[1]);
+    until(() => asset()[0] <= 80);
+    const worst = asset()[0] / 100;
+    beat(order[0]);
+    assert.equal(asset()[0], 100, `${id}: repaired with an ambush still on the road`);
+    assert.equal(saved(), undefined);
+    beat(order[1]);
+    assert.ok(saved(), `${id}: saved with the road clear`);
+    assert.equal(range.protectedShare, worst, 'the bonus remembers the damage');
+
+    // The next ambush destroys the convoy. The crew goes back to a whole one, with the same ambushes still to come.
+    const [first, back] = [saved(), range.save()];
+    sprung(order[2]);
+    until(() => asset()[0] < 100);
+    back();
+    assert.equal(asset()[0], 100);
+    assert.deepEqual(snapshot().theater!.groups.filter((group) => group !== 'guns').sort(), [order[0], order[1]].sort());
+    assert.equal(saved(), first);
+
+    // A repair happens once for each ambush, not whenever the road is clear.
+    sprung(order[2]);
+    beat(order[2]);
+    (range['objective'] as ScriptedObjective).damageAsset('convoy', 10);
+    step();
+    assert.equal(asset()[0], 90);
+    sprung(order[3]);
+    beat(order[3]);
+    assert.equal(asset()[0], 100);
+    until(() => range['finished']);
+    assert.equal(snapshot().complete, true);
+    assert.equal(range.protectedShare, worst);
   }
-  until(() => range['finished']);
-  assert.equal(snapshot().complete, true);
-  assert.ok(asset()[0] > 0 && asset()[0] < 100);
 });
 
 test('interdiction requires stopping the lead three or destroying eight vehicles in each column', () => {

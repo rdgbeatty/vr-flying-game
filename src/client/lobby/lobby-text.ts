@@ -25,7 +25,7 @@ const hollowCoastService = 'Rearm at Gull Field or Ridge Strip. Helicopters can 
 const saves: Partial<Record<Activity, string>> = {
   'theater-strike': 'each cleared site', 'north-field-raid': 'each cleared site', search: 'each cleared area',
   'supply-run': 'each delivery', intercept: 'the end of each wave', interdiction: 'the first column stopped',
-  'close-support': 'each beaten wave', 'coast-escort': 'every attacker destroyed',
+  'close-support': 'each beaten wave', 'coast-escort': 'every attacker on the road destroyed',
   'valley-run': 'the Slot flown unseen, the relay destroyed',
 };
 /** One line, because the headset's briefing has little room. A crew that shares an aircraft goes back together. */
@@ -66,7 +66,8 @@ function missionNotes(id: Activity): readonly string[] {
       'The fort is repaired after each wave, and the next one waits until you fly over the fort. Rearm first if you need to.'];
     case 'search': return ['Real vehicles are marked once you are within 600 m with a clear view.', 'Only marked kills score. Decoys look the same and are never marked.'];
     case 'interdiction': return ['Stop the lead three or any eight vehicles in each column.', 'Stop both columns before they reach North Field.'];
-    case 'coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.'];
+    case 'coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.',
+      'The convoy is repaired after each ambush you beat.'];
     case 'intercept': return ['Intercept four waves of bombers. The escort drones are optional. Keep Gull Field standing.'];
     case 'supply-run': return ['Deliver supplies to five landing zones, in order.',
       'Hold each landing for five seconds. The batteries are optional.'];
@@ -80,7 +81,7 @@ function missionNotes(id: Activity): readonly string[] {
       'The fort is repaired after each wave, and the next one waits until you fly over the fort. Rearm first if you need to.', ...veteranNotes];
     case 'veteran-search': return ['One vehicle in five is real. Each is marked once you are within 600 m with a clear view.',
       'Heavy flak north of the Needles reaches 1,100 m.', ...veteranNotes];
-    case 'veteran-coast-escort': return ['Get the convoy to Camp Ferris and destroy the vehicles from each ambush.',
+    case 'veteran-coast-escort': return ['Get the convoy to Camp Ferris. It is repaired after each ambush you beat.',
       'Heavy flak over the plain reaches 1,100 m.', ...veteranNotes];
     case 'veteran-interdiction': return ['Stop the lead three or any eight vehicles in each column. The lead three are armored.',
       'Heavy flak by the covered bridge reaches 1,100 m.', ...veteranNotes];

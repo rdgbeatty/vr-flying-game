@@ -237,7 +237,7 @@ export const missions = {
   // Task 9.9 theater missions
   'coast-escort': {
     label: 'Hollow Coast convoy escort', after: 'theater-strike',
-    rewards: [kills(14), clear(85), objective({ rescued: 55 }), keep('convoy', 'Convoy above 75%', 0.75), noLosses, ...under(840)],
+    rewards: [kills(14), clear(85), objective({ rescued: 55 }), keep('convoy', 'Convoy never below 75%', 0.75), noLosses, ...under(840)],
     map: 'hollow-coast', objective: 'scripted', theater: coastEscortTheater, targets: coastEscortTheater.units, markerHeight: 5,
     loadout: { gun: 'full', bomb: 'full' },
     spawn: { position: [-4175, 180, 3820], rotaryPosition: [-4110, 65, 3310], heading: 0, spacing: [45, 0, 0] },
@@ -311,7 +311,7 @@ export const missions = {
   'veteran-coast-escort': {
     label: 'Veteran Coast escort', after: 'coast-escort', veteran: 'coast-escort', aa: 'veteran',
     rewards: [kills(2, 10), objective({ rescued: 75 }), clear(30),
-      keep('convoy', 'Convoy above 75%', 0.75), destroyAll('guns', 'Every AA gun', 'guns'), noLosses],
+      keep('convoy', 'Convoy never below 75%', 0.75), destroyAll('guns', 'Every AA gun', 'guns'), noLosses],
     ...theater(veteranCoastEscort), needs: {}, needsPilot: true,
     spawn: { position: [-4175, 180, 3820], rotaryPosition: [-4110, 65, 3310], heading: 0, spacing: [45, 0, 0] },
   },

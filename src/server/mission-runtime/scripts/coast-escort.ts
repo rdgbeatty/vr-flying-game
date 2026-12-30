@@ -2,21 +2,26 @@ import { coastAmbushes, veteranAmbushes } from '../../../shared/missions/theater
 import { until, type MissionScript } from '../script.ts';
 
 const escortScript = (ambushes: readonly { id: string; progress: number }[], ...guns: string[]): MissionScript => function* (api) {
-  // Ambushes sprung so far, and how many of them were beaten at the last checkpoint.
-  const at = api.remember({ sprung: 0, beaten: 0 });
+  // How many ambushes have sprung, and which of them are beaten.
+  const at = api.remember({ sprung: 0, beaten: [] as string[] });
   for (const group of guns) api.spawn(group);
   api.stage('escort');
   api.moveAsset('convoy');
   const lost = () => api.assetHealth('convoy') === 0;
-  const clear = () => ambushes.slice(0, at.sprung).every(({ id }) => api.groupDestroyed(id));
-  /** Waits, saving a checkpoint beside the convoy each time the last attacker falls. */
+  const clear = () => at.beaten.length === at.sprung;
+  /** Waits. A beaten ambush repairs the convoy, and saves a checkpoint beside it if no other attacker is on the road. */
   const escort = (condition: () => boolean) => until(() => {
-    if (at.beaten < at.sprung && !lost() && clear()) {
-      at.beaten = at.sprung;
-      const [x, y, z] = api.assetPosition('convoy');
-      api.checkpoint({ label: 'the convoy', position: [x, y, z] });
+    if (lost()) return true;
+    for (const { id } of ambushes.slice(0, at.sprung)) {
+      if (at.beaten.includes(id) || !api.groupDestroyed(id)) continue;
+      at.beaten.push(id);
+      api.repairAsset('convoy');
+      if (clear()) {
+        const [x, y, z] = api.assetPosition('convoy');
+        api.checkpoint({ label: 'the convoy', position: [x, y, z] });
+      }
     }
-    return lost() || condition();
+    return condition();
   });
   for (; at.sprung < ambushes.length; at.sprung++) {
     const { id, progress } = ambushes[at.sprung];

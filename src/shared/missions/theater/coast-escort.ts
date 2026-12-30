@@ -63,13 +63,14 @@ const veteranUnits: Unit[] = [
 
 const escort = (units: Unit[], routes: TheaterData['routes'], guns: TheaterData['sites']): TheaterData => ({
   units, routes, sites: { ...sites, ...guns },
-  siteObjectives: Object.fromEntries(coastAmbushes.map(({ id }) => [id, { groups: [id], noun: 'attack vehicles' }])),
+  siteObjectives: Object.fromEntries(coastAmbushes.map(({ id }) => [id, { groups: [id], noun: 'attack vehicles', repairs: 'convoy' }])),
   groups: Object.fromEntries([...Object.keys(sites), ...Object.keys(guns)].map(id => [id, { site: id }])),
   airfields: { gull }, zones: {},
-  assets: { convoy: { label: 'Convoy', position: convoy[0], health: 100, route: { route: 'convoy', speed: 10 } } },
+  assets: { convoy: { label: 'Convoy', position: convoy[0], health: 100, alarm: 500, route: { route: 'convoy', speed: 10 } } },
   stages: {
-    escort: { text: 'Escort the convoy to Camp Ferris', hud: 'Escort the convoy', waypoints: [ferris], trackSites: sites },
-    secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris], trackSites: sites },
+    escort: { text: 'Escort the convoy to Camp Ferris', hud: 'Escort the convoy', waypoints: [ferris], trackSites: sites,
+      followLead: true },
+    secure: { text: 'Clear the road into Camp Ferris', waypoints: [ferris], trackSites: sites, followLead: true },
   },
   objectives: { rescued: 'primary' },
   defeat: 'Convoy Lost',

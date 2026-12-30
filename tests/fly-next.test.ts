@@ -6,13 +6,14 @@ import { SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { arcadeMissions, fromMission, nextMission } from '../src/shared/missions/plan.ts';
 import { mission, type Activity } from '../src/shared/missions/catalog.ts';
 import { closeSupport } from '../src/shared/missions/theater/close-support.ts';
+import { coastEscortTheater } from '../src/shared/missions/theater/coast-escort.ts';
 import { theaterStrike } from '../src/shared/missions/theater/theater-strike.ts';
 import type { Profile } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type Snapshot } from '../src/shared/protocol.ts';
 import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { flightOutcomeText } from '../src/client/flight-outcome-text.ts';
 import { announceTicks, joinMoments, missionMoment } from '../src/client/mission-moments.ts';
-import { targetsLeft, siteProgress } from '../src/client/map-model.ts';
+import { MapModel, targetsLeft, siteProgress } from '../src/client/map-model.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 
 // Fly next, the always-on count and the mission moments ([ADR 65](../docs/adr/65-mission-pacing.md)).
@@ -242,4 +243,43 @@ test('Close air support announces each wave, each repair and danger to the fort'
   assert.deepEqual(banners(20 * SIM_HZ), ['wave: Wave 2 of 4 · Hook Gully · AA gun on the ridge']);
   beat('ridge-gun');
   assert.deepEqual(banners(3), ['bonus: Target destroyed · Bonus target']);
+});
+
+test('Convoy escort warns of danger to the convoy, announces each repair and points at the leading truck', () => {
+  const room = flyingRoom('ABC1234567', 'shared', 'coast-escort');
+  room.join('pilot');
+  room.handle('pilot', { v, type: 'claim', seat: 'blue/pilot' }, 0);
+  const range = room['strike']!;
+  const look = () => {
+    const snapshot = room.snapshot(), strike = snapshot.strike!;
+    strike.targets = theaterTargets(strike, coastEscortTheater, () => 0);
+    return snapshot;
+  };
+  let last = look();
+  const banners = (ticks: number, done = () => false) => {
+    const seen: string[] = [];
+    for (let i = 0; i < ticks && !done(); i++) {
+      // High above the plain, out of everything's way.
+      for (const { state } of room['aircraft'].values()) { state.position = [-2000, 900, 1500]; state.velocity = [0, 0, -44]; }
+      steps(room, 1);
+      const next = look(), moment = missionMoment(last.strike!, next.strike!);
+      if (moment) seen.push(`${moment.kind}: ${moment.title} · ${moment.detail}`);
+      last = next;
+    }
+    return seen;
+  };
+  const alive = (group: string) => range['targets'].filter(({ definition, health }) => 'group' in definition && definition.group === group && health);
+  const beat = (group: string) => { for (const target of alive(group)) target.health = 0; };
+  const convoy = () => last.strike!.theater!.assets![0][0];
+
+  assert.deepEqual(banners(400 * SIM_HZ, () => convoy() < 90), ['alarm: Convoy in danger · Attackers within 500 m',
+    'alarm: Convoy under fire · Attackers in range']);
+  // The waypoint is on the truck that leads, not where its ambush began.
+  const lead = alive('east')[0], { waypoint } = new MapModel().update(last, 'blue');
+  assert.ok(Math.hypot(waypoint!.x - lead.position[0], waypoint!.z - lead.position[2]) < 1);
+  beat('east');
+  assert.deepEqual(banners(3), ['site: Coastal plain patrol destroyed · Convoy repaired'], 'the other ambush is still on the road');
+  assert.equal(convoy(), 100);
+  beat('pass');
+  assert.deepEqual(banners(3), ['site: Pass Road patrol destroyed · Convoy repaired · Checkpoint']);
 });

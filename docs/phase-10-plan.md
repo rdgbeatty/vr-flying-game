@@ -795,7 +795,7 @@ These are unlocks, so the progression interview prices and gates them:
 | Valley run | Unseen, with every post, No stop to rearm, Under 11:00 |
 | Close air support | Fort never below 80%, Both AA guns, No aircraft lost |
 | Search | Every AA gun, No aircraft lost, Under 13:00 |
-| Hollow Coast convoy escort | Convoy above 75%, No aircraft lost, Under 14:00 |
+| Hollow Coast convoy escort | Convoy never below 75%, No aircraft lost, Under 14:00 |
 | Convoy interdiction | Every AA gun, No aircraft lost, Under 12:30 |
 | Intercept | Gull Field untouched, Every escort drone, Under 12:10 |
 | Supply run | Every AA gun, No aircraft lost, Under 14:00 |
@@ -1211,9 +1211,11 @@ The Kestrel and the Portside get the fittings that suit their cabins once the Bu
 
 **Live, 29 December.** Four separate waves that wait for the crew, a fort that is repaired after each one, an alarm, a banner for every wave, and a waypoint that follows the leading truck. Both versions.
 
+**Also live, 29 December.** The Hollow Coast **Convoy escort** repairs the convoy after each beaten ambush, with the same alarm and waypoint. Both versions. [ADR 97](adr/97-fort-rounds.md#convoy-escort)
+
 **Left.**
 - The [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
-- **Convoy escort** could repair the convoy after each ambush in the same way. The owner has not decided. Its waypoints also mark where an ambush started rather than its trucks.
+- **Convoy escort's ambushes** still come in overlapping pairs, so it has one useful checkpoint, and its first four minutes are empty. Sending them one at a time would fix both. The owner has not decided.
 
 ## Parallel runs and ports
 

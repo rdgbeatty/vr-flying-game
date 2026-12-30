@@ -88,6 +88,8 @@ export interface SiteObjective {
   secondary?: true;
   /** If set, the script awards completion. Otherwise all groups at this site must spawn and be destroyed. */
   achieved?: string;
+  /** The asset the script repairs once this site is cleared, for the site's banner (ADR 97). */
+  repairs?: string;
   /** A bonus that closes when the script awards this other objective. */
   closesAt?: string;
 }

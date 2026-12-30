@@ -55,7 +55,8 @@ export function missionMoment(previous: StrikeSnapshot | undefined, strike: Stri
       for (const other of sites.values()) if (other.open && !other.objective.secondary) primaries++;
       return { kind: 'site', title: `${data.sites[id]?.label ?? 'Site'} destroyed`,
         position: fallen(previous, strike, site.objective.groups) ?? data.sites[id]?.position,
-        detail: (site.objective.secondary ? 'Bonus site cleared' : primaries ? `${plural(primaries, 'site', 'sites')} to go` : 'Last site') +
+        detail: (site.objective.secondary ? 'Bonus site cleared' :
+          site.objective.repairs ? `${data.assets![site.objective.repairs].label} repaired` : primaries ? `${plural(primaries, 'site', 'sites')} to go` : 'Last site') +
           (reached ? andCheckpoint : '') };
     }
   }
@@ -86,11 +87,12 @@ function assetAlarm(data: TheaterData, previous: StrikeSnapshot, strike: StrikeS
   const before = previous.theater?.assets, after = strike.theater?.assets;
   if (!data.assets || !before || !after) return;
   let index = 0;
-  for (const [id, { label, health, alarm }] of Object.entries(data.assets)) {
+  for (const [id, { label, health, alarm, route }] of Object.entries(data.assets)) {
     const was = before[index], now = after[index++];
     if (!alarm || !was || !now) continue;
     const fell = (share: number) => was[0] >= health * share && now[0] < health * share;
-    if (now[0] && fell(1)) return { kind: 'alarm', title: `${label} under fire`, detail: 'Attackers at the gate' };
+    if (now[0] && fell(1)) return { kind: 'alarm', title: `${label} under fire`,
+      detail: route ? 'Attackers in range' : 'Attackers at the gate' };
     if (now[0] && fell(0.5)) return { kind: 'alarm', title: `${label} under fire`, detail: 'Half its health is gone' };
     const close = ({ targets }: StrikeSnapshot, [, x, , z]: readonly number[]) => data.units.some(({ attack, position }, i) => {
       const target = targets[i];
