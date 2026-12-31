@@ -88,11 +88,7 @@ export class CrewFigure {
    */
   render(aircraft: Object3D, definition: AircraftDefinition, crewmate: Station, from: AircraftSnapshot,
     to: AircraftSnapshot, alpha: number) {
-    if (this.parent !== aircraft) {
-      aircraft.add(this.root);
-      this.parent = aircraft;
-    }
-    this.root.visible = true;
+    this.show(aircraft);
     this.root.position.set(...crewmate.eye);
     this.root.rotation.set(0, crewmate.heading, 0);
     const poseA = from.poses?.[crewmate.role];
@@ -100,6 +96,21 @@ export class CrewFigure {
     if (poseA || poseB) this.tracked(poseA ?? poseB!, poseB ?? poseA!, alpha);
     else this.posed(definition, crewmate, from, to, alpha);
     this.pose();
+  }
+
+  /** Draws tracked poses at the origin of `seat`, facing its -z, for a crewmate at their dispatch desk. */
+  renderPose(seat: Object3D, from: CrewPose, to: CrewPose, alpha: number) {
+    this.show(seat);
+    this.tracked(from, to, alpha);
+    this.pose();
+  }
+
+  private show(parent: Object3D) {
+    if (this.parent !== parent) {
+      parent.add(this.root);
+      this.parent = parent;
+    }
+    this.root.visible = true;
   }
 
   private tracked(from: CrewPose, to: CrewPose, alpha: number) {

@@ -512,3 +512,17 @@ test('a pushed throttle stays where it is until the server has had time to answe
   host.receive({ ...late, tick: late.tick + 60 });
   assert.equal(host.state().throttle, false);
 });
+
+test('the Veteran switch takes the plan with it where the harder version is open', () => {
+  const cleared = Object.fromEntries(arcadeMissions.filter(id => !mission(id).veteran && id !== 'search').map(id => [id, 1]));
+  const { rules, state } = desk(false, undefined, profile({ cleared: { ...cleared }, owned: ['bulwark'] }));
+  assert.equal(rules.place('bulwark', 'close-support'), undefined);
+  rules.veteran(true);
+  assert.equal(state().map.sites.find(site => site.solid)?.id, 'veteran-close-support');
+  rules.veteran(false);
+  assert.equal(state().map.sites.find(site => site.solid)?.id, 'close-support');
+  // Search has not been flown, so its Veteran version is locked, and the plan stays as it was.
+  assert.equal(rules.place('bulwark', 'search'), undefined);
+  rules.veteran(true);
+  assert.equal(state().map.title, mission('search').label);
+});

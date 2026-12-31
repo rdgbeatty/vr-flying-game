@@ -1,0 +1,153 @@
+import { Matrix4, Quaternion, Vector3, type Group, type Object3D } from '@iwsdk/core';
+import { group, moving } from '../dispatch/parts.ts';
+import type { Print } from '../dispatch/print.ts';
+import { Carry, type Hands, type Hold } from './hands.ts';
+import type { DeskRules, Refusal } from './state.ts';
+
+// What every object on the dispatch desk is given, and the things that can be picked up and carried (ADR 98).
+
+export interface Bench {
+  /** The room at floor height, and the desk in it that turns. */
+  readonly room: Group;
+  readonly ring: Group;
+  readonly print: Print;
+  readonly hands: Hands;
+  readonly rules: DeskRules;
+  /** Set when something printed has moved, so the lettering is laid out again. */
+  stale: boolean;
+  /** A hand has used one of the rules' verbs. Shows why it was refused, if it was. */
+  act(refused?: Refusal): void;
+  /** Shows a refusal for as long as a thing is held where it cannot go. */
+  warn(refused: Refusal): void;
+}
+
+export interface Uses {
+  taken?(): void;
+  /** In the room, every frame it is carried. */
+  moved?(at: Vector3): void;
+  /** Says where it goes next, or nothing to go back where it came from. */
+  dropped(at: Vector3): Object3D | undefined;
+}
+
+const inverse = new Matrix4(),
+  local = new Matrix4(),
+  size = new Vector3(),
+  goalAt = new Vector3(),
+  goalTurn = new Quaternion();
+
+/** Something to pick up. It rests on a node of the desk, comes with a hand, and flies back by itself. */
+export class Thing {
+  readonly node: Group;
+  readonly carry: Carry;
+  private readonly bench: Bench;
+  private home: Object3D;
+  private readonly from = { at: new Vector3(), turn: new Quaternion() };
+  /** 1 once it is home. */
+  private flown = 1;
+  /** What it looks like. It perks up a little under a hand, and keeps its own paint, so a card can still be read. */
+  private readonly model: Group;
+  private perk = 0;
+  private near = false;
+
+  constructor(bench: Bench, name: string, reach: number, grip: Hold, home: Object3D, uses: Uses) {
+    this.bench = bench;
+    this.home = home;
+    this.node = moving(group(home));
+    this.model = moving(group(this.node));
+    this.carry = bench.hands.add(
+      new Carry(name, reach, grip, (body) => this.pose(body), {
+        taken: () => {
+          this.lift(this.carry.body);
+          uses.taken?.();
+        },
+        moved: (at) => uses.moved?.(at),
+        dropped: (at, lost) => {
+          this.home = (lost ? undefined : uses.dropped(at)) ?? this.home;
+          this.fly();
+        },
+      }),
+    );
+    this.carry.glow = (state) => {
+      this.near = state === 'near';
+    };
+  }
+
+  /** Puts a new model in it. */
+  fill(...models: Object3D[]) {
+    this.model.clear();
+    this.model.add(...models);
+  }
+
+  get resting() {
+    return this.flown === 1 && !this.carry.carried;
+  }
+
+  private pose(body: Carry['body']) {
+    this.node.updateWorldMatrix(true, false);
+    this.bench.room.updateWorldMatrix(true, false);
+    local.copy(inverse.copy(this.bench.room.matrixWorld).invert()).multiply(this.node.matrixWorld).decompose(body.at, body.turn, size);
+  }
+
+  /** Off the desk, into the room. */
+  private lift({ at, turn }: Carry['body']) {
+    this.flown = 0;
+    this.bench.room.add(this.node);
+    this.node.position.copy(at);
+    this.node.quaternion.copy(turn);
+  }
+
+  private fly() {
+    this.pose(this.from);
+    this.lift(this.from);
+  }
+
+  /** Where it rests from now on. It flies there, or is there at once if it cannot be seen. */
+  rest(home: Object3D, at = !this.node.visible) {
+    if (this.home === home) return;
+    this.home = home;
+    if (this.carry.carried) return;
+    if (at) this.arrive();
+    else this.fly();
+  }
+
+  private arrive() {
+    this.flown = 1;
+    this.home.add(this.node);
+    this.node.position.set(0, 0, 0);
+    this.node.quaternion.identity();
+  }
+
+  /** Comes home from where another thing is, as if it had been that thing all along. */
+  follow(other: Thing) {
+    other.pose(this.from);
+    this.lift(this.from);
+  }
+
+  update(dt: number) {
+    const { node, carry, bench } = this;
+    this.perk += ((this.near ? 1 : 0) - this.perk) * (1 - Math.exp(-18 * dt));
+    this.model.scale.setScalar(1 + 0.12 * this.perk);
+    if (carry.carried) {
+      node.position.copy(carry.body.at);
+      node.quaternion.copy(carry.body.turn);
+      return;
+    }
+    if (this.flown < 1) {
+      this.flown = Math.min(1, this.flown + dt / 0.28);
+      const t = this.flown * this.flown * (3 - 2 * this.flown);
+      this.home.updateWorldMatrix(true, false);
+      local.copy(inverse.copy(bench.room.matrixWorld).invert()).multiply(this.home.matrixWorld).decompose(goalAt, goalTurn, size);
+      node.position.lerpVectors(this.from.at, goalAt, t);
+      node.position.y += 0.1 * Math.sin(Math.PI * t);
+      node.quaternion.slerpQuaternions(this.from.turn, goalTurn, t);
+      if (this.flown === 1) this.arrive();
+    }
+    carry.at.setFromMatrixPosition(node.matrixWorld);
+    bench.ring.worldToLocal(carry.at);
+  }
+}
+
+/** A toy aircraft flies ahead of the hand, and a card is held up to be read. */
+export const toyGrip: Hold = { at: new Vector3(0, 0.01, -0.085), turn: new Quaternion() };
+export const cardGrip: Hold = { at: new Vector3(0, 0.045, -0.075), turn: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 1.05) };
+export const pegGrip: Hold = { at: new Vector3(0, -0.01, -0.1), turn: new Quaternion() };

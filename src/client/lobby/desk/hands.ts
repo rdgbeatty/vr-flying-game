@@ -61,10 +61,21 @@ export class Hands {
   readonly right = new DeskHand();
   /** How far the desk is turned, in radians, positive to the left as it comes round. */
   turn = 0;
+  /** The hand that did the last thing, for a word about it to stand beside. */
+  acting: Side = 'right';
   private readonly parts: Part[] = [];
   private readonly undo = new Quaternion();
 
   add<P extends Part>(part: P) { this.parts.push(part); return part; }
+  remove(part: Part) {
+    const i = this.parts.indexOf(part);
+    if (i >= 0) this.parts.splice(i, 1);
+    for (const side of sides) {
+      const hand = this[side];
+      if (hand.part === part) hand.part = undefined;
+      if (hand.near === part) hand.near = undefined;
+    }
+  }
 
   /** Lets go of everything, and waits for open hands. For when the desk appears, or the player looks away to a menu. */
   reset() {
@@ -80,6 +91,7 @@ export class Hands {
   private let(hand: DeskHand, side: Side, lost: boolean) {
     const { part } = hand;
     hand.part = undefined;
+    if (part) this.acting = side;
     part?.drop?.(hand.in(part), side, lost);
   }
 
@@ -126,14 +138,17 @@ export class Hands {
       if (near && from.closed && !hand.closed) {
         hand.part = near;
         hand.near = undefined;
+        this.acting = side;
         near.take(hand.in(near), side, hand.room);
         from.pulse(.3, 35);
       }
       hand.closed = from.closed;
+      if (hand.part) this.acting = side;
       hand.part?.hold?.(hand.in(hand.part), side, dt, hand.room);
     }
     for (const part of this.parts) {
       const near = this.left.near === part ? this.left : this.right.near === part ? this.right : undefined;
+      if (near) this.acting = near === this.left ? 'left' : 'right';
       part.update?.(dt, near?.in(part));
       part.glow?.(this.left.part === part || this.right.part === part ? 'held' : near ? 'near' : 'idle');
     }
@@ -187,6 +202,9 @@ export class Slide extends Handle implements Part {
     this.out = out;
     if (!this.haul.hauling) this.haul.send(out);
   }
+
+  /** Back at the start at once, for a handle that has done its work and is used again. */
+  reset() { this.haul.reset(); this.out = false; }
 
   private way(hand: Hand) { return -hand.at.dot(this.along); }
   take(hand: Hand) { this.haul.grab(this.way(hand)); }
@@ -482,6 +500,9 @@ export class Carry extends Handle implements Part {
     this.start = start;
     this.events = events;
   }
+
+  /** Taken with the palm or with the fingers. */
+  gap(hand: Hand) { return Math.min(hand.at.distanceTo(this.at), hand.tip.distanceTo(this.at)); }
 
   take(_hand: Hand, _side: Side, room: Hand) {
     const { body, offset } = this;

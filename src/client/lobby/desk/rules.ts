@@ -258,6 +258,9 @@ export class Rules implements DeskRules {
   veteran(on: boolean) {
     this.verb();
     this.advanced = on && this.switchAvailable();
+    // The plan goes with the switch where the other version is open, so its toy stays on the map.
+    const { mission: id } = this.plan, twin = this.advanced ? veterans.get(id) : mission(id).veteran;
+    if (twin && this.role !== 'guest' && this.open(twin)) this.move(twin);
   }
 
   private toys(): Toy[] {

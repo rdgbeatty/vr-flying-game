@@ -1,0 +1,200 @@
+import { Group, Mesh, MeshBasicMaterial, Quaternion, Vector3, type Object3D } from '@iwsdk/core';
+import type { Archetype } from '../../../shared/aircraft.ts';
+import { box, brass, deg, enamel, fuse, group, ivory, moving, slab, station, steel } from '../dispatch/parts.ts';
+import { Print } from '../dispatch/print.ts';
+import { at, rim, ring, top } from './bench.ts';
+import { glows, green, letters, spot, word } from './fittings.ts';
+import { Goods } from './goods.ts';
+import { Hands, Key, Rail, Slide, wrap, type HandInput, type Side } from './hands.ts';
+import { RadioSet } from './radio.ts';
+import { SecondDesk } from './second.ts';
+import type { DeskRules, DeskState, Refusal } from './state.ts';
+import { Table } from './table.ts';
+import type { Bench } from './things.ts';
+import { yellow } from './toys.ts';
+
+// This player's own dispatch desk (ADR 98): it draws what the rules say, and hands work it.
+
+/** What the player turns to: the map, the two chests of drawers, the till, the shop and the radio. */
+const stops = [0, at.drawers[0][0], at.drawers[1][0], at.till[0], (at.shop.from + at.shop.to) / 2, at.radio[0]].map((angle) => wrap(angle * deg));
+/** How long a word about a refusal stays, in seconds. */
+const lasting = 1.6;
+
+export class Desk {
+  /** The room at floor height, with this desk in the middle. The desk inside it turns. */
+  readonly root: Group;
+  readonly hands = new Hands();
+  readonly rail: Rail;
+  state: DeskState;
+  /** The rules have changed something, so the session's own state is out of date on the desk. */
+  private changed = true;
+  private shown = '';
+  private readonly ring: Group;
+  private readonly print = new Print();
+  private readonly bench: Bench;
+  private readonly rules: DeskRules;
+  private readonly table: Table;
+  private readonly goods: Goods;
+  private readonly radio: RadioSet;
+  readonly second: SecondDesk;
+  private readonly lever: Group;
+  private readonly throttle: Slide;
+  private readonly plate: MeshBasicMaterial;
+  private readonly words = new Map<Refusal, Mesh>();
+  private readonly note: Group;
+  private noted = 0;
+  private readonly eye = new Vector3();
+
+  constructor(parent: Object3D, rules: DeskRules) {
+    this.rules = rules;
+    this.root = group(parent);
+    this.root.name = 'Dispatch desk';
+    this.ring = moving(group(this.root));
+    this.state = rules.state();
+    const { hands, print } = this;
+    this.bench = {
+      room: this.root,
+      ring: this.ring,
+      print,
+      hands,
+      rules,
+      stale: true,
+      act: (refused) => {
+        this.changed = true;
+        if (refused) this.say(refused, lasting);
+      },
+      warn: (refused) => this.say(refused, 0.2),
+    };
+    const { bench } = this;
+    ring(this.ring);
+    this.table = new Table(bench);
+    this.goods = new Goods(bench, this.table);
+    this.radio = new RadioSet(bench, station(this.ring, at.radio[0], at.radio[1], top));
+    this.rail = hands.add(new Rail(rim.inner, rim.outer, top + 0.012, stops));
+
+    // The throttle: all the way forward is ready.
+    const quad = group(this.ring, -0.372, top, -0.36);
+    slab(quad, 0.115, 0.05, 0.25, 0.018, 0x33251c, 0, 0.026);
+    slab(quad, 0.103, 0.006, 0.238, 0.014, brass, 0, 0.053);
+    slab(quad, 0.095, 0.004, 0.23, 0.012, enamel, 0, 0.058);
+    box(quad, 0.014, 0.003, 0.19, 0x0c1719, 0, 0.0605, 0);
+    for (let i = 0; i < 5; i++) box(quad, 0.012, 0.001, 0.002, ivory, 0.026, 0.0606, 0.08 - i * 0.04);
+    this.lever = moving(group(quad, 0, 0.05, 0));
+    box(this.lever, 0.011, 0.085, 0.018, steel, 0, 0.04, 0);
+    const grip = moving(group(this.lever, 0, 0.096, 0));
+    slab(grip, 0.074, 0.03, 0.04, 0.012, yellow);
+    for (const x of [-0.02, 0, 0.02]) box(grip, 0.003, 0.031, 0.0405, 0xc98a10, x, 0, 0);
+    fuse(grip);
+    fuse(this.lever);
+    const handle = (forward: number) => {
+      this.push(forward);
+      return spot(grip, this.ring);
+    };
+    this.throttle = hands.add(
+      new Slide('throttle', 0.075, handle(0), handle(1), (forward) => {
+        const refused = rules.throttle(forward);
+        if (refused) this.throttle.send(!forward);
+        bench.act(refused);
+      }),
+    );
+    this.throttle.glow = glows(grip);
+    const ready = group(this.ring, -0.385, top + 0.012, -0.196);
+    ready.rotation.y = 55 * deg;
+    slab(ready, 0.112, 0.02, 0.054, 0.01, 0x2a2320);
+    this.plate = new MeshBasicMaterial();
+    moving(slab(ready, 0.1, 0.008, 0.042, 0.007, this.plate, 0, 0.012));
+    word(ready, 'READY', 0.086, 0.026, '#17333a', 0, 0.0165, 0);
+
+    this.second = new SecondDesk(this.root);
+    this.note = moving(group(this.root));
+    this.ring.add(moving(print.mesh));
+    fuse(this.ring);
+    this.refresh();
+    this.radio.settle();
+    this.goods.settle();
+  }
+
+  /** The aircraft that stands outside. */
+  get outside(): Archetype {
+    return this.state.outside;
+  }
+  /** The session has changed. */
+  sync() {
+    this.rules.sync();
+    this.changed = true;
+  }
+
+  private push(forward: number) {
+    this.lever.position.z = 0.078 - forward * 0.156;
+    this.lever.rotation.x = 0.3 - forward * 0.6;
+  }
+
+  private refresh() {
+    this.changed = false;
+    const state = (this.state = this.rules.state()),
+      key = JSON.stringify(state);
+    // A toy that could not stay where it was put goes back, though nothing on the desk has changed.
+    if (key === this.shown && !this.bench.stale) {
+      this.table.show(state);
+      this.goods.show(state);
+      return;
+    }
+    this.shown = key;
+    this.table.show(state);
+    this.goods.show(state);
+    this.radio.show(state);
+    this.second.show(state);
+    this.throttle.send(state.throttle);
+    this.plate.color.set(state.throttle ? green : 0xb9b29a);
+    this.bench.stale = true;
+  }
+
+  /** A refusal stands beside the hand that was refused. */
+  private say(refused: Refusal, seconds: number) {
+    let mesh = this.words.get(refused);
+    if (!mesh) {
+      const wide = 0.017 * refused.length + 0.02,
+        sign = moving(group(this.note));
+      sign.rotation.x = Math.PI / 2;
+      slab(sign, wide, 0.004, 0.036, 0.008, 0x7a1f1c);
+      word(sign, refused, wide - 0.014, 0.026, '#fff3d6', 0, 0.0032, 0);
+      fuse(sign);
+      this.words.set(refused, (mesh = sign as unknown as Mesh));
+    }
+    for (const [name, other] of this.words) other.visible = name === refused;
+    this.noted = Math.max(this.noted, seconds);
+    const hand = this.hands[this.hands.acting].room;
+    this.note.position.copy(hand.at).setY(hand.at.y + 0.13);
+  }
+
+  /** Lets go of everything. Call when the desk appears or a menu covers it. */
+  reset() {
+    this.hands.reset();
+  }
+
+  /** `eye` is the player's head in the room. */
+  update(now: number, dt: number, input: Record<Side, HandInput>, eye: Vector3) {
+    const { hands, rail, ring: desk, note } = this;
+    hands.turn = rail.turn;
+    hands.update(input, dt);
+    hands.turn = desk.rotation.y = rail.turn;
+    if (this.changed) this.refresh();
+    this.push(this.throttle.travel);
+    this.table.update(now, dt, Key.travel);
+    this.goods.update(dt);
+    this.radio.update(now, dt, Key.travel);
+    this.second.update(dt);
+    this.noted = Math.max(0, this.noted - dt);
+    note.visible = this.noted > 0;
+    if (note.visible) note.lookAt(this.root.localToWorld(this.eye.copy(eye)));
+    if (this.bench.stale) {
+      this.bench.stale = false;
+      this.print.lay();
+    }
+  }
+}
+export const still = { left: idle(), right: idle() };
+/** A hand that is not there. */
+function idle(): HandInput {
+  return { tracked: false, at: new Vector3(), turn: new Quaternion(), closed: false, pulse() {} };
+}
