@@ -717,12 +717,16 @@ test('browse from a private briefing validates before moving and immediately fre
   assert.deepEqual(server.playing(), [target]);
   other.send('join', { code: old.code });
   assert.match(other.last('error').message, /not found/);
-  for (const type of ['watch-games', 'join-game']) {
-    visitor.send(type, { watching: true, code: target.code });
-    assert.match(visitor.last('error').message, /Leave the current room first/);
-  }
+  visitor.send('join-game', { code: target.code });
+  assert.match(visitor.last('error').message, /Leave the current room first/);
+  // Asking for the directory from inside a listed game is ignored rather than refused.
+  const heard = visitor.messages.length;
+  visitor.send('watch-games', { watching: true });
+  assert.equal(visitor.messages.length, heard);
   for (let i = 1; i < 8; i++) peer(server).send('create', { mode: 'sandbox', listed: true });
-  assert.equal(new Set(server.playing().map((room) => room.channel)).size, 8);
+  const dial = [0, ...server.playing().map((room) => Number(room.channel)), 100_000].sort((a, b) => a - b);
+  assert.equal(dial.length, 10);
+  for (let i = 1; i < dial.length; i++) assert.ok(dial[i] - dial[i - 1] >= 4000, 'games keep apart on the dial');
   server.close();
 });
 

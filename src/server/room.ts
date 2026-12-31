@@ -56,8 +56,9 @@ interface Player {
   /** Ticks between the server and the aircraft pose this player's client showed, from their latest input. */
   viewLag: number;
   flight: { command: FlightCommand; expires: number; weapons?: WeaponCommand } | null;
-  /** The latest tracked head and hands from a VR player, relayed to a crewmate in the same cabin. */
+  /** The latest figure of a VR player at their dispatch desk, relayed to the other desk ([ADR 98](../../docs/adr/98-two-desks.md)). */
   desk?: { value: DeskFigure; expires: number };
+  /** The latest tracked head and hands from a VR player, relayed to a crewmate in the same cabin. */
   pose?: { value: CrewPose; expires: number };
   /** A gunner's held designator beam, from their latest aim ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
   laser?: { ray: LaserRay; expires: number };
@@ -619,8 +620,8 @@ export class Room {
     if (!player) return;
     this.stats?.clock(now, this.tick);
     const hosted = id === this.owner();
-    // A departing crewmate must not turn a countdown into a solo launch.
-    if (this.countdown) for (const member of this.players.values()) member.ready = false;
+    // The player left behind was ready to fly with a crewmate, not to launch alone.
+    for (const member of this.players.values()) member.ready = false;
     this.release(player);
     this.players.delete(id);
     this.stats?.event('crew-count', { count: this.players.size });

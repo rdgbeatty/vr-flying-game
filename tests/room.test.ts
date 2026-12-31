@@ -306,6 +306,21 @@ test('crew, readiness, seat and plan changes cancel the countdown', () => {
   }
 });
 
+test('a ready guest does not launch alone when the host leaves', () => {
+  for (const aircraft of ['bulwark', 'trainer'] as const) {
+    const room = new Room('0123456789', { channel: '12345', plan: { mission: 'range', aircraft: [aircraft] } });
+    room.join('host');
+    room.join('guest');
+    room.handle('guest', { v, type: 'ready', ready: true }, 0);
+    room.step(0);
+    room.leave('host', 10);
+    for (let tick = 0; tick < 3 * SIM_HZ; tick++) room.step(10 + tick * STEP * 1000);
+    assert.equal(room.phase, 'briefing', aircraft);
+    room.handle('guest', { v, type: 'ready', ready: true }, 0);
+    assert.ok(room.snapshot().starting, 'they can still choose to fly alone');
+  }
+});
+
 test('browser launch works with a ready guest and can also skip a countdown', () => {
   for (const hostReady of [false, true]) {
     const room = deskRoom('host', 'guest');

@@ -10,6 +10,8 @@ import { profileId, type Award, type Profiles } from './profiles.ts';
 const ROOM_GRACE_MS = 5 * 60_000;
 const STEP_MS = STEP * 1000;
 const SNAPSHOT_MS = 1000 / 20;
+/** About 1.5 cm on the radio's dial. Eight rooms always fit. */
+const CHANNEL_GAP = 4000;
 const MAX_CATCH_UP = 4;
 export const TIMER_MS = 10;
 export const MAX_MESSAGE_BYTES = 4096;
@@ -82,10 +84,13 @@ export class RoomServer {
     if (room.listed) this.publishGames();
   }
 
+  /** Five digits that are also the game's place on the radio's dial, so games keep apart from each other and from its ends. */
   private newChannel() {
-    const used = new Set([...this.rooms.values()].map((room) => room.channel));
-    let number = Math.floor(Math.random() * 100_000);
-    while (used.has(String(number).padStart(5, '0'))) number = (number + 1) % 100_000;
+    const used = [...this.rooms.values()].flatMap(({ channel }) => channel ? [Number(channel)] : []);
+    let number: number, tries = 0;
+    do {
+      number = CHANNEL_GAP + Math.floor(Math.random() * (100_000 - 2 * CHANNEL_GAP));
+    } while (used.some((other) => Math.abs(other - number) < (tries++ < 200 ? CHANNEL_GAP : 1)));
     return String(number).padStart(5, '0');
   }
 
@@ -187,10 +192,8 @@ export class RoomServer {
     const now = performance.now();
     if (message.type === 'ping') return send({ type: 'pong', sent: message.sent });
     if (message.type === 'watch-games') {
-      if (message.watching && connection.membership && !connection.membership.room.canBrowse) {
-        return error('Leave the current room first.');
-      }
-      connection.watchingGames = message.watching;
+      // Someone may join by invite just as a lone player starts looking, so this is not an error.
+      connection.watchingGames = message.watching && (!connection.membership || connection.membership.room.canBrowse);
       if (connection.watchingGames) send(this.listedGames());
       return;
     }
