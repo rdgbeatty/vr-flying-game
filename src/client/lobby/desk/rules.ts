@@ -438,7 +438,7 @@ export class Rules implements DeskRules {
     const { snapshot, profile, reservation, playerId } = this.session;
     const toys = this.toys(), radio = this.radio(toys), shelf = this.shelf();
     const friendReady = Boolean(snapshot?.seats.some(s => s.occupant && s.occupant !== playerId && s.ready));
-    const starting = Boolean(snapshot?.starting), notice = statusText(this.session);
+    const starting = Boolean(snapshot?.starting), notice = this.practice ? this.session.notice : statusText(this.session);
     return {
       role: this.role, map: this.map(toys), shelf, drawers: this.drawers(shelf),
       till: { credits: this.practice ? undefined : profile?.balance, tray: this.tray,

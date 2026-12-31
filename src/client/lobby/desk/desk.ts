@@ -1,9 +1,9 @@
-import { Group, Mesh, MeshBasicMaterial, Quaternion, Vector3, type Object3D } from '@iwsdk/core';
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Object3D } from '@iwsdk/core';
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { box, brass, deg, enamel, fuse, group, ivory, moving, slab, station, steel } from '../dispatch/parts.ts';
 import { Print } from '../dispatch/print.ts';
 import { at, rim, ring, top } from './bench.ts';
-import { glows, green, spot, word } from './fittings.ts';
+import { glows, green, letters, spot, word } from './fittings.ts';
 import { Goods } from './goods.ts';
 import { Hands, Key, Rail, Slide, wrap, type HandInput, type Side } from './hands.ts';
 import type { Shot } from '../../audio/mixer.ts';
@@ -18,6 +18,38 @@ import { yellow } from './toys.ts';
 
 /** What the player turns to: the map, the two chests of drawers, the till, the shop and the radio. */
 const stops = [0, at.drawers[0][0], at.drawers[1][0], at.till[0], (at.shop.from + at.shop.to) / 2, at.radio[0]].map((angle) => wrap(angle * deg));
+/** A paper slip that stands behind the map while the server has something to say, such as a lost connection. It does not turn with the desk. */
+class Slip {
+  private readonly root: Group;
+  private readonly page = document.createElement('canvas');
+  private readonly print = new CanvasTexture(this.page);
+  private text = '';
+
+  constructor(room: Object3D) {
+    const root = (this.root = moving(group(room, 0, top + 0.115, -0.83)));
+    root.rotation.x = Math.PI / 2 - 0.3;
+    slab(root, 0.6, 0.003, 0.074, 0.006, 0xeedfb2);
+    fuse(root);
+    [this.page.width, this.page.height] = [1024, 112];
+    this.print.colorSpace = SRGBColorSpace;
+    const face = new Mesh(new PlaneGeometry(0.58, 0.0634), new MeshBasicMaterial({ map: this.print, transparent: true }));
+    face.rotation.x = -Math.PI / 2;
+    face.position.y = 0.0025;
+    root.add(face);
+    root.visible = false;
+  }
+
+  show(text: string) {
+    this.root.visible = Boolean(text);
+    if (!text || text === this.text) return;
+    this.text = text;
+    const c = this.page.getContext('2d')!;
+    c.clearRect(0, 0, this.page.width, this.page.height);
+    letters(c, text, this.page.width / 2, this.page.height / 2, 46, '#3a2417', this.page.width * 0.96);
+    this.print.needsUpdate = true;
+  }
+}
+
 /** How long a word about a refusal stays, in seconds. */
 const lasting = 1.6;
 
@@ -32,6 +64,7 @@ export class Desk {
   private shown = '';
   readonly ring: Group;
   private readonly print = new Print();
+  private readonly slip: Slip;
   private readonly bench: Bench;
   private readonly rules: DeskRules;
   private readonly table: Table;
@@ -114,6 +147,7 @@ export class Desk {
 
     this.second = new SecondDesk(this.root);
     this.note = moving(group(this.root));
+    this.slip = new Slip(this.root);
     hands.heard = (did, part) => {
       if (did === 'take') sound('tap', 0.24, 1.15);
       else if (did === 'drop') sound('tap', 0.17, 0.9);
@@ -174,6 +208,7 @@ export class Desk {
     }
     if (this.shown) this.announce(before, state);
     this.shown = key;
+    this.slip.show(state.notice);
     this.table.show(state);
     this.goods.show(state);
     this.radio.show(state);

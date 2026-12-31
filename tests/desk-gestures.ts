@@ -247,6 +247,13 @@ const crew: Exercise = (page, url) => withFriend(async (other) => {
   await guest.game.wait('Both should see the plan', () => guest.game.latest?.plan.aircraft[0] === 'bulwark' && guest.game.latest.plan.mission === 'first-strike');
   await guest.xr.rest(0.5);
   await Promise.all([shot(page, 'desk-joined-host'), shot(other, 'desk-joined-guest')]);
+  if (process.env.SHOTS) {
+    // The host looks left, at the friend.
+    await host.xr.command('set_transform', { device: 'headset', position: host.xr.head, orientation: { x: -.08, y: .5, z: .05, w: .86 } });
+    await host.xr.rest(0.5);
+    await shot(page, 'desk-friend');
+    await host.xr.command('set_transform', { device: 'headset', position: host.xr.head, orientation: { x: -.26, y: 0, z: 0, w: .966 } });
+  }
   for (const { game } of [host, guest]) assert.equal(Object.keys(game.latest?.desks ?? {}).length, 2, 'each player should see the other at their desk');
 
   for (const player of [guest, host]) {
@@ -289,6 +296,10 @@ const menu: Exercise = async (page, url) => {
   console.log('Menu passed. B to the full menu, its tile back to the desk, and the full menu for tracked hands.');
 };
 
-const cases = { toy, seat, region, radio, menu, crew };
+// Two rounds, because a computer without a graphics card draws every headset on its processor.
+const rounds = [{ crew, menu, radio }, { toy, seat, region }];
 const only = process.env.CASES?.split(',');
-await run(...Object.entries(cases).filter(([name]) => !only || only.includes(name)).map(([, play]) => play));
+for (const round of rounds) {
+  const cases = Object.entries(round).filter(([name]) => !only || only.includes(name)).map(([, play]) => play);
+  if (cases.length) await run(...cases);
+}
