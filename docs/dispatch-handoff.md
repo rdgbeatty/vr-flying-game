@@ -1,5 +1,7 @@
 # Dispatch desk
 
+A new desk is being built: see the [plan](dispatch-plan.md). This page describes the one that is live.
+
 The hangar desk is an optional lobby. Add `?desk` to the address for Arcade or `?practice&desk` for practice. The existing lobby stays the default until the owner has tried the desk in a headset. [ADR 89](adr/89-dispatch-lobby.md) has the decisions.
 
 ## Using it
