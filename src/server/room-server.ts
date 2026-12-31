@@ -87,11 +87,15 @@ export class RoomServer {
   /** Five digits that are also the game's place on the radio's dial, so games keep apart from each other and from its ends. */
   private newChannel() {
     const used = [...this.rooms.values()].flatMap(({ channel }) => channel ? [Number(channel)] : []);
-    let number: number, tries = 0;
-    do {
-      number = CHANNEL_GAP + Math.floor(Math.random() * (100_000 - 2 * CHANNEL_GAP));
-    } while (used.some((other) => Math.abs(other - number) < (tries++ < 200 ? CHANNEL_GAP : 1)));
-    return String(number).padStart(5, '0');
+    const places = 100_000 - 2 * CHANNEL_GAP, start = Math.floor(Math.random() * places);
+    // From a random start, the first place clear of every other game. A server with too many rooms for that takes any free number.
+    const free = (gap: number) => {
+      for (let i = 0; i < places; i++) {
+        const number = CHANNEL_GAP + (start + i) % places;
+        if (used.every((other) => Math.abs(other - number) >= gap)) return number;
+      }
+    };
+    return String(free(CHANNEL_GAP) ?? free(1)).padStart(5, '0');
   }
 
   private listedGames() {

@@ -46,13 +46,13 @@ async function connect(url: string, origin?: string) {
     received: () => messages.length,
     send: (type: string, data: object = {}) => socket.send(JSON.stringify({ v, type, ...data })),
     async wait<T extends ServerMessageType>(type: T, check = (_entry: Extract<ServerMessage, { type: T }>) => true, since = 0) {
-      const until = Date.now() + 3000;
+      const until = performance.now() + 3000;
       do {
         const message = messages.find((entry, index) => index >= since && entry.type === type &&
           check(entry as Extract<ServerMessage, { type: T }>));
         if (message) return message as Extract<ServerMessage, { type: T }>;
         await delay(15);
-      } while (Date.now() < until);
+      } while (performance.now() < until);
       assert.fail(`Missing ${type} message`);
     },
   };
@@ -698,7 +698,7 @@ test('browse from a private briefing validates before moving and immediately fre
   const [target, old] = server.playing();
   visitor.send('watch-games', { watching: true });
   assert.equal(visitor.last('games').games[0].channel, target.channel);
-  assert.equal(target.channel, '00000');
+  assert.equal(target.channel, '04000');
   for (const code of [target.channel, old.code, 'FFFFFFFFFF']) {
     visitor.send('join-game', { code });
     visitor.last('error');
