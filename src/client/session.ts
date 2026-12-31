@@ -246,6 +246,11 @@ export class ClientSession {
     this.send(code === undefined ? { type: 'profile-open' } : { type: 'profile-open', code });
   }
 
+  /** Opens the saved flight profile, or a new one for a new player, unless that is done or under way. */
+  ensureProfile() {
+    if (this.online && !this.profile && !this.profileRequested) this.openProfile(this.savedProfile.load() ?? undefined);
+  }
+
   purchase(item: Item) { this.send({ type: 'purchase', item }); }
 
   /**
@@ -257,7 +262,7 @@ export class ClientSession {
     if (mode === 'arcade' && !this.profile) {
       this.pendingStart = { mode, listed };
       this.requestPending = true;
-      if (!this.profileRequested) this.openProfile(this.savedProfile.load() ?? undefined);
+      this.ensureProfile();
       this.events.changed();
       return;
     }
@@ -288,7 +293,7 @@ export class ClientSession {
     if (!this.online || this.requestPending || (this.code && !(listed && this.canBrowse))) return;
     this.notice = '';
     // Arcade crews need a flight profile to take a seat; open one alongside the join.
-    if (!this.profile && !this.profileRequested) this.openProfile(this.savedProfile.load() ?? undefined);
+    this.ensureProfile();
     this.request({ type: listed ? 'join-game' : 'join', code });
   }
 

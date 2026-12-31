@@ -283,6 +283,52 @@ const crew: Exercise = (page, url) => withFriend(async (other) => {
   console.log('Crew passed. Hosted, found by its code, joined, a suggestion, one plan, and a start on the second throttle.');
 });
 
+/** A card from a drawer to the till, in an Arcade game with credits to spend. */
+const till: Exercise = async (page, url) => {
+  const { game, xr, at, has, take, release, pull, turn, reach } = await sit(page, url.replace('practice', ''));
+  await turn(47);
+  reach('desk/drawer trainer', await at('drawer trainer'), 'right');
+  await pull('right', 'drawer trainer', (from) => offset(from, 0, 0, .19));
+  await release('right');
+  await xr.rest(0.8);
+  await shot(page, 'desk-drawer');
+
+  const card = await at('trainer-armor');
+  await take('right', card);
+  await xr.grip('right', offset(card, 0, .15, -.05));
+  await xr.rest(0.6);
+  await shot(page, 'desk-card');
+  // The other hand brings the till round.
+  await turn(81);
+  const tray = await at('on till');
+  assert.ok(!(await has('crank')), 'the crank is locked with nothing on the tray');
+  await xr.grip('right', offset(tray, 0, 0, .075));
+  await xr.rest(0.6);
+  await release('right');
+  await xr.rest(0.8);
+  await shot(page, 'desk-till');
+  await game.wait('Laying it on the tray opens a profile for a new pilot', () => game.profile?.balance === 1000);
+
+  // Once round towards the player. The arm leans back a little from upright.
+  const knob = await at('crank'), r = .108, lean = .25;
+  reach('desk/crank', knob, 'right');
+  await take('right', knob);
+  for (let i = 1; i <= 12; i++) {
+    const angle = lean - i / 12 * 2 * Math.PI;
+    await xr.grip('right', offset(knob, 0, r * (Math.cos(angle) - Math.cos(lean)), r * (Math.sin(lean) - Math.sin(angle))));
+    if (i === 6) assert.equal(game.count('purchase'), 0, 'half a turn buys nothing');
+  }
+  await release('right');
+  await game.wait('A full turn should buy it', () => Boolean(game.profile?.owned.includes('trainer-armor')));
+  assert.equal(game.count('purchase'), 1);
+  assert.equal(game.profile!.balance, 900);
+  await xr.rest(1);
+  await shot(page, 'desk-bought');
+  assert.ok(!(await has('crank')), 'the tray is empty again');
+  assert.deepEqual(game.errors, []);
+  console.log('Till passed. A drawer, a card on the tray in one hand while the other turned the desk, half a turn, and one purchase.');
+};
+
 /** The full menu is behind B or Y, and for tracked hands, which have no grip to close. The desk comes back from there. */
 const menu: Exercise = async (page, url) => {
   const { game, xr, has } = await sit(page, url);
@@ -310,7 +356,7 @@ const menu: Exercise = async (page, url) => {
 };
 
 // Two rounds, because a computer without a graphics card draws every headset on its processor.
-const rounds = [{ crew, menu, radio }, { toy, seat, region }];
+const rounds = [{ crew, menu, radio }, { toy, seat, region, till }];
 const only = process.env.CASES?.split(',');
 for (const round of rounds) {
   const cases = Object.entries(round).filter(([name]) => !only || only.includes(name)).map(([, play]) => play);

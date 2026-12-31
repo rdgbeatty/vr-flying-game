@@ -188,6 +188,7 @@ export class Desk {
       else if (part.on) add(`desk/${part.name}`, (part as Slide).at, up);
     }
     this.table.targets(add);
+    this.goods.targets(add);
   }
 
   private push(forward: number) {

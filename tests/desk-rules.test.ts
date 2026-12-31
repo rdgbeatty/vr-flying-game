@@ -427,7 +427,26 @@ test('drawer contents, prerequisites, replacing and clearing the tray and retryi
   assert.equal(h.crank(), undefined);
   h.sync();
   assert.equal(h.crank(), 'WAIT');
-  assert.equal(d.sent.length, 2);
+  assert.deepEqual(d.sent.map(m => m.type), ['profile-open', 'purchase', 'purchase']);
+});
+
+test('a new pilot gets a profile with the first thing they lay on the tray, and once', async t => {
+  const store = openLocalProfiles(':memory:', 150), server = new RoomServer(undefined, 8, store.profiles);
+  t.after(() => { server.close(); store.close(); });
+  const pilot = desk(false, server);
+  assert.equal(pilot.state().till.credits, 0, 'the till shows an empty purse and not a blank');
+  pilot.rules.lay(undefined);
+  assert.deepEqual(pilot.sent, [], 'looking round makes no profile');
+  assert.equal(pilot.rules.lay('trainer-armor'), undefined);
+  pilot.rules.lay(undefined);
+  pilot.rules.lay('trainer-armor');
+  assert.deepEqual(pilot.sent, [{ type: 'profile-open' }]);
+  await pilot.send();
+  assert.equal(pilot.state().till.credits, 150);
+  assert.equal(pilot.rules.crank(), undefined);
+  await pilot.send();
+  assert.deepEqual(pilot.session.profile?.owned, ['trainer-armor']);
+  assert.equal(pilot.state().till.tray, undefined);
 });
 
 test('radio wraps each wheel independently and finds the closest game in the right mode', () => {

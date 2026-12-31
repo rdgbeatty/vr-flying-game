@@ -425,6 +425,10 @@ export class Goods {
     this.models = planes.map((kind) => new Model(bench, this, kind));
   }
 
+  /** Where the till's tray is, for the emulated hands of the tests. */
+  targets(add: (name: string, at: Vector3, normal: Vector3) => void) {
+    add('desk/on till', this.trayAt, new Vector3(0, 1, 0));
+  }
   /** Whether something let go at `room` is over the till's tray. */
   over(room: Vector3) {
     const { ring: desk, room: root } = this.bench;

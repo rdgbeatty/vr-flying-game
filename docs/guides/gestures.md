@@ -55,7 +55,7 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 
 ## The desk's suite
 
-`npm run test:gestures:desk` plays six cases in two rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about three and a half minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
+`npm run test:gestures:desk` plays seven cases in two rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about three and a half minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
 
 | Case | What it answers |
 | --- | --- |
@@ -63,6 +63,7 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 | `seat` | The pilot is pinched into the gunner's seat. A nudge of the throttle is not ready, and a push starts the flight. |
 | `region` | A toy beside a place goes home. A short pull on the tab goes back, and a long one changes the map. |
 | `radio` | A hovering finger does nothing, one push hosts once, and a squeeze closes. |
+| `till` | An Arcade player pulls out a drawer, holds a card while the other hand brings the till round, and buys it with a full turn of the crank. Half a turn buys nothing. |
 | `menu` | B opens the full menu, its tile comes back, and tracked hands get the menu. |
 | `crew` | Two headsets, each in its own browser: host, find the game by its code, join, suggest, agree, and launch on the second throttle. |
 

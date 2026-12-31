@@ -321,6 +321,8 @@ export class Rules implements DeskRules {
     this.verb();
     if (item && (this.practice || this.session.profile?.owned.includes(item))) return 'OWNED';
     this.tray = item;
+    // A new player has no profile until they first fly or want to buy.
+    if (item) this.session.ensureProfile();
   }
 
   private payment(): Refusal | undefined {
@@ -441,7 +443,7 @@ export class Rules implements DeskRules {
     const starting = Boolean(snapshot?.starting), notice = this.practice ? this.session.notice : statusText(this.session);
     return {
       role: this.role, map: this.map(toys), shelf, drawers: this.drawers(shelf),
-      till: { credits: this.practice ? undefined : profile?.balance, tray: this.tray,
+      till: { credits: this.practice ? undefined : profile?.balance ?? 0, tray: this.tray,
         price: this.tray && items[this.tray].cost, ready: !this.payment() },
       outside: this.held ?? this.plane,
       throttle: this.opening?.forward ?? this.asked?.ready ?? Boolean(reservation?.ready),

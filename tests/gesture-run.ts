@@ -5,6 +5,8 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 import { attachFlightServer } from '../src/server/socket.ts';
 import type { Room } from '../src/server/room.ts';
+import { openLocalProfiles } from '../src/server/local-profiles.ts';
+import type { Profile } from '../src/shared/progression.ts';
 import type { ClientMessage, Snapshot } from '../src/shared/protocol.ts';
 import { distance, offset, type Point } from './xr.ts';
 
@@ -13,7 +15,7 @@ export function trace(page: Page) {
   const sent = new Map<ClientMessage['type'], number>();
   const last = new Map<ClientMessage['type'], ClientMessage>();
   const errors: string[] = [];
-  let latest: Snapshot | undefined;
+  let latest: Snapshot | undefined, profile: Profile | undefined;
   page.on('pageerror', error => errors.push(error.message));
   page.on('websocket', socket => {
     if (new URL(socket.url()).pathname !== '/flight') return;
@@ -25,11 +27,14 @@ export function trace(page: Page) {
     socket.on('framereceived', ({ payload }) => {
       const message = JSON.parse(payload.toString());
       if (message.type === 'snapshot') latest = message;
+      if (message.profile) profile = message.profile;
     });
   });
   return {
     errors,
     get latest() { return latest; },
+    /** The player's saved progress. A new player starts with 1,000 credits here. */
+    get profile() { return profile; },
     count: (type: ClientMessage['type']) => sent.get(type) ?? 0,
     last: <T extends ClientMessage['type']>(type: T) => last.get(type) as Extract<ClientMessage, { type: T }> | undefined,
     async wait(label: string, ready: () => boolean) {
@@ -85,8 +90,9 @@ export async function run(...exercises: Exercise[]) {
     resolve: { dedupe: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide'] },
     optimizeDeps: { exclude: ['@babylonjs/havok'], esbuildOptions: { target: 'esnext' } },
   });
+  const store = openLocalProfiles(':memory:', 1000);
   try {
-    const { rooms } = attachFlightServer(server.httpServer!);
+    const { rooms } = attachFlightServer(server.httpServer!, undefined, undefined, store.profiles);
     await server.listen();
     const results = await Promise.allSettled(exercises.map(async (exercise, index) => {
       const browser = await browse();
@@ -112,5 +118,6 @@ export async function run(...exercises: Exercise[]) {
     if (failures.length) throw failures.length > 1 ? new AggregateError(failures, 'Several gesture cases failed') : failures[0];
   } finally {
     await server.close();
+    store.close();
   }
 }
