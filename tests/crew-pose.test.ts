@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Room } from '../src/server/room.ts';
 import { Group, Quaternion, Vector3 } from '@iwsdk/core';
 import { flyingRoom, type Preset } from './rooms.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
@@ -171,4 +172,40 @@ test('a crewmate without tracked poses is posed at the controls, a gunner lookin
   view.render(aircraft, definition, gunner, frame(undefined, { yaw: 0.4, pitch: 0 }), frame(undefined, { yaw: 0.6, pitch: 0 }), 0.5);
   const look = new Vector3(0, 0, -1).applyQuaternion(part('Crew helmet').quaternion);
   assert.ok(Math.abs(Math.atan2(look.x, -look.z) - 0.5) < 1e-6);
+});
+
+test('desk messages require a known toy, valid pose and whole desk angle', () => {
+  const parse = (figure: unknown) => readClientMessage(JSON.stringify({ v, type: 'desk', figure }));
+  for (const figure of [{ pose, turn: -180 }, { pose, turn: 180, held: 'trainer' }]) {
+    assert.deepEqual(parse(figure), { v, type: 'desk', figure });
+  }
+  for (const figure of [null, [], { pose }, { turn: 0 }, { pose: { head: [] }, turn: 0 }, { pose, turn: 0, extra: 1 },
+    ...[-181, 181, 0.5, '0', null].map((turn) => ({ pose, turn })),
+    ...['toString', 'unknown', null, 0].map((held) => ({ pose, turn: 0, held }))]) assert.equal(parse(figure), null);
+});
+
+test('desk snapshots copy the latest live figures only for a pair in briefing', () => {
+  const room = new Room('0123456789');
+  room.join('host');
+  const desk = { v, type: 'desk', figure: { pose, turn: 12, held: 'trainer' } } as const;
+  room.handle('host', desk, 0);
+  assert.equal(room.snapshot().desks, undefined);
+  room.join('guest');
+  room.handle('guest', desk, 0);
+  room.handle('host', { ...desk, figure: { pose, turn: -12 } }, 10);
+  const figures = room.snapshot().desks!;
+  assert.deepEqual(figures, { host: { pose, turn: -12 }, guest: desk.figure });
+  figures.host.pose.head[0]++;
+  figures.guest.pose.right![1]++;
+  assert.deepEqual(room.snapshot().desks, { host: { pose, turn: -12 }, guest: desk.figure });
+  room.step(POSE_TIMEOUT_MS);
+  assert.deepEqual(room.snapshot().desks, { host: { pose, turn: -12 } });
+  room.step(POSE_TIMEOUT_MS + 10);
+  assert.equal(room.snapshot().desks, undefined);
+  room.handle('host', desk, 2000);
+  room.begin(2000);
+  assert.equal(room.handle('host', desk, 2001), undefined);
+  assert.equal(room.snapshot().desks, undefined);
+  room.handle('host', { v, type: 'briefing' }, 2002);
+  assert.equal(room.snapshot().desks, undefined);
 });

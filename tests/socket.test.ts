@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { RoomServer } from '../src/server/room-server.ts';
 import { test } from 'node:test';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -95,7 +96,9 @@ async function verifyGameDirectory(url: string, origin: string | undefined, afte
 
   const { code } = await launchRoom(host, { plan: plan('shared', 'crew'), listed: true });
   const listing = await guest.wait('games', (reply) => reply.games.some((game) => game.code === code && game.phase === 'flying'));
-  assert.deepEqual(listing.games.find((game) => game.code === code),
+  const { channel, ...game } = listing.games.find((game) => game.code === code)!;
+  assert.match(channel, /^\d{5}$/);
+  assert.deepEqual(game,
     { code, mode: 'sandbox', phase: 'flying', plan: plan('shared', 'crew'), players: 1 });
   guest.send('join-game', { code });
   await guest.wait('welcome', (reply) => reply.code === code);
@@ -627,4 +630,151 @@ test('crew WebSocket routes weapon actions to the owning seat only', { timeout: 
   assert.equal(selected.aircraft[0].weapons?.gun, 80);
   assert.ok(selected.aircraft[0].throttle < 0.5);
   assert.deepEqual(await gunner.wait('snapshot', (state) => state.tick === selected.tick), selected);
+});
+
+function peer(server: RoomServer) {
+  const messages: ServerMessage[] = [];
+  const connection = server.connect((text) => messages.push(JSON.parse(text)));
+  return {
+    connection, messages,
+    send: (type: string, fields: object = {}) => connection.receive(JSON.stringify({ v, type, ...fields })),
+    last<T extends ServerMessageType>(type: T) {
+      const reply = messages.at(-1);
+      assert.equal(reply?.type, type);
+      return reply as Extract<ServerMessage, { type: T }>;
+    },
+  };
+}
+
+test('hosts reuse one room across radio cycles, eject guests and can only open in briefing', () => {
+  const server = new RoomServer(undefined, 8);
+  const host = peer(server), guest = peer(server), watcher = peer(server);
+  watcher.send('watch-games', { watching: true });
+  host.send('create', { mode: 'sandbox' });
+  host.send('plan', { plan: plan('shared') });
+  const [room] = server.playing();
+  const { code } = room;
+  host.send('open-game', { open: 1 });
+  host.last('error');
+  for (let i = 0; i < 10; i++) {
+    host.send('open-game', { open: true });
+    const [game] = watcher.last('games').games;
+    assert.match(game.channel, /^\d{5}$/);
+    assert.equal(room.snapshot().channel, game.channel);
+    const count = watcher.messages.length;
+    host.send('open-game', { open: true });
+    assert.equal(watcher.messages.length, count);
+    assert.equal(room.channel, game.channel);
+    host.send('open-game', { open: false });
+    assert.deepEqual(watcher.last('games').games, []);
+    assert.equal(room.snapshot().channel, undefined);
+  }
+  assert.deepEqual(server.playing(), [room]);
+  guest.send('join', { code });
+  guest.send('open-game', { open: true });
+  assert.match(guest.last('error').message, /host/);
+  host.send('open-game', { open: true });
+  guest.send('open-game', { open: false });
+  guest.last('error');
+  host.send('open-game', { open: false });
+  assert.deepEqual(guest.last('left'), { type: 'left', closed: true });
+  assert.equal(guest.connection.joined, false);
+  assert.equal(room.players.size, 1);
+  assert.equal(room.code, code);
+  assert.deepEqual(room.plan, plan('shared'));
+  host.send('launch');
+  host.send('open-game', { open: true });
+  assert.match(host.last('error').message, /briefing/);
+  assert.equal(room.listed, false);
+  server.close();
+});
+
+test('browse from a private briefing validates before moving and immediately frees the old room', (t) => {
+  t.mock.method(Math, 'random', () => 0);
+  const server = new RoomServer(undefined, 8);
+  const host = peer(server), visitor = peer(server), other = peer(server);
+  host.send('create', { mode: 'sandbox', listed: true });
+  visitor.send('create', { mode: 'sandbox' });
+  const [target, old] = server.playing();
+  visitor.send('watch-games', { watching: true });
+  assert.equal(visitor.last('games').games[0].channel, target.channel);
+  assert.equal(target.channel, '00000');
+  for (const code of [target.channel, old.code, 'FFFFFFFFFF']) {
+    visitor.send('join-game', { code });
+    visitor.last('error');
+    assert.equal(old.players.size, 1);
+  }
+  other.send('join', { code: target.channel });
+  other.last('error');
+  other.send('join', { code: target.code });
+  visitor.send('join-game', { code: target.code });
+  assert.match(visitor.last('error').message, /two players/);
+  assert.equal(old.players.size, 1);
+  other.send('leave');
+  visitor.send('join-game', { code: target.code });
+  assert.equal(visitor.last('snapshot').code, target.code);
+  assert.equal(old.players.size, 0);
+  assert.deepEqual(server.playing(), [target]);
+  other.send('join', { code: old.code });
+  assert.match(other.last('error').message, /not found/);
+  for (const type of ['watch-games', 'join-game']) {
+    visitor.send(type, { watching: true, code: target.code });
+    assert.match(visitor.last('error').message, /Leave the current room first/);
+  }
+  for (let i = 1; i < 8; i++) peer(server).send('create', { mode: 'sandbox', listed: true });
+  assert.equal(new Set(server.playing().map((room) => room.channel)).size, 8);
+  server.close();
+});
+
+test('duplicate profile leaves both rooms unchanged and closing removes guest-only access', async (t) => {
+  const store = openLocalProfiles(':memory:');
+  const server = new RoomServer(undefined, 8, store.profiles);
+  t.after(() => { server.close(); store.close(); });
+  const host = peer(server), duplicate = peer(server), guest = peer(server);
+  await host.send('profile-open');
+  const code = host.last('profile').code!;
+  await duplicate.send('profile-open', { code });
+  host.send('create', { mode: 'arcade', listed: true });
+  duplicate.send('create', { mode: 'arcade' });
+  const [room, old] = server.playing();
+  const before = room.snapshot();
+  duplicate.send('join-game', { code: room.code });
+  assert.match(duplicate.last('error').message, /profile is already/);
+  assert.deepEqual(room.snapshot(), before);
+  assert.equal(old.players.size, 1);
+  const opening = peer(server);
+  opening.send('create', { mode: 'sandbox' });
+  opening.send('profile-open', { code });
+  await opening.send('join-game', { code: room.code });
+  assert.match(opening.last('error').message, /profile is already/);
+  assert.equal(server.playing()[2].players.size, 1);
+  const veteran = 'c'.repeat(64);
+  const id = await profileId(veteran);
+  store.profiles.create(id);
+  store.profiles.award([{ id: 'seed', profile: id, kind: 'clear', credits: 600, cleared: { mission: 'bomb-or-rearm', seconds: 60 } }]);
+  store.profiles.purchase(id, 'gunship');
+  await guest.send('profile-open', { code: veteran });
+  guest.send('join-game', { code: room.code });
+  host.send('plan', { plan: plan('fortress') });
+  assert.equal(room.snapshot().issue, undefined);
+  host.send('open-game', { open: false });
+  assert.deepEqual(room.plan, plan('fortress'));
+  assert.match(room.snapshot().issue!, /Bomb, gun or rearm/);
+});
+
+test('advance publishes the listed phase at automatic launch', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const server = new RoomServer();
+  const host = peer(server), watcher = peer(server);
+  watcher.send('watch-games', { watching: true });
+  host.send('create', { mode: 'sandbox', listed: true });
+  const [listing] = watcher.last('games').games;
+  assert.equal(listing.phase, 'briefing');
+  host.send('ready', { ready: true });
+  for (now = 100; now <= 2100; now += 100) server.advance();
+  assert.deepEqual(watcher.last('games').games, [{ ...listing, phase: 'flying' }]);
+  host.send('open-game', { open: false });
+  assert.match(host.last('error').message, /briefing/);
+  server.close();
 });

@@ -23,7 +23,7 @@ import { aircraftFit, fittedAircraft, payloadItem } from '../shared/upgrades.ts'
 import { gunnerReach, standardReach, type CrewReadout, type CrewWeapon } from '../shared/weapons.ts';
 import { clamp, orientationFromEuler, type Vec3 } from '../shared/flight-math.ts';
 import type { LaserRay } from '../shared/laser.ts';
-import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose } from '../shared/crew-pose.ts';
+import { copyCrewPose, POSE_TIMEOUT_MS, showsCrewmate, type CrewPose, type DeskFigure } from '../shared/crew-pose.ts';
 import { loadCrew, loadWeapons, StrikeRange } from './strike.ts';
 import { createService, refitService, serviceReadout, stepService } from './service.ts';
 import { approachSpawn, updateBoundary, type BoundaryRecovery } from './aircraft-recovery.ts';
@@ -57,6 +57,7 @@ interface Player {
   viewLag: number;
   flight: { command: FlightCommand; expires: number; weapons?: WeaponCommand } | null;
   /** The latest tracked head and hands from a VR player, relayed to a crewmate in the same cabin. */
+  desk?: { value: DeskFigure; expires: number };
   pose?: { value: CrewPose; expires: number };
   /** A gunner's held designator beam, from their latest aim ([ADR 63](../../docs/adr/63-gunner-tools.md)). */
   laser?: { ray: LaserRay; expires: number };
@@ -113,7 +114,8 @@ const carriedRounds = (rounds: number | null, last: number | null | undefined, c
 
 export interface RoomOptions {
   mode?: RoomMode;
-  listed?: boolean;
+  channel?: string;
+  awardsPending?: () => boolean;
   plan?: FlightPlan;
   /** Saves arcade rewards. Sandbox rooms never award. */
   award?: (run: number, award: Award) => void;
@@ -121,7 +123,7 @@ export interface RoomOptions {
 }
 
 type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
-  'profile-open' | 'purchase' | 'watch-games' | 'join-game' }>;
+  'profile-open' | 'purchase' | 'watch-games' | 'join-game' | 'open-game' }>;
 type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'aircraft' }>;
 /**
  * The next step fires the first shot from the pose the client was showing when it sent `view`. A message without
@@ -173,7 +175,11 @@ export class Room {
   private readonly generations = new Map<string, number>();
   readonly code: string;
   readonly mode: RoomMode;
-  listed: boolean;
+  channel?: string;
+  get listed() { return this.channel !== undefined; }
+  get canBrowse() { return !this.listed && this.phase === 'briefing' && this.players.size === 1; }
+  private readonly awardsPending?: () => boolean;
+  private countdown = 0;
   phase: RoomPhase = 'briefing';
   plan: FlightPlan;
   /** A guest's proposed plan, waiting for the host. */
@@ -208,7 +214,8 @@ export class Room {
     this.code = code;
     this.archive = options.archive;
     this.mode = options.mode ?? 'sandbox';
-    this.listed = options.listed ?? false;
+    this.channel = options.channel;
+    this.awardsPending = options.awardsPending;
     this.award = this.mode === 'arcade' ? options.award : undefined;
     this.plan = options.plan ?? defaultPlan(this.mode);
     this.definition = mission(this.plan.mission);
@@ -217,6 +224,7 @@ export class Room {
 
   /** Seats follow the plan. Players keep a seat whose id survives the change. Readiness always clears. */
   private buildSeats() {
+    this.countdown = 0;
     this.seats.clear();
     for (const [index, archetype] of this.plan.aircraft.entries()) {
       const aircraftId = aircraftSlots[index];
@@ -318,9 +326,28 @@ export class Room {
       seat?.role === 'pilot' && !owned.includes(teaches) && balance >= items[teaches].cost).map(([id]) => id);
   }
 
+  private launchProblem() {
+    const problem = this.accessProblem();
+    if (problem) return problem;
+    if (this.buyers().length) return `Buy ${items[mission(this.plan.mission).teaches!].name} in the Hangar shop first.`;
+    if (this.awardsPending?.()) return 'Wait for your earnings to save before starting another flight.';
+  }
+
+  private updateCountdown() {
+    if (this.phase !== 'briefing' || !this.players.size) return;
+    for (const player of this.players.values()) {
+      if (!player.seat || !player.ready) {
+        this.countdown = 0;
+        return;
+      }
+    }
+    this.countdown = this.launchProblem() ? 0 : this.countdown || 2 * SIM_HZ;
+  }
+
   /** Starts a run of the plan: spawns the aircraft and the mission, and boards every seated player. */
   begin(now = performance.now()) {
     const { plan } = this;
+    this.countdown = 0;
     this.suggestion = undefined;
     this.definition = mission(plan.mission);
     this.aircraft.clear();
@@ -342,6 +369,7 @@ export class Room {
     for (const [index, archetype] of plan.aircraft.entries()) this.spawnAircraft(index, archetype, positions[index]);
     for (const player of this.players.values()) {
       player.ready = false;
+      player.desk = undefined;
       player.flight = null;
     }
     this.phase = 'flying';
@@ -537,6 +565,7 @@ export class Room {
     this.phase = 'briefing';
     for (const player of this.players.values()) {
       player.ready = false;
+      player.desk = undefined;
       player.flight = null;
       player.turretUntil = 0;
       player.turretArmed = false;
@@ -547,6 +576,7 @@ export class Room {
 
   join(id: string, now = performance.now()): boolean {
     if (this.players.size >= 2 || this.players.has(id)) return false;
+    this.countdown = 0;
     this.players.set(id, {
       owned: [], balance: 0, cleared: [], seat: null, wingman: 'trainer', ready: false, lastSequence: -1, flight: null, turretUntil: 0, turretArmed: false, viewLag: 0,
     });
@@ -567,6 +597,7 @@ export class Room {
     player.cleared = clearedMissions(profile);
     this.arrange();
     this.dropIn(player);
+    this.updateCountdown();
     return true;
   }
 
@@ -588,6 +619,8 @@ export class Room {
     if (!player) return;
     this.stats?.clock(now, this.tick);
     const hosted = id === this.owner();
+    // A departing crewmate must not turn a countdown into a solo launch.
+    if (this.countdown) for (const member of this.players.values()) member.ready = false;
     this.release(player);
     this.players.delete(id);
     this.stats?.event('crew-count', { count: this.players.size });
@@ -604,6 +637,7 @@ export class Room {
     if (this.seatSwap && (this.seatSwap.by === player.seat.occupant || this.seatSwap.to === player.seat.occupant)) {
       this.seatSwap = undefined;
     }
+    this.countdown = 0;
     player.ready = false;
     const aircraft = this.aircraft.get(player.seat.aircraftId);
     if (!aircraft) {
@@ -718,10 +752,15 @@ export class Room {
     if (message.type === 'plan' || message.type === 'suggest' || message.type === 'aircraft') {
       return this.handleBriefingPlan(id, player, host, message);
     }
+    if (message.type === 'desk') {
+      if (this.phase === 'briefing') player.desk = { value: message.figure, expires: now + POSE_TIMEOUT_MS };
+      return;
+    }
     if (message.type === 'ready') {
       if (this.phase !== 'briefing') return;
       if (!player.seat) return 'Choose a seat first.';
       player.ready = message.ready;
+      this.updateCountdown();
       return;
     }
     if (message.type === 'launch') {
@@ -731,9 +770,8 @@ export class Room {
       if ([...this.players.entries()].some(([other, { seat, ready }]) => !seat || (other !== id && !ready))) {
         return 'Every player needs a seat and to be ready.';
       }
-      const problem = this.accessProblem();
+      const problem = this.launchProblem();
       if (problem) return problem;
-      if (this.buyers().length) return `Buy ${items[mission(this.plan.mission).teaches!].name} in the Hangar shop first.`;
       this.begin(now);
       return;
     }
@@ -1133,7 +1171,15 @@ export class Room {
   step(now: number) {
     this.tick++;
     if (this.emptySince === null) this.stats?.clock(now, this.tick);
-    for (const player of this.players.values()) if (player.pose && now >= player.pose.expires) player.pose = undefined;
+    for (const player of this.players.values()) {
+      if (player.pose && now >= player.pose.expires) player.pose = undefined;
+      if (player.desk && now >= player.desk.expires) player.desk = undefined;
+    }
+    if (this.phase === 'briefing') {
+      this.updateCountdown();
+      if (this.countdown && --this.countdown === 0) this.begin(now);
+      return;
+    }
     const { definition } = this;
     const map = maps[definition.map];
     const { bounds, terrain, servicePoints } = map;
@@ -1270,7 +1316,7 @@ export class Room {
     if (this.stats && this.strike?.failed && !this.checkpoint) this.finishRun(this.terminalOutcome()!);
   }
 
-  private owner() { return this.players.keys().next().value ?? null; }
+  owner() { return this.players.keys().next().value ?? null; }
 
   /** The runway a serviced aircraft may line up on now, if any ([ADR 61](../../docs/adr/61-line-up-after-service.md)). */
   private lineUpRunway(aircraft: Aircraft, map: MapDefinition = maps[this.definition.map]) {
@@ -1342,6 +1388,12 @@ export class Room {
   snapshot(cursor?: HealthCursor): Snapshot {
     const briefing = this.phase === 'briefing';
     const issue = this.phase !== 'flying' ? this.accessProblem() : undefined;
+    let desks: Snapshot['desks'];
+    if (briefing && this.players.size === 2) {
+      for (const [id, { desk }] of this.players) {
+        if (desk) (desks ??= {})[id] = { ...desk.value, pose: copyCrewPose(desk.value.pose) };
+      }
+    }
     const buyers = briefing ? this.buyers() : [];
     const { suggestion, seatSwap } = this;
     const access = this.strike?.succeeded ? this.crewAccess() : undefined;
@@ -1356,7 +1408,9 @@ export class Room {
       ...(briefing && this.mode === 'arcade' ?
         { crewAircraft: archetypes.filter((archetype) => ownsAircraft(archetype, this.crewOwned())),
           crewMissions: arcadeMissions.filter((id) => missionOpen(id, this.crewAccess().cleared)) } : {}),
-      ...(this.listed ? { listed: true as const } : {}),
+      ...(this.listed ? { listed: true as const, channel: this.channel } : {}),
+      ...(this.countdown ? { starting: true as const } : {}),
+      ...(desks ? { desks } : {}),
       ...(seatSwap ? { seatSwap: { ...seatSwap } } : {}),
       seats: [...this.seats.values()].map((seat) => ({
         ...seat, ...(briefing && seat.occupant && this.players.get(seat.occupant)?.ready ? { ready: true as const } : {}),

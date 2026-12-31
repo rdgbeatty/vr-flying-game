@@ -35,7 +35,7 @@ function desk(mode: RoomMode = 'sandbox', room?: Room, playerId = 'host', mine?:
 }
 
 function crew(mode: RoomMode = 'sandbox', host = profile(), guest = profile()) {
-  const room = new Room(code, { mode, listed: true });
+  const room = new Room(code, { mode, channel: '12345' });
   for (const [id, own] of [['host', host], ['guest', guest]] as const) {
     room.join(id);
     if (mode === 'arcade') room.setProfile(id, `profile-${id}`, own);
@@ -106,7 +106,7 @@ test('the desk says why a mission or an aircraft is locked, and opens the shop f
 
 test('the holder lists flights, joins one, and always leads to the invite code', () => {
   const { client, model, sent } = desk();
-  const listing = (n: number, players = 1): GameListing => ({ code: `ABCDEF000${n}`, mode: 'arcade', phase: 'briefing', players,
+  const listing = (n: number, players = 1): GameListing => ({ code: `ABCDEF000${n}`, channel: String(n).padStart(5, '0'), mode: 'arcade', phase: 'briefing', players,
     plan: { mission: 'first-strike', aircraft: ['bulwark'] } });
   model.press('slip-1');
   assert.equal(model.browsing, true);

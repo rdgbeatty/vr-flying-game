@@ -25,7 +25,7 @@ interface Connection {
   membership?: { room: Room; playerId: string; cursor: HealthCursor; lastRun?: string };
   headset?: { id: string; nextReportAt: number; nextHeadlineAt: number };
   profile?: string;
-  openingProfile?: boolean;
+  openingProfile?: Promise<void>;
   watchingGames: boolean;
 }
 
@@ -78,14 +78,22 @@ export class RoomServer {
     const { room, playerId } = connection.membership;
     room.leave(playerId, performance.now());
     connection.membership = undefined;
+    connection.watchingGames = false;
     if (room.listed) this.publishGames();
+  }
+
+  private newChannel() {
+    const used = new Set([...this.rooms.values()].map((room) => room.channel));
+    let number = Math.floor(Math.random() * 100_000);
+    while (used.has(String(number).padStart(5, '0'))) number = (number + 1) % 100_000;
+    return String(number).padStart(5, '0');
   }
 
   private listedGames() {
     const games: GameListing[] = [];
     for (const room of this.rooms.values()) {
-      if (room.listed && room.players.size) {
-        games.push({ code: room.code, mode: room.mode, phase: room.phase, plan: { ...room.plan }, players: room.players.size });
+      if (room.channel && room.players.size) {
+        games.push({ channel: room.channel, code: room.code, mode: room.mode, phase: room.phase, plan: { ...room.plan }, players: room.players.size });
       }
     }
     return { type: 'games', games } satisfies ServerMessage;
@@ -94,7 +102,7 @@ export class RoomServer {
   private publishGames() {
     let message: string | undefined;
     for (const connection of this.connections) {
-      if (!connection.watchingGames) continue;
+      if (!connection.watchingGames || (connection.membership && !connection.membership.room.canBrowse)) continue;
       message ??= JSON.stringify(this.listedGames());
       connection.send(message);
     }
@@ -117,11 +125,9 @@ export class RoomServer {
 
   private async openProfile(connection: Connection, savedCode: string | undefined) {
     const send = (message: ServerMessage) => connection.send(JSON.stringify(message));
-    if (connection.openingProfile) return;
     if (connection.profile && connection.membership) {
       return send({ type: 'progress-error', message: 'Leave the room before switching flight profiles.' });
     }
-    connection.openingProfile = true;
     try {
       const code = savedCode ?? randomHex(32);
       const id = await profileId(code);
@@ -137,8 +143,6 @@ export class RoomServer {
       if (membership) this.sendEarnings(connection, membership.room);
     } catch {
       send({ type: 'progress-error', message: 'Flight profiles are unavailable. Try again shortly.' });
-    } finally {
-      connection.openingProfile = false;
     }
   }
 
@@ -175,7 +179,7 @@ export class RoomServer {
     }
   }
 
-  private receive(connection: Connection, text: string | null) {
+  private receive(connection: Connection, text: string | null): void | Promise<void> {
     const send = (message: ServerMessage) => connection.send(JSON.stringify(message));
     const error = (message: string) => send({ type: 'error', message });
     const message = text === null ? null : readClientMessage(text);
@@ -183,14 +187,20 @@ export class RoomServer {
     const now = performance.now();
     if (message.type === 'ping') return send({ type: 'pong', sent: message.sent });
     if (message.type === 'watch-games') {
-      connection.watchingGames = message.watching && !connection.membership;
+      if (message.watching && connection.membership && !connection.membership.room.canBrowse) {
+        return error('Leave the current room first.');
+      }
+      connection.watchingGames = message.watching;
       if (connection.watchingGames) send(this.listedGames());
       return;
     }
     if (message.type === 'profile-open' || message.type === 'purchase' || (message.type === 'create' && message.mode === 'arcade')) {
       const unavailable = () => send({ type: 'progress-error', message: 'Flight progression is unavailable. Try again shortly.' });
       if (!this.profiles) return unavailable();
-      if (message.type === 'profile-open') return this.openProfile(connection, message.code);
+      if (message.type === 'profile-open') {
+        return connection.openingProfile ??= this.openProfile(connection, message.code)
+          .finally(() => { connection.openingProfile = undefined; });
+      }
       if (!connection.profile) return error('Open a flight profile first.');
       if (this.retryAwardsAt) return unavailable();
       if (message.type === 'purchase') {
@@ -213,7 +223,16 @@ export class RoomServer {
       return send({ type: 'left' });
     }
     if (message.type === 'create' || message.type === 'join' || message.type === 'join-game') {
-      if (connection.membership) return error('Leave the current room first.');
+      const previous = connection.membership;
+      if (previous && !(message.type === 'join-game' && previous.room.canBrowse)) return error('Leave the current room first.');
+      // A client may open its saved profile alongside the join. Check that identity before abandoning a room.
+      if (previous && connection.openingProfile && message.type === 'join-game' && this.rooms.get(message.code)?.mode === 'arcade') {
+        return connection.openingProfile.then(() => {
+          if (!this.connections.has(connection) || connection.membership !== previous) return;
+          if (!connection.profile) return error('Open a flight profile first.');
+          return this.receive(connection, text);
+        });
+      }
       let room: Room | undefined;
       let profile: ReturnType<Profiles['get']>;
       try {
@@ -226,7 +245,8 @@ export class RoomServer {
         let code: string;
         do { code = randomHex(5).toUpperCase(); } while (this.rooms.has(code));
         room = new Room(code, {
-          mode: message.mode, listed: message.listed === true, archive: this.archive,
+          mode: message.mode, channel: message.listed ? this.newChannel() : undefined, archive: this.archive,
+          awardsPending: () => this.pendingAwards.some((entry) => entry.room === room),
           award: (run, award) => this.pendingAwards.push({ room: room!, run, award }),
         });
         this.rooms.set(code, room);
@@ -237,11 +257,18 @@ export class RoomServer {
         }
       }
       if (!room) return error('Room not found. Check the code or create a new room.');
+      if (room.players.size >= 2) return error('The room already has two players.');
+      const profileId = room.mode === 'arcade' ? connection.profile : undefined;
+      if (profileId && [...room.players.values()].some((player) => player.profileId === profileId)) {
+        return error('This flight profile is already in the room.');
+      }
       const playerId = crypto.randomUUID();
       if (!room.join(playerId, now)) return error('The room already has two players.');
-      if (room.mode === 'arcade' && connection.profile && profile && !room.setProfile(playerId, connection.profile, profile)) {
-        room.leave(playerId, now);
-        return error('This flight profile is already in the room.');
+      if (profileId && profile) room.setProfile(playerId, profileId, profile);
+      if (previous) {
+        previous.room.leave(previous.playerId, now);
+        previous.room.close(now);
+        this.rooms.delete(previous.room.code);
       }
       connection.membership = { room, playerId, cursor: { health: [] } };
       connection.watchingGames = false;
@@ -273,6 +300,23 @@ export class RoomServer {
     }
     if (!connection.membership) return error('Join a room first.');
     const { room, playerId } = connection.membership;
+    if (message.type === 'open-game') {
+      if (room.owner() !== playerId) return error('Only the host can open or close a game.');
+      if (room.phase !== 'briefing') return error('Return to the briefing first.');
+      if (message.open && room.listed) return;
+      if (!message.open && !room.listed && room.players.size === 1) return;
+      room.channel = message.open ? this.newChannel() : undefined;
+      if (!message.open) {
+        for (const guest of this.connections) {
+          if (guest !== connection && guest.membership?.room === room) {
+            this.leave(guest);
+            guest.send(JSON.stringify({ type: 'left', closed: true } satisfies ServerMessage));
+          }
+        }
+      }
+      this.publishGames();
+      return;
+    }
     if ((message.type === 'restart' || message.type === 'fly-next' || message.type === 'briefing' || message.type === 'launch') &&
       this.pendingAwards.some((entry) => entry.room === room)) {
       return error('Wait for your earnings to save before starting another flight.');

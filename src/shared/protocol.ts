@@ -2,7 +2,7 @@ import type { RunSummary } from './run-stats.ts';
 import { archetypes, type Archetype, type SeatRole } from './aircraft.ts';
 import type { FixedWingTelemetry, FlightCommand, FlightPose } from './flight-state.ts';
 import { clamp } from './flight-math.ts';
-import { readCrewPose, type CrewPose } from './crew-pose.ts';
+import { readCrewPose, readDeskFigure, type CrewPose, type DeskFigure } from './crew-pose.ts';
 import { readLaserRay, type LaserRay } from './laser.ts';
 import type { Vec3 } from './flight-math.ts';
 
@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 45;
+export const PROTOCOL_VERSION = 46;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -23,6 +23,7 @@ export interface GlideSteering extends AimCommand { id: number }
 export type RoomPhase = 'briefing' | 'flying' | 'debrief';
 
 export interface GameListing {
+  channel: string;
   code: string;
   mode: RoomMode;
   phase: RoomPhase;
@@ -105,6 +106,8 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
    * A guest chooses their own single-seater when the host flies one.
    */
   { type: 'aircraft'; archetype: Archetype } |
+  { type: 'open-game'; open: boolean } |
+  { type: 'desk'; figure: DeskFigure } |
   { type: 'ready'; ready: boolean } |
   { type: 'launch' } |
   { type: 'briefing' } |
@@ -217,6 +220,9 @@ export interface Snapshot {
   /** After a completed mission, what **Fly next** launches ([ADR 65](../../docs/adr/65-mission-pacing.md)). */
   next?: Activity;
   listed?: true;
+  channel?: string;
+  starting?: true;
+  desks?: Record<string, DeskFigure>;
   players: number;
   seats: SeatSnapshot[];
   seatSwap?: SeatSwapRequest;
@@ -227,7 +233,7 @@ export interface Snapshot {
 export type ServerMessage =
   { type: 'run-summary'; room: string; summary: RunSummary } |
   { type: 'welcome'; v: typeof PROTOCOL_VERSION; playerId: string; code: string; headsetLogging?: true } |
-  { type: 'left' } |
+  { type: 'left'; closed?: true } |
   { type: 'games'; games: GameListing[] } |
   { type: 'error'; message: string } |
   { type: 'pong'; sent: number } |
@@ -359,6 +365,12 @@ export function readClientMessage(json: string): ClientMessage | null {
     case 'aircraft':
       return archetypes.some((archetype) => archetype === data.archetype) ?
         { v, type: data.type, archetype: data.archetype as Archetype } : null;
+    case 'open-game':
+      return typeof data.open === 'boolean' ? { v, type: data.type, open: data.open } : null;
+    case 'desk': {
+      const figure = readDeskFigure(data.figure);
+      return figure ? { v, type: data.type, figure } : null;
+    }
     case 'ready':
       return typeof data.ready === 'boolean' ? { v, type: data.type, ready: data.ready } : null;
     case 'launch':

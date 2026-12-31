@@ -1,3 +1,4 @@
+import type { DeskFigure } from '../shared/crew-pose.ts';
 import type { RunSummary } from '../shared/run-stats.ts';
 import { theaterTargets } from './theater-targets.ts';
 import { maps } from '../shared/maps.ts';
@@ -172,6 +173,9 @@ export class ClientSession {
           break;
         }
         this.requestPending = false;
+        if (this.code && this.code !== message.code) this.clearRoom();
+        this.watching = false;
+        this.games = undefined;
         this.headsetLogging = message.headsetLogging === true;
         this.playerId = message.playerId;
         this.code = this.inviteCode = message.code;
@@ -179,9 +183,11 @@ export class ClientSession {
         this.events.joined(message.code);
         break;
       case 'left':
+        this.watching = false;
+        this.games = undefined;
         this.clearRoom();
         this.inviteCode = '';
-        this.notice = '';
+        this.notice = message.closed ? 'The host closed the game.' : '';
         this.events.left();
         break;
       case 'error':
@@ -222,9 +228,13 @@ export class ClientSession {
     this.events.cleared();
   }
 
+  private get canBrowse() {
+    return !this.code || (this.snapshot?.phase === 'briefing' && !this.snapshot.listed && this.snapshot.players === 1);
+  }
+
   /** Subscribes to the listed-game directory only while a lobby view shows it. */
   watchGames(wanted: boolean) {
-    const watching = !this.code && this.online && wanted;
+    const watching = this.canBrowse && this.online && wanted;
     if (this.watching === watching) return;
     this.watching = watching;
     this.games = undefined;
@@ -260,6 +270,8 @@ export class ClientSession {
   suggest(plan: FlightPlan | null) { this.send({ type: 'suggest', plan }); }
   /** Chooses the aircraft this player flies: the crew's aircraft for the host, their own single-seater for a guest. */
   setAircraft(archetype: Archetype) { this.send({ type: 'aircraft', archetype }); }
+  openGame(open: boolean) { this.send({ type: 'open-game', open }); }
+  sendDesk(figure: DeskFigure) { this.send({ type: 'desk', figure }); }
   setReady(ready: boolean) { this.send({ type: 'ready', ready }); }
   launch() { this.send({ type: 'launch' }); }
   /** The host returns everyone to the briefing. */
@@ -273,7 +285,7 @@ export class ClientSession {
 
   /** Joins by invite code, or from the listed-game directory when `listed` is set. */
   join(code: string, listed = false) {
-    if (!this.online || this.code || this.requestPending) return;
+    if (!this.online || this.requestPending || (this.code && !(listed && this.canBrowse))) return;
     this.notice = '';
     // Arcade crews need a flight profile to take a seat; open one alongside the join.
     if (!this.profile && !this.profileRequested) this.openProfile(this.savedProfile.load() ?? undefined);
@@ -319,7 +331,8 @@ function roomViewChanged(previous: Snapshot, next: Snapshot) {
   if (!samePlan(previous.plan, next.plan)) return true;
   if ((previous.crewAircraft ?? []).join() !== (next.crewAircraft ?? []).join() ||
     (previous.crewMissions ?? []).join() !== (next.crewMissions ?? []).join()) return true;
-  if (previous.buyers?.join() !== next.buyers?.join() || previous.listed !== next.listed) return true;
+  if (previous.buyers?.join() !== next.buyers?.join() || previous.listed !== next.listed ||
+    previous.channel !== next.channel || previous.starting !== next.starting) return true;
   if (previous.issue !== next.issue || previous.next !== next.next || previous.suggestion?.by !== next.suggestion?.by ||
     (previous.suggestion && next.suggestion && !samePlan(previous.suggestion.plan, next.suggestion.plan))) return true;
   return next.seats.some((seat, index) => {

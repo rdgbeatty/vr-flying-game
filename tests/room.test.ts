@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { neutralFlight, INPUT_TIMEOUT_MS, STEP } from '../src/shared/flight.ts';
+import { neutralFlight, INPUT_TIMEOUT_MS, SIM_HZ, STEP } from '../src/shared/flight.ts';
 import { PROTOCOL_VERSION as v, readClientMessage } from '../src/shared/protocol.ts';
 import { bankAngle } from '../src/shared/flight-math.ts';
-import { flyingRoom } from './rooms.ts';
+import { Room } from '../src/server/room.ts';
+import { flyingRoom, plan } from './rooms.ts';
 import { headingOf } from '../src/server/straight-level.ts';
 import { aimPitch, aimYaw, aircraftDefinitions } from '../src/shared/aircraft.ts';
 
@@ -250,4 +251,93 @@ test('hard ground contact respawns only the affected fixed-wing aircraft', () =>
   const orange = room.snapshot().aircraft[1];
   assert.equal(orange.generation, 0);
   assert.ok(orange.position[2] < 195);
+});
+
+const ready = { v, type: 'ready', ready: true } as const;
+const ticks = (room: Room, count = 2 * SIM_HZ) => {
+  for (let i = 0; i < count; i++) room.step(0);
+};
+
+function deskRoom(...ids: string[]) {
+  const room = new Room('0123456789', { plan: plan('shared') });
+  for (const id of ids) room.join(id);
+  return room;
+}
+
+test('solo and either ready order launch on the sixtieth tick and return unready', () => {
+  for (const order of [['host'], ['host', 'guest'], ['guest', 'host']]) {
+    const room = order.length === 1 ? deskRoom('host') : deskRoom('host', 'guest');
+    for (const id of order) {
+      assert.equal(room.snapshot().starting, undefined);
+      assert.equal(room.handle(id, ready, 0), undefined);
+    }
+    assert.equal(room.snapshot().starting, true);
+    ticks(room, 2 * SIM_HZ - 1);
+    assert.equal(room.phase, 'briefing');
+    room.handle('host', ready, 0);
+    room.step(0);
+    assert.equal(room.phase, 'flying');
+    assert.equal(room.snapshot().starting, undefined);
+    room.handle('host', { v, type: 'briefing' }, 0);
+    ticks(room);
+    assert.equal(room.phase, 'briefing');
+    assert.ok(room.snapshot().seats.every((seat) => !seat.ready));
+  }
+});
+
+test('crew, readiness, seat and plan changes cancel the countdown', () => {
+  for (const change of ['host', 'guest', 'leave', 'join', 'swap', 'release', 'plan']) {
+    const room = deskRoom('host');
+    if (change !== 'join') room.join('guest');
+    for (const id of room.players.keys()) room.handle(id, ready, 0);
+    ticks(room, 30);
+    assert.ok(room.snapshot().starting);
+    switch (change) {
+      case 'leave': room.leave('guest', 0); break;
+      case 'join': room.join('guest'); break;
+      case 'swap': room.handle('host', { v, type: 'claim', seat: 'blue/observer' }, 0); break;
+      case 'release': room.handle('guest', { v, type: 'release' }, 0); break;
+      case 'plan': room.handle('host', { v, type: 'plan', plan: plan('shared', 'crew') }, 0); break;
+      default: room.handle(change, { ...ready, ready: false }, 0);
+    }
+    assert.equal(room.snapshot().starting, undefined, change);
+    ticks(room);
+    assert.equal(room.phase, 'briefing', change);
+  }
+});
+
+test('browser launch works with a ready guest and can also skip a countdown', () => {
+  for (const hostReady of [false, true]) {
+    const room = deskRoom('host', 'guest');
+    room.handle('guest', ready, 0);
+    ticks(room);
+    assert.equal(room.phase, 'briefing');
+    if (hostReady) room.handle('host', ready, 0);
+    assert.equal(room.handle('host', { v, type: 'launch' }, 0), undefined);
+    assert.equal(room.phase, 'flying');
+    assert.equal(room.snapshot().starting, undefined);
+  }
+});
+
+test('pending awards, buyers and lost mission access stop a launch and reset the full delay', () => {
+  let pending = false;
+  const room = new Room('0123456789', { mode: 'arcade', awardsPending: () => pending,
+    plan: { mission: 'first-bombs', aircraft: ['trainer'] } });
+  room.join('host');
+  const profile = { balance: 0, owned: [], cleared: { 'time-on-target': 100 } };
+  room.setProfile('host', 'id', profile);
+  room.handle('host', ready, 0);
+  for (const blocker of ['awards', 'buyers', 'access']) {
+    ticks(room, 40);
+    assert.ok(room.snapshot().starting);
+    pending = blocker === 'awards';
+    if (!pending) room.setProfile('host', 'id', blocker === 'buyers' ? { ...profile, balance: 100 } : { ...profile, cleared: {} });
+    ticks(room);
+    assert.equal(room.snapshot().starting, undefined);
+    assert.ok(room.handle('host', { v, type: 'launch' }, 0));
+    pending = false;
+    room.setProfile('host', 'id', profile);
+  }
+  ticks(room);
+  assert.equal(room.phase, 'flying');
 });

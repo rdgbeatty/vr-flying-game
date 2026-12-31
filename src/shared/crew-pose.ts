@@ -1,4 +1,4 @@
-import { aircraftDefinitions, type AircraftDefinition, type Archetype } from './aircraft.ts';
+import { aircraftDefinitions, archetypes, type AircraftDefinition, type Archetype } from './aircraft.ts';
 
 // Crewmate poses ride on the 30 Hz flight and aim messages and come back in the aircraft snapshot, so a crew sees
 // each other's head and hands without any extra messages. Poses are seat-local, relative to the station's eye
@@ -80,3 +80,21 @@ export function readCrewPose(value: unknown): CrewPose | null {
 /** Copies a pose so a snapshot never shares arrays with server state. */
 export const copyCrewPose = ({ head, left, right }: CrewPose): CrewPose =>
   ({ head: [...head], ...(left ? { left: [...left] } : {}), ...(right ? { right: [...right] } : {}) });
+
+/** A player at their dispatch desk, relative to their seat facing the window. */
+export interface DeskFigure {
+  pose: CrewPose;
+  /** Desk angle in whole degrees. */
+  turn: number;
+  held?: Archetype;
+}
+
+export function readDeskFigure(value: unknown): DeskFigure | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+    Object.keys(value).some((key) => key !== 'pose' && key !== 'turn' && key !== 'held')) return null;
+  const { pose, turn, held } = value as Record<string, unknown>;
+  if (!whole(turn, 180) || (held !== undefined && !archetypes.includes(held as Archetype))) return null;
+  const tracked = readCrewPose(pose);
+  if (!tracked || Object.keys(pose as object).some((key) => key !== 'head' && key !== 'left' && key !== 'right')) return null;
+  return { pose: tracked, turn, ...(held !== undefined ? { held: held as Archetype } : {}) };
+}
