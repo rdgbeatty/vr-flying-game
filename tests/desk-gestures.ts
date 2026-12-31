@@ -243,6 +243,12 @@ const crew: Exercise = (page, url) => withFriend(async (other) => {
   await push(guest, 'join');
   await host.game.wait('JOIN should join', () => host.game.latest?.players === 2);
   await Promise.all([host.turn(99), guest.turn(99)]);
+  // The guest's toy is a suggestion until the host agrees.
+  await place(guest, 'bulwark', 'first-strike');
+  await host.game.wait('The host should see the suggestion', () => host.game.latest?.suggestion?.plan.aircraft[0] === 'bulwark');
+  assert.notEqual(host.game.latest!.plan.mission, 'first-strike');
+  await host.xr.rest(0.5);
+  await Promise.all([shot(page, 'desk-ghost-host'), shot(other, 'desk-ghost-guest')]);
   await place(host, 'bulwark', 'first-strike');
   await guest.game.wait('Both should see the plan', () => guest.game.latest?.plan.aircraft[0] === 'bulwark' && guest.game.latest.plan.mission === 'first-strike');
   await guest.xr.rest(0.5);
@@ -267,7 +273,7 @@ const crew: Exercise = (page, url) => withFriend(async (other) => {
   }
   await host.game.wait('Both throttles should start the flight', () => host.game.latest?.phase === 'flying');
   for (const { game } of [host, guest]) assert.deepEqual(game.errors, []);
-  console.log('Crew passed. Hosted, found by its code, joined, one plan, and a start on the second throttle.');
+  console.log('Crew passed. Hosted, found by its code, joined, a suggestion, one plan, and a start on the second throttle.');
 });
 
 /** The full menu is behind B or Y, and for tracked hands, which have no grip to close. The desk comes back from there. */

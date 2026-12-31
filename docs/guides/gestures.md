@@ -25,9 +25,9 @@ EXPO=0.5 npm run test:gestures
 REACH_CM=65 SHOTS=.tmp/gunner npm run test:gestures:gunner
 ```
 
-The test enters an immersive session (XR) on a Quest 3 simulated by [IWER, IWSDK's browser emulator](https://iwsdk.dev/guides/02-testing-experience.html). It checks the session status, waits for seated calibration, then drives the same input devices the game reads. Set `FLIGHT_DEV_PORT` to use a different port. `SHOTS` saves the carried aircraft, hovering fingertip and deflected stick.
+The test enters an immersive session (XR) on a Quest 3 simulated by [IWER, IWSDK's browser emulator](https://iwsdk.dev/guides/02-testing-experience.html). It checks the session status, waits for seated calibration, then drives the same input devices the game reads. Set `FLIGHT_DEV_PORT` to use a different port. `SHOTS` saves the hovering fingertip and deflected stick.
 
-A passing run exits with code 0 and prints `Desk passed`, `Hand tracking passed` and `Cockpit passed`. The screenshots are `carry.png`, `hover.png` and `deflection.png`. Use different directories for before and after runs. Allow about 90 seconds on WSL. Run this suite explicitly. Neither `npm test` nor `npm run test:browser` runs it.
+A passing run exits with code 0 and prints `Hand tracking passed` and `Cockpit passed`. The screenshots are `hover.png` and `deflection.png`. Use different directories for before and after runs. Allow about 90 seconds on WSL. Run this suite explicitly. Neither `npm test` nor `npm run test:browser` runs it.
 
 ## What to test
 
@@ -35,29 +35,40 @@ The [controller's pointing ray](https://iwsdk.dev/concepts/xr-input/) is the lin
 
 | Target from `xr list-targets` | Input and expected result |
 | --- | --- |
-| `ray/bay-1` to `ray/sign-1` | Point, hold trigger, turn, release. Check `carried/bulwark` moves during the drag. A miss cancels. A drop changes both briefing choices once. |
-| `touch/launch` | With hand tracking, the desk opens the full menu. Approach the tile with the index tip from in front. A pinch in free space and a 10 mm hover leave the room in briefing. At 2 mm it launches once. |
+| `touch/launch` | In the full menu, approach the tile with the index tip from in front. A pinch in free space and a 10 mm hover leave the room in briefing. At 2 mm it launches once. |
 | `trigger/assist` | Trigger with the controller grip 9 cm above the switch should miss. At 8 cm it should send one ASSIST request. |
 | `grip/stick` | Squeezing 18 cm away and moving closer should miss. Squeeze 16 cm away, move right and back, check the stick and the outgoing roll and pitch. Release to centre. |
 | `grip/throttle` | Squeeze with the left hand, move 8 cm, release and move the hand back. The rendered lever and commanded power should stay where released. |
-
-The desk currently starts a drag when the pointing direction changes by about 6.3° while the trigger is down. A straight translation alone doesn't start one. A drop tests the **ray's** distance to a sign's centre (under 13.5 cm), independent of where the miniature is drawn. The regression tries 15 cm and 12 cm. Update these expectations when the interaction design changes.
 
 **Read the reach report separately from the hit test.** Distances use a fixed seated head and assumed shoulders 18 cm to either side and 20 cm below the eyes. `REACH_CM` checks the tested fingertip, switch and lever centres against the corresponding shoulder. It leaves ray targets unrestricted. The dimensions are a repeatable comparison for layout changes. They do not model arm articulation, obstructions, tracking quality or individual comfort. Keep the [physical headset checks](../../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
 
 ### What is not covered yet
 
-The first suite covers the desk, the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The second covers the Bulwark gunner's yoke, laser scope, Seeker and glide bomb station, and the third the Kestrel's and the Portside's gunners. The Lantern's ball, the other pilots' seats and flying a helicopter are untested here.
+The first suite covers the Launch tile and the Bulwark pilot's stick, throttle and ASSIST switch. The second covers the Bulwark gunner's yoke, laser scope, Seeker and glide bomb station, and the third the Kestrel's and the Portside's gunners. The Lantern's ball, the other pilots' seats and flying a helicopter are untested here.
 
 ### Seated baseline, 27 December 2026
 
-In the default practice layout the centre miniature was 53.8 cm from either shoulder. The centre sign was 110.3 cm away, and the two side signs were each 100.3 cm from the nearer shoulder. Replacing the ray with a direct drag would put all three destinations outside a 65 cm reach in this setup.
-
 | Runtime screenshot | Measurement from the run |
 | --- | --- |
-| [Bulwark held over the range](../phase-10-evidence/gesture-carry.png) | The 12 cm beam offset still previews the mission. The miniature sits closer to the player than the sign. |
 | [Left fingertip over Launch](../phase-10-evidence/gesture-hover.png) | 51.3 cm from the left shoulder to the tile centre. At 10 mm the tile is highlighted and the game is still in briefing. |
 | [Bulwark pilot moving the stick](../phase-10-evidence/gesture-deflection.png) | 57.8 cm from right shoulder to centred stick. The left shoulder to ASSIST and throttle distances were 56.1 and 54.0 cm. |
+
+## The desk's suite
+
+`npm run test:gestures:desk` plays six cases in two rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about three and a half minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
+
+| Case | What it answers |
+| --- | --- |
+| `toy` | A toy is caught from 5.5 cm and not from 9 cm, goes home when let go in the air, and stays in one hand while the other turns the desk. |
+| `seat` | The pilot is pinched into the gunner's seat. A nudge of the throttle is not ready, and a push starts the flight. |
+| `region` | A toy beside a place goes home. A short pull on the tab goes back, and a long one changes the map. |
+| `radio` | A hovering finger does nothing, one push hosts once, and a squeeze closes. |
+| `menu` | B opens the full menu, its tile comes back, and tracked hands get the menu. |
+| `crew` | Two headsets, each in its own browser: host, find the game by its code, join, suggest, agree, and launch on the second throttle. |
+
+Targets are named `desk/<part>`, and `desk/on <mission>` is where a toy stands on the map. A target is the part's middle. `palm()` and `finger()` turn that into where the controller goes. The helpers place the hand directly, since animating each step takes a second in software rendering.
+
+With the desk turned so that each part is in front, the hand that works it is this far from its own shoulder: throttle 40 cm, map 51 cm, dial 52 cm, HOST 59 cm, code wheels 56 to 57 cm, and the back row of toys 66 cm. The nearest catch for that row is about 8 cm closer. Measured on 31 December 2026.
 
 ## The Bulwark gunner's suite
 
@@ -144,34 +155,9 @@ npx @iwsdk/cli xr list-targets
 
 `grip/stick` should move from x 0.25 to about 0.305 while held and return to 0.25 after release. The attitude indicator in the screenshot should show a bank. The desktop **Diagnostics** numbers do not appear in VR screenshots, so use the automated test to check commanded roll and pitch. The aircraft keeps flying between commands. Reload if it crashes.
 
-### Try a desk drag
-
-The desk only loads with `?desk` in the URL, and `browser interact` cannot open a URL. Stop the server and start it again with `--allow-browser-automation`.
-
-```bash
-IWSDK_GPU=swiftshader npx @iwsdk/cli dev up --ai-mode agent --foreground --allow-browser-automation
-```
-
-Save this as `.tmp/open-desk.mjs`. Git ignores that directory, and the script must be inside the checkout.
-
-```js
-export default async ({ frame }) => {
-  await frame.goto(new URL('/?practice&desk', frame.url()).href);
-  await frame.locator('#lobby.dispatch').waitFor();
-};
-```
-
-Run it with `npx @iwsdk/cli browser run .tmp/open-desk.mjs`, then click Enter VR as above. The controller only needs to turn. Take each position from `xr list-targets`.
-
-1. Put `controller-right` at (0.14, 1.4, -0.1) with `xr set-transform`.
-2. Use `xr look-at` on `ray/slip-0`, then press and release button 0 (trigger) to host a game.
-3. Look at `ray/bay-1` and press button 0. Look at `ray/brief` and check that `carried/bulwark` is listed.
-4. Look at `ray/sign-1`. Check that `carried/bulwark` has moved, then release button 0.
-5. Check that `carried/bulwark` is gone. A screenshot should show the Bulwark on the ramp and **Free play range** selected in red.
-
 ## Add a case
 
-Start in [`exercise()` in tests/gestures.ts](../../tests/gestures.ts). It runs one continuous trip from the practice desk to the Bulwark pilot seat. Insert desk checks before `xr.mode('hand')`, menu checks before pressing Launch, and cockpit checks after `fresh` is defined. Restore any menu, hand, held button or setting the next check depends on. Use a fresh page and a separate setup for a different starting seat or mission.
+Start in [`exercise()` in tests/gestures.ts](../../tests/gestures.ts). It runs one continuous trip from the full menu to the Bulwark pilot seat. Insert menu checks before pressing Launch, and cockpit checks after `fresh` is defined. Restore any menu, hand, held button or setting the next check depends on. Use a fresh page and a separate setup for a different starting seat or mission.
 
 ### Example — press Mission and return
 
@@ -233,4 +219,4 @@ In the handoff record the command, input type and side, target name, miss and hi
 
 ## Why other tests can pass
 
-The model tests call actions directly. The built-game `dispatch-vr` regression turns a controller ray from a fixed position. The SDK normally discovers its own interaction components, while this game tests canvas rectangles, ray boxes and grip distances itself. The [development adapter](../adr/94-gesture-testing.md) makes these positions available on demand. Production does not request hand tracking, and the cockpit rejects estimated grip poses outside the development emulator. The gesture test exercises the existing fallback and controls without enabling bare-hand desk grabs or changing headset permissions.
+The model tests call actions directly. The SDK normally discovers its own interaction components, while this game tests canvas rectangles, ray boxes and grip distances itself. The [development adapter](../adr/94-gesture-testing.md) makes these positions available on demand. Production does not request hand tracking, and the cockpit rejects estimated grip poses outside the development emulator. The gesture test exercises the existing fallback and controls without enabling bare-hand desk grabs or changing headset permissions.

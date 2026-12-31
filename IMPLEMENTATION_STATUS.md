@@ -25,13 +25,15 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Finding them.** Does the waypoint take you to the trucks? Does the alarm come in time to act on?
   - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
-- **Dispatch desk ([guide](docs/dispatch-handoff.md), [ADR 89](docs/adr/89-dispatch-lobby.md)).** Open `https://flight.ryanbeatty.net/?practice&desk` in the headset and enter VR. Leave off `practice&` for Arcade.
-  - **Reach and reading.** Can you read the signs, the aircraft plates and the lamps from your seat? Are the slips and the starter a comfortable turn away?
-  - **Pointing.** Does the beam stop where you expect? Can you carry a miniature to a sign and let go without missing?
-  - **Clarity.** With no instructions, can you host, choose a mission and aircraft, and launch? Can a friend join and get ready?
-  - **Frame rate.** Does looking around the hangar stay smooth, on Quest 3 and on Quest 2? Is there a hitch when you turn the key?
+- **Two dispatch desks ([guide](docs/dispatch-handoff.md), [ADR 98](docs/adr/98-two-desks.md)).** Open `https://flight.ryanbeatty.net/?practice&desk` in the headset and enter VR. Leave off `practice&` for Arcade, where the drawers and the till are. Try it once before reading the guide.
+  - **First minute.** Without being told, do you put a toy on the map and push the throttle? What did you try first?
+  - **Turning.** Is the desk comfortable to turn by its rail? Does it stop where you want? If not, the desk can stand still in a full circle.
+  - **Taking things.** Does a hand take what you meant, above all the pilot and not the aircraft? Are the code wheels too small?
+  - **Radio.** Do you try the dial? Is it obvious how to host, join, close and leave?
+  - **Two players.** Can you agree on a flight by moving toys? Do you notice your friend's lamp, sign, hands and the bulbs between the desks?
+  - **Buying.** Is it clear what is for sale, what you own, and how to pay?
+  - **Frame rate.** Does looking round stay smooth? Is there a hitch when a drawer first opens or the region first changes?
   - **Default.** Would you rather start here than in the menu?
-  - **Controllers.** In both lobbies the controllers should look grey and shaded. They were solid black from 26 December until this release.
 
 - **The Islands as training ([ADR 90](docs/adr/90-islands-training.md)).** Fly the six lessons in order from a new profile, in the Trainer.
   - **Tips.** Do you notice the tip on the glare shield, and does it change at the right moment? Does it ever nag?

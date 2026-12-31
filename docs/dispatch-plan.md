@@ -1,6 +1,6 @@
 # Two desks: build plan
 
-[ADR 98](adr/98-two-desks.md) has the decisions. The desk stays behind `?desk` until the owner has tried it in a headset.
+[ADR 98](adr/98-two-desks.md) has the decisions. The desk stays behind `?desk` until the owner has tried it in a headset. Parts 1 to 6 are done, and [the guide](dispatch-handoff.md) describes the result.
 
 ## Parts
 
@@ -11,7 +11,7 @@
 | 3. Hands: grab, place, turn, push, crank, and the turning desk | Claude | – | Gesture tests show a hit, a miss, the held state and the release for each |
 | 4. The room and its objects | Claude | 3 | Matches the approved pictures from the seat, within the draw budget |
 | 5. Joining it up: the second player, ghosts, engine start | Claude | 1, 2, 4 | Two emulated headsets host, join, agree, launch and close |
-| 6. Browser scenarios `dispatch` and `dispatch-vr` | Codex | 5 | Both pass, and the other five still do |
+| 6. Two emulated headsets in `tests/desk-gestures.ts`, in place of the browser scenarios `dispatch` and `dispatch-vr` | Claude, since part 3's helpers were there | 5 | Both players launch, and the other browser scenarios still pass |
 | 7. Review, headset frame time, release, notes | Claude, then the owner | 6 | Live behind `?desk`, headset check written |
 
 Parts 1 and 3 run at the same time in separate worktrees. Codex runs one task at a time. The architect reviews and merges each part before the next one starts.
