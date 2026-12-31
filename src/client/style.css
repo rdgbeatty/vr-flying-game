@@ -81,11 +81,3 @@ main:has(#lobby:not([hidden])) { width: min(100%, 760px); }
 #outcome-stats { padding: 0; list-style: none; }
 
 /* The desk owns the view. Keep the accessible full menu and headset entry within reach. */
-#lobby.dispatch { background: none; border: 0; padding: 0; pointer-events: none; }
-#lobby.dispatch > :not(.lobby-head, #vr-status-lobby), #lobby.dispatch h1 { display: none; }
-#lobby.dispatch #vr-status-lobby { max-width: 420px; padding: 10px; border-radius: 6px; background: #122938f5; }
-#lobby.dispatch button { pointer-events: auto; background: #153a40ee; border-color: #e5b46a; color: #ffedc4; }
-body:has(#lobby.dispatch) #scene-container { cursor: grab; }
-body:has(#lobby.dispatch) #scene-container:active { cursor: grabbing; }
-body:has(#lobby.dispatch) #scene-container.on-target { cursor: pointer; }
-main:has(#lobby.dispatch) #status { width: fit-content; max-width: 420px; }

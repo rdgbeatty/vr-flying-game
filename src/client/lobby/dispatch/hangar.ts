@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Group, Matrix3, Matrix4, Mesh, RepeatWrapping, Vector3 } from '@iwsdk/core';
+import { Box3, BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Matrix3, Matrix4, Mesh, MeshBasicMaterial, RepeatWrapping, Vector3 } from '@iwsdk/core';
 import { sunDirection } from '../../../look/light.ts';
 import { liveries } from '../../../look/liveries.ts';
 import { PaintMaterial } from '../../../look/paint-material.ts';
@@ -9,14 +9,12 @@ import { fortress, portGun } from '../../../scene-assets/fortress.scene-asset.ts
 import { helicopter } from '../../../scene-assets/helicopter.scene-asset.ts';
 import { bellyTurret, poweredNose } from '../../../scene-assets/powered-nose.scene-asset.ts';
 import { aircraftDefinitions, type Archetype } from '../../../shared/aircraft.ts';
-import type { aircraftRack } from './model.ts';
 import {
   badge, ball, beam, body, box, brass, dark, decal, drum, flat, fuse, group, ivory, moving, pi, randomSource, red, ring, shadow, teal,
   texture,
 } from './parts.ts';
 
-type Rack = typeof aircraftRack[number];
-const fleet: Record<Rack, { model: Group; title: string }> = {
+const fleet: Record<Archetype, { model: Group; title: string }> = {
   trainer: { model: bluePlane, title: liveries.trainer.title },
   bulwark: { model: bulwarkPlane, title: liveries.bulwark.title },
   helicopter: { model: helicopter, title: liveries.kestrel.title },
@@ -81,9 +79,11 @@ export function thinned(geometry: BufferGeometry, cell: number) {
   return geometry;
 }
 
-const crafts = new Map<Archetype, { model: Group; bounds: Box3 }>();
+/** Each propeller or rotor hub: its place, and the radius of its disc. */
+type Hub = readonly [number, number, number, number];
+const crafts = new Map<Archetype, { model: Group; bounds: Box3; hubs: Hub[] }>();
 /** The aircraft as flown, in one draw for each material, with its turret at rest and still propellers. */
-function assembled(plane: Rack) {
+function assembled(plane: Archetype) {
   const known = crafts.get(plane);
   if (known) return known;
   const source = fleet[plane].model.clone();
@@ -99,11 +99,12 @@ function assembled(plane: Rack) {
     source.add(turret);
   }
   const blades = new Group();
-  const discs: Mesh[] = [];
+  const discs: Mesh[] = [], hubs: Hub[] = [];
   source.updateMatrixWorld(true);
   source.traverse((part) => { if (part instanceof Mesh && part.name === 'Propeller disc') discs.push(part); });
   for (const disc of discs) {
     const at = disc.getWorldPosition(new Vector3()), hub = group(blades, at.x, at.y, at.z), r = disc.scale.x;
+    hubs.push([at.x, at.y, at.z, r]);
     for (let i = 0; i < 3; i++) {
       const spoke = group(hub);
       spoke.rotation.z = .38 + i * 2 * pi / 3;
@@ -119,13 +120,13 @@ function assembled(plane: Rack) {
   const model = new Group();
   for (const parts of groups.values()) model.add(joined(source, parts));
   if (discs.length) { fuse(blades); model.add(...blades.children); }
-  const known2 = { model, bounds: new Box3().setFromObject(model, true) };
+  const known2 = { model, bounds: new Box3().setFromObject(model, true), hubs };
   crafts.set(plane, known2);
   return known2;
 }
 
 /** The aircraft at full size, or a miniature `span` metres across, standing on its wheels. */
-export function aircraft(plane: Rack, span?: number) {
+export function aircraft(plane: Archetype, span?: number) {
   const { model, bounds } = assembled(plane), size = bounds.getSize(new Vector3()), widest = Math.max(size.x, size.z);
   const root = new Group(), craft = new Group();
   for (const part of model.children) {
@@ -327,8 +328,12 @@ export function hangar(scene: Group) {
   frame(inside); exterior(outside);
   fuse(inside); fuse(outside);
   const apron = moving(group(scene, 0, apronY, 0));
-  const parked = new Map<Rack, Group>();
-  return function park(plane: Rack) {
+  const parked = new Map<Archetype, Group>();
+  const spin = new MeshBasicMaterial({ color: 0xf6efd8, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }), sweep = new CircleGeometry(1, 40);
+  /** Shows the aircraft that will be flown, with its engines `running` from 0 to 1. */
+  return function park(plane: Archetype, running = 0) {
+    spin.opacity = .42 * running;
+    spin.visible = running > 0;
     for (const [other, mount] of parked) mount.visible = other === plane;
     if (parked.has(plane)) return;
     const craft = aircraft(plane), size = assembled(plane).bounds.getSize(new Vector3());
@@ -337,6 +342,13 @@ export function hangar(scene: Group) {
     mount.rotation.y = pi * .754;
     mount.add(craft);
     parked.set(plane, mount);
+    const { bounds, hubs } = assembled(plane);
+    for (const [x, y, z, r] of hubs) {
+      const disc = new Mesh(sweep, spin);
+      disc.position.set(x, y - bounds.min.y, z - .06);
+      disc.scale.setScalar(r);
+      craft.add(disc);
+    }
     const patches = moving(group(mount));
     shadow(patches, size.x * 1.15, size.z * .48, 0, .035, .35, .72);
     shadow(patches, size.x * .39, size.z * 1.42, 0, .04, 0, .74);

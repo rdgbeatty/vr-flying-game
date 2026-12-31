@@ -7,7 +7,7 @@ import type { Sheet } from '../dispatch/print.ts';
 import { at, shop, tier, till as tillBody, timber, top } from './bench.ts';
 import { amber, Figures, glows, green, letters, panel, plane, plinth, spot, word } from './fittings.ts';
 import { Crank, Slide } from './hands.ts';
-import type { DeskState, Drawer, Refusal, Shelf } from './state.ts';
+import type { DeskState, Drawer, Shelf } from './state.ts';
 import type { Table } from './table.ts';
 import { cardGrip, Thing, toyGrip, type Bench } from './things.ts';
 import { charm, itemBack, itemName, livery, orange, planeWord, yellow } from './toys.ts';
@@ -499,6 +499,10 @@ export class Goods {
     for (const box of this.drawers) box.update(dt);
   }
 
+  /** The aircraft in the player's hand. */
+  get holding() {
+    return this.models.find(({ thing }) => thing.carry.carried)?.kind;
+  }
   settle() {
     this.credits.settle();
   }

@@ -9,8 +9,14 @@ import { joinGeometry } from './cabin.ts';
 
 const leather = 0x4a3122, cuff = 0xa66a3c, sleeve = 0x8a5a34;
 
-/** `side` is 1 for the right hand. `bar` closes the fist over a level bar instead of an upright grip. */
-export function gloveGeometry(side: 1 | -1, bar: boolean) {
+/** The end of a pointing glove's finger, from the grip. */
+export const gloveTip: Vec3 = [0, 0.016, -0.105];
+
+/**
+ * `side` is 1 for the right hand. `bar` closes the fist over a level bar instead of an upright grip. `point` holds the
+ * first finger out straight.
+ */
+export function gloveGeometry(side: 1 | -1, bar: boolean, point = false) {
   const parts: BufferGeometry[] = [], holder = new Object3D(), color = new Color();
   const add = (geometry: BufferGeometry, hex: number, at: Vec3 = [0, 0, 0], scale: Vec3 = [1, 1, 1], turn: Vec3 = [0, 0, 0]) => {
     holder.position.set(...at);
@@ -34,7 +40,8 @@ export function gloveGeometry(side: 1 | -1, bar: boolean) {
     add(pipe([[side * -0.040, 0, 0.024], [side * -0.054, -0.008, 0], [side * -0.040, -0.016, -0.020]], 0.0128, 8, 8), leather);
   } else {
     add(palm, leather, [side * 0.020, 0, 0.018], [0.030, 0.046, 0.042], [0, 0, side * -0.13]);
-    for (let i = 0; i < 4; i++) {
+    if (point) add(pipe([[side * 0.016, 0.030, -0.012], [side * 0.008, 0.024, -0.058], [gloveTip[0], gloveTip[1], gloveTip[2] + 0.010]], 0.0112, 8, 8), leather);
+    for (let i = point ? 1 : 0; i < 4; i++) {
       const y = 0.030 - i * 0.0215;
       add(new CapsuleGeometry(0.0122, 0.028, 4, 8), leather, [side * 0.010, y, -0.030], [1, 1, 1], [0, 0, Math.PI / 2]);
       add(new CapsuleGeometry(0.0112, 0.020, 4, 8), leather, [side * -0.022, y - 0.002, -0.014], [1, 1, 1], [Math.PI / 2, 0, 0]);

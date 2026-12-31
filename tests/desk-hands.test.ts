@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group, Quaternion, Vector3 } from '@iwsdk/core';
 import { Carry, Crank, Hands, Key, Knob, Rail, Slide, Wheel, wrap, type HandInput, type Side } from '../src/client/lobby/desk/hands.ts';
+import { gloveTip } from '../src/scene-assets/gloves.ts';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const dt = 1 / 72, away = v(0, 1.6, .4);
@@ -22,7 +23,7 @@ function player() {
     },
     close(side: Side, closed = true) { input[side].closed = closed; frame(); },
     /** Puts the finger rather than the grip at a point. */
-    finger(side: Side, to: Vector3, steps = 1) { this.move(side, to.clone().sub(v(0, -.012, -.105).applyQuaternion(input[side].turn)), steps); },
+    finger(side: Side, to: Vector3, steps = 1) { this.move(side, to.clone().sub(v(...gloveTip).applyQuaternion(input[side].turn)), steps); },
   };
 }
 
@@ -141,6 +142,26 @@ test('the crank buys once for each whole turn, only one way, and falls back when
   p.close('right');
   go(0, 1);
   assert.equal(sold, 2);
+});
+
+test('a key that is switched off and on again under a finger waits for the finger to leave', () => {
+  // JOIN goes off while the server answers, and comes back as LEAVE.
+  const p = player(), desk = new Group(), node = new Group();
+  node.position.set(-.1, .9, -.5);
+  desk.add(node);
+  let pushed = 0;
+  const key = p.hands.add(new Key('join', .1, .05, () => { pushed++; key.on = false; }).settle(node, desk));
+  const at = (out: number) => node.localToWorld(v(0, out, 0));
+  p.finger('left', at(.05));
+  p.finger('left', at(-.004), 5);
+  assert.equal(pushed, 1);
+  p.rest(.3);
+  key.on = true;
+  p.rest(.3);
+  assert.equal(pushed, 1, 'the finger that joined must not leave');
+  p.finger('left', at(.05), 5);
+  p.finger('left', at(-.004), 5);
+  assert.equal(pushed, 2, 'a second push works');
 });
 
 test('a key is pushed once by a finger, by a closed hand near it, and not from behind or beside it', () => {

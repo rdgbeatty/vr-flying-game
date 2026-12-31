@@ -253,7 +253,7 @@ export class Table {
     }
   }
 
-  show({ map, role }: DeskState) {
+  show({ map }: DeskState) {
     const { place, sites } = map,
       face = this.face(place);
     this.place = place;
@@ -293,7 +293,8 @@ export class Table {
       if (landed && landed !== next && landed !== this.pilot) next?.follow(landed);
     }
     this.token.node.visible = Boolean(solid);
-    this.token.carry.on = (Boolean(solid) && role !== 'guest') || Boolean(solid && this.mine);
+    this.token.carry.on = Boolean(solid && this.mine);
+    this.pilot.node.visible = this.pilot.carry.on = Boolean(solid && this.chairs.length);
     this.ghost.node.visible = Boolean(ghost);
     this.ghost.carry.on = ghost?.ghost!.by === 'me';
     if (!this.expected) {
@@ -320,7 +321,6 @@ export class Table {
     this.body.add(model);
     this.chairs = shared ? seats[plane].map(([x, y, z]) => moving(group(this.body, x * span, (y - 0.05) * span, z * span))) : [];
     this.token.fill(this.body);
-    this.pilot.node.visible = this.pilot.carry.on = shared;
     if (shared) this.pilot.rest(this.chairs[this.seat], true);
   }
 
@@ -372,6 +372,10 @@ export class Table {
     standing(id, this.place, this.landing.position).y += 0.062;
     this.expected = { thing, left: patience, done };
   }
+  /** The aircraft in the player's hand, taken off the map. */
+  get holding() {
+    return this.token.carry.carried || this.ghost.carry.carried ? this.mine?.plane : undefined;
+  }
   expects(thing: Thing) {
     return this.expected?.thing === thing;
   }
@@ -379,6 +383,12 @@ export class Table {
     const { expected } = this;
     this.expected = undefined;
     expected?.done();
+  }
+
+  /** Where a toy stands on each mission of this map, for the emulated hands of the tests. */
+  targets(add: (name: string, at: Vector3, normal: Vector3) => void) {
+    for (const { id } of this.sites)
+      add(`desk/on ${id}`, this.bench.ring.worldToLocal(this.tray.localToWorld(standing(id, this.place, new Vector3()))), new Vector3(0, 1, 0));
   }
 
   /** The mission a toy at `room`, a place in the room, is over. */

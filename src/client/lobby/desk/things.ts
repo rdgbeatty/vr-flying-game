@@ -130,6 +130,7 @@ export class Thing {
     if (carry.carried) {
       node.position.copy(carry.body.at);
       node.quaternion.copy(carry.body.turn);
+      bench.ring.worldToLocal(bench.room.localToWorld(carry.at.copy(carry.body.at)));
       return;
     }
     if (this.flown < 1) {

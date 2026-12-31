@@ -180,7 +180,7 @@ export class PlayerRig {
    * seat facing -Z. Riding a turret or levelling the horizon turns the view, so poses are measured against the
    * airframe, not the rig. Call after `updateXR`. The result is reused on the next call.
    */
-  sampleCrewPose(aircraft: Object3D, station: Station, hands: Record<'left' | 'right', { tracked: boolean }>): CrewPose | undefined {
+  sampleCrewPose(aircraft: Object3D, station: Pick<Station, 'eye' | 'heading'>, hands: Record<'left' | 'right', { tracked: boolean }>): CrewPose | undefined {
     const frame = this.world.xrFrame;
     const reference = this.world.xrReferenceSpace;
     const viewer = frame && reference && !this.recenterPending ? frame.getViewerPose(reference) : undefined;

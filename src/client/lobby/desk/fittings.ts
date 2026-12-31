@@ -15,7 +15,7 @@ import type { Archetype } from '../../../shared/aircraft.ts';
 import { handMaterial, type HandState } from '../../hand-state.ts';
 import { aircraft, thinned } from '../dispatch/hangar.ts';
 import { beam, box, brass, dark, drum, fuse, group, matte, metal, moving, pi, slab, texture } from '../dispatch/parts.ts';
-import type { Toy, Who } from './state.ts';
+import type { Who } from './state.ts';
 import { orange, peg, socket, yellow } from './toys.ts';
 
 // Shared pieces of the two desks (ADR 98): printed words, keys, number wheels, and toy aircraft with their crew.

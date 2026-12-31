@@ -56,7 +56,7 @@ import { MapDisplay } from './map-display.ts';
 import { controlNames, MapModel, type MapContents } from './map-model.ts';
 import { CockpitInput } from './input.ts';
 import { DesktopLobby } from './lobby/desktop-lobby.ts';
-import type { Dispatch } from './lobby/dispatch/dispatch.ts';
+import type { Dispatch } from './lobby/desk/dispatch.ts';
 import { ImmersiveLobby } from './lobby/immersive-lobby.ts';
 import { PlayerRig } from './player-rig.ts';
 import { flownForGunner, pilotPresent, type SeatCapabilities, type SeatContext } from './seat-context.ts';
@@ -334,9 +334,9 @@ class FlightGame {
       changed: refresh,
     }, practice);
     if (new URL(location.href).searchParams.has('desk')) {
-      void import('./lobby/dispatch/dispatch.ts').then(({ Dispatch }) => {
-        this.dispatch = new Dispatch(world, surface, this.session, this.options, practice,
-          { copyInvite: () => this.copyInvite(), changed: refresh });
+      void import('./lobby/desk/dispatch.ts').then(({ Dispatch }) => {
+        this.dispatch = new Dispatch(world, this.session, practice,
+          { changed: refresh, sound: (name, volume, rate) => this.mixer.play(name, volume, rate) });
         this.immersiveLobby.desk = () => this.dispatch?.toggle();
         this.render();
       }).catch(error => console.error('Could not open the dispatch desk', error));
@@ -434,7 +434,7 @@ class FlightGame {
   private render() {
     this.syncOutcome();
     this.desktopLobby.render();
-    this.dispatch?.render(this.xr.active ? this.immersiveLobby.menu : this.desktopLobby.menu, this.xr.active);
+    this.dispatch?.render(this.immersiveLobby.menu, this.xr.active);
     this.session.watchGames((this.xr.active ? this.immersiveLobby.menu.browsing : this.desktopLobby.joining) || Boolean(this.dispatch?.browsing));
     this.panel.render();
     this.renderLesson();
@@ -646,7 +646,6 @@ class FlightGame {
     this.range.receive(undefined, 0, 0);
     this.audio.rest(true);
     this.scenery.show(undefined);
-    this.dispatch?.model.reset();
     this.desktopLobby.afterRoomCleared();
     this.cockpit.root.visible = false;
     this.crewmate.hide();
@@ -856,10 +855,9 @@ class FlightGame {
         this.rig.seatInLobby();
         if (desk) this.rig.position.copy(desk.eye);
         this.rig.updateXR(this.input, dt, false, undefined);
-        if (desk) desk.updateVR();
+        if (desk) desk.update(now, dt, this.rig);
         else this.immersiveLobby.update(this.world, this.world.session?.visibilityState === 'visible');
-      } else if (desk) desk.desktopView();
-      else this.rig.showOrbit();
+      } else this.rig.showOrbit();
       return;
     }
 

@@ -1,7 +1,7 @@
 // Runs one gesture suite: the development build, a local room and a headless browser, with nothing saved or shared.
 import assert from 'node:assert/strict';
 import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 import { attachFlightServer } from '../src/server/socket.ts';
 import type { Room } from '../src/server/room.ts';
@@ -60,6 +60,15 @@ export function reachFrom(head: Point) {
   };
 }
 
+/** A browser that draws without a graphics card. Two players need two, because each has a single thread that draws. */
+const browse = () => chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const open = (browser: Browser) => browser.newPage({ viewport: { width: 900, height: 800 }, deviceScaleFactor: Number(process.env.SHOT_SCALE) || .5 });
+/** Plays with a second player, in a browser of their own. */
+export async function withFriend(play: (page: Page) => Promise<void>) {
+  const browser = await browse();
+  try { await play(await open(browser)); } finally { await browser.close(); }
+}
+
 /** One player's game. `room` reads it on the server, for a case that has to hold its aircraft still. */
 export type Exercise = (page: Page, url: string, room: () => Room) => Promise<void>;
 
@@ -80,9 +89,9 @@ export async function run(...exercises: Exercise[]) {
     const { rooms } = attachFlightServer(server.httpServer!);
     await server.listen();
     const results = await Promise.allSettled(exercises.map(async (exercise, index) => {
-      const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+      const browser = await browse();
       try {
-        const page = await browser.newPage({ viewport: { width: 900, height: 800 }, deviceScaleFactor: Number(process.env.SHOT_SCALE) || .5 });
+        const page = await open(browser);
         page.setDefaultTimeout(30000);
         // Bound stalled XR frame callbacks as well as Playwright locators.
         const watchdog = setTimeout(() => void page.close(), 150_000);

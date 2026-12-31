@@ -3,9 +3,10 @@ import type { Archetype } from '../../../shared/aircraft.ts';
 import { box, brass, deg, enamel, fuse, group, ivory, moving, slab, station, steel } from '../dispatch/parts.ts';
 import { Print } from '../dispatch/print.ts';
 import { at, rim, ring, top } from './bench.ts';
-import { glows, green, letters, spot, word } from './fittings.ts';
+import { glows, green, spot, word } from './fittings.ts';
 import { Goods } from './goods.ts';
 import { Hands, Key, Rail, Slide, wrap, type HandInput, type Side } from './hands.ts';
+import type { Shot } from '../../audio/mixer.ts';
 import { RadioSet } from './radio.ts';
 import { SecondDesk } from './second.ts';
 import type { DeskRules, DeskState, Refusal } from './state.ts';
@@ -29,7 +30,7 @@ export class Desk {
   /** The rules have changed something, so the session's own state is out of date on the desk. */
   private changed = true;
   private shown = '';
-  private readonly ring: Group;
+  readonly ring: Group;
   private readonly print = new Print();
   private readonly bench: Bench;
   private readonly rules: DeskRules;
@@ -45,8 +46,11 @@ export class Desk {
   private noted = 0;
   private readonly eye = new Vector3();
 
-  constructor(parent: Object3D, rules: DeskRules) {
+  private readonly sound: (name: Shot, volume: number, rate?: number) => void;
+
+  constructor(parent: Object3D, rules: DeskRules, sound: (name: Shot, volume: number, rate?: number) => void) {
     this.rules = rules;
+    this.sound = sound;
     this.root = group(parent);
     this.root.name = 'Dispatch desk';
     this.ring = moving(group(this.root));
@@ -61,7 +65,10 @@ export class Desk {
       stale: true,
       act: (refused) => {
         this.changed = true;
-        if (refused) this.say(refused, lasting);
+        if (refused) {
+          this.say(refused, lasting);
+          sound('caution', 0.26);
+        }
       },
       warn: (refused) => this.say(refused, 0.2),
     };
@@ -107,6 +114,13 @@ export class Desk {
 
     this.second = new SecondDesk(this.root);
     this.note = moving(group(this.root));
+    hands.heard = (did, part) => {
+      if (did === 'take') sound('tap', 0.24, 1.15);
+      else if (did === 'drop') sound('tap', 0.17, 0.9);
+      else if (part instanceof Key) sound('click', 0.42);
+      else if (part instanceof Slide) sound('latch', 0.34, 1.1);
+      else sound('switch', 0.13, 1.5);
+    };
     this.ring.add(moving(print.mesh));
     fuse(this.ring);
     this.refresh();
@@ -124,6 +138,24 @@ export class Desk {
     this.changed = true;
   }
 
+  /** How far the desk is turned, in whole degrees, and the toy in this player's hand, for the friend to see. */
+  get degrees() {
+    return Math.round(wrap(this.rail.turn) / deg);
+  }
+  get holding(): Archetype | undefined {
+    return this.goods.holding ?? this.table.holding;
+  }
+
+  /** Where the emulated hands of the browser tests find each part. */
+  targets(add: (name: string, at?: Vector3, normal?: Vector3) => void) {
+    const up = new Vector3(0, 1, 0);
+    for (const part of this.hands.parts) {
+      if (part === this.rail) add('desk/rail', new Vector3(-0.217, top + 0.012, -0.125), up);
+      else if (part.on) add(`desk/${part.name}`, (part as Slide).at, up);
+    }
+    this.table.targets(add);
+  }
+
   private push(forward: number) {
     this.lever.position.z = 0.078 - forward * 0.156;
     this.lever.rotation.x = 0.3 - forward * 0.6;
@@ -131,7 +163,8 @@ export class Desk {
 
   private refresh() {
     this.changed = false;
-    const state = (this.state = this.rules.state()),
+    const before = this.state,
+      state = (this.state = this.rules.state()),
       key = JSON.stringify(state);
     // A toy that could not stay where it was put goes back, though nothing on the desk has changed.
     if (key === this.shown && !this.bench.stale) {
@@ -139,6 +172,7 @@ export class Desk {
       this.goods.show(state);
       return;
     }
+    if (this.shown) this.announce(before, state);
     this.shown = key;
     this.table.show(state);
     this.goods.show(state);
@@ -147,6 +181,23 @@ export class Desk {
     this.throttle.send(state.throttle);
     this.plate.color.set(state.throttle ? green : 0xb9b29a);
     this.bench.stale = true;
+  }
+
+  /** What changed that a player should hear, wherever they are looking. */
+  private announce(before: DeskState, { till, other, radio, starting, friendReady, drawers, shelf }: DeskState) {
+    const { sound } = this,
+      bought = before.till.tray;
+    if (starting && !before.starting) sound('complete', 0.4);
+    else if (friendReady && !before.friendReady) sound('chime', 0.34, 1.25);
+    if (other.friend === 'here' && before.other.friend !== 'here') sound('radio', 0.42);
+    else if (other.friend !== 'here' && before.other.friend === 'here') sound('switch', 0.4, 0.62);
+    else if (radio.mode === 'find' && before.radio.mode !== 'find') sound('radio', 0.24, 1.2);
+    if (
+      bought &&
+      !till.tray &&
+      (drawers.some(({ trinkets }) => trinkets.some(({ item, owned }) => item === bought && owned)) || JSON.stringify(shelf) !== JSON.stringify(before.shelf))
+    )
+      sound('chime', 0.5);
   }
 
   /** A refusal stands beside the hand that was refused. */

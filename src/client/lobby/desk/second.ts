@@ -29,7 +29,6 @@ import {
   flat,
   fuse,
   group,
-  ivory,
   matte,
   moving,
   pi,
@@ -121,7 +120,6 @@ export class SecondDesk {
   private to: DeskFigure | undefined;
   private since = 0;
   private turn = 0;
-  private readonly spot = new Vector3();
 
   constructor(room: Group) {
     const root = moving(group(room, place.x, 0, place.z));

@@ -1,4 +1,5 @@
 import { Matrix4, Quaternion, Vector3, type Object3D } from '@iwsdk/core';
+import { gloveTip } from '../../../scene-assets/gloves.ts';
 import type { HandState } from '../../hand-state.ts';
 import { Haul } from '../../haul.ts';
 
@@ -29,6 +30,8 @@ export interface Part {
   /** How near a hand has to be. */
   readonly reach: number;
   on: boolean;
+  /** Detents passed since the last frame. Each is felt in the hand and heard. */
+  clicks: number;
   /** Metres from the hand to the part. */
   gap(hand: Hand): number;
   /** `room` is the same hand in the room, for something carried off a desk that turns. */
@@ -42,7 +45,7 @@ export interface Part {
 }
 
 /** From the grip to the end of the pointing finger, in the hand's own frame. */
-const finger = new Vector3(0, -.012, -.105);
+const finger = new Vector3(...gloveTip);
 const up = new Vector3(0, 1, 0);
 
 class DeskHand {
@@ -63,7 +66,10 @@ export class Hands {
   turn = 0;
   /** The hand that did the last thing, for a word about it to stand beside. */
   acting: Side = 'right';
-  private readonly parts: Part[] = [];
+  /** Everything a hand can take hold of. */
+  readonly parts: Part[] = [];
+  /** Hears a hand take something, let it go, or work it past a detent. */
+  heard?: (did: 'take' | 'drop' | 'click', part: Part, side: Side) => void;
   private readonly undo = new Quaternion();
 
   add<P extends Part>(part: P) { this.parts.push(part); return part; }
@@ -91,8 +97,10 @@ export class Hands {
   private let(hand: DeskHand, side: Side, lost: boolean) {
     const { part } = hand;
     hand.part = undefined;
-    if (part) this.acting = side;
-    part?.drop?.(hand.in(part), side, lost);
+    if (!part) return;
+    this.acting = side;
+    this.heard?.('drop', part, side);
+    part.drop?.(hand.in(part), side, lost);
   }
 
   private nearest(hand: DeskHand, other: DeskHand) {
@@ -139,6 +147,7 @@ export class Hands {
         hand.part = near;
         hand.near = undefined;
         this.acting = side;
+        this.heard?.('take', near, side);
         near.take(hand.in(near), side, hand.room);
         from.pulse(.3, 35);
       }
@@ -151,13 +160,22 @@ export class Hands {
       if (near) this.acting = near === this.left ? 'left' : 'right';
       part.update?.(dt, near?.in(part));
       part.glow?.(this.left.part === part || this.right.part === part ? 'held' : near ? 'near' : 'idle');
+      if (!part.clicks) continue;
+      part.clicks = 0;
+      const side = this.left.part === part ? 'left' : this.right.part === part ? 'right' : this.acting;
+      if (this[side].tracked) input[side].pulse(.22, 14);
+      this.heard?.('click', part, side);
     }
   }
 }
 
+/** Radians between two detents of the knob and the rail. */
+const notch = Math.PI / 12;
+
 /** What every part has in common. `at` is its handle, and may move. */
 abstract class Handle {
   on = true;
+  clicks = 0;
   readonly at = new Vector3();
   readonly name: string;
   readonly frame: 'room' | 'desk';
@@ -219,6 +237,7 @@ export class Slide extends Handle implements Part {
     this.at.copy(this.along).multiplyScalar(this.haul.travel * this.length).add(this.from);
     if (!settled || (settled === 'out') === this.out) return;
     this.out = !this.out;
+    this.clicks++;
     this.moved(this.out);
   }
 }
@@ -257,6 +276,7 @@ export class Knob extends Handle implements Part {
     this.last.copy(hand.at);
     const clockwise = slide - turn;
     if (!clockwise) return;
+    if (Math.floor(this.angle / notch) !== Math.floor((this.angle + clockwise) / notch)) this.clicks++;
     this.angle += clockwise;
     this.turned(clockwise);
   }
@@ -303,7 +323,9 @@ export class Crank extends Handle implements Part {
     else if (step < -Math.PI) step += 2 * Math.PI;
     this.last = angle;
     if (this.spent) return;
-    this.round = Math.max(0, this.round + step / (2 * Math.PI));
+    const before = this.round;
+    this.round = Math.max(0, before + step / (2 * Math.PI));
+    if (Math.floor(before * 12) !== Math.floor(this.round * 12)) this.clicks++;
     // It rings just before the top, so the hand does not have to find the exact place.
     if (this.round < .96) return;
     this.round = 1;
@@ -345,10 +367,11 @@ export class Wheel extends Handle implements Part {
       const by = height > this.height ? 1 : -1;
       this.height += by * .014;
       this.moved = true;
+      this.clicks++;
       this.step(by);
     }
   }
-  drop(_hand: Hand, _side: Side, lost: boolean) { if (!lost && !this.moved) this.step(1); }
+  drop(_hand: Hand, _side: Side, lost: boolean) { if (lost || this.moved) return; this.clicks++; this.step(1); }
 }
 
 /** A key pushed in with a finger, or by closing the hand at it. `node` is its face: across, out of the panel, and down. */
@@ -390,7 +413,7 @@ export class Key extends Handle implements Part {
 
   private fire() {
     // A finger that has just pushed the key and then closes on it has pushed it once.
-    if (this.ready) this.pushed();
+    if (this.ready) { this.clicks++; this.pushed(); }
     this.ready = false;
   }
 
@@ -402,7 +425,8 @@ export class Key extends Handle implements Part {
       if (over) push = Math.min(1, Math.max(0, 1 - y / Key.travel));
       if (push >= .95) this.fire();
     }
-    if (push < .2) this.ready = true;
+    // A key that is off cannot see the finger. JOIN goes off while the server answers and comes back as LEAVE, under the same finger.
+    if (push < .2 && this.on) this.ready = true;
     this.depth = push > this.depth ? push : Math.max(push, this.depth - 9 * dt);
   }
 }
@@ -442,10 +466,11 @@ export class Rail extends Handle implements Part {
 
   hold(hand: Hand, side: Side, dt: number) {
     if (this.holder !== side) return;
-    const heading = this.heading(hand);
+    const heading = this.heading(hand), before = this.turn;
     const step = wrap(heading - this.last);
     this.last = heading;
-    this.turn = wrap(this.turn + step);
+    this.turn = wrap(before + step);
+    if (Math.floor(before / notch) !== Math.floor(this.turn / notch)) this.clicks++;
     if (dt > 0) this.speed += (step / dt - this.speed) * Math.min(1, dt * 18);
   }
 

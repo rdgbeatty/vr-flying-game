@@ -1,71 +1,25 @@
-// A seated player, from the dispatch desk through a fingertip launch to both pilot controls.
+// A seated player, from a fingertip launch in the full menu to both pilot controls. The dispatch desk has its own suite.
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import { reachFrom, run, shot, trace } from './gesture-run.ts';
 import { deadZone, expoCurve } from '../src/shared/flight.ts';
-import { distance, enterVR, offset, type Point } from './xr.ts';
+import { distance, enterVR, offset } from './xr.ts';
 
 /** The stick expo the player has saved, from 0 to 0.7. Run once with EXPO=0.5 after a change to the stick. */
 const expo = Number(process.env.EXPO ?? 0);
-
-// Aim above the sign. The perpendicular distance from its centre to the beam
-// is gap, regardless of the controller's distance from the desk.
-function above(from: Point, sign: Point, gap: number) {
-  const x = sign.x - from.x, y = sign.y - from.y, z = sign.z - from.z;
-  const length = distance(from, sign), horizontal = Math.hypot(x, z);
-  const rise = gap / Math.sqrt(length ** 2 - gap ** 2);
-  return offset(sign, -rise * y * x / horizontal, rise * horizontal, -rise * y * z / horizontal);
-}
 
 async function exercise(page: Page, url: string) {
   const game = trace(page), { count, errors, wait } = game;
   await page.addInitScript(value => localStorage.setItem('flight-expo', value), String(expo));
   await page.goto(url);
-  await page.locator('#lobby.dispatch').waitFor();
-  const xr = await enterVR(page);
-  const reach = reachFrom(xr.head);
-  for (const { name, position } of await xr.list()) if (name.startsWith('ray/')) reach(name, position);
-  const bay = await xr.target('ray/bay-1'), sign = await xr.target('ray/sign-1');
-  await xr.aim('left', await xr.target('ray/slip-0'));
-  await xr.button('left', 'trigger', true);
-  await xr.button('left', 'trigger', false);
-  await wait('The left slip did not host', () => game.latest?.phase === 'briefing');
-  const plans = count('plan');
-  const carried = async () => (await xr.list()).some(t => t.name.startsWith('carried/'));
-
-  // Characterize the current desk before changing its interaction model.
-  await xr.grip('right', bay);
-  await xr.button('right', 'squeeze', true);
-  await xr.grip('right', offset(bay, 0, .1, -.1));
-  assert.equal(await carried(), false, 'a squeeze alone is not a desk drag');
-  await xr.button('right', 'squeeze', false);
-  const origin = offset(xr.head, .14, -.2, -.1);
-  await xr.command('set_transform', { device: 'controller-right', position: origin });
-  for (const drop of [false, true]) {
-    await xr.aim('right', bay);
-    await xr.button('right', 'trigger', true);
-    assert.equal(await carried(), false, 'pressing without a drag should leave the aircraft in its bay');
-    await xr.grip('right', offset(await xr.pose('right', 'grip'), .1, 0, 0));
-    assert.equal(await carried(), false, 'translating the trigger hand without turning does not start a drag');
-    await xr.command('set_transform', { device: 'controller-right', position: origin });
-    await xr.aim('right', await xr.target('ray/brief'));
-    const mid = await xr.target('carried/bulwark');
-    await xr.aim('right', above(origin, sign, drop ? .12 : .15));
-    const end = await xr.target('carried/bulwark');
-    assert.ok(distance(mid, end) > .02, 'the carried miniature should follow the ray');
-    assert.equal(count('plan'), plans, 'no plan while held');
-    if (drop) await shot(page, 'carry');
-    await xr.button('right', 'trigger', false);
-    assert.equal(await carried(), false, 'release should clear the carried model');
-    if (!drop) assert.equal(count('plan'), plans, 'a miss should cancel the drop');
-  }
+  const tile = (id: string) => page.locator(`[data-tile="${id}"]`);
+  await page.getByRole('button', { name: 'Start practice game', exact: true }).click();
+  for (const id of ['mission', 'place-islands', 'range', 'aircraft', 'bulwark']) await tile(id).click();
   await wait('Expected the server to confirm the Bulwark and Free play range',
     () => game.latest?.plan.mission === 'range' && game.latest.plan.aircraft[0] === 'bulwark');
-  assert.equal(count('plan'), plans + 1);
-  console.log('Desk passed. Squeeze, straight translation, trigger drag, 15 cm miss, 12 cm drop and one confirmed plan.');
-
+  const xr = await enterVR(page);
+  const reach = reachFrom(xr.head);
   await xr.mode('hand');
-  await page.locator('#lobby:not(.dispatch)').waitFor({ state: 'attached' });
   const launch = await xr.target('touch/launch');
   reach('touch/launch', launch, 'left');
   // Exercise a real pinch and carry in free space. Select events alone must never press the tile.
@@ -149,4 +103,4 @@ async function exercise(page: Page, url: string) {
   assert.deepEqual(errors, []);
 }
 
-await run((page, url) => exercise(page, url + '&desk'));
+await run(exercise);
