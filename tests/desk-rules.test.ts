@@ -486,3 +486,29 @@ test('a lone player can browse and join from an unlisted room', async t => {
   assert.equal(guest.state().role, 'guest');
   assert.equal(server.playing().length, 1);
 });
+
+test('a pushed throttle stays where it is until the server has had time to answer', async t => {
+  const { host, guest, sync, join } = pair(t);
+  assert.equal(host.rules.pressHost(), undefined);
+  await sync();
+  await sync();
+  await join();
+  assert.equal(host.rules.throttle(true), undefined);
+  // Snapshots already on their way still say that the host is not ready.
+  for (let i = 0; i < 3; i++) assert.equal(host.see().throttle, true);
+  await sync();
+  assert.equal(host.state().throttle, true);
+  // A guest's choice can clear it, and then it does come back.
+  guest.rules.throttle(true);
+  await sync();
+  assert.equal(host.rules.throttle(false), undefined);
+  assert.equal(host.see().throttle, false);
+  await sync();
+  assert.equal(host.state().throttle, false);
+  // A push that never arrives is given up after a second and a half.
+  assert.equal(host.rules.throttle(true), undefined);
+  assert.equal(host.see().throttle, true);
+  const late = structuredClone(host.session.snapshot!);
+  host.receive({ ...late, tick: late.tick + 60 });
+  assert.equal(host.state().throttle, false);
+});

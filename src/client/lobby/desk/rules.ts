@@ -1,4 +1,5 @@
 import type { Archetype } from '../../../shared/aircraft.ts';
+import { SIM_HZ } from '../../../shared/flight.ts';
 import { mission, missionBlocker, type Activity } from '../../../shared/missions/catalog.ts';
 import { missionPlace, placeIds } from '../../../shared/missions/places.ts';
 import {
@@ -42,7 +43,8 @@ export class Rules implements DeskRules {
   private gunner = false;
   private previous?: Snapshot;
   private opening?: { plan: FlightPlan; forward: boolean; waiting?: 'plan' | 'seat' };
-  private ready?: boolean;
+  /** What the player asked for, until the server agrees. Snapshots already on their way still show the old answer. */
+  private asked?: { ready: boolean; until: number };
   private listing?: boolean;
   private leaving = false;
   private sure = false;
@@ -99,7 +101,8 @@ export class Rules implements DeskRules {
     if (!snapshot || snapshot.players < 2) this.sure = false;
     if (!snapshot || Boolean(snapshot.listed) === this.listing || notice) this.listing = undefined;
     if (!snapshot || notice) this.leaving = false;
-    if (snapshot !== previous || notice) this.ready = undefined;
+    const { asked } = this;
+    if (asked && (!snapshot || notice || snapshot.tick > asked.until || Boolean(session.reservation?.ready) === asked.ready)) this.asked = undefined;
     if (!snapshot && previous) {
       this.closed = notice === closedMessage;
       const id = this.draft.mission;
@@ -172,8 +175,8 @@ export class Rules implements DeskRules {
     }
     if (forward && playerId && snapshot.buyers?.includes(playerId)) return 'BUY FIRST';
     if (!reservation || (forward && (snapshot.issue || snapshot.buyers?.length))) return 'WAIT';
-    if ((this.ready ?? Boolean(reservation.ready)) !== forward) {
-      this.ready = forward;
+    if ((this.asked?.ready ?? Boolean(reservation.ready)) !== forward) {
+      this.asked = { ready: forward, until: snapshot.tick + 1.5 * SIM_HZ };
       session.setReady(forward);
     }
   }
@@ -438,7 +441,7 @@ export class Rules implements DeskRules {
       till: { credits: this.practice ? undefined : profile?.balance, tray: this.tray,
         price: this.tray && items[this.tray].cost, ready: !this.payment() },
       outside: this.held ?? this.plane,
-      throttle: this.opening?.forward ?? this.ready ?? Boolean(reservation?.ready),
+      throttle: this.opening?.forward ?? this.asked?.ready ?? Boolean(reservation?.ready),
       friendReady, starting, radio, other: this.other(radio, friendReady, starting),
       notice: notice === closedMessage ? '' : notice,
     };
