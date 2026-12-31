@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { chromium, type Page } from 'playwright';
@@ -22,7 +23,7 @@ import { plan, type Preset } from './rooms.ts';
 const { values: { scenario } } = parseArgs({ options: { scenario: { type: 'string' } } });
 // The scenarios are independent, so they can also run side by side against one server.
 const scenarios = { 'separate-aircraft': separateAircraft, 'seat-swap': seatSwapScenario, missions: missionScenarios, arcade: arcadeScenario,
-  veteran: veteranScenario };
+  veteran: veteranScenario, 'vr-entry': vrEntryScenario };
 if (scenario !== undefined && !Object.hasOwn(scenarios, scenario)) {
   throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario with one of ${Object.keys(scenarios).join(', ')}.`);
 }
@@ -987,6 +988,41 @@ async function veteranScenario() {
   await leave(a);
   await leave(b);
   console.log('Veteran: North Field raid launches from the place page, with hidden guns off the map and a moving gun both pilots see');
+}
+
+/** A headset that refuses VR once, then lets the player in. IWER stands in for the browser's XR device. */
+async function vrEntryScenario() {
+  const page = await contexts[0].newPage(), failures: string[] = [];
+  page.on('pageerror', (error) => failures.push(error.message));
+  page.setDefaultTimeout(15_000);
+  await page.addInitScript({ content: `${await readFile('node_modules/iwer/build/iwer.min.js', 'utf8')}
+    window.headset = new IWER.XRDevice(IWER.metaQuest3);
+    window.headset.installRuntime({ forceInstall: true });` });
+  await page.goto(`${origin}/?practice&desk`);
+  await tile(page, 'start').first().waitFor();
+  // A Quest can report VR support but fail to initialize the runtime on entry.
+  // Hold that first request open like a permission prompt, then reject it.
+  const enter = page.locator('#enter-vr-lobby'), status = page.locator('#vr-status-lobby');
+  await page.locator('#enter-vr-lobby:enabled').waitFor();
+  await page.evaluate(() => {
+    const xr = navigator.xr!, request = xr.requestSession;
+    xr.requestSession = () => new Promise<XRSession>((_, reject) => {
+      xr.requestSession = request;
+      Reflect.set(window, 'failEntry', () => reject(new DOMException('Session unavailable', 'NotSupportedError')));
+    });
+  });
+  await enter.click();
+  assert.equal(await enter.isDisabled(), true);
+  assert.equal(await enter.innerText(), 'Starting VR…');
+  await page.evaluate(() => Reflect.get(window, 'failEntry')());
+  await status.waitFor();
+  assert.match(await status.innerText(), /quit the browser/);
+  assert.equal(await enter.innerText(), 'Retry VR');
+  await enter.click();
+  await page.waitForFunction(() => Boolean(Reflect.get(window, 'headset').activeSession));
+  assert.deepEqual(failures, []);
+  await page.close();
+  console.log('VR entry: a refusal says what to do, and Retry VR gets in');
 }
 
 try {
