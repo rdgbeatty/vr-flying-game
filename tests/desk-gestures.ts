@@ -243,6 +243,20 @@ const crew: Exercise = (page, url) => withFriend(async (other) => {
   await push(guest, 'join');
   await host.game.wait('JOIN should join', () => host.game.latest?.players === 2);
   await Promise.all([host.turn(99), guest.turn(99)]);
+  const toy = palm(await guest.at('bulwark'));
+  await guest.take('right', toy);
+  await guest.xr.grip('right', offset(toy, -.2, .2, .1));
+  await host.game.wait('The host should see the toy in the guest\'s hand', () => Object.values(host.game.latest?.desks ?? {}).some(({ held }) => held === 'bulwark'));
+  if (process.env.SHOTS) {
+    // The host looks left, at the friend.
+    await host.xr.command('set_transform', { device: 'headset', position: host.xr.head, orientation: { x: -.08, y: .5, z: .05, w: .86 } });
+    await host.xr.rest(0.5);
+    await shot(page, 'desk-friend');
+    await host.xr.command('set_transform', { device: 'headset', position: host.xr.head, orientation: { x: -.26, y: 0, z: 0, w: .966 } });
+  }
+  await guest.release('right');
+  await guest.xr.rest(0.8);
+
   // The guest's toy is a suggestion until the host agrees.
   await place(guest, 'bulwark', 'first-strike');
   await host.game.wait('The host should see the suggestion', () => host.game.latest?.suggestion?.plan.aircraft[0] === 'bulwark');
@@ -253,13 +267,6 @@ const crew: Exercise = (page, url) => withFriend(async (other) => {
   await guest.game.wait('Both should see the plan', () => guest.game.latest?.plan.aircraft[0] === 'bulwark' && guest.game.latest.plan.mission === 'first-strike');
   await guest.xr.rest(0.5);
   await Promise.all([shot(page, 'desk-joined-host'), shot(other, 'desk-joined-guest')]);
-  if (process.env.SHOTS) {
-    // The host looks left, at the friend.
-    await host.xr.command('set_transform', { device: 'headset', position: host.xr.head, orientation: { x: -.08, y: .5, z: .05, w: .86 } });
-    await host.xr.rest(0.5);
-    await shot(page, 'desk-friend');
-    await host.xr.command('set_transform', { device: 'headset', position: host.xr.head, orientation: { x: -.26, y: 0, z: 0, w: .966 } });
-  }
   for (const { game } of [host, guest]) assert.equal(Object.keys(game.latest?.desks ?? {}).length, 2, 'each player should see the other at their desk');
 
   for (const player of [guest, host]) {

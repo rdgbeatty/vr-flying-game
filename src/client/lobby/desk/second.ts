@@ -52,6 +52,12 @@ const place = { x: -1.95, z: -0.86, turn: -0.42 };
 export const seated = { x: 0, y: 1.336, z: 0.043 };
 const tones = { dark: ['#15363c', '#a08f5c'], amber: ['#f5b921', '#17333a'], orange: ['#ff8f45', '#17333a'], green: ['#63ee8a', '#17333a'] } as const;
 const bulbs = 9;
+const sideways = new Vector3(1, 0, 0);
+/** How far a Quest controller's grip leans back from its pointing ray. */
+const lean = 45 * deg;
+const sameNumbers = (a: readonly number[] | undefined, b: readonly number[] | undefined) => a === b || Boolean(a && b && a.every((value, i) => value === b[i]));
+const samePose = (a: DeskFigure, b: DeskFigure) =>
+  a.turn === b.turn && a.held === b.held && sameNumbers(a.pose.head, b.pose.head) && sameNumbers(a.pose.left, b.pose.left) && sameNumbers(a.pose.right, b.pose.right);
 /** Seconds between two poses from the friend, which arrive ten times a second. */
 const beat = 0.12;
 const resting: CrewPose = { head: [0, 0, 0, 0, 0, 0, 100], left: [-20, -46, -24, -15, 0, 0, 99], right: [20, -46, -24, -15, 0, 0, 99] };
@@ -118,6 +124,7 @@ export class SecondDesk {
   /** The last two poses from the friend, and how long ago the second came. */
   private from: DeskFigure | undefined;
   private to: DeskFigure | undefined;
+  private heard: DeskFigure | undefined;
   private since = 0;
   private turn = 0;
 
@@ -323,9 +330,18 @@ export class SecondDesk {
     for (const { mesh, own } of this.bodies) mesh.material = ghostly ? mist : own;
   }
 
-  /** A new pose from the friend's headset. */
+  /**
+   * The pose in the latest snapshot, or none. Snapshots come twice as often as poses, and blending towards a repeat
+   * would make the friend jump to the end of each move.
+   */
   follow(figure: DeskFigure | undefined) {
-    if (!figure || figure === this.to) return;
+    if (figure === this.heard) return;
+    this.heard = figure;
+    if (!figure) {
+      this.from = this.to = undefined;
+      return;
+    }
+    if (this.to && samePose(figure, this.to)) return;
     this.from = this.to ?? figure;
     this.to = figure;
     this.since = 0;
@@ -383,8 +399,10 @@ export class SecondDesk {
     if (toy.name !== kind) {
       toy.name = kind!;
       toy.clear();
-      const model = plane(kind!, 0.15, true);
-      model.position.set(0, 0.01, -0.085);
+      const model = plane(kind!, 0.24, true);
+      // Their hand is the controller's grip, which leans back from the way it points.
+      model.position.set(0, 0.01, -0.12).applyAxisAngle(sideways, -lean);
+      model.rotation.x = -lean;
       toy.add(model);
     }
     const { left, right } = pose!,

@@ -1,7 +1,7 @@
 import { type BufferGeometry, Group, InputComponent, Matrix4, Mesh, Quaternion, Vector3, type World } from '@iwsdk/core';
 import { PaintMaterial } from '../../../look/paint-material.ts';
 import { gloveGeometry } from '../../../scene-assets/gloves.ts';
-import type { CrewPose } from '../../../shared/crew-pose.ts';
+import type { CrewPose, DeskFigure } from '../../../shared/crew-pose.ts';
 import { gestureTargets } from '../../gesture-targets.ts';
 import type { PlayerRig } from '../../player-rig.ts';
 import type { ClientSession } from '../../session.ts';
@@ -165,9 +165,12 @@ export class Dispatch {
 
     // The friend sees this player's head and hands, how far their desk is turned, and the toy in their hand.
     const { snapshot, playerId } = session,
-      friend = snapshot?.players === 2 && snapshot.desks;
+      figures = snapshot?.players === 2 ? snapshot.desks : undefined;
+    let friend: DeskFigure | undefined;
+    if (figures) for (const id in figures) if (id !== playerId) friend = figures[id];
+    // Without a pose, as when they take the headset off, they sit still.
+    desk.second.follow(friend);
     if (!snapshot || snapshot.players < 2) return;
-    if (friend) for (const id in friend) if (id !== playerId) desk.second.follow(friend[id]);
     if (now - this.sent < beat) return;
     const pose = rig.sampleCrewPose(this.root, this.station, input) as CrewPose | undefined;
     if (!pose) return;
