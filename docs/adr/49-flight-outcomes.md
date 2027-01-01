@@ -1,6 +1,6 @@
 # 49 Flight outcomes in the cockpit
 
-**Replaced in VR.** A finished flight goes back to the dispatch desk, without a popup ([ADR 99](99-back-to-the-desk.md)).
+**Replaced in part in VR.** After a win the popup offers **Continue Flying** and **Return to Hangar**. A lost mission goes back to the dispatch desk by itself ([ADR 99](99-back-to-the-desk.md)).
 
 **Owner decision.** Give completion a dimmed cockpit popup with **Continue Flying** and **Return to Menu**. Show the cause of an aircraft loss and a countdown while the aircraft is frozen. A mission-ending loss shows **Mission Failed** with the available retry and menu actions. Training keeps its immediate reset.
 

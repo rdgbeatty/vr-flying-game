@@ -202,10 +202,10 @@ export class MomentBanner {
     this.draw(moment.kind, moment.title.toUpperCase(), moment.detail.toUpperCase());
   }
 
-  /** The completion banner's countdown in whole seconds, to the debrief or, in VR, to the hangar. */
-  countdown(seconds: number, next: 'DEBRIEF' | 'HANGAR') {
+  /** The completion banner's countdown in whole seconds, to the debrief and its choices. */
+  countdown(seconds: number) {
     if (this.showing !== 'complete') return;
-    this.draw('complete', this.title, seconds > 0 ? `${next} IN ${seconds} S` : next);
+    this.draw('complete', this.title, seconds > 0 ? `DEBRIEF IN ${seconds} S` : 'DEBRIEF');
   }
 
   hide() { this.mesh.visible = false; }

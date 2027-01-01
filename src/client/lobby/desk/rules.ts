@@ -89,10 +89,15 @@ export class Rules implements DeskRules {
     const { snapshot } = this.session;
     return Boolean(snapshot && snapshot.phase !== 'briefing');
   }
-  /** Why the plan cannot change now. A host may call off a flight that is over, or that nobody is in. */
+  /** The aircraft still flies, so there is something to board. After a win the crew may fly on for as long as they like. */
+  private get flies() {
+    const { snapshot } = this.session;
+    return snapshot?.phase === 'flying' || (snapshot?.phase === 'debrief' && Boolean(snapshot.strike?.complete));
+  }
+  /** Why the plan cannot change now. A host may call off a flight that nobody is in. */
   private get busy(): Refusal | undefined {
     const { snapshot, hosting } = this.session;
-    return this.waiting ?? (this.aloft && !(hosting && (snapshot!.phase === 'debrief' || snapshot!.seats.every(s => !s.occupant))) ? 'IN FLIGHT' : undefined);
+    return this.waiting ?? (this.aloft && !(hosting && snapshot!.seats.every(s => !s.occupant)) ? 'IN FLIGHT' : undefined);
   }
   /** Calls the flight off, before something that changes the plan. The server answers the two in order. */
   private land() { if (this.aloft) this.session.openBriefing(); }
@@ -208,7 +213,7 @@ export class Rules implements DeskRules {
   private board(): Refusal | undefined {
     const { session } = this, { snapshot, profile } = session;
     const seat = snapshot!.seats.find(s => !s.occupant);
-    if (this.waiting || snapshot!.phase !== 'flying' || (!this.practice && !profile)) return this.waiting ?? 'WAIT';
+    if (this.waiting || !this.flies || (!this.practice && !profile)) return this.waiting ?? 'WAIT';
     if (!seat) return 'FULL';
     this.asked = { ready: true, until: snapshot!.tick + 1.5 * SIM_HZ };
     session.claim(seat.id);
@@ -498,7 +503,7 @@ export class Rules implements DeskRules {
     const friendReady = Boolean(snapshot?.seats.some(s => s.occupant && s.occupant !== playerId && s.ready));
     const starting = Boolean(snapshot?.starting), notice = this.practice ? this.session.notice : statusText(this.session);
     return {
-      role: this.role, aloft: snapshot?.phase === 'flying', report: report(this.session), map: this.map(toys), shelf, drawers: this.drawers(shelf),
+      role: this.role, aloft: this.flies, report: report(this.session), map: this.map(toys), shelf, drawers: this.drawers(shelf),
       till: { credits: this.practice ? undefined : profile?.balance ?? 0, tray: this.tray,
         price: this.tray && items[this.tray].cost, ready: !this.payment() },
       outside: this.held ?? this.picked,

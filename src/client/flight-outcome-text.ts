@@ -11,8 +11,8 @@ export interface FlightOutcomeNotice {
 
 /**
  * The cockpit's result for this seat. A completed mission is announced by the moment banner first: its popup waits
- * until `announcedAt`, the tick the countdown ends ([ADR 65](../../docs/adr/65-mission-pacing.md)). In VR there is no popup to
- * answer. The crew goes back to the hangar at `homeAt`, and the result is on the desk there
+ * until `announcedAt`, the tick the countdown ends ([ADR 65](../../docs/adr/65-mission-pacing.md)). In VR a mission that was
+ * lost or ended has nothing to answer: the crew goes back to the hangar at `homeAt`. After a win each player chooses
  * ([ADR 99](../../docs/adr/99-back-to-the-desk.md)).
  */
 export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, dismissed: boolean, outcome?: RunOutcome,
@@ -32,7 +32,7 @@ export function flightOutcomeText(snapshot: Snapshot, flight: AircraftSnapshot, 
     return { kind: 'ended', title: 'Mission Ended', detail: mission(snapshot.plan.mission).label + home };
   }
   if (strike?.complete) {
-    if (dismissed || tick < announcedAt || home) return;
+    if (dismissed || tick < announcedAt) return;
     return { kind: 'complete', title: 'Mission Complete', detail: mission(snapshot.plan.mission).label };
   }
   if (flight.health === 0 || strike?.theater?.failed || strike?.defense?.stage === 'lost') {

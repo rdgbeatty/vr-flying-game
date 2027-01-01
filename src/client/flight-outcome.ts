@@ -5,6 +5,7 @@ import { BackSide, Mesh, MeshBasicMaterial, SphereGeometry, type World } from '@
 import { element } from './dom.ts';
 import type { FlightOutcomeNotice } from './flight-outcome-text.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
+import type { MenuTile } from './lobby/lobby-menu.ts';
 
 interface OutcomeActions {
   resume(): void;
@@ -15,8 +16,9 @@ interface OutcomeActions {
 }
 
 /**
- * A mission's result: a dialog with the choices for a browser player, and in the cockpit a panel that only says what
- * happened, because in VR the choices are on the dispatch desk ([ADR 99](../../docs/adr/99-back-to-the-desk.md)).
+ * A mission's result: a dialog with the choices for a browser player, and a panel in the cockpit. In VR the only choice
+ * here is to fly on after a win or go back to the dispatch desk, which has all the others
+ * ([ADR 99](../../docs/adr/99-back-to-the-desk.md)).
  */
 export class FlightOutcome {
   private readonly dialog = element<HTMLDialogElement>('flight-outcome');
@@ -32,7 +34,7 @@ export class FlightOutcome {
   private challenges = '';
   private readonly menu = element<HTMLButtonElement>('outcome-menu');
   readonly panel = new ImmersiveMenu('Flight outcome', {
-    width: 0.72, pixels: [1024, 600], overlay: true, renderOrder: 910, detailSize: 33,
+    width: 0.6, pixels: [1024, 600], overlay: true, renderOrder: 910, detailSize: 33,
   });
   private readonly shade = new Mesh(new SphereGeometry(0.24, 12, 8), new MeshBasicMaterial({
     color: 0x000000, side: BackSide, transparent: true, opacity: 0.58, depthTest: false, depthWrite: false, toneMapped: false,
@@ -100,7 +102,11 @@ export class FlightOutcome {
       this.resume.classList.toggle('primary', this.next.hidden);
       this.retry.hidden = notice.kind !== 'failed' && notice.kind !== 'ended' || !canRetry;
       this.menu.hidden = notice.kind === 'respawn';
-      this.panel.show({ title: notice.title, detail: notice.detail, notes: [], sections: [] });
+      const tiles: MenuTile[] = notice.kind === 'complete' ? [
+        { id: 'continue', label: 'Continue Flying', size: 'hero', primary: true, run: this.actions.resume },
+        { id: 'hangar', label: 'Return to Hangar', size: 'hero', run: this.actions.menu },
+      ] : [];
+      this.panel.show({ title: notice.title, detail: notice.detail, notes: challenges, sections: [{ tiles }] });
     }
     if (immersive) this.dialog.close();
     else if (!this.dialog.open || newNotice) {
@@ -116,10 +122,10 @@ export class FlightOutcome {
       const reference = this.world.xrReferenceSpace;
       const pose = frame && reference && frame.getViewerPose(reference);
       if (!pose) return;
-      // Place the panel in front of the current view, then keep it fixed in the cockpit.
+      // Place the panel in front of the current view, within reach of both arms, then keep it fixed in the cockpit.
       const { position, orientation } = pose.transform;
       const panel = this.panel.root;
-      panel.position.set(0, -0.04, -0.72)
+      panel.position.set(0, -0.035, -0.6)
         .applyQuaternion(panel.quaternion.set(orientation.x, orientation.y, orientation.z, orientation.w));
       panel.position.x += position.x;
       panel.position.y += position.y;

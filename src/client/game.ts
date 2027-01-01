@@ -643,13 +643,16 @@ class FlightGame {
   }
 
   /**
-   * In VR a mission that is over takes the crew back to the dispatch desk (ADR 99), a moment after it has said so. The host
-   * takes everyone. A guest whose host plays in a browser waits longer and goes alone, because a seat given up after the
-   * return would be their place in the next flight.
+   * In VR a mission that was lost or ended takes the crew back to the dispatch desk (ADR 99), a moment after it has said so.
+   * The host takes everyone. A guest whose host plays in a browser waits longer and goes alone, because a seat given up
+   * after the return would be their place in the next flight. A win takes nobody out of the cockpit. Each player leaves
+   * when they choose to, and once the last one has, the host's desk is ready for the next flight.
    */
   private headHome(snapshot: Snapshot, now: number) {
     const { until } = this.ending, { hosting, seat } = this.session;
-    const leaves = until === undefined || !this.xr.active ? Infinity : hosting ? until : until + 2 * SIM_HZ;
+    const stays = snapshot.strike?.complete && (!hosting || snapshot.seats.some(({ occupant }) => occupant));
+    const leaves = until === undefined || stays || !this.xr.active ? Infinity :
+      snapshot.strike?.complete ? snapshot.tick : hosting ? until : until + 2 * SIM_HZ;
     const fading = snapshot.tick >= leaves - 0.15 * SIM_HZ && snapshot.tick < leaves + 3 * SIM_HZ;
     this.handoff.cover(Boolean(seat.flight && (seat.flight.liningUp || fading)), now);
     if (snapshot.tick < leaves) return;
@@ -803,7 +806,7 @@ class FlightGame {
     else if (moment) this.cheer(moment, now);
     const { until } = this.ending;
     if (strike.complete && until !== undefined) {
-      this.banner.countdown(Math.ceil((until - snapshot.tick) / SIM_HZ), this.xr.active ? 'HANGAR' : 'DEBRIEF');
+      this.banner.countdown(Math.ceil((until - snapshot.tick) / SIM_HZ));
     }
   }
 

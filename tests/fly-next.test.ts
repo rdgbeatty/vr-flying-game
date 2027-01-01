@@ -303,12 +303,15 @@ test('the countdown after a win belongs to its own game, whatever the clock and 
   assert.equal(announceTicks / SIM_HZ, 5);
 });
 
-test('in VR a mission that is over only says so and when the hangar comes, and a win leaves that to its banner', () => {
+test('in VR a lost or ended mission says when the hangar comes, and a win asks first', () => {
   const room = strikeCrew();
   const now = room.snapshot(), craft = now.aircraft[0];
   const over = (strike: Partial<StrikeSnapshot>) => ({ ...now, phase: 'debrief', strike: { ...now.strike!, ...strike } }) as Snapshot;
   const home = now.tick + 4.2 * SIM_HZ;
-  assert.equal(flightOutcomeText(over({ complete: true }), craft, false, undefined, home, home), undefined);
+  assert.equal(flightOutcomeText(over({ complete: true }), craft, false, undefined, home, home), undefined, 'its banner comes first');
+  const asked = flightOutcomeText(over({ complete: true }), craft, false, undefined, now.tick, now.tick);
+  assert.deepEqual(asked, { kind: 'complete', title: 'Mission Complete', detail: mission(now.plan.mission).label }, 'with no time to be gone by');
+  assert.equal(flightOutcomeText(over({ complete: true }), craft, true, undefined, now.tick, now.tick), undefined, 'and only once');
   assert.deepEqual(flightOutcomeText(over({ theater: { ...now.strike!.theater!, failed: true } }), craft, false, undefined, home, home),
     { kind: 'failed', title: 'Mission Failed', detail: 'A mission objective failed · Hangar in 5 s' });
   assert.match(flightOutcomeText(over({}), craft, false, 'ended-by-host', home, home)!.detail, / · Hangar in 5 s$/);

@@ -77,6 +77,16 @@ async function sit(page: Page, url: string) {
 }
 /** The grip that puts the end of the pointing finger at a key, for a level controller. */
 const finger = (key: Point): Point => offset(key, -gloveTip[0], -gloveTip[1], -gloveTip[2]);
+/** Presses a tile of a panel in the cockpit with the tip of a controller, which is where its ray starts. */
+async function press({ xr, reach }: Awaited<ReturnType<typeof sit>>, tile: string, side: Side) {
+  const at = await xr.target('touch/' + tile);
+  reach('touch/' + tile, at, side);
+  for (const gap of [.15, .06, .01, .002, .15]) {
+    await xr.command('set_transform', { device: 'controller-' + side, position: offset(at, 0, 0, gap) });
+    await xr.frames(3);
+  }
+}
+
 /** Where the palm is when it holds a toy at `toy`. */
 const palm = (toy: Point): Point => offset(toy, 0, 0, .085);
 
@@ -300,16 +310,31 @@ const crew: Exercise = (page, url, room) => withFriend(async (other) => {
     assert.equal(host.game.latest!.phase, 'briefing', 'one throttle is not enough for two');
   }
   await host.game.wait('Both throttles should start the flight', () => host.game.latest?.phase === 'flying');
-  // The host's headset brings both of them home.
+  // After the win the host goes back and the guest flies on. Neither choice is made for the other.
   await guest.xr.rest(0.5);
   room()['strike']!['complete'] = true;
-  await guest.game.wait('Both should come back to the hangar', () => guest.game.latest?.phase === 'briefing');
+  const aboard = () => host.game.latest!.seats.filter(({ occupant }) => occupant).length, asked = async ({ xr }: typeof host) => (await xr.list()).some(({ name }) => name === 'touch/continue');
+  for (let i = 0; !(await asked(host)) || !(await asked(guest)); i++) {
+    assert.ok(i < 60, 'Both should be asked whether to fly on');
+    await Promise.all([host.xr.rest(0.5), guest.xr.rest(0.5)]);
+  }
+  assert.equal(aboard(), 2, 'nobody has been moved');
+  await press(guest, 'continue', 'left');
+  await press(host, 'hangar', 'right');
+  await host.game.wait('The host should have left the aircraft', () => aboard() === 1);
+  await Promise.all([host.xr.rest(1.5), guest.xr.rest(1.5)]);
+  await Promise.all([shot(page, 'desk-board'), shot(other, 'desk-flying-on')]);
+  assert.ok(await host.has('throttle') && !(await guest.has('throttle')), 'the host is at the desk and the guest in the air');
+  assert.equal(host.game.latest!.phase, 'debrief', 'the guest is still flying');
+  // When the last one comes back, the next briefing opens by itself.
+  await other.evaluate(() => document.querySelector<HTMLElement>('#crew-actions [data-tile="lobby"]')!.click());
+  await guest.game.wait('The last one back should open the briefing', () => guest.game.latest?.phase === 'briefing');
   await Promise.all([host.xr.rest(1), guest.xr.rest(1)]);
   await Promise.all([shot(page, 'desk-home-host'), shot(other, 'desk-home-guest')]);
   for (const player of [host, guest]) assert.ok(await player.has('throttle') && await player.has('report'), 'each is at their desk, with the flight\'s card');
-  assert.equal(guest.game.count('release'), 0, 'the guest keeps their seat for the next flight');
+  assert.equal(aboard(), 2, 'both have a seat for the next flight');
   for (const { game } of [host, guest]) assert.deepEqual(game.errors, []);
-  console.log('Crew passed. Hosted, found by its code, joined, a suggestion, one plan, a start on the second throttle, and home together.');
+  console.log('Crew passed. Hosted, found by its code, joined, a suggestion, one plan, a start on the second throttle, and one flew on while the other went home.');
 });
 
 /** A card from a drawer to the till, in an Arcade game with credits to spend. */
@@ -391,7 +416,7 @@ const menu: Exercise = async (page, url) => {
   console.log('Menu passed. B to the full menu, its tile back to the desk, and the full menu for tracked hands.');
 };
 
-/** A win: five seconds later the crew is back at the desk with the flight's card, and pushes the throttle to go again. */
+/** A win, flying on, and the desk with the flight's card when the player chooses it. Then a loss, which goes there by itself. */
 const home: Exercise = async (page, url, room) => {
   const player = await sit(page, url.replace('practice', '')), { game, xr, at, has, take, release, pull, reach } = player;
   const launch = async () => {
@@ -409,9 +434,22 @@ const home: Exercise = async (page, url, room) => {
   const over = game.latest!.tick;
   await xr.rest(0.5);
   await shot(page, 'desk-win');
+  const since = () => (game.latest!.tick - over) / SIM_HZ;
+  for (let i = 0; !(await xr.list()).some(({ name }) => name === 'touch/continue'); i++) {
+    assert.ok(i < 60, 'A win should offer to fly on');
+    await xr.rest(0.3);
+  }
+  const waited = since();
+  assert.ok(waited > 4.5 && waited < 9, `the choice came after ${waited.toFixed(1)} s`);
+  await shot(page, 'desk-choice');
+  await press(player, 'continue', 'right');
+  const flown = game.count('flight');
+  await game.wait('A win should take nobody out of the cockpit', () => since() > waited + 8);
+  assert.equal(game.latest!.phase, 'debrief');
+  assert.ok(game.count('flight') > flown && !(await xr.list()).some(({ name }) => name === 'touch/continue'), 'the pilot has the controls, and is asked once');
+  await shot(page, 'desk-flying-on-alone');
+  await page.evaluate(() => document.querySelector<HTMLElement>('#crew-actions [data-tile="lobby"]')!.click());
   await game.wait('The crew should come back to the hangar', () => game.latest?.phase === 'briefing');
-  const waited = (game.latest!.tick - over) / SIM_HZ;
-  assert.ok(waited > 4.5 && waited < 9, `the hangar came after ${waited.toFixed(1)} s`);
   await xr.rest(1.5);
   await shot(page, 'desk-home');
   assert.ok(await has('throttle'), 'and it is the desk, not a menu');
@@ -430,8 +468,15 @@ const home: Exercise = async (page, url, room) => {
   assert.ok(distance(await at('report'), card) < .003, 'the card goes back to its clip');
   await launch();
   assert.equal(game.count('restart') + game.count('fly-next'), 0, 'the next flight is the throttle\'s work');
+  await xr.rest(0.5);
+  room()['strike']!.abort();
+  await game.wait('The mission should be lost', () => game.latest?.phase === 'debrief');
+  const lost = game.latest!.tick;
+  await game.wait('A lost mission should go back by itself', () => game.latest?.phase === 'briefing');
+  const back = (game.latest!.tick - lost) / SIM_HZ;
+  assert.ok(back > 4.5 && back < 9, `the hangar came after ${back.toFixed(1)} s`);
   assert.deepEqual(game.errors, []);
-  console.log(`Home passed. A win, the hangar ${waited.toFixed(1)} s later, the flight's card front and back, and off again.`);
+  console.log(`Home passed. A win, a choice ${waited.toFixed(1)} s later, flying on, the flight's card front and back, and a lost mission back by itself in ${back.toFixed(1)} s.`);
 };
 
 // In rounds, because a computer without a graphics card draws every headset on its processor.

@@ -19,7 +19,7 @@ Everything is taken with the grip or the trigger. A key can also be pushed with 
 | Second desk | Dark until a game opens. The friend sits there, and the sign over it says who they are. |
 | Paper slip | Stands behind the map only while the server has something to say, such as a lost connection. |
 
-Every flight ends here. Five seconds after a mission is won, lost or ended, the host's headset brings both players back. **Return to hangar** on the crew screen gives up the seat, and ends the mission if the host is the last one aboard. While a friend is still flying, the plan cannot change and the desk says IN FLIGHT.
+Every flight ends here. Five seconds after a win each player is asked in the cockpit whether to fly on or come back, and the last one back opens the next briefing. Five seconds after a mission is lost or ended, the host's headset brings both players back. **Return to hangar** on the crew screen gives up the seat, and ends the mission if the host is the last one aboard. While a friend is still flying, the plan cannot change and the desk says IN FLIGHT.
 
 A guest's toy on the map is a suggestion and shows as a ghost. The host accepts it by moving the crew's toy onto the ghost. B or Y opens the full menu, for settings and progress, and its **Dispatch desk** tile comes back. Tracked hands get the full menu.
 

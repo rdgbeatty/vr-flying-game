@@ -27,7 +27,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 
 - **Two dispatch desks ([guide](docs/dispatch-handoff.md), [ADR 98](docs/adr/98-two-desks.md)).** Open `https://flight.ryanbeatty.net/` in the headset and enter VR. Add `?practice` for every aircraft and mission, without the drawers and the till.
   - **Passed:** turning by the rail, the radio and the frame rate on 31 December, and a whole game on 1 January. What follows changed after that game ([ADR 99](docs/adr/99-back-to-the-desk.md)).
-  - **Coming back.** Is five seconds right after a win? Is it welcome to be at the desk, or do you miss flying on? Does the glowing toy make you want one more mission?
+  - **After a win.** Fly on, and let your friend go back to the desk, then the other way round. Is the choice easy to reach and to understand? Does the glowing toy make you want one more mission?
   - **The flight card.** Do you notice it? Can you read its front where it stands, and its back in the hand?
   - **Picking an aircraft.** Does the green stand make it plain which one you will fly? Do you ever change aircraft without meaning to?
   - **The charts.** Is it plain that they are maps, and that they go on the table? Would a new player try it?

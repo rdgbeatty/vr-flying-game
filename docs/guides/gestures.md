@@ -64,9 +64,9 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 | `region` | A toy beside a place goes home. A chart let go in the air goes back to the bin, one laid on the table unrolls, and the first one can be laid back. |
 | `radio` | A hovering finger does nothing, one push hosts once, and a squeeze closes. |
 | `till` | An Arcade player pulls out a drawer until its card is clear of the chest, turns the card over and back with the wrist, holds it while the other hand brings the till round, and buys it with a full turn of the crank. Half a turn buys nothing. |
-| `home` | The server completes an Arcade mission. Five seconds later the player is at the desk, picks up the flight's card, turns it over, and starts the next flight with the throttle. |
+| `home` | The server completes an Arcade mission. Five seconds later the tip of a controller presses **Continue Flying**, and the pilot keeps the aircraft until they choose to go back. At the desk they pick up the flight's card, turn it over, and start the next flight with the throttle. That one is ended, and goes back to the desk by itself. |
 | `menu` | B opens the full menu, its tile comes back, and tracked hands get the menu. |
-| `crew` | Two headsets, each in its own browser: host, find the game by its code, join, suggest, agree, and launch on the second throttle. |
+| `crew` | Two headsets, each in its own browser: host, find the game by its code, join, suggest, agree, and launch on the second throttle. After the win the host goes back to the desk and the guest flies on, and the briefing opens when the guest is back too. |
 
 Targets are named `desk/<part>`. `desk/on <mission>` is where a toy stands on the map, and `desk/on seat <n>` is a seat of the aircraft there. A target is the part's middle. `palm()` and `finger()` turn that into where the controller goes. The helpers place the hand directly, since animating each step takes a second in software rendering.
 

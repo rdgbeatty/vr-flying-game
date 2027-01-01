@@ -616,6 +616,19 @@ test('a player who steps out of a flight finds the desk, and the throttle takes 
   await sync();
   assert.equal(host.session.seat.seat?.id, pilot);
 
+  // After a win a friend may fly on, and the desk does not call them down.
+  host.session.release();
+  const [room] = server.playing();
+  room['strike']!['complete'] = true;
+  room.step(performance.now() + 3000);
+  await sync();
+  assert.equal(room.phase, 'debrief');
+  assert.equal(host.state().aloft, true);
+  assert.equal(h.place('bulwark', 'line-up'), 'IN FLIGHT', 'nor by a new plan');
+  assert.equal(h.throttle(true), undefined);
+  await sync();
+  assert.equal(host.session.seat.seat?.id, pilot, 'and there is still a seat beside them');
+
   // With nobody left aboard, the host's next plan calls the flight off first.
   host.session.release();
   guest.session.release();
