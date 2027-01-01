@@ -55,7 +55,7 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 
 ## The desk's suite
 
-`npm run test:gestures:desk` plays eight cases in three rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about five minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
+`npm run test:gestures:desk` plays eight cases in three rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about seven minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
 
 | Case | What it answers |
 | --- | --- |
@@ -70,7 +70,7 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 
 Targets are named `desk/<part>`. `desk/on <mission>` is where a toy stands on the map, and `desk/on seat <n>` is a seat of the aircraft there. A target is the part's middle. `palm()` and `finger()` turn that into where the controller goes. The helpers place the hand directly, since animating each step takes a second in software rendering.
 
-With the desk turned so that each part is in front, its middle is this far from the shoulder of the hand that works it: throttle 47 cm, front row of toys 53 cm, map tab, dial and drawers 59 cm, code wheels 63 to 64 cm, HOST 65 cm, crank 67 cm and the back row of toys 69 cm. A toy is caught about 6 cm short of its middle. Measured on 31 December 2026.
+With the desk turned so that each part is in front, its middle is this far from the shoulder of the hand that works it: throttle 47 cm, dial and drawers 59 cm, aircraft 60 to 63 cm, code wheels 63 to 64 cm, charts 64 to 67 cm, HOST 65 cm, crank 67 cm and the flight card 68 cm. A toy is caught about 6 cm short of its middle. Measured on 1 January 2027.
 
 ## The Bulwark gunner's suite
 

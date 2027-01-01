@@ -50,6 +50,6 @@ A guest's toy on the map is a suggestion and shows as a ghost. The host accepts 
 The owner played a whole game from the desk on 1 January and liked it.
 
 1. The owner's [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) of what changed after that, and with two players.
-2. Frame time on a Quest. The owner saw no dropped frames on 31 December, but nothing has measured it. With a friend in the room one eye draws 88 to 99 calls and about 200,000 to 225,000 triangles, as the smaller desk did.
+2. Frame time on a Quest. The owner saw no dropped frames on 31 December, but nothing has measured it. With a friend in the room, a view 100 degrees wide draws 97 calls and 225,000 triangles facing the map, against 89 and 217,000 before [ADR 99](adr/99-back-to-the-desk.md). With the desk turned to the till the most is 155 calls and 269,000 triangles, against 145 and 240,000.
 
 The logbook and the in-flight intercom are separate work.
