@@ -163,6 +163,7 @@ class FlightGame {
   private localGlide?: GlidePose;
   private readonly xr: ImmersiveMode;
   private dispatch?: Dispatch;
+  private deskAsked = false;
   private readonly desktopLobby: DesktopLobby;
   private readonly immersiveLobby: ImmersiveLobby;
   private readonly lessonMenu = new ImmersiveMenu('Gunner lesson', { width: 0.88, pixels: [1024, 384], overlay: true });
@@ -320,7 +321,10 @@ class FlightGame {
         this.mixer.setVisible(false);
         this.suspend();
       },
-      entryChanged: () => this.render(),
+      entryChanged: () => {
+        this.openDesk();
+        this.render();
+      },
     });
     const refresh = () => this.render();
     // Unscored Sandbox games are for automated tests and are only offered with `?practice` in the URL.
@@ -333,14 +337,6 @@ class FlightGame {
       exitVR: () => this.xr.exit(),
       changed: refresh,
     }, practice);
-    if (new URL(location.href).searchParams.has('desk')) {
-      void import('./lobby/desk/dispatch.ts').then(({ Dispatch }) => {
-        this.dispatch = new Dispatch(world, this.session, practice,
-          { changed: refresh, sound: (name, volume, rate) => this.mixer.play(name, volume, rate) });
-        this.immersiveLobby.desk = () => this.dispatch?.toggle();
-        this.render();
-      }).catch(error => console.error('Could not open the dispatch desk', error));
-    }
     const crewActions = {
       action: (action: CockpitAction) => this.action(action),
       returnToLobby: () => this.returnToLobby(),
@@ -428,6 +424,22 @@ class FlightGame {
     this.immersiveLobby.setImages(images);
     this.desktopLobby.setImages(new Map([...images].map(([archetype, canvas]) => [archetype, canvas.toDataURL()])));
     this.render();
+  }
+
+  /**
+   * Loads the dispatch desk, which is the VR lobby (ADR 98), once this browser is known to have VR. Until then, and if it
+   * fails, VR has the full menu. `?desk=off` keeps the menu for one visit.
+   */
+  private openDesk() {
+    const query = new URL(location.href).searchParams;
+    if (this.deskAsked || !this.xr.supported || query.get('desk') === 'off') return;
+    this.deskAsked = true;
+    void import('./lobby/desk/dispatch.ts').then(({ Dispatch }) => {
+      this.dispatch = new Dispatch(this.world, this.session, query.has('practice'),
+        { changed: () => this.render(), sound: (name, volume, rate) => this.mixer.play(name, volume, rate) });
+      this.immersiveLobby.desk = () => this.dispatch?.toggle();
+      this.render();
+    }).catch(error => console.error('Could not open the dispatch desk', error));
   }
 
   /** Refreshes every DOM view and marks the VR menu for redraw. */

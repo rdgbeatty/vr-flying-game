@@ -197,7 +197,7 @@ On 26 December 2026, Quest Browser 158 on a Quest 3 reported support for `immers
    "$FLIGHT_ADB" -s "$serial" shell am broadcast \
      -n com.oculus.vrshell/.ShellControlBroadcastReceiver \
      -a com.oculus.vrshell.intent.action.LAUNCH -d apk://com.oculus.browser \
-     -e uri 'https://flight.ryanbeatty.net/?desk'
+     -e uri 'https://flight.ryanbeatty.net/'
    ```
 
 3. In the reopened game press **Enter VR** and confirm the session is visible and frames advance. For a probe, use the runner's native session and heartbeat checks. If startup still fails, collect the fresh browser error before another restart.

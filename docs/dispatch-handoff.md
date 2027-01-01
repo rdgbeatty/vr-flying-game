@@ -1,6 +1,6 @@
 # Dispatch desk
 
-The hangar desk is an optional VR lobby. Add `?desk` to the address for Arcade or `?practice&desk` for practice, and enter VR. Browser players keep the menu, with or without `?desk`. The menu stays the default in VR until the owner has tried the desk in a headset. [ADR 98](adr/98-two-desks.md) has the decisions and the [plan](dispatch-plan.md) has the protocol. [ADR 89](adr/89-dispatch-lobby.md) describes the desk it replaced.
+The hangar desk is the VR lobby. Entering VR opens it, for Arcade and with `?practice`. Browser players keep their menu, and a browser without VR never downloads the desk. In VR the menu is behind B or Y, and is there from the start with tracked hands or with `?desk=off`, which lasts one visit. [ADR 98](adr/98-two-desks.md) has the decisions and the [plan](dispatch-plan.md) has the protocol. [ADR 89](adr/89-dispatch-lobby.md) describes the desk it replaced.
 
 ## What is on it
 
@@ -42,10 +42,11 @@ A guest's toy on the map is a suggestion and shows as a ghost. The host accepts 
 
 `tests/desk-rules.test.ts` and `tests/desk-hands.test.ts` need no browser. [`npm run test:gestures:desk`](guides/gestures.md#the-desks-suite) works the real parts with emulated controllers, with two headsets in one room.
 
-## Left before it becomes the default
+## Still open
 
-1. The owner's [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest).
+The owner made the desk the default on 31 December.
+
+1. The owner's [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) of the larger desk, and with two players.
 2. Frame time on a Quest. The owner saw no dropped frames on 31 December, but nothing has measured it. With a friend in the room one eye draws 88 to 99 calls and about 200,000 to 225,000 triangles, as the smaller desk did.
-3. An owner decision to switch.
 
 The logbook and the in-flight intercom are separate work.

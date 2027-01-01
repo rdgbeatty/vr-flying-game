@@ -9,3 +9,7 @@
 **Owner feedback, 31 December, after the first time in a headset.** The desk is too small: moving the chair back put the player inside its far side, and it felt shut in. Going more vertical may help. Turning a card over to read its back is uncomfortable, because a wrist stops about 80% of the way. Cards were hidden inside open drawers, some parts poked through others, and the first aircraft picked up caused a pause of about 200 ms. Turning by the rail is comfortable and the radio makes sense.
 
 **AI decision, in answer.** The desk is a horseshoe, 84 cm across inside instead of 50, and open behind the player. What lay round the back now stands up: two chests of drawers on the desk, with aircraft on top, and a map that leans 31 degrees. Each drawer has a place of its own and comes all the way out, and its cards stand up as it opens. The shared drawer is split into WEAPONS and UPGRADES, so that no drawer holds more than four. The shop's awning became a valance, because it hid the aircraft outside. A card in the hand faces the player, and about 40 degrees of wrist either way turns it over. The big aircraft and the other map are built while the page loads.
+
+**Owner decision, 31 December.** The desk is the default in VR.
+
+**AI decision.** It loads only in a browser that has VR, so other players download and build nothing. The menu stays behind B or Y for what the desk leaves out: settings, recentering, leaving VR and invite-only games. `?desk=off` brings it back for one visit, and the Quest probe uses that to keep the desk out of its measurements.

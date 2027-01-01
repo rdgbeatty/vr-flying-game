@@ -998,7 +998,7 @@ async function vrEntryScenario() {
   await page.addInitScript({ content: `${await readFile('node_modules/iwer/build/iwer.min.js', 'utf8')}
     window.headset = new IWER.XRDevice(IWER.metaQuest3);
     window.headset.installRuntime({ forceInstall: true });` });
-  await page.goto(`${origin}/?practice&desk`);
+  await page.goto(`${origin}/?practice`);
   await tile(page, 'start').first().waitFor();
   // A Quest can report VR support but fail to initialize the runtime on entry.
   // Hold that first request open like a permission prompt, then reject it.

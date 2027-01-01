@@ -11,7 +11,7 @@ type Side = 'left' | 'right';
 /** Puts a player at the desk, with the helpers that every case uses. */
 async function sit(page: Page, url: string) {
   const game = trace(page);
-  await page.goto(url + '&desk');
+  await page.goto(url);
   const player = await enterVR(page);
   // Looking down at the desk, for the pictures.
   await player.command('set_transform', { device: 'headset', position: player.head, orientation: { x: -.26, y: 0, z: 0, w: .966 } });

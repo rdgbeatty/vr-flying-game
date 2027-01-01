@@ -211,7 +211,7 @@ Use a unique name, the actual rendered node and its local hit point. For an offs
 | Chromium missing, shared library error or WebGL failure | Install Chromium in the same OS as Node and follow [the WSL notes](development.md#browser-tests-on-wsl). The automated runner already uses SwiftShader. |
 | Busy port or blocked socket | Set `FLIGHT_DEV_PORT=8219` for a port conflict. A sandbox denying local sockets needs permission to start the loopback test server. Connecting a headset won't help. |
 | Empty target list or hand is not live | For the managed CLI, check `dev status` and `xr status` in that order. Enter VR through the game and select hand mode. Confirm the correct screen and visible session. The automated runner checks its own session directly. |
-| Desk disappears after switching to hands | Expected today. The fallback opens the full menu. Test the desk with controllers and the tiles with fingertips. |
+| Desk disappears after switching to hands | Expected. Tracked hands get the full menu. Test the desk with controllers and the tiles with fingertips. |
 | Button or touch ignored | Release first, let XR frames pass, then approach again. Use `await xr.frames()` for frame sampling and `wait` for server responses. A pinch and a poke use different inputs. |
 | Aircraft reset or unexpected power change | `fresh()` checks the aircraft generation. The range starts low. A sustained forward stick push can crash the plane and restore starting power during the next test. Keep the climb in the existing case or isolate the maneuver. |
 | Timeout or page closed | Run without other software-rendered tests competing for the CPU. The runner closes the page after 150 seconds. Inspect the last passing stage and the screenshots that were written. |

@@ -217,6 +217,8 @@ async function main() {
       writeFileSync(file, '');
       const url = new URL(base);
       url.searchParams.set('probe', job.build);
+      // The probe flies at once, so the lobby's desk would only add to what it measures.
+      url.searchParams.set('desk', 'off');
       if (coast) console.log('Launching flight', i + 1, fleet?.[i] ?? selected ?? 'coast', job.build);
       else console.log('Launching', ['A', 'B', 'A repeat'][i], job.build, '(' + iterations + ' shader iterations)');
       const page = await browser?.newPage({ ignoreHTTPSErrors: true });
