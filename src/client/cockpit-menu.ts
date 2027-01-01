@@ -175,8 +175,12 @@ export class CrewMenu {
       mission.push(this.confirmed('end', 'End mission', 'For the whole crew', () => session.endMission()));
     }
     const exiting = actions.exiting();
-    mission.push({ id: 'lobby', label: exiting ? 'Returning…' : 'Return to lobby', detail: 'Leave your seat', size: 'tile',
-      run: exiting ? undefined : () => actions.returnToLobby() });
+    const home = this.options.platform === 'vr' ? 'Return to hangar' : 'Return to lobby';
+    // In VR the last one out ends the mission, and the desk is ready for another.
+    const ends = this.options.platform === 'vr' && session.hosting && session.aloneAboard && snapshot?.strike && snapshot.phase === 'flying';
+    mission.push(ends && !exiting ? this.confirmed('lobby', home, 'Ends the mission', () => actions.returnToLobby()) :
+      { id: 'lobby', label: exiting ? 'Returning…' : home, detail: 'Leave your seat', size: 'tile',
+        run: exiting ? undefined : () => actions.returnToLobby() });
     if (!seat.flies && switchSeat) mission.push(switchSeat);
     const stats = session.debriefStats ?? session.lastRun;
     if (stats && this.options.platform === 'desktop' && actions.copyStats) {

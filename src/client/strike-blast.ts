@@ -2,7 +2,7 @@ import { BoxGeometry, Color, Group, IcosahedronGeometry, InstancedMesh, Mesh, Ob
 import { PaintMaterial } from '../look/paint-material.ts';
 import { PuffMaterial } from '../look/puff-material.ts';
 
-// The explosion a glide bomb's gunner watches ([ADR 99](../../docs/adr/99-watch-the-bomb-hit.md)). A target that is destroyed
+// The explosion a glide bomb's gunner watches ([ADR 100](../../docs/adr/100-watch-the-bomb-hit.md)). A target that is destroyed
 // goes up in a second, larger fireball, with burning pieces and a column of black smoke. A miss only throws up earth.
 
 const ball = new IcosahedronGeometry(1, 3);

@@ -10,7 +10,8 @@ import { clearedMissions, items, type Item } from '../../../shared/progression.t
 import type { GameListing, Snapshot } from '../../../shared/protocol.ts';
 import type { ClientSession } from '../../session.ts';
 import { crewItemsSeen, gameFull, missionRequest, statusText } from '../lobby-text.ts';
-import type { DeskRules, DeskState, Drawer, OtherDesk, Radio, Refusal, Shelf, Toy, Who } from './state.ts';
+import { report } from './debrief.ts';
+import type { Chart, DeskRules, DeskState, Drawer, OtherDesk, Radio, Refusal, Shelf, Toy, Who } from './state.ts';
 
 const planes: Archetype[] = ['trainer', 'swift', 'bulwark', 'helicopter', 'fortress', 'bomber'];
 const standard = arcadeMissions.filter(id => !mission(id).veteran);
@@ -45,6 +46,7 @@ export class Rules implements DeskRules {
   private opening?: { plan: FlightPlan; forward: boolean; waiting?: 'plan' | 'seat' };
   /** What the player asked for, until the server agrees. Snapshots already on their way still show the old answer. */
   private asked?: { ready: boolean; until: number };
+  private wish?: { plane: Archetype; until: number };
   private listing?: boolean;
   private leaving = false;
   private sure = false;
@@ -70,18 +72,31 @@ export class Rules implements DeskRules {
   private get plane() {
     return this.plan.aircraft[this.session.reservation?.aircraftId === 'orange' ? 1 : 0] ?? this.plan.aircraft[0];
   }
+  /** The aircraft that the player has asked for, or else the one they have. */
+  private get picked() { return this.wish?.plane ?? this.plane; }
   private get role(): DeskState['role'] {
     const { snapshot, hosting } = this.session;
     if (!snapshot || (!snapshot.listed && snapshot.players === 1)) return 'alone';
     return hosting ? 'host' : 'guest';
   }
-  private get busy(): Refusal | undefined {
+  private get waiting(): Refusal | undefined {
     const { online, requestPending, code, snapshot } = this.session;
     if (!online) return 'OFFLINE';
-    if (requestPending || this.opening || this.listing !== undefined || this.leaving || this.buying ||
-      (code && snapshot?.phase !== 'briefing')) return 'WAIT';
+    if (requestPending || this.opening || this.listing !== undefined || this.leaving || this.buying || (code && !snapshot)) return 'WAIT';
   }
-  get browsing() { return this.role === 'alone' && !this.busy; }
+  /** The crew's aircraft is in the air, or its flight is over and nobody has called it back yet. */
+  private get aloft() {
+    const { snapshot } = this.session;
+    return Boolean(snapshot && snapshot.phase !== 'briefing');
+  }
+  /** Why the plan cannot change now. A host may call off a flight that is over, or that nobody is in. */
+  private get busy(): Refusal | undefined {
+    const { snapshot, hosting } = this.session;
+    return this.waiting ?? (this.aloft && !(hosting && (snapshot!.phase === 'debrief' || snapshot!.seats.every(s => !s.occupant))) ? 'IN FLIGHT' : undefined);
+  }
+  /** Calls the flight off, before something that changes the plan. The server answers the two in order. */
+  private land() { if (this.aloft) this.session.openBriefing(); }
+  get browsing() { return this.role === 'alone' && !this.aloft && !this.busy; }
 
   private verb() {
     this.sure = this.closed = false;
@@ -103,6 +118,13 @@ export class Rules implements DeskRules {
     if (!snapshot || notice) this.leaving = false;
     const { asked } = this;
     if (asked && (!snapshot || notice || snapshot.tick > asked.until || Boolean(session.reservation?.ready) === asked.ready)) this.asked = undefined;
+    const { wish } = this;
+    if (wish && (!snapshot || notice || snapshot.tick > wish.until || this.plane === wish.plane)) this.wish = undefined;
+    // Back from a flight, the map shows where it was, and the next thing to fly glows again.
+    if (snapshot?.phase === 'briefing' && previous && previous.phase !== 'briefing' && previous.code === snapshot.code) {
+      if (previous.strike?.complete) this.chosen = false;
+      this.follow(snapshot.plan.mission);
+    }
     if (!snapshot && previous) {
       this.closed = notice === closedMessage;
       const id = this.draft.mission;
@@ -167,6 +189,7 @@ export class Rules implements DeskRules {
       this.opening.forward = false;
       return;
     }
+    if (this.aloft) return forward ? this.board() : undefined;
     // Pulling back must still stop a countdown while another action is in flight.
     if (this.busy && (forward || !snapshot || !session.online)) return this.busy;
     if (!snapshot) {
@@ -179,6 +202,16 @@ export class Rules implements DeskRules {
       this.asked = { ready: forward, until: snapshot.tick + 1.5 * SIM_HZ };
       session.setReady(forward);
     }
+  }
+
+  /** Back into the crew's aircraft, which is flying. */
+  private board(): Refusal | undefined {
+    const { session } = this, { snapshot, profile } = session;
+    const seat = snapshot!.seats.find(s => !s.occupant);
+    if (this.waiting || snapshot!.phase !== 'flying' || (!this.practice && !profile)) return this.waiting ?? 'WAIT';
+    if (!seat) return 'FULL';
+    this.asked = { ready: true, until: snapshot!.tick + 1.5 * SIM_HZ };
+    session.claim(seat.id);
   }
 
   private open(id: Activity, cleared = clearedMissions(this.session.profile)) {
@@ -207,9 +240,27 @@ export class Rules implements DeskRules {
       if (!crewedAircraft(plane)) this.gunner = false;
       this.follow(on);
     } else if (on === snapshot.plan.mission) {
-      if (plane !== this.plane) session.setAircraft(plane);
-    } else if (session.hosting) session.setPlan(plan);
-    else session.suggest(plan);
+      this.land();
+      if (plane !== this.picked) session.setAircraft(plane);
+    } else if (session.hosting) {
+      this.land();
+      session.setPlan(plan);
+    } else session.suggest(plan);
+  }
+
+  pick(plane: Archetype): Refusal | undefined {
+    this.verb();
+    const { session } = this, { snapshot } = session;
+    const refusal = this.test(plane, this.plan.mission);
+    if (refusal || plane === this.picked) return refusal;
+    if (!snapshot) {
+      this.draft = { mission: this.draft.mission, aircraft: [plane] };
+      if (!crewedAircraft(plane)) this.gunner = false;
+      return;
+    }
+    this.land();
+    session.setAircraft(plane);
+    this.wish = { plane, until: snapshot.tick + 1.5 * SIM_HZ };
   }
 
   move(on: Activity): Refusal | undefined {
@@ -243,23 +294,20 @@ export class Rules implements DeskRules {
     }
     const target = session.snapshot.seats.find(s => s.role === (seat === 'pilot' ? 'pilot' : 'observer'));
     if (!target || (!this.practice && !session.profile)) return 'WAIT';
-    if (target !== session.reservation) session.claim(target.id);
+    if (target === session.reservation) return;
+    this.land();
+    session.claim(target.id);
   }
 
-  pull() {
+  /** The harder Hollow Coast, once the player has something to fly on it. */
+  private veteran(cleared = clearedMissions(this.session.profile)) { return veteranIds.some(id => this.open(id, cleared)); }
+
+  spread(chart: Chart) {
     this.verb();
-    this.sheet = placeIds[(placeIds.indexOf(this.sheet) + 1) % placeIds.length];
-  }
-
-  private switchAvailable(cleared = clearedMissions(this.session.profile)) {
-    return this.sheet !== 'islands' && veteranIds.some(id => this.open(id, cleared));
-  }
-
-  veteran(on: boolean) {
-    this.verb();
-    this.advanced = on && this.switchAvailable();
-    // The plan goes with the switch where the other version is open, so its toy stays on the map.
-    const { mission: id } = this.plan, twin = this.advanced ? veterans.get(id) : mission(id).veteran;
+    this.advanced = chart === 'veteran' && this.veteran();
+    this.sheet = chart === 'veteran' ? 'hollow-coast' : chart;
+    // The plan goes with the map where its other version is open, so its toy stays there.
+    const { mission: id } = this.plan, twin = this.advanced ? veterans.get(id) : chart === 'hollow-coast' ? mission(id).veteran : undefined;
     if (twin && this.role !== 'guest' && this.open(twin)) this.move(twin);
   }
 
@@ -276,21 +324,25 @@ export class Rules implements DeskRules {
   private map(toys: Toy[]): DeskState['map'] {
     const { profile, snapshot, playerId } = this.session;
     const cleared = clearedMissions(profile), current = this.plan.mission;
-    const veteran = this.switchAvailable(cleared) ? this.advanced : undefined;
+    const harder = this.veteran(cleared), chart: Chart = harder && this.advanced && this.sheet === 'hollow-coast' ? 'veteran' : this.sheet;
     const next = this.chosen ? undefined :
       (cleared.includes(current) && nextMission(current, cleared, crewItemsSeen(this.session))) ||
       arcadeMissions.find(id => !cleared.includes(id) && this.open(id, cleared));
     const offer = snapshot?.suggestion;
     const by: 'me' | 'friend' = offer?.by === playerId ? 'me' : 'friend';
     const sites = maps.get(this.sheet)!.map(base => {
-      const id = veteran ? veterans.get(base) ?? base : base;
+      const id = chart === 'veteran' ? veterans.get(base) ?? base : base;
       return {
         id, open: this.open(id, cleared), done: cleared.includes(id), next: next === id,
         solid: current === id ? toys : undefined,
         ghost: offer?.plan.mission === id ? { toys: [toy(offer.plan.aircraft[0], by)], by } : undefined,
       };
     });
-    return { place: this.sheet, more: placeIds.length > 1, veteran, sites, title: mission(current).label };
+    const there: Chart | undefined = next && !sites.some(s => s.next) ? mission(next).veteran ? 'veteran' : missionPlace(next) : undefined;
+    return {
+      place: this.sheet, chart, sites, title: mission(current).label,
+      charts: [...placeIds, ...(harder ? ['veteran' as const] : [])].map(id => ({ id, next: id === there })),
+    };
   }
 
   private shelf(): Shelf[] {
@@ -298,7 +350,7 @@ export class Rules implements DeskRules {
     return planes.map(plane => {
       const item = arcadeAircraft[plane];
       return {
-        plane, price: item ? items[item].cost : 0,
+        plane, price: item ? items[item].cost : 0, chosen: plane === this.picked,
         from: this.practice || ownsAircraft(plane, mine) ? 'mine' : ownsAircraft(plane, crew) ? 'friend' : 'shop',
       };
     });
@@ -327,7 +379,7 @@ export class Rules implements DeskRules {
 
   private payment(): Refusal | undefined {
     const { profile } = this.session, item = this.tray;
-    const blocked = this.busy;
+    const blocked = this.waiting;
     if (blocked) return blocked;
     if (!item || !profile || this.practice || profile.owned.includes(item)) return 'WAIT';
     const definition = items[item];
@@ -384,6 +436,7 @@ export class Rules implements DeskRules {
     if (!snapshot) this.create(false);
     else if (snapshot.players > 1 && !confirmed) this.sure = true;
     else {
+      this.land();
       this.listing = this.role === 'alone';
       this.session.openGame(this.listing);
     }
@@ -391,7 +444,7 @@ export class Rules implements DeskRules {
 
   pressJoin(): Refusal | undefined {
     this.verb();
-    const blocked = this.busy;
+    const blocked = this.waiting;
     if (blocked) return blocked;
     if (this.role === 'guest') {
       this.leaving = true;
@@ -421,6 +474,9 @@ export class Rules implements DeskRules {
   }
 
   private other(radio: Radio, friendReady: boolean, starting: boolean): OtherDesk {
+    if ((radio.mode === 'full' || radio.mode === 'in') && this.aloft && this.session.snapshot!.seats.some(s => s.occupant)) {
+      return { light: 1, sign: { word: 'IN FLIGHT', tone: 'orange' }, friend: 'none', cable: 'on' };
+    }
     if (radio.mode === 'full' || radio.mode === 'in') {
       const word = sharedCrew(this.plan) ? this.session.reservation?.role === 'pilot' ? 'GUNNER' : 'PILOT' :
         this.session.hosting ? 'WINGMAN' : 'LEADER';
@@ -442,10 +498,10 @@ export class Rules implements DeskRules {
     const friendReady = Boolean(snapshot?.seats.some(s => s.occupant && s.occupant !== playerId && s.ready));
     const starting = Boolean(snapshot?.starting), notice = this.practice ? this.session.notice : statusText(this.session);
     return {
-      role: this.role, map: this.map(toys), shelf, drawers: this.drawers(shelf),
+      role: this.role, aloft: snapshot?.phase === 'flying', report: report(this.session), map: this.map(toys), shelf, drawers: this.drawers(shelf),
       till: { credits: this.practice ? undefined : profile?.balance ?? 0, tray: this.tray,
         price: this.tray && items[this.tray].cost, ready: !this.payment() },
-      outside: this.held ?? this.plane,
+      outside: this.held ?? this.picked,
       throttle: this.opening?.forward ?? this.asked?.ready ?? Boolean(reservation?.ready),
       friendReady, starting, radio, other: this.other(radio, friendReady, starting),
       notice: notice === closedMessage ? '' : notice,

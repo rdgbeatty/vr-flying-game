@@ -780,7 +780,7 @@ for (const assist of [false, true]) {
 }
 
 test('the nose stays as well for a hand that stops a little off center, and then turns slowly the way it leans', () => {
-  // The stick has no dead zone (ADR 99), so a hand that brings it back seldom leaves it at exactly 0.
+  // The stick has no dead zone (ADR 100), so a hand that brings it back seldom leaves it at exactly 0.
   for (const type of ['trainer', 'swift', 'bulwark', 'fortress', 'bomber'] as const) for (const stick of [0.25, -0.25]) {
     for (const rest of [-0.02, -0.01, -0.003, 0.003, 0.01, 0.02]) {
       const state = { ...cruise(type), assist: false };

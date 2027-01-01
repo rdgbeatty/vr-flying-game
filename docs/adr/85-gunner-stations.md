@@ -66,7 +66,7 @@ The Seeker began on 27 December as a lid with a lock bar, launched with A or X. 
 - **The lock reaches 650 m,** still inside the AA guns' 700 m. From there to 1,600 m the Seeker says TOO FAR.
 - **A pull that pressed a switch is spent** until the trigger is let go. It used to fire the guns as the hand moved away.
 - **The aim message carries the bomb's steering** beside the turret's aim and trigger, so one hand can fly the bomb while the other fires.
-- **Stick steering.** A hand steers by moving, by turning the wrist, or by both. 10 cm or about 29° is full deflection, with no dead zone ([ADR 99](99-watch-the-bomb-hit.md)). Pushed at the picture the bomb dives, and to the picture's right it turns right.
+- **Stick steering.** A hand steers by moving, by turning the wrist, or by both. 10 cm or about 29° is full deflection, with no dead zone ([ADR 100](100-watch-the-bomb-hit.md)). Pushed at the picture the bomb dives, and to the picture's right it turns right.
 
 ## The Seeker's eye
 
@@ -93,7 +93,7 @@ The Seeker began on 27 December as a lid with a lock bar, launched with A or X. 
 - **Leaning in** to the picture also goes into the bomb, and leaning back comes out. The headpiece stays on without a hand. A push of 7 cm takes it off, and so does a pull of 7 cm on SEAT.
 - **The same way round.** The bomb's nose is where the gunner faces, not where the seat does, so the stick is in the same place in both and can stay in the hand from one to the other. The stick's rest position is wherever the hand has it as the bomb leaves.
 - **The range bar** shows how far the bomb can still fly and where the target falls on it, or how many metres short it is. The room sends the distance left. Range and brackets are pale on the rack, green in flight and amber when the bomb will not get there.
-- **No climbing.** A launch with the nose up leaves level. The bomb goes off where it hits, which the gunner then [watches from outside](99-watch-the-bomb-hit.md), and is lost at the end of its range, 1,200 m or 1,800 m with the [upgrade](64-progression-and-economy.md).
+- **No climbing.** A launch with the nose up leaves level. The bomb goes off where it hits, which the gunner then [watches from outside](100-watch-the-bomb-hit.md), and is lost at the end of its range, 1,200 m or 1,800 m with the [upgrade](64-progression-and-economy.md).
 - **On desktop,** G selects the bomb and Space launches it, and the player sees the same nose while it flies.
 
 ## The Kestrel's dash

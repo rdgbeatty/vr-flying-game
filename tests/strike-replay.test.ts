@@ -7,7 +7,7 @@ import type { StrikeEvent, StrikeSnapshot } from '../src/shared/strike.ts';
 import type { GunTarget } from '../src/client/gun-aim.ts';
 import { replayLead, StrikeReplay, vantage, watchKill, watchMiss } from '../src/client/strike-replay.ts';
 
-// After a glide bomb hits, its gunner sees it come in again from beside the target ([ADR 99](../docs/adr/99-watch-the-bomb-hit.md)).
+// After a glide bomb hits, its gunner sees it come in again from beside the target ([ADR 100](../docs/adr/100-watch-the-bomb-hit.md)).
 
 const { terrain } = maps[mission('strike').map];
 const at = new Vector3(40, 0, -300);

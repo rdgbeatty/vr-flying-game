@@ -38,8 +38,9 @@ import {
   steel,
   texture,
 } from '../dispatch/parts.ts';
-import { at, cabinet, chest, deck, mapTray, ring, row, stall, till, top } from './bench.ts';
-import { amber, coarser, green, label, letters, panel, plane, plinth } from './fittings.ts';
+import { at, cabinet, chest, counter, mapTray, podium, ring, row, till, top } from './bench.ts';
+import { bin, rolled, slot } from './charts.ts';
+import { amber, coarser, green, label, letters, panel, plane } from './fittings.ts';
 import type { DeskState, OtherDesk } from './state.ts';
 import { half, land, standing } from './table.ts';
 import { livery, orange, yellow } from './toys.ts';
@@ -135,32 +136,25 @@ export class SecondDesk {
     const { desk } = this;
     ring(desk);
     at.chests.forEach((angle, i) => {
-      const body = cabinet(desk, angle, i > 0);
+      const body = cabinet(desk, angle);
       [livery.trainer, livery.swift, livery.bulwark, livery.helicopter, 0x24434d, 0x5b4a36, livery.fortress, livery.bomber].slice(i * 4, i * 4 + 4).forEach((color, n) => {
         const face = group(row(body, n), 0, 0, 0.007);
         slab(face, chest.wide - 0.008, 0.012, chest.high - 0.003, 0.005, color).rotation.x = pi / 2 - 0.36;
         box(face, 0.088, 0.011, 0.013, orange, 0, -0.006, 0.014);
       });
     });
-    stall(desk);
+    counter(desk);
+    rolled(slot(bin(desk), 1), 'hollow-coast');
     till(station(desk, at.till[0], at.till[1], top));
     this.tray = moving(mapTray(desk, half));
     this.radio(station(desk, at.radio[0], at.radio[1], top));
     this.throttle(desk);
-    for (const [kind, i, off, step] of [
-      ['trainer', 0, -14, 'front'],
-      ['swift', 0, 0, 'front'],
-      ['bulwark', 0, 14, 'front'],
-      ['helicopter', 1, -8, 'rear'],
-      ['fortress', 1, 8, 'rear'],
-    ] as const) {
-      const g = station(desk, at.chests[i] + off, deck[step], deck.high + (step === 'rear' ? deck.step : 0));
-      plinth(g, 0.058);
+    (['trainer', 'swift', 'bulwark', 'helicopter', 'fortress', 'bomber'] as const).forEach((kind, i) => {
       const toy = plane(kind, 0.15, true);
       toy.position.y = 0.012;
-      toy.rotation.y = pi - 0.5;
-      g.add(toy);
-    }
+      toy.rotation.y = pi - 0.8;
+      podium(desk, i).slot.add(toy);
+    });
     this.token = moving(group(this.tray));
     this.token.rotation.set(-0.12, pi + 0.3, 0, 'YXZ');
     fuse(this.tray);

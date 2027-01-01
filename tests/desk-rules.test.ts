@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { Rules } from '../src/client/lobby/desk/rules.ts';
 import { ClientSession, type OutgoingMessage } from '../src/client/session.ts';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
+import { openLocalRunArchive } from '../src/server/local-run-archive.ts';
 import { profileId } from '../src/server/profiles.ts';
 import { RoomServer } from '../src/server/room-server.ts';
 import { SIM_HZ } from '../src/shared/flight.ts';
@@ -45,9 +46,9 @@ function desk(practice: boolean, server?: RoomServer, mine?: Profile) {
 }
 
 function pair(t: TestContext, practice = true) {
-  const store = openLocalProfiles(':memory:');
-  const server = new RoomServer(undefined, 8, store.profiles);
-  t.after(() => { server.close(); store.close(); });
+  const store = openLocalProfiles(':memory:'), runs = openLocalRunArchive(':memory:', idle);
+  const server = new RoomServer(undefined, 8, store.profiles, runs.archive);
+  t.after(() => { server.close(); store.close(); runs.close(); });
   const host = desk(practice, server), guest = desk(practice, server);
   async function sync() {
     await host.send();
@@ -176,7 +177,7 @@ test('confirm close, reuse the room, then leave voluntarily', async t => {
   assert.equal(guest.state().other.sign.word, 'CLOSED');
   assert.equal(guest.state().notice, '');
   assert.equal(guest.state().outside, 'bulwark');
-  g.pull();
+  g.spread('hollow-coast');
   assert.equal(guest.state().other.sign.word, 'MULTIPLAYER');
   h.pressHost();
   await sync();
@@ -306,7 +307,7 @@ test('a loan vanishes on departure, and a guest cannot take a borrowed plan home
   host.rules.pressHost();
   await sync();
   await join();
-  assert.deepEqual(host.state().shelf[2], { plane: 'bulwark', price: 250, from: 'friend' });
+  assert.deepEqual(host.state().shelf[2], { plane: 'bulwark', price: 250, from: 'friend', chosen: false });
   assert.equal(host.state().drawers.some(d => d.holds === 'bulwark'), false);
   assert.equal(host.rules.place('bulwark', 'line-up'), undefined);
   await sync();
@@ -337,20 +338,25 @@ test('the map follows a changed mission, respects progression and stays put on r
   assert.equal(d.site('line-up').next, true);
   assert.equal(d.site('first-strike').done, true);
   assert.equal(d.site('first-bombs').open, false);
-  h.pull();
-  assert.equal(d.state().map.veteran, undefined);
+  h.spread('hollow-coast');
+  const charts = () => d.state().map.charts.map(c => c.id);
+  assert.deepEqual(charts(), ['islands', 'hollow-coast'], 'no Veteran map before there is something to fly on it');
+  assert.deepEqual(d.state().map.charts.filter(c => c.next).map(c => c.id), ['islands'], 'the map with the next mission glows');
+  h.spread('veteran');
+  assert.equal(d.state().map.chart, 'hollow-coast');
   d.receive({ type: 'profile', profile: profile({ cleared: { 'theater-strike': 30, 'veteran-theater-strike': 45 } }) });
-  assert.equal(d.state().map.veteran, false);
-  h.veteran(true);
+  assert.deepEqual(charts(), ['islands', 'hollow-coast', 'veteran']);
+  assert.equal(d.state().map.chart, 'hollow-coast');
+  h.spread('veteran');
   assert.equal(d.site('veteran-theater-strike').done, true);
   assert.equal(d.site('veteran-north-field-raid').open, false);
-  h.pull();
-  assert.equal(d.state().map.veteran, undefined);
+  h.spread('islands');
+  assert.equal(d.state().map.chart, 'islands');
   assert.equal(h.place('trainer', 'veteran-theater-strike'), undefined);
   assert.equal(d.state().map.place, 'hollow-coast');
-  assert.equal(d.state().map.veteran, true);
+  assert.equal(d.state().map.chart, 'veteran');
   assert.ok(d.site('veteran-theater-strike').solid);
-  h.pull();
+  h.spread('islands');
   h.sync();
   assert.equal(d.state().map.place, 'islands');
   assert.ok(!d.state().map.sites.some(s => s.next));
@@ -363,13 +369,13 @@ test('practice has all standard sites in order, all toys, and a title even off t
   assert.equal(d.state().till.credits, undefined);
   assert.deepEqual(d.state().drawers, []);
   assert.ok(d.state().shelf.every(s => s.from === 'mine'));
-  for (const place of ['islands', 'hollow-coast']) {
+  for (const place of ['islands', 'hollow-coast'] as const) {
+    d.rules.spread(place);
     const { map } = d.state();
     assert.equal(map.place, place);
-    assert.equal(map.more, true);
+    assert.equal(map.charts.length, 3);
     assert.deepEqual(map.sites.map(s => s.id), arcadeMissions.filter(id => missionPlace(id) === place && !mission(id).veteran));
     assert.ok(map.sites.every(s => s.open));
-    d.rules.pull();
   }
   const before = JSON.stringify(d.state());
   assert.equal(JSON.stringify(d.state()), before);
@@ -532,16 +538,123 @@ test('a pushed throttle stays where it is until the server has had time to answe
   assert.equal(host.state().throttle, false);
 });
 
-test('the Veteran switch takes the plan with it where the harder version is open', () => {
+test('the Veteran map takes the plan with it where the harder version is open', () => {
   const cleared = Object.fromEntries(arcadeMissions.filter(id => !mission(id).veteran && id !== 'search').map(id => [id, 1]));
   const { rules, state } = desk(false, undefined, profile({ cleared: { ...cleared }, owned: ['bulwark'] }));
   assert.equal(rules.place('bulwark', 'close-support'), undefined);
-  rules.veteran(true);
+  rules.spread('veteran');
   assert.equal(state().map.sites.find(site => site.solid)?.id, 'veteran-close-support');
-  rules.veteran(false);
+  rules.spread('hollow-coast');
   assert.equal(state().map.sites.find(site => site.solid)?.id, 'close-support');
   // Search has not been flown, so its Veteran version is locked, and the plan stays as it was.
   assert.equal(rules.place('bulwark', 'search'), undefined);
-  rules.veteran(true);
+  rules.spread('veteran');
   assert.equal(state().map.title, mission('search').label);
+});
+
+const chosen = (d: ReturnType<typeof desk>) => d.state().shelf.filter(s => s.chosen).map(s => s.plane);
+
+test('an aircraft that is picked up is the one to fly, and its stand says so at once', async t => {
+  const alone = desk(false, undefined, profile({ owned: ['bulwark'], cleared: { 'first-strike': 20, 'line-up': 20, 'time-on-target': 20 } }));
+  assert.deepEqual(chosen(alone), ['trainer']);
+  assert.equal(alone.rules.pick('bulwark'), undefined);
+  assert.deepEqual(chosen(alone), ['bulwark']);
+  assert.equal(alone.state().outside, 'bulwark');
+  assert.equal(alone.site('first-strike').solid?.[0].plane, 'bulwark', 'on the mission that was already planned');
+  assert.equal(alone.rules.pick('swift'), 'NOT YOURS');
+  assert.deepEqual(chosen(alone), ['bulwark']);
+
+  const { host, guest, sync } = pair(t);
+  const h = host.rules;
+  h.place('bulwark', 'first-strike');
+  h.pressHost();
+  await sync();
+  await sync();
+  assert.equal(h.pick('fortress'), undefined);
+  assert.deepEqual(chosen(host), ['fortress'], 'before the server has answered');
+  host.see();
+  assert.deepEqual(chosen(host), ['fortress'], 'and while an older snapshot still shows the last one');
+  // Straight back to the one before, while the first change is still on its way.
+  assert.equal(h.pick('bulwark'), undefined);
+  await sync();
+  assert.deepEqual(host.sent.filter(m => m.type === 'aircraft').map(m => m.archetype), ['fortress', 'bulwark']);
+  assert.deepEqual(chosen(host), ['bulwark']);
+  assert.equal(h.pick('bulwark'), undefined);
+  assert.equal(host.sent.filter(m => m.type === 'aircraft').length, 2, 'the chosen one again asks for nothing');
+  guest.session.watchGames(guest.rules.browsing);
+  await sync();
+  guest.rules.tune(host.state().radio.at);
+  guest.rules.pressJoin();
+  await sync();
+  assert.equal(guest.rules.pick('trainer'), 'HOST ONLY', 'the crew of a two-seater fly what the host chose');
+  assert.deepEqual(chosen(guest), ['bulwark']);
+});
+
+test('a player who steps out of a flight finds the desk, and the throttle takes them back', async t => {
+  const { host, guest, sync, join, launch, server } = pair(t);
+  const h = host.rules, g = guest.rules, [pilot] = ['blue/pilot'];
+  h.place('bulwark', 'first-strike');
+  h.pressHost();
+  await sync();
+  await sync();
+  await join();
+  h.throttle(true);
+  g.throttle(true);
+  await sync();
+  launch();
+  host.session.release();
+  await sync();
+  assert.equal(host.state().aloft, true);
+  assert.equal(host.state().throttle, false);
+  assert.deepEqual(host.state().other.sign, { word: 'IN FLIGHT', tone: 'orange' });
+  assert.equal(h.place('bulwark', 'line-up'), 'IN FLIGHT', 'a friend is still flying it');
+  assert.equal(h.pick('trainer'), 'IN FLIGHT');
+  assert.equal(h.pressHost(), 'IN FLIGHT');
+  assert.equal(g.browsing, false);
+  assert.equal(h.throttle(true), undefined);
+  assert.equal(host.state().throttle, true);
+  await sync();
+  assert.equal(host.session.seat.seat?.id, pilot);
+
+  // With nobody left aboard, the host's next plan calls the flight off first.
+  host.session.release();
+  guest.session.release();
+  await sync();
+  const before = host.sent.length;
+  assert.equal(h.place('bulwark', 'line-up'), undefined);
+  assert.deepEqual(host.sent.slice(before).map(m => m.type), ['briefing', 'plan']);
+  await sync();
+  assert.equal(server.playing()[0].phase, 'briefing');
+  assert.equal(host.state().aloft, false);
+  assert.equal(host.state().map.title, mission('line-up').label);
+  assert.ok(guest.session.reservation, 'both have their seats for the next one');
+});
+
+test('the card on the desk tells how the last flight went, until the next one', async t => {
+  const { host, sync, launch, server } = pair(t);
+  const h = host.rules;
+  h.place('bulwark', 'first-strike');
+  assert.equal(host.state().report, undefined);
+  h.throttle(true);
+  await sync();
+  await sync();
+  await sync();
+  launch();
+  host.see();
+  assert.equal(host.state().report, undefined, 'not in the air');
+  host.session.openBriefing();
+  await sync();
+  const [room] = server.playing();
+  host.receive({ type: 'run-summary', room: room.code, summary: room.lastRun! });
+  const { report } = host.state();
+  assert.ok(report, 'there is a card after the flight');
+  assert.equal(report.mission, mission('first-strike').label);
+  assert.equal(report.result, 'ENDED');
+  assert.equal(report.credits, undefined, 'practice pays nothing');
+  assert.deepEqual(report.facts.slice(0, 4).map(([name]) => name), ['Time', 'Targets', 'Losses', 'Rearms']);
+  h.throttle(true);
+  await sync();
+  launch();
+  host.see();
+  assert.equal(host.state().report, undefined, 'and it goes with the next one');
 });

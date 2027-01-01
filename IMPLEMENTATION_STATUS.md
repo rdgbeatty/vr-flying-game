@@ -26,11 +26,16 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
 - **Two dispatch desks ([guide](docs/dispatch-handoff.md), [ADR 98](docs/adr/98-two-desks.md)).** Open `https://flight.ryanbeatty.net/` in the headset and enter VR. Add `?practice` for every aircraft and mission, without the drawers and the till.
-  - **Passed on 31 December:** turning by the rail, hosting and closing by the radio, and frame rate. The desk was then made larger, open behind and more vertical, so the rest needs another look.
-  - **Size.** Is there room now? Move your chair back: is anything in the way? Can you reach the back row of aircraft and the crank without leaning?
+  - **Passed:** turning by the rail, the radio and the frame rate on 31 December, and a whole game on 1 January. What follows changed after that game ([ADR 99](docs/adr/99-back-to-the-desk.md)).
+  - **Coming back.** Is five seconds right after a win? Is it welcome to be at the desk, or do you miss flying on? Does the glowing toy make you want one more mission?
+  - **The flight card.** Do you notice it? Can you read its front where it stands, and its back in the hand?
+  - **Picking an aircraft.** Does the green stand make it plain which one you will fly? Do you ever change aircraft without meaning to?
+  - **The charts.** Is it plain that they are maps, and that they go on the table? Would a new player try it?
+  - **BOARD.** Return to the hangar while your friend flies. Is it clear how to get back in?
+  - **Size.** Move your chair back: is anything in the way? Can you reach all six aircraft and the crank without leaning?
   - **Cards.** Does a card turn over when you want it to, and only then? Is its back easy to read?
   - **Drawers and till.** Is anything still hidden, or poking through something else?
-  - **Pauses.** Is there still one when you first pick up an aircraft, open a drawer or change the region?
+  - **Pauses.** Is there still one when you first pick up an aircraft, open a drawer or lay down a chart?
   - **Taking things.** Does a hand take what you meant, above all the pilot and not the aircraft? Are the code wheels too small?
   - **Two players.** Can you agree on a flight by moving toys? Do you notice your friend's lamp, sign, hands and the bulbs between the desks?
   - **Buying.** Is it clear what is for sale, what you own, and how to pay?
@@ -90,14 +95,14 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **On the screen.** Is the picture comfortable for a whole flight without leaning in? Can you read the range under the crosshairs and the bar?
   - **Pulling it to your face.** Is it clear that you can? Does your own headset get in the way? Do you ever go in or come out by accident, by leaning?
   - **In the bomb.** Is the frame steady enough for comfort? Is the SEAT handle an obvious way back, and in reach?
-  - **The hit ([ADR 99](docs/adr/99-watch-the-bomb-hit.md)).** Destroy a target and miss one on purpose. Do you know at once which it was? Is it big enough to cheer? Is it the right length, and is the jump outside comfortable? Watch one on the screen too. Does it matter that the pilot sees the explosion about a second before you?
+  - **The hit ([ADR 100](docs/adr/100-watch-the-bomb-hit.md)).** Destroy a target and miss one on purpose. Do you know at once which it was? Is it big enough to cheer? Is it the right length, and is the jump outside comfortable? Watch one on the screen too. Does it matter that the pilot sees the explosion about a second before you?
   - **Straight ahead.** Is it easy to line up a launch with the pilot?
   - **Both hands.** Fly the bomb with one hand and fire the turret with the other. Is it fun, or too much at once?
   - **Frame rate.** Watch for dropped frames with the station down and its picture in view, and in the bomb, on each headset.
 
 - **Nose hold and stick expo ([ADR 95](docs/adr/95-hold-the-nose-and-stick-expo.md)).** Fly the Bulwark first, then the Swift.
   - **Release.** Pull to about 20° nose-up at full power and center the stick, gently and then briskly. Does the nose stay exactly where you left it? Repeat in a 30° bank and in a shallow dive.
-  - **Near center ([ADR 99](docs/adr/99-watch-the-bomb-hit.md)).** The dead zone is gone. Can you now make the tiny corrections that line up a target, as pilot and with the glide bomb? Does the aircraft wander while your hand rests on the stick? Then try **Stick expo** at 30%, 50% and 70% on the crew screen's Comfort page. Which one should be the default, if any?
+  - **Near center ([ADR 100](docs/adr/100-watch-the-bomb-hit.md)).** The dead zone is gone. Can you now make the tiny corrections that line up a target, as pilot and with the glide bomb? Does the aircraft wander while your hand rests on the stick? Then try **Stick expo** at 30%, 50% and 70% on the crew screen's Comfort page. Which one should be the default, if any?
   - **Level.** Without the old level capture, is it easy to settle into level flight?
 
 - **Pitch and stall recovery ([ADR 77](docs/adr/77-progressive-pitch-support.md)).** In [practice](https://flight.ryanbeatty.net/?practice), fly the Swift in Direct, then compare Assist. [Measured tradeoffs](docs/flight-handling-investigation.md#implementation-results)

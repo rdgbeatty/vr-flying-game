@@ -8,7 +8,7 @@ import type { Terrain } from '../shared/terrain/index.ts';
 import type { GunTarget } from './gun-aim.ts';
 import { StrikeBlast } from './strike-blast.ts';
 
-// What a glide bomb's gunner sees when the bomb hits ([ADR 99](../../docs/adr/99-watch-the-bomb-hit.md)): its last second again,
+// What a glide bomb's gunner sees when the bomb hits ([ADR 100](../../docs/adr/100-watch-the-bomb-hit.md)): its last second again,
 // from a place beside the target, and then the target blowing up or still standing. The room has already settled the hit, so
 // until the replay gets there this keeps it out of what the gunner's own view of the world receives.
 

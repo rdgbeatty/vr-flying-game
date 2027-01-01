@@ -5,7 +5,6 @@ import { BackSide, Mesh, MeshBasicMaterial, SphereGeometry, type World } from '@
 import { element } from './dom.ts';
 import type { FlightOutcomeNotice } from './flight-outcome-text.ts';
 import { ImmersiveMenu } from './immersive-menu.ts';
-import type { MenuTile } from './lobby/lobby-menu.ts';
 
 interface OutcomeActions {
   resume(): void;
@@ -15,7 +14,10 @@ interface OutcomeActions {
   next(): void;
 }
 
-/** Presents the same result and actions in a desktop dialog and in the cockpit. */
+/**
+ * A mission's result: a dialog with the choices for a browser player, and in the cockpit a panel that only says what
+ * happened, because in VR the choices are on the dispatch desk ([ADR 99](../../docs/adr/99-back-to-the-desk.md)).
+ */
 export class FlightOutcome {
   private readonly dialog = element<HTMLDialogElement>('flight-outcome');
   private readonly title = element('outcome-title');
@@ -27,12 +29,10 @@ export class FlightOutcome {
   private readonly retry = element<HTMLButtonElement>('outcome-retry');
   private readonly next = element<HTMLButtonElement>('outcome-next');
   private nextLabel?: string;
-  private earned?: string;
   private challenges = '';
   private readonly menu = element<HTMLButtonElement>('outcome-menu');
   readonly panel = new ImmersiveMenu('Flight outcome', {
     width: 0.72, pixels: [1024, 600], overlay: true, renderOrder: 910, detailSize: 33,
-    hint: 'Touch a button  ·  Stick to move, A or X to select',
   });
   private readonly shade = new Mesh(new SphereGeometry(0.24, 12, 8), new MeshBasicMaterial({
     color: 0x000000, side: BackSide, transparent: true, opacity: 0.58, depthTest: false, depthWrite: false, toneMapped: false,
@@ -59,18 +59,17 @@ export class FlightOutcome {
   get active() { return this.notice !== undefined; }
 
   /**
-   * `next` names the mission **Fly next** launches, for the host after a completed mission, and `earned` is the run's
-   * credits line ([ADR 65](../../docs/adr/65-mission-pacing.md)). `challenges` lists the mission's challenges, one line each.
+   * `next` names the mission **Fly next** launches, for the host after a completed mission
+   * ([ADR 65](../../docs/adr/65-mission-pacing.md)). `challenges` lists the mission's challenges, one line each.
    */
   show(notice: FlightOutcomeNotice | undefined, immersive: boolean, canRetry = false, summary?: RunSummary, next?: string,
-    earned?: string, challenges: readonly string[] = []) {
+    challenges: readonly string[] = []) {
     const before = this.notice;
     if (!before && !notice) return;
     const newNotice = before?.kind !== notice?.kind || before?.title !== notice?.title;
     const changed = newNotice || before?.detail !== notice?.detail || canRetry !== this.canRetry || summary !== this.summary ||
-      next !== this.nextLabel || earned !== this.earned || challenges.join() !== this.challenges;
+      next !== this.nextLabel || challenges.join() !== this.challenges;
     this.nextLabel = next;
-    this.earned = earned;
     this.challenges = challenges.join();
     this.summary = summary;
     this.notice = notice;
@@ -86,7 +85,6 @@ export class FlightOutcome {
     if (changed) {
       this.title.textContent = notice.title;
       this.detail.textContent = notice.detail;
-      // The desktop flight panel already shows the credits, so only the headset's panel adds them.
       const lines = [...challenges, ...(summary ? runSummaryLines(summary) : [])];
       this.stats.replaceChildren(...lines.map(text => {
         const item = document.createElement('li');
@@ -102,17 +100,7 @@ export class FlightOutcome {
       this.resume.classList.toggle('primary', this.next.hidden);
       this.retry.hidden = notice.kind !== 'failed' && notice.kind !== 'ended' || !canRetry;
       this.menu.hidden = notice.kind === 'respawn';
-      const tiles: MenuTile[] = [];
-      if (!this.next.hidden) {
-        tiles.push({ id: 'next', label: 'Fly next', detail: next, size: 'hero', primary: true, run: this.actions.next });
-      }
-      if (!this.resume.hidden) {
-        tiles.push({ id: 'continue', label: 'Continue Flying', size: 'hero', primary: this.next.hidden, run: this.actions.resume });
-      }
-      if (!this.retry.hidden) tiles.push({ id: 'retry', label: 'Retry Mission', size: 'hero', primary: true, run: this.actions.retry });
-      if (!this.menu.hidden) tiles.push({ id: 'menu', label: 'Return to Menu', size: 'hero', run: this.actions.menu });
-      this.panel.show({ title: notice.title, detail: notice.detail, notes: earned ? [earned, ...lines] : lines,
-        sections: [{ tiles }] });
+      this.panel.show({ title: notice.title, detail: notice.detail, notes: [], sections: [] });
     }
     if (immersive) this.dialog.close();
     else if (!this.dialog.open || newNotice) {
@@ -138,6 +126,6 @@ export class FlightOutcome {
       panel.position.z += position.z;
       panel.visible = this.shade.visible = true;
     }
-    this.panel.update(this.world, active && this.notice.kind !== 'respawn');
+    this.panel.update(this.world, active);
   }
 }

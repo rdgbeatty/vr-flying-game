@@ -416,7 +416,7 @@ const again: Exercise = (page, url, room) => board(page, url, room, async (seat)
   const from = await xr.target('grip/bomb-stick');
   await xr.grip('right', offset(from, ...round(0, .09)));
   await wait('The bomb did not come down', () => !flying(seat));
-  // First they watch what it did, from outside, where there is nothing to hold or press (ADR 99).
+  // First they watch what it did, from outside, where there is nothing to hold or press (ADR 100).
   const landed = performance.now(), inSeat = async () => (await names()).includes('grip/yoke-left');
   await arrive('the bomb is gone', false);
   assert.equal(await inSeat(), false, 'they are not back yet');

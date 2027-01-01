@@ -285,6 +285,9 @@ export class ClientSession {
   /** The local player is the room host. */
   get hosting() { return Boolean(this.snapshot && this.snapshot.host === this.playerId); }
 
+  /** Nobody else is in the flight. */
+  get aloneAboard() { return Boolean(this.snapshot?.seats.every(({ occupant }) => !occupant || occupant === this.playerId)); }
+
   /** The local player's seat in the briefing, if chosen. */
   get reservation() { return this.snapshot?.seats.find((seat) => seat.occupant === this.playerId); }
 

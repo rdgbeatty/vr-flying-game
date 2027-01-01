@@ -1,4 +1,4 @@
-# ADR 99 — Watch the bomb hit, and no dead zone on a held stick
+# ADR 100 — Watch the bomb hit, and no dead zone on a held stick
 
 **Owner decision, 1 January 2027.** After a glide bomb hits, its gunner sees the explosion destroy the target, or sees it miss, instead of going straight back to the cockpit and wondering. The camera may watch from outside or replay the last second or so. The stick's dead zone must be zero or nearly zero, because it makes tiny corrections onto a target impossible.
 

@@ -41,7 +41,7 @@ Anti-aircraft fire can bring an aircraft down. On Hollow Coast that returns you 
 
 **Bomb, gun or rearm** opens **Theater strike**, which opens North Field raid, Valley run, Close air support, Search, Hollow Coast convoy escort, Convoy interdiction and Intercept. Completing Low-level strike as well opens Supply run. Each mission takes a two-player crew 10–15 minutes on Standard. Land and slow down at a friendly airfield or pad to rearm. [ADR 39](../adr/39-theater-missions-a.md) · [ADR 40](../adr/40-theater-missions-convoys.md) · [ADR 65](../adr/65-mission-pacing.md)
 
-The glare shield strip, the gunner's display and the turret sight count the targets left to complete the mission. Each objective kill chimes and shows a banner, and a site that falls gets a fanfare and a fireball. When the last target falls, **MISSION COMPLETE** counts down for six seconds before the debrief. On the debrief, the host's **Fly next** launches the mission that the completion opened, or the next one at the same place, with the same aircraft and seats. If the crew cannot fly it yet, the room waits in the briefing with it chosen.
+The glare shield strip, the gunner's display and the turret sight count the targets left to complete the mission. Each objective kill chimes and shows a banner, and a site that falls gets a fanfare and a fireball. When the last target falls, **MISSION COMPLETE** counts down for five seconds. In VR the crew is then back at the [dispatch desk](../dispatch-handoff.md), with a card that says how the flight went and the next mission glowing on the map. In a browser the debrief opens, and the host's **Fly next** launches the mission that the completion opened, or the next one at the same place, with the same aircraft and seats. If the crew cannot fly it yet, the room waits in the briefing with it chosen.
 
 **Checkpoints.** There is no limit on losses. The start, each full rearm and the moments below save a checkpoint, and a banner says so.
 
@@ -113,7 +113,7 @@ Gun rounds travel from the moving barrels. Aim at the robot below the floating d
 
 A Seeker flies to its locked target. After a Glide launch, steer the bomb down toward the robot by leaning the station's stick in VR, with the desktop mouse or arrow keys, or with the gamepad's left stick. Letting go of the stick flies the bomb straight. The bomb bursts on contact and can hit nearby robots. It is lost after 1,200 m, or 1,800 m with the **Long-range glide bomb** upgrade. [Glide controls and the view from the bomb](controls.md#controls)
 
-For a fresh approach, the pilot can press **Reset** to return the Bulwark to its start and reload both stations. The host can use **Retry mission** on the crew screen or the desktop panel to reset the entire mission. To swap, both players use **Return to lobby** before taking the other seat. An empty pilot seat engages Assisted Crew while the gunner is aboard. Changing seats, disconnecting or restarting cancels the active Glide.
+For a fresh approach, the pilot can press **Reset** to return the Bulwark to its start and reload both stations. The host can use **Retry mission** on the crew screen or the desktop panel to reset the entire mission. To swap, both players use **Return to lobby**, which is **Return to hangar** in VR, before taking the other seat. An empty pilot seat engages Assisted Crew while the gunner is aboard. Changing seats, disconnecting or restarting cancels the active Glide.
 
 For headset verification, use the [Bulwark and Lantern turret checks](../../IMPLEMENTATION_STATUS.md#cockpit-and-crew).
 

@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3, type Group, type Object3D, type Texture } from '@iwsdk/core';
+import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3, type Group, type Object3D, type Texture } from '@iwsdk/core';
 import { group, moving } from '../dispatch/parts.ts';
 import type { Print } from '../dispatch/print.ts';
 import { Carry, type Hands, type Hold } from './hands.ts';
@@ -27,8 +27,8 @@ export interface Uses {
   taken?(): void;
   /** In the room, every frame it is carried. */
   moved?(at: Vector3): void;
-  /** Says where it goes next, or nothing to go back where it came from. */
-  dropped(at: Vector3): Object3D | undefined;
+  /** Says where it goes next, or nothing to fly back where it came from, or `null` to be back there at once. */
+  dropped(at: Vector3): Object3D | null | undefined;
 }
 
 const inverse = new Matrix4(),
@@ -73,8 +73,10 @@ export class Thing<C extends Carry = Carry> {
         },
         moved: (at) => uses.moved?.(at),
         dropped: (at, lost) => {
-          this.home = (lost ? undefined : uses.dropped(at)) ?? this.home;
-          this.fly();
+          const next = lost ? undefined : uses.dropped(at);
+          this.home = next ?? this.home;
+          if (next === null) this.arrive();
+          else this.fly();
         },
       }),
     );
@@ -134,6 +136,14 @@ export class Thing<C extends Carry = Carry> {
     this.lift(this.from);
   }
 
+  /** Flies home from where a part of the desk is. */
+  emerge(from: Object3D) {
+    from.updateWorldMatrix(true, false);
+    this.bench.room.updateWorldMatrix(true, false);
+    local.copy(inverse.copy(this.bench.room.matrixWorld).invert()).multiply(from.matrixWorld).decompose(this.from.at, this.from.turn, size);
+    this.lift(this.from);
+  }
+
   update(dt: number) {
     const { node, carry, bench } = this;
     this.perk += ((this.near ? 1 : 0) - this.perk) * (1 - Math.exp(-18 * dt));
@@ -157,6 +167,26 @@ export class Thing<C extends Carry = Carry> {
     carry.at.setFromMatrixPosition(node.matrixWorld);
     bench.ring.worldToLocal(carry.at);
   }
+}
+
+/** A card with a picture on each side, side by side in one texture. One mesh with a face on each side, a millimetre apart. */
+export function cardShape(w: number, h: number) {
+  const position: number[] = [],
+    uv: number[] = [];
+  for (const back of [0, 1]) {
+    const y = back ? -0.0006 : 0.0006,
+      flip = back ? -1 : 1;
+    // Turned over about its long side, the words on the back are the right way up.
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      position.push((u - 0.5) * w * flip, y, (0.5 - v) * h);
+      uv.push((u + back) / 2, v);
+    }
+  }
+  const shape = new BufferGeometry();
+  shape.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+  shape.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  shape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  return shape;
 }
 
 /** A toy aircraft flies ahead of the hand, and something from a drawer is held up to be looked at. */

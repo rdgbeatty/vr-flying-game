@@ -1,5 +1,7 @@
 # ADR 65 — Mission length and pacing
 
+**Replaced in part.** In VR the debrief and **Fly next** are on the dispatch desk, and the announcement is five seconds everywhere ([ADR 99](99-back-to-the-desk.md)).
+
 **Owner decision.** From the [10.10 interview](../phase-10-plan.md#1010-theater-mission-length-and-pacing) on 9 December 2026, after reviewing the 6 December headset logs:
 - **A Hollow Coast mission takes a real two-player crew 10–15 minutes on Standard,** from takeoff to the debrief. This narrows Phase 9 owner decision 10 (10–20 minutes, measured by the simulation).
 - **The crewmate is a young child.** "Without a change of scenery, a switch of role, a switch of airplane, a switch of weapon, a menu / purchasing opportunity, or other, he will run into the edge of his attention span. … The fact that he played for around 30–45 minutes was an impressive feat — it shows something is right in the game. But I think a 'mission complete' reward would help, with the 'one more mission' as a carrot to encourage participation." What lost him in Theater strike was no sense of progress.

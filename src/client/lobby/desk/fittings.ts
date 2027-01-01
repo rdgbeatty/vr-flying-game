@@ -199,7 +199,7 @@ export function plane(kind: Archetype, span: number, far = false) {
   const key = `${kind}/${far}`;
   if (!fleet.has(key)) {
     const model = aircraft(kind as Parameters<typeof aircraft>[0], 1);
-    coarser(model, far ? 24 : 46);
+    coarser(model, far ? 17 : 46);
     fleet.set(key, model);
   }
   const copy = fleet.get(key)!.clone();

@@ -1,13 +1,15 @@
-import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Object3D } from '@iwsdk/core';
+import { CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Object3D } from '@iwsdk/core';
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { box, brass, deg, enamel, fuse, group, ivory, moving, slab, station, steel } from '../dispatch/parts.ts';
 import { Print } from '../dispatch/print.ts';
 import { at, rim, ring, top } from './bench.ts';
-import { glows, green, letters, spot, word } from './fittings.ts';
+import { Charts } from './charts.ts';
+import { amber, glows, green, letters, spot, word } from './fittings.ts';
 import { Goods } from './goods.ts';
 import { Hands, Key, Rail, Slide, wrap, type HandInput, type Side } from './hands.ts';
 import type { Shot } from '../../audio/mixer.ts';
 import { RadioSet } from './radio.ts';
+import { FlightCard } from './report.ts';
 import { SecondDesk } from './second.ts';
 import type { DeskRules, DeskState, Refusal } from './state.ts';
 import { Table } from './table.ts';
@@ -50,6 +52,8 @@ class Slip {
   }
 }
 
+const dull = new Color(0xb9b29a),
+  lit = new Color(amber);
 /** How long a word about a refusal stays, in seconds. */
 const lasting = 1.6;
 
@@ -68,12 +72,15 @@ export class Desk {
   private readonly bench: Bench;
   private readonly rules: DeskRules;
   private readonly table: Table;
+  private readonly charts: Charts;
+  private readonly card: FlightCard;
   private readonly goods: Goods;
   private readonly radio: RadioSet;
   readonly second: SecondDesk;
   private readonly lever: Group;
   private readonly throttle: Slide;
   private readonly plate: MeshBasicMaterial;
+  private readonly says: Record<'ready' | 'board', Mesh>;
   private readonly words = new Map<Refusal, Mesh>();
   private readonly note: Group;
   private noted = 0;
@@ -109,6 +116,8 @@ export class Desk {
     const { bench } = this;
     ring(this.ring);
     this.table = new Table(bench);
+    this.charts = new Charts(bench, this.table);
+    this.card = new FlightCard(bench);
     this.goods = new Goods(bench, this.table);
     this.radio = new RadioSet(bench, station(this.ring, at.radio[0], at.radio[1], top));
     this.rail = hands.add(new Rail(rim, top + 0.012, stops));
@@ -145,7 +154,8 @@ export class Desk {
     slab(ready, 0.112, 0.02, 0.054, 0.01, 0x2a2320);
     this.plate = new MeshBasicMaterial();
     moving(slab(ready, 0.1, 0.008, 0.042, 0.007, this.plate, 0, 0.012));
-    word(ready, 'READY', 0.086, 0.026, '#17333a', 0, 0.0165, 0);
+    const say = (text: string) => word(ready, text, 0.086, 0.026, '#17333a', 0, 0.0165, 0);
+    this.says = { ready: say('READY'), board: say('BOARD') };
 
     this.second = new SecondDesk(this.root);
     this.note = moving(group(this.root));
@@ -172,6 +182,11 @@ export class Desk {
   sync() {
     this.rules.sync();
     this.changed = true;
+  }
+
+  /** Brings the map round to the front, for a player who has just come back to the desk. */
+  face() {
+    this.rail.turn = 0;
   }
 
   /** Makes what the player has not seen yet. */
@@ -222,18 +237,24 @@ export class Desk {
     this.shown = key;
     this.slip.show(state.notice);
     this.table.show(state);
+    this.charts.show(state);
+    this.card.show(state);
     this.goods.show(state);
     this.radio.show(state);
     this.second.show(state);
     this.throttle.send(state.throttle);
     this.plate.color.set(state.throttle ? green : 0xb9b29a);
+    this.says.board.visible = state.aloft;
+    this.says.ready.visible = !state.aloft;
     this.bench.stale = true;
   }
 
   /** What changed that a player should hear, wherever they are looking. */
-  private announce(before: DeskState, { till, other, radio, starting, friendReady, drawers, shelf }: DeskState) {
+  private announce(before: DeskState, { till, other, radio, starting, friendReady, drawers, shelf, map, report }: DeskState) {
     const { sound } = this,
       bought = before.till.tray;
+    if (map.chart !== before.map.chart) sound('latch', 0.3, 0.7);
+    if (report && report.id !== before.report?.id) sound('chime', 0.36, report.result === 'COMPLETE' ? 1 : 0.7);
     if (starting && !before.starting) sound('complete', 0.4);
     else if (friendReady && !before.friendReady) sound('chime', 0.34, 1.25);
     if (other.friend === 'here' && before.other.friend !== 'here') sound('radio', 0.42);
@@ -279,7 +300,11 @@ export class Desk {
     hands.turn = desk.rotation.y = rail.turn;
     if (this.changed) this.refresh();
     this.push(this.throttle.travel);
-    this.table.update(now, dt, Key.travel);
+    // A lever that takes the player back to an aircraft in the air asks for a hand.
+    if (this.state.aloft && !this.state.throttle) this.plate.color.copy(dull).lerp(lit, 0.5 + 0.5 * Math.sin(now / 320));
+    this.table.update(now, dt);
+    this.charts.update(now, dt);
+    this.card.update(dt);
     this.goods.update(dt);
     this.radio.update(now, dt, Key.travel);
     this.second.update(dt);

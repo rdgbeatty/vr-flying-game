@@ -21,8 +21,8 @@ import { CrewScreen } from './crew-screen.ts';
 import { FlightPanel } from './flight-panel.ts';
 import { FlightOutcome } from './flight-outcome.ts';
 import { flightOutcomeText } from './flight-outcome-text.ts';
-import { announceTicks, joinMoments, missionMoment, MomentBanner, rearmMoment, type Moment } from './mission-moments.ts';
-import { challengeLines, earningsSummary } from './lobby/lobby-text.ts';
+import { joinMoments, MissionEnd, missionMoment, MomentBanner, rearmMoment, type Moment } from './mission-moments.ts';
+import { challengeLines } from './lobby/lobby-text.ts';
 import { gunnerLesson } from './flight-text.ts';
 import { GlideView } from './glide-view.ts';
 import { ShotPreview } from './shot-preview.ts';
@@ -154,8 +154,9 @@ class FlightGame {
   private readonly outcome: FlightOutcome;
   /** Kill, site and completion moments in front of the viewer (ADR 65). */
   private readonly banner: MomentBanner;
-  /** The run this client saw complete, and the tick it first saw it, for the announcement's countdown. */
-  private completed?: { run: number; tick: number };
+  private readonly ending = new MissionEnd();
+  /** When this client last asked for the hangar, because the server refuses while it is saving credits. */
+  private askedHome = -Infinity;
   private lastMoment?: { moment: Moment; at: number };
   private readonly input: CockpitInput;
   private readonly rig: PlayerRig;
@@ -268,7 +269,10 @@ class FlightGame {
       },
       left: () => history.replaceState(null, '', inviteUrl()),
       cleared: () => this.clearRoom(),
-      rejected: () => this.handoff.finish(performance.now()),
+      rejected: () => {
+        this.handoff.finish(performance.now());
+        this.returningToLobby = false;
+      },
     });
     const code = new URL(location.href).searchParams.get('room')?.toUpperCase() ?? '';
     if (ROOM_CODE.test(code)) this.session.inviteCode = code;
@@ -628,11 +632,32 @@ class FlightGame {
   }
 
   private returnToLobby() {
-    if (!this.session.seat.seat || this.returningToLobby || this.handoff.pending) return;
+    const { session } = this;
+    if (!session.seat.seat || this.returningToLobby || this.handoff.pending) return;
     this.returningToLobby = true;
     this.suspend();
     this.render();
-    this.session.release();
+    // The last one out of a flight in VR ends it, so the desk they come back to is ready for the next.
+    if (this.xr.active && session.hosting && session.aloneAboard) session.openBriefing();
+    else session.release();
+  }
+
+  /**
+   * In VR a mission that is over takes the crew back to the dispatch desk (ADR 99), a moment after it has said so. The host
+   * takes everyone. A guest whose host plays in a browser waits longer and goes alone, because a seat given up after the
+   * return would be their place in the next flight.
+   */
+  private headHome(snapshot: Snapshot, now: number) {
+    const { until } = this.ending, { hosting, seat } = this.session;
+    const leaves = until === undefined || !this.xr.active ? Infinity : hosting ? until : until + 2 * SIM_HZ;
+    const fading = snapshot.tick >= leaves - 0.15 * SIM_HZ && snapshot.tick < leaves + 3 * SIM_HZ;
+    this.handoff.cover(Boolean(seat.flight && (seat.flight.liningUp || fading)), now);
+    if (snapshot.tick < leaves) return;
+    if (!hosting) this.returnToLobby();
+    else if (now - this.askedHome > 1000) {
+      this.askedHome = now;
+      this.session.openBriefing();
+    }
   }
 
   private switchSeat() {
@@ -652,6 +677,7 @@ class FlightGame {
     this.suspend();
     this.lessonStep = undefined;
     this.dismissedOutcomeRun = undefined;
+    this.ending.receive(undefined);
     this.outcome.show(undefined, this.xr.active);
     this.returningToLobby = false;
     this.xr.timing.pause();
@@ -699,7 +725,8 @@ class FlightGame {
     } else this.mapContents = undefined;
     this.sight.setTargetsLeft(this.mapContents?.targetsLeft);
     this.handoff.refresh();
-    this.handoff.cover(Boolean(flight?.liningUp), now);
+    this.ending.receive(snapshot);
+    this.headHome(snapshot, now);
     this.crewScreen.invalidate();
     const { replay } = this.glideView;
     const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
@@ -770,13 +797,13 @@ class FlightGame {
       this.banner.hide();
       return;
     }
-    if (strike.complete && this.completed?.run !== strike.run) this.completed = { run: strike.run, tick: snapshot.tick };
     const moment = missionMoment(previous?.strike, strike) ??
       rearmMoment(previous?.aircraft.find((craft) => craft.id === flight.id), flight, strike);
     if (moment && this.glideView.replay.holding) this.heldMoment = this.heldMoment ? joinMoments(this.heldMoment, moment) : moment;
     else if (moment) this.cheer(moment, now);
-    if (strike.complete && this.completed?.run === strike.run) {
-      this.banner.countdown(Math.ceil((this.completed.tick + announceTicks - snapshot.tick) / SIM_HZ));
+    const { until } = this.ending;
+    if (strike.complete && until !== undefined) {
+      this.banner.countdown(Math.ceil((until - snapshot.tick) / SIM_HZ), this.xr.active ? 'HANGAR' : 'DEBRIEF');
     }
   }
 
@@ -794,7 +821,7 @@ class FlightGame {
   }
 
   /**
-   * Starts the replay of the hit that ended the gunner's bomb ([ADR 99](../../docs/adr/99-watch-the-bomb-hit.md)), for one who was in
+   * Starts the replay of the hit that ended the gunner's bomb ([ADR 100](../../docs/adr/100-watch-the-bomb-hit.md)), for one who was in
    * the bomb or has its picture down beside them. Says whether there is one to watch.
    */
   private watchHit(previous: Snapshot | undefined, now: number) {
@@ -826,9 +853,10 @@ class FlightGame {
   private syncOutcome() {
     const { snapshot, seat, debriefStats } = this.session;
     const strike = snapshot?.strike;
-    const announcedAt = strike?.complete && this.completed?.run === strike.run ? this.completed.tick + announceTicks : undefined;
+    const { until } = this.ending;
     const notice = snapshot && seat.flight && !this.returningToLobby ?
-      flightOutcomeText(snapshot, seat.flight, strike?.run === this.dismissedOutcomeRun, debriefStats?.outcome, announcedAt) :
+      flightOutcomeText(snapshot, seat.flight, strike?.run === this.dismissedOutcomeRun, debriefStats?.outcome, until,
+        this.xr.active ? until : undefined) :
       undefined;
     if (notice && !this.outcome.active) {
       this.suspend();
@@ -837,9 +865,8 @@ class FlightGame {
     if (notice?.kind === 'complete') this.banner.hide();
     const canRetry = (notice?.kind === 'failed' || notice?.kind === 'ended') && seat.capabilities.host && !snapshot?.issue;
     const next = seat.capabilities.host && snapshot?.next ? mission(snapshot.next).label : undefined;
-    const earned = notice?.kind === 'complete' ? earningsSummary(snapshot, this.session.earnings) : undefined;
     this.outcome.show(notice, this.xr.active, canRetry, notice && notice.kind !== 'respawn' ? debriefStats : undefined, next,
-      earned, notice?.kind === 'complete' ? challengeLines(snapshot, this.session.profile, this.session.earnings) : undefined);
+      notice?.kind === 'complete' ? challengeLines(snapshot, this.session.profile, this.session.earnings) : undefined);
   }
 
   private changeSeat(now: number) {

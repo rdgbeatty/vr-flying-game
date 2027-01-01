@@ -6,7 +6,7 @@ import type { Terrain } from './terrain/index.ts';
 const approach = (value: number, target: number, rate: number, dt: number) =>
   value + (target - value) * (1 - Math.exp(-rate * dt));
 const softCyclic = (value: number) => value * (0.62 + 0.38 * value * value);
-/** How far the stick moves, out of 1, before it ends a hover. The stick itself has no dead zone (ADR 99). */
+/** How far the stick moves, out of 1, before it ends a hover. The stick itself has no dead zone (ADR 100). */
 const holdBreak = 0.19;
 const landingAngle = radians(10);
 const landingNormal = Math.cos(landingAngle);

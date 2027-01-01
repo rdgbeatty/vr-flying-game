@@ -1,6 +1,6 @@
 # Dispatch desk
 
-The hangar desk is the VR lobby. Entering VR opens it, for Arcade and with `?practice`. Browser players keep their menu, and a browser without VR never downloads the desk. In VR the menu is behind B or Y, and is there from the start with tracked hands or with `?desk=off`, which lasts one visit. [ADR 98](adr/98-two-desks.md) has the decisions and the [plan](dispatch-plan.md) has the protocol. [ADR 89](adr/89-dispatch-lobby.md) describes the desk it replaced.
+The hangar desk is the VR lobby. Entering VR opens it, for Arcade and with `?practice`. Browser players keep their menu, and a browser without VR never downloads the desk. In VR the menu is behind B or Y, and is there from the start with tracked hands or with `?desk=off`, which lasts one visit. [ADR 98](adr/98-two-desks.md) and [ADR 99](adr/99-back-to-the-desk.md) have the decisions and the [plan](dispatch-plan.md) has the protocol. [ADR 89](adr/89-dispatch-lobby.md) describes the desk it replaced.
 
 ## What is on it
 
@@ -8,16 +8,18 @@ Everything is taken with the grip or the trigger. A key can also be pushed with 
 
 | Part | What it does |
 | --- | --- |
-| Toy aircraft | Put one on a place on the map to plan that flight. Let go anywhere else and it goes home. |
+| Toy aircraft | All six stand in one row with their names. Picking up one that the player can fly selects it, and its stand lights up green. Put it on a place on the map to plan that flight. Let go anywhere else, it goes back to its stand. An orange ring is the friend's aircraft, and a price tag means that it is for sale. |
 | Pilot | In a two-seater, pinch the yellow pilot out of the toy and put them in the other seat. |
-| Brass tab on the map | Pull it across to change region. VETERAN appears when it is open. |
-| Throttle | All the way forward is ready. Two seconds after everyone is ready the flight starts, and pulling back stops it. |
+| Rolled charts | The maps that are not on the table stand in a bin beside it: ISLANDS, HOLLOW COAST and, once there is something to fly on it, VETERAN. Lay one over the map and it unrolls. One glows when the next mission is on it. |
+| Throttle | All the way forward is ready. Two seconds after everyone is ready the flight starts, and pulling back stops it. While the crew's aircraft is flying without this player its plate says BOARD, and pushing it takes an open seat. |
+| Flight card | Stands in a clip by the map after a flight: how it went, the credits and the challenges, with the numbers on the back. It goes when the next flight starts. |
 | Radio | HOST opens the game and CLOSE closes it. The dial or the five wheels find a game, whose aircraft then stands on top, and JOIN joins it. LEAVE leaves. |
 | Drawers | Two chests of four: one drawer for each aircraft the player owns, WEAPONS and UPGRADES. A card has the item fixed to it while it is for sale. In the hand it faces the player, and a turn of the wrist shows the description on its back. |
-| On the chests | The player's own aircraft on the first, and those for sale on the second, with a price and a striped valance. |
-| Till | Lay an aircraft or a card on the tray and turn the crank. |
+| Till | Under the BUY sign. Lay an aircraft or a card on the tray and turn the crank. |
 | Second desk | Dark until a game opens. The friend sits there, and the sign over it says who they are. |
 | Paper slip | Stands behind the map only while the server has something to say, such as a lost connection. |
+
+Every flight ends here. Five seconds after a mission is won, lost or ended, the host's headset brings both players back. **Return to hangar** on the crew screen gives up the seat, and ends the mission if the host is the last one aboard. While a friend is still flying, the plan cannot change and the desk says IN FLIGHT.
 
 A guest's toy on the map is a suggestion and shows as a ghost. The host accepts it by moving the crew's toy onto the ghost. B or Y opens the full menu, for settings and progress, and its **Dispatch desk** tile comes back. Tracked hands get the full menu.
 
@@ -31,7 +33,8 @@ A guest's toy on the map is a suggestion and shows as a ghost. The host accepts 
 | `hands.ts` | Taking, sliding, turning, cranking and pushing. No drawing. |
 | `dispatch.ts` | The controllers, gloves, sounds and the friend's pose, ten times a second. |
 | `bench.ts` | The woodwork of both desks, with the size of the desk and where everything stands. |
-| `desk.ts` | One desk: the rail, throttle, refusals and slip. It owns `table.ts` (map), `goods.ts` (aircraft, drawers and till) and `radio.ts`. |
+| `desk.ts` | One desk: the rail, throttle, refusals and slip. It owns `table.ts` (map), `charts.ts` (the bin and its rolls), `report.ts` (flight card), `goods.ts` (aircraft, drawers and till) and `radio.ts`. |
+| `debrief.ts` | What the flight card says. No drawing. |
 | `second.ts` | The friend's desk, lamp, sign and cable. |
 
 - A hand is the palm's position with the **pointing ray's** direction. A controller's grip space leans back 45 degrees.
@@ -44,9 +47,9 @@ A guest's toy on the map is a suggestion and shows as a ghost. The host accepts 
 
 ## Still open
 
-The owner made the desk the default on 31 December.
+The owner played a whole game from the desk on 1 January and liked it.
 
-1. The owner's [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) of the larger desk, and with two players.
-2. Frame time on a Quest. The owner saw no dropped frames on 31 December, but nothing has measured it. With a friend in the room one eye draws 88 to 99 calls and about 200,000 to 225,000 triangles, as the smaller desk did.
+1. The owner's [headset check](../IMPLEMENTATION_STATUS.md#phase-10-headset-playtest) of what changed after that, and with two players.
+2. Frame time on a Quest. The owner saw no dropped frames on 31 December, but nothing has measured it. With a friend in the room, a view 100 degrees wide draws 97 calls and 225,000 triangles facing the map, against 89 and 217,000 before [ADR 99](adr/99-back-to-the-desk.md). With the desk turned to the till the most is 155 calls and 269,000 triangles, against 145 and 240,000.
 
 The logbook and the in-flight intercom are separate work.

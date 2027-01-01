@@ -1,6 +1,7 @@
 import { Mesh, TorusGeometry, type Group, type Object3D } from '@iwsdk/core';
 import { arc, ball, body, box, brass, dark, deg, drum, matte, pi, screw, slab, station, teal, walnut } from '../dispatch/parts.ts';
 import { group } from '../dispatch/parts.ts';
+import { panel, plinth, word } from './fittings.ts';
 import { yellow } from './toys.ts';
 
 // The still woodwork of a desk (ADR 98): a horseshoe round the player, open behind them. Both desks are built from it.
@@ -8,13 +9,18 @@ import { yellow } from './toys.ts';
 /** The desk's top, in metres above the floor. */
 export const top = 0.8;
 /** The rail round the player, which turns the desk, the brass round the outside, and the two ends, in degrees to the right of the map. */
-export const rim = { inner: 0.42, outer: 0.8, from: -114, to: 149 };
+export const rim = { inner: 0.42, outer: 0.8, from: -114, to: 151 };
 
 /** Where things stand round the desk: degrees to the right of the map, and metres from the middle. */
 export const at = {
-  /** Each chest has four drawers, and aircraft on its top: the player's own on the first, and the shop's on the second. */
-  chests: [60, 129],
-  till: [93.5, 0.562],
+  /** Rolled maps stand in a bin beside the one on the table. */
+  bin: [34.8, 0.678],
+  /** The last flight's card stands in a clip. */
+  clip: [-26.5, 0.735],
+  /** Two chests of four drawers make one cabinet, and every aircraft stands along its top. */
+  chests: [60.5, 97.5],
+  /** At the end of the counter, where its crank turns in free air. */
+  till: [133.5, 0.562],
   radio: [-89, 0.61],
 } as const;
 
@@ -51,9 +57,10 @@ export function ring(root: Group) {
 
 /** A chest of four drawers. Each one is set back a little from the one under it, so a player looking down sees every front. */
 export const chest = { wide: 0.3, rows: 4, high: 0.047, back: 0.014, foot: 0.014, r: 0.475 };
-/** The top of a chest, where aircraft stand on two steps. */
-export const deck = { high: top + chest.foot + chest.rows * chest.high + 0.012, front: 0.574, rear: 0.711, riser: 0.653, step: 0.062, spread: 21 };
-const shopWood = 0x7a2f22;
+/** The cabinet's top, in degrees to the right of the map, and how far out the aircraft and their names stand. */
+export const deck = { high: top + chest.foot + chest.rows * chest.high + 0.012, from: 41.8, to: 116.2, stand: 0.681, name: 0.556 };
+/** Where aircraft `i` of six stands, in degrees to the right of the map. */
+export const berth = (i: number) => (deck.from + deck.to) / 2 + (i - 2.5) * 12.3;
 
 /** Where row `i` of a chest's drawers is, counted from the top: the middle of its front. */
 export function row(chestAt: Object3D, i: number) {
@@ -61,10 +68,10 @@ export function row(chestAt: Object3D, i: number) {
   return group(chestAt, 0, chest.foot + (below + 0.5) * chest.high, -below * chest.back);
 }
 
-/** The chest at `angle`, without its drawers. Returns its front edge on the desk. */
-export function cabinet(root: Group, angle: number, shop: boolean) {
+/** The chest at `angle`, without its drawers or its top. Returns its front edge on the desk. */
+export function cabinet(root: Group, angle: number) {
   const g = station(root, angle, chest.r, top),
-    grain = shop ? shopWood : timber(),
+    grain = timber(),
     deep = 0.27;
   slab(g, chest.wide + 0.014, chest.foot, deep + 0.012, 0.006, 0x33251c, 0, chest.foot / 2, -deep / 2);
   for (let i = 0; i < chest.rows; i++) {
@@ -76,32 +83,34 @@ export function cabinet(root: Group, angle: number, shop: boolean) {
   }
   // The friend sees the back.
   box(g, chest.wide - 0.004, chest.rows * chest.high, 0.008, grain, 0, chest.foot + (chest.rows * chest.high) / 2, -deep + 0.002);
-  const { spread, riser } = deck,
-    lip = chest.r - 0.004 + chest.back * (chest.rows - 1);
-  arc(root, lip, riser + 0.005, angle - spread, angle + spread, deck.high - 0.006, 0.012, grain);
-  arc(root, lip - 0.003, lip + 0.003, angle - spread, angle + spread, deck.high - 0.006, 0.014, brass);
-  arc(root, riser, 0.773, angle - spread, angle + spread, deck.high + deck.step / 2 - 0.006, deck.step + 0.012, grain);
-  arc(root, riser - 0.003, riser + 0.003, angle - spread, angle + spread, deck.high + deck.step - 0.005, 0.012, brass);
   return g;
 }
 
-const stripe = [0xc53a24, 0xf6ead0];
-/** The striped valance along the shop's aircraft. It hangs under them, where it hides nothing outside the window. */
-export function stall(root: Group) {
-  const middle = at.chests[1],
-    { spread } = deck,
-    stripes = 13,
-    r = deck.riser - 0.0055,
-    wide = (2 * spread * deg * r) / stripes;
-  for (let i = 0; i < stripes; i++) {
-    const g = station(root, middle - spread + (2 * spread * (i + 0.5)) / stripes, r, deck.high + deck.step - 0.012),
-      color = stripe[i % 2];
-    box(g, wide, 0.026, 0.004, color, 0, -0.013, 0);
-    drum(g, wide * 0.5, 0.004, color, 0, -0.026, 0, wide * 0.5, 16).rotation.x = pi / 2;
-  }
+/** One top over both chests, for every aircraft there is, and the post between the two. */
+export function counter(root: Group) {
+  const { high, from, to } = deck,
+    lip = chest.r - 0.004 + chest.back * (chest.rows - 1);
+  arc(root, lip, 0.773, from, to, high - 0.006, 0.012, timber());
+  arc(root, lip - 0.003, lip + 0.003, from, to, high - 0.006, 0.014, brass);
+  arc(root, 0.771, 0.777, from, to, high - 0.002, 0.016, brass);
+  const post = station(root, (at.chests[0] + at.chests[1]) / 2, 0.506, top);
+  box(post, 0.022, high - top - 0.012, 0.03, 0x3e2114, 0, (high - top - 0.012) / 2, -0.008);
 }
 
-/** The till's body. Its wheels, flags, tray and crank belong to whoever works it. */
+/** The stand for aircraft `i`, and the plate in front of it for its name. */
+export function podium(root: Group, i: number) {
+  const slot = station(root, berth(i), deck.stand, deck.high);
+  plinth(slot, 0.058);
+  const plate = group(slot, 0, 0.012, deck.stand - deck.name);
+  plate.rotation.x = 0.66;
+  slab(plate, 0.122, 0.006, 0.03, 0.006, brass);
+  slab(plate, 0.115, 0.005, 0.0235, 0.005, 0x12343a, 0, 0.003);
+  return { slot, plate };
+}
+
+const stripe = [0xc53a24, 0xf6ead0];
+
+/** The till's body, with its sign and a little striped awning. Its wheels, flags, tray and crank belong to whoever works it. */
 export function till(p: Group) {
   const green = 0x1d5a4a,
     trim = 0xd9a02f;
@@ -116,6 +125,17 @@ export function till(p: Group) {
   slab(hood, 0.236, 0.007, 0.091, 0.014, trim, 0, 0.087, 0);
   drum(hood, 0.0425, 0.23, green, 0, 0.088, 0, 0.0425, 28).rotation.z = pi / 2;
   for (const x of [-0.11, 0.11]) drum(hood, 0.045, 0.008, trim, x, 0.088, 0, 0.045, 28).rotation.z = pi / 2;
+  // The sign stands above the price flags, so they come up inside its frame.
+  for (const x of [-0.107, 0.107]) drum(hood, 0.005, 0.15, brass, x, 0.165, -0.026, 0.005, 12);
+  const sign = panel(hood, 0, 0.268, -0.026, 0.14);
+  slab(sign, 0.236, 0.014, 0.082, 0.014, trim);
+  slab(sign, 0.222, 0.014, 0.068, 0.01, 0xb0301c, 0, 0.003);
+  for (let i = 0; i < 9; i++) {
+    const wide = 0.232 / 9, x = (i - 4) * wide, color = stripe[i % 2];
+    box(sign, wide, 0.01, 0.016, color, x, 0.003, 0.049);
+    drum(sign, wide / 2, 0.01, color, x, 0.003, 0.057, wide / 2, 12);
+  }
+  word(sign, 'BUY', 0.15, 0.058, '#ffd35c', 0, 0.0105, 0.001);
   drum(p, 0.074, 0.006, trim, 0, 0.08, 0.072, 0.074, 40);
   drum(p, 0.068, 0.003, matte(0x7a2f22), 0, 0.084, 0.072, 0.068, 40);
   return hood;

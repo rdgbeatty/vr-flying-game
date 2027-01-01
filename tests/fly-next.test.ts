@@ -12,7 +12,7 @@ import type { Profile } from '../src/shared/progression.ts';
 import { PROTOCOL_VERSION as v, type Snapshot } from '../src/shared/protocol.ts';
 import type { StrikeSnapshot } from '../src/shared/strike.ts';
 import { flightOutcomeText } from '../src/client/flight-outcome-text.ts';
-import { announceTicks, joinMoments, missionMoment } from '../src/client/mission-moments.ts';
+import { announceTicks, joinMoments, MissionEnd, missionMoment } from '../src/client/mission-moments.ts';
 import { MapModel, targetsLeft, siteProgress } from '../src/client/map-model.ts';
 import { theaterTargets } from '../src/client/theater-targets.ts';
 
@@ -280,4 +280,38 @@ test('Convoy escort warns of danger to the convoy, announces each repair and poi
   beat('pass');
   assert.deepEqual(banners(3), ['site: Pass Road patrol destroyed · Convoy repaired · Checkpoint']);
   assert.equal(convoy(), 100);
+});
+
+test('the countdown after a win belongs to its own game, whatever the clock and run number of the last one', () => {
+  const seen = (code: string, tick: number, phase: Snapshot['phase'], run = 0) =>
+    ({ code, tick, phase, strike: { run, complete: phase === 'debrief' } }) as unknown as Snapshot;
+  const ending = new MissionEnd();
+  ending.receive(seen('FIRSTGAME1', 31_399, 'flying'));
+  assert.equal(ending.until, undefined);
+  ending.receive(seen('FIRSTGAME1', 31_400, 'debrief'));
+  ending.receive(seen('FIRSTGAME1', 31_410, 'debrief'));
+  assert.equal(ending.until, 31_400 + announceTicks, 'counted from the end, not from each snapshot');
+  // A new game counts its runs from 0 again and its ticks from its own start. This once waited five minutes.
+  ending.receive(seen('NEXTGAME02', 17_900, 'debrief'));
+  assert.equal(ending.until, 17_900 + announceTicks);
+  ending.receive(seen('NEXTGAME02', 17_950, 'flying', 1));
+  assert.equal(ending.until, undefined, 'a retry has nothing to count');
+  ending.receive(seen('NEXTGAME02', 20_000, 'debrief', 1));
+  assert.equal(ending.until, 20_000 + announceTicks);
+  ending.receive(undefined);
+  assert.equal(ending.until, undefined);
+  assert.equal(announceTicks / SIM_HZ, 5);
+});
+
+test('in VR a mission that is over only says so and when the hangar comes, and a win leaves that to its banner', () => {
+  const room = strikeCrew();
+  const now = room.snapshot(), craft = now.aircraft[0];
+  const over = (strike: Partial<StrikeSnapshot>) => ({ ...now, phase: 'debrief', strike: { ...now.strike!, ...strike } }) as Snapshot;
+  const home = now.tick + 4.2 * SIM_HZ;
+  assert.equal(flightOutcomeText(over({ complete: true }), craft, false, undefined, home, home), undefined);
+  assert.deepEqual(flightOutcomeText(over({ theater: { ...now.strike!.theater!, failed: true } }), craft, false, undefined, home, home),
+    { kind: 'failed', title: 'Mission Failed', detail: 'A mission objective failed · Hangar in 5 s' });
+  assert.match(flightOutcomeText(over({}), craft, false, 'ended-by-host', home, home)!.detail, / · Hangar in 5 s$/);
+  assert.match(flightOutcomeText(over({ theater: { ...now.strike!.theater!, failed: true } }), craft, false, undefined, 0, 0)!.detail, / · Hangar…$/);
+  assert.equal(flightOutcomeText(over({ theater: { ...now.strike!.theater!, failed: true } }), craft, false)!.detail, 'A mission objective failed.', 'a browser keeps its choices');
 });

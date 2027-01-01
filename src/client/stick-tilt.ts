@@ -6,7 +6,7 @@ import type { AimCommand } from '../shared/protocol.ts';
 // by turning its wrist, or mostly by both, so the steering is the sum. It is measured against the picture the gunner looks
 // at while they steer: pushed or tipped toward the picture the bomb dives, pulled back it climbs, and to a side it
 // turns that way. The turn is from where the hand took the stick, so it works however the hand holds the controller. There is
-// no dead zone, so the smallest correction counts ([ADR 99](../../docs/adr/99-watch-the-bomb-hit.md)).
+// no dead zone, so the smallest correction counts ([ADR 100](../../docs/adr/100-watch-the-bomb-hit.md)).
 
 /** The turn of the wrist since it took the stick, in radians, or the movement of the hand, in metres, for full deflection. */
 export const stickTilt = 0.5;

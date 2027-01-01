@@ -34,7 +34,7 @@ const arrestDamping = 3;
 const arrestedRate = radians(0.5);
 /**
  * Stick travel, out of 1, within which the nose stops the way it does on release, but for the slow turn the stick still asks
- * for. A hand seldom brings the stick back to exactly the middle, and its dead zone is gone (ADR 99).
+ * for. A hand seldom brings the stick back to exactly the middle, and its dead zone is gone (ADR 100).
  */
 const fineStick = 0.06;
 const pathHoldIntegral = 0.5;

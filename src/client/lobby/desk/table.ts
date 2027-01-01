@@ -1,21 +1,20 @@
-import { Group, Mesh, MeshBasicMaterial, Vector3, type BufferGeometry, type Object3D } from '@iwsdk/core';
+import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3, type BufferGeometry, type CanvasTexture, type Object3D } from '@iwsdk/core';
 import type { MapId } from '../../../shared/maps.ts';
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { mission, type Activity } from '../../../shared/missions/catalog.ts';
-import { missionPlace, placeIds, places as regions, type PlaceId } from '../../../shared/missions/places.ts';
-import { box, brass, drum, fuse, group, matte, moving, pi, ring, slab } from '../dispatch/parts.ts';
-import type { Sheet } from '../dispatch/print.ts';
+import { missionPlace, type PlaceId } from '../../../shared/missions/places.ts';
+import { box, brass, drum, fuse, group, matte, moving, pi, ring, slab, texture } from '../dispatch/parts.ts';
 import { deskHeight, plate } from '../dispatch/relief-model.ts';
 import { relief } from '../dispatch/relief.ts';
 import { mapTray } from './bench.ts';
-import { Cap, crewed, glows, green, letters, seats, spot, word } from './fittings.ts';
-import { Key, Slide } from './hands.ts';
-import type { DeskState, Refusal, Site, Toy } from './state.ts';
+import { paper, roll } from './charts.ts';
+import { crewed, green, letters, seats, spot } from './fittings.ts';
+import type { Chart, DeskState, Refusal, Site, Toy } from './state.ts';
 import { pegGrip, Thing, toyGrip, type Bench } from './things.ts';
 import { missionToy, peg, places, yellow } from './toys.ts';
 
-// The map on the dispatch desk (ADR 98): a round board with a toy on it for each mission. The Islands are on one side
-// and Hollow Coast on the other, and a tab at its edge turns it over.
+// The map on the dispatch desk (ADR 98): a round board with a toy on it for each mission. Another map, laid on it by hand,
+// unrolls over the one that is there.
 
 /** The board's half width and half depth. */
 export const half = { x: 0.315, z: 0.212 };
@@ -26,6 +25,8 @@ const sides: Record<PlaceId, { map: MapId; zoom: number }> = { islands: { map: '
 /** The crew's toy, and two one-seaters side by side, from wingtip to wingtip. */
 const span = 0.15,
   pair = 0.125;
+/** Seconds a map takes to unroll. */
+const unrolling = 0.75;
 /** Seconds to wait for the server before a toy goes back. */
 const patience = 1.5;
 /** How near a carried toy has to be to a mission: across the board, and above it. */
@@ -57,8 +58,34 @@ export function standing(id: Activity, place: PlaceId, out: Vector3) {
 
 interface Face {
   root: Group;
+  ground: Object3D;
   toys: Group;
   key: string;
+}
+
+/**
+ * The name under the map. It changes as a toy passes over the missions, so it has a small picture of its own: sending the
+ * shared one to the graphics chip each time would be a stumble.
+ */
+class Plate {
+  private readonly map: CanvasTexture = texture(704, 102, () => {});
+  private stamp = '';
+
+  constructor(parent: Object3D, w: number, d: number, y: number) {
+    const face = moving(new Mesh(new PlaneGeometry(w, d), new MeshBasicMaterial({ map: this.map, transparent: true, depthWrite: false })));
+    face.rotation.x = -pi / 2;
+    face.position.y = y;
+    parent.add(face);
+  }
+
+  read(text: string, color: string) {
+    if (this.stamp === text + color) return;
+    this.stamp = text + color;
+    const { width: w, height: h } = this.map.image as HTMLCanvasElement, ink = (this.map.image as HTMLCanvasElement).getContext('2d')!;
+    ink.clearRect(0, 0, w, h);
+    letters(ink, text, w / 2, h * 0.54, h * 0.8, color, w * 0.96);
+    this.map.needsUpdate = true;
+  }
 }
 
 export class Table {
@@ -79,16 +106,20 @@ export class Table {
   private mine?: Toy;
   private expected?: { thing: Thing; left: number; done(): void };
   private readonly board: Group;
-  private readonly faces = new Map<PlaceId, Face>();
-  private readonly plate: Sheet;
+  private readonly faces = new Map<Chart, Face>();
+  private readonly plate: Plate;
   private readonly halo: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly hint: Mesh<BufferGeometry, MeshBasicMaterial>;
-  private readonly tab: Slide;
-  private readonly tabTop: Group;
-  private readonly names: Record<PlaceId, Mesh>;
-  private readonly switchCap: Cap;
-  private readonly switchKey: Key;
+  /** The edge lights up while a map is held over it. */
+  private readonly rim: Mesh;
+  /** The map being laid down, rolled up as far as it has not come yet. */
+  private readonly roller: Group;
+  /** Where the map that was there is rolled up again. */
+  readonly edge: Group;
   private place: PlaceId = 'islands';
+  private chart?: Chart;
+  private old?: Face;
+  private unrolled = 1;
   private sites: readonly Site[] = [];
   private title = '';
   private planned?: Activity;
@@ -98,7 +129,7 @@ export class Table {
   private readonly from = new Vector3();
 
   constructor(bench: Bench) {
-    const { ring: desk, print, hands, rules, act } = bench;
+    const { ring: desk, rules, act } = bench;
     this.bench = bench;
     this.tray = mapTray(desk, half);
     this.board = moving(group(this.tray));
@@ -147,62 +178,39 @@ export class Table {
     front.rotation.x = 0.3;
     slab(front, 0.25, 0.01, 0.046, 0.009, brass);
     slab(front, 0.242, 0.004, 0.039, 0.006, matte(0x173840), 0, 0.006);
-    this.plate = print.sheet(front, 0.234, 0.034, 700, 0, 0.0088, 0);
+    this.plate = new Plate(front, 0.234, 0.034, 0.0088);
 
-    // The tab stands at the right of the board, and is drawn over to the left like a page.
-    this.tabTop = moving(group(this.tray));
-    slab(this.tabTop, 0.036, 0.012, 0.09, 0.008, yellow, 0, 0.006, 0);
-    slab(this.tabTop, 0.028, 0.003, 0.08, 0.005, matte(0x173840), 0, 0.0125, 0);
-    fuse(this.tabTop);
-    const name = (place: PlaceId) => {
-      const mesh = word(this.tabTop, regions[place].label.toUpperCase(), 0.078, 0.02, '#ffd35c', 0, 0.0148, 0);
-      mesh.rotation.set(-pi / 2, 0, -pi / 2);
-      return mesh;
-    };
-    this.names = { islands: name('islands'), 'hollow-coast': name('hollow-coast') };
-    const start = new Vector3(half.x + 0.034, 0.012, 0.03),
-      end = new Vector3(0.03 - half.x, 0.012, 0.03);
-    this.tab = hands.add(
-      new Slide('turn the map', 0.06, spot(this.tray, desk, start.x, start.y, start.z), spot(this.tray, desk, end.x, end.y, end.z), (out) => {
-        if (!out) return;
-        this.tab.reset();
-        rules.pull();
-        act();
-      }),
-    );
-    this.tab.glow = glows(this.tabTop);
-
-    const corner = group(this.tray, 0.235, -0.012, 0.178);
-    corner.rotation.y = 0.62;
-    this.switchCap = new Cap(corner, 0, 0, 0.074, 0.026, ['VETERAN']);
-    this.switchKey = hands.add(
-      new Key('veteran', 0.074, 0.026, () => {
-        rules.veteran(!this.dark);
-        act();
-      }).settle(group(this.switchCap.root, 0, Cap.high - Key.travel, 0), desk),
-    );
-    this.switchKey.glow = this.switchCap.glow;
-    fuse(this.switchCap.root);
+    this.rim = moving(ring(this.tray, half.x + 0.008, 0.0062, new MeshBasicMaterial({ color: green }), 0, 0.005));
+    this.rim.scale.y = half.z / half.x;
+    this.roller = moving(group(this.tray));
+    drum(this.roller, roll.r, 1, paper, 0, 0, 0, roll.r, 20).rotation.x = pi / 2;
+    fuse(this.roller);
+    this.rim.visible = this.roller.visible = false;
+    this.edge = moving(group(this.tray, 0.02 - half.x, 0.03, 0));
   }
 
   private dark = false;
-  private turning = false;
   /** The toys stand up once their map is in place. */
   private risen = 1;
 
-  /** Makes the other map before it is wanted. */
+  /** Makes the other maps before they are wanted. */
   prepare() {
-    for (const place of placeIds) if (!this.faces.has(place)) this.face(place).root.visible = false;
+    for (const chart of ['islands', 'hollow-coast', 'veteran'] as const) if (!this.faces.has(chart)) this.face(chart).root.visible = false;
   }
 
-  /** The other map. */
-  private next() {
-    const other = placeIds[(placeIds.indexOf(this.place) + 1) % placeIds.length],
-      face = this.face(other);
-    // Its toys are not known until it is in place.
-    face.toys.visible = false;
-    return face.root;
+  /** A map is coming down. */
+  get rolling() { return this.unrolled < 1; }
+  /** A map has lain here before the one that is here now. */
+  get met() { return Boolean(this.old); }
+
+  /** Whether something at `room` is over the table. */
+  under(room: Vector3) {
+    this.tray.worldToLocal(this.bench.room.localToWorld(this.from.copy(room)));
+    const { x, y, z } = this.from;
+    return y > -0.06 && y < 0.3 && Math.hypot(x / half.x, z / half.z) < 1.08;
   }
+  offer(over: boolean) { this.rim.visible = over; }
+
   private stretch(root: Group, left: number, right: number) {
     root.scale.x = Math.max(0.001, (right - left) / (2 * half.x));
     // Narrower from front to back as well, so it stays inside the round tray.
@@ -210,14 +218,17 @@ export class Table {
     root.position.x = (left + right) / 2;
   }
 
-  private face(place: PlaceId): Face {
-    const known = this.faces.get(place);
+  private face(chart: Chart): Face {
+    const known = this.faces.get(chart);
     if (known) return known;
     const root = moving(group(this.board)),
       face = { root, toys: moving(group(root)), key: '' };
-    land(root, place);
-    this.faces.set(place, face);
-    return face;
+    // The Veteran map is the same country.
+    if (chart === 'veteran') root.add(this.face('hollow-coast').ground.clone());
+    const ground = chart === 'veteran' ? root.children.at(-1)! : land(root, chart);
+    const made = { ...face, ground };
+    this.faces.set(chart, made);
+    return made;
   }
 
   private fill(face: Face, place: PlaceId, sites: readonly Site[]) {
@@ -240,17 +251,20 @@ export class Table {
   }
 
   show({ map }: DeskState) {
-    const { place, sites } = map,
-      face = this.face(place);
-    this.place = place;
-    this.sites = sites;
-    this.dark = Boolean(map.veteran);
-    for (const [other, { root }] of this.faces) root.visible = other === place;
-    this.fill(face, place, sites);
-    if (!face.toys.visible) {
-      face.toys.visible = true;
+    const { place, chart, sites } = map,
+      face = this.face(chart);
+    if (this.chart && chart !== this.chart) {
+      // One that is still coming down is there at once.
+      this.old = this.face(this.chart);
+      this.unrolled = 0;
       this.risen = 0;
     }
+    this.chart = chart;
+    this.place = place;
+    this.sites = sites;
+    this.dark = chart === 'veteran';
+    for (const other of this.faces.values()) other.root.visible = other === face || (this.rolling && other === this.old);
+    this.fill(face, place, sites);
     const next = sites.find((site) => site.next);
     this.hint.visible = Boolean(next);
     if (next) standing(next.id, place, this.hint.position).y += 0.002;
@@ -288,11 +302,6 @@ export class Table {
       this.ghost.rest(this.ghostSpot);
       if (this.chairs.length) this.pilot.rest(this.chairs[this.seat], true);
     }
-    this.names.islands.visible = place !== 'islands';
-    this.names['hollow-coast'].visible = place === 'islands';
-    this.tab.on = this.tabTop.visible = map.more;
-    this.switchCap.root.visible = this.switchKey.on = map.veteran !== undefined;
-    this.switchCap.show('VETERAN', 0xff6b4a, this.dark);
     this.read(this.reading);
   }
 
@@ -358,6 +367,12 @@ export class Table {
     standing(id, this.place, this.landing.position).y += 0.062;
     this.expected = { thing, left: patience, done };
   }
+  /** Whether `plane` is already the player's aircraft on a mission. Then `thing`, just put down there, becomes that toy. */
+  meets(id: Activity, plane: Archetype, thing: Thing) {
+    if (id !== this.planned || plane !== this.mine?.plane || this.expected) return false;
+    this.token.follow(thing);
+    return true;
+  }
   /** The aircraft in the player's hand, taken off the map. */
   get holding() {
     return this.token.carry.carried || this.ghost.carry.carried ? this.mine?.plane : undefined;
@@ -375,12 +390,13 @@ export class Table {
   targets(add: (name: string, at: Vector3, normal: Vector3) => void) {
     for (const { id } of this.sites)
       add(`desk/on ${id}`, this.bench.ring.worldToLocal(this.tray.localToWorld(standing(id, this.place, new Vector3()))), new Vector3(0, 1, 0));
+    add('desk/on map', this.bench.ring.worldToLocal(this.tray.localToWorld(new Vector3(0, 0.03, 0))), new Vector3(0, 1, 0));
     this.chairs.forEach((chair, i) => add(`desk/on seat ${i}`, spot(chair, this.bench.ring), new Vector3(0, 1, 0)));
   }
 
   /** The mission a toy at `room`, a place in the room, is over. */
   private over(room: Vector3): Site | undefined {
-    if (this.tab.travel > 0.02) return undefined;
+    if (this.rolling) return undefined;
     this.tray.worldToLocal(this.bench.room.localToWorld(this.from.copy(room)));
     let found: Site | undefined,
       best = near.across;
@@ -408,32 +424,31 @@ export class Table {
 
   private read(id: Activity | undefined) {
     this.reading = id;
-    const text = (id ? mission(id).label : this.title).toUpperCase();
-    this.plate.draw(text, (c, w, h) => letters(c, text, w / 2, h * 0.54, h * 0.8, id ? '#ffbc5e' : '#fff0c8', w * 0.96));
+    this.plate.read((id ? mission(id).label : this.title).toUpperCase(), id ? '#ffbc5e' : '#fff0c8');
   }
 
-  update(now: number, dt: number, travel: number) {
+  /** The new map comes down from the right behind its roll, and the old one is pushed away to the left. */
+  private unroll(dt: number) {
+    const { old, roller } = this, face = this.face(this.chart!);
+    this.unrolled = Math.min(1, this.unrolled + dt / unrolling);
+    const t = this.unrolled, seam = half.x * (1 - 2 * t * t * (3 - 2 * t));
+    roller.visible = old!.root.visible = this.rolling;
+    this.stretch(old!.root, -half.x, this.rolling ? seam : half.x);
+    this.stretch(face.root, this.rolling ? seam : -half.x, half.x);
+    roller.position.set(seam, 0.03, 0);
+    roller.rotation.z = -seam / roll.r;
+    roller.scale.z = 2 * half.z * Math.sqrt(Math.max(0.02, 1 - (seam / half.x) ** 2));
+  }
+
+  update(now: number, dt: number) {
     if (this.expected && (this.expected.left -= dt) < 0) {
       this.settled();
       this.bench.act();
     }
-    const turn = this.tab.travel;
-    // The next map is drawn across from the right behind its tab, and squeezes this one away to the left.
-    const seam = half.x * (1 - 2 * turn),
-      next = turn ? this.next() : undefined;
-    this.stretch(this.face(this.place).root, -half.x, seam);
-    if (next) {
-      next.visible = true;
-      this.stretch(next, seam, half.x);
-    }
-    if (!turn && this.turning) for (const [place, { root }] of this.faces) root.visible = place === this.place;
-    this.turning = turn > 0;
-    if (this.risen < 1) {
-      this.risen = Math.min(1, this.risen + dt / 0.35);
-      const left = 1 - this.risen;
-      this.face(this.place).toys.scale.y = Math.max(0.001, 1 - left * left * left);
-    }
-    const flat = Math.max(0.001, 1 - turn * 4);
+    if (this.rolling) this.unroll(dt);
+    else if (this.risen < 1) this.risen = Math.min(1, this.risen + dt / 0.35);
+    const left = 1 - this.risen, flat = Math.max(0.001, 1 - left * left * left);
+    this.face(this.chart!).toys.scale.y = flat;
     this.tokenSpot.scale.setScalar(flat);
     this.ghostSpot.scale.setScalar(flat);
     // The aircraft swells while its pilot is in the hand, so the two seats are easy to tell apart.
@@ -442,9 +457,7 @@ export class Table {
     this.token.update(dt);
     this.ghost.update(dt);
     this.pilot.update(dt);
-    this.tabTop.position.set(half.x + 0.034 - (2 * half.x + 0.004) * turn, 0.006 + Math.min(0.05, turn * 0.4), 0.03);
     this.halo.scale.setScalar(flat);
     if (this.hint.visible) this.hint.scale.setScalar(flat * (1 + 0.07 * Math.sin(now / 260)));
-    this.switchCap.press(this.switchKey.depth, travel);
   }
 }

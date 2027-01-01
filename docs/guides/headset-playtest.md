@@ -10,7 +10,7 @@ Open `https://flight.ryanbeatty.net/` in both browsers. On Quest, select **Enter
 
 In the briefing hub, the host chooses the mission and aircraft; the guest can suggest a mission. A two-seater carries both players, either of whom can trade seats on the **Seat** tile; with a single-seater, the guest picks their own. The guest selects **Ready**, then the host selects **Launch**. In a practice game, try **Flight practice** with two trainers and bank in opposite directions. Return to the lobby from the crew screens, and have the host select **Back to briefing**. Switch to **Crew training** with one **Bulwark**, then ready up and launch again on the same invite. Swap pilot and gunner to check both stations. Repeat with a headset and a desktop player.
 
-Look down at the crew screen on the free hand's console and touch **Return to lobby** to release your seat and open the room lobby inside VR. From there, choose another seat, leave the room, or select **Exit VR**. Using the headset system menu to exit while flying keeps your seat.
+A finished mission brings the crew back to the desk by itself. To leave sooner, look down at the crew screen on the free hand's console and touch **Return to hangar**. If a friend is still flying, push the desk's throttle to take the open seat again. For the host, when nobody else is aboard, it ends the mission. **Exit VR** is in the full menu. Using the headset system menu to exit while flying keeps your seat.
 
 ### If Enter VR fails
 

@@ -1185,7 +1185,7 @@ if (knots > 155 || throttle < 1) {
 
 **Live, 29 December,** headset check open. Protocol 44. It replaces the console flown on 27 December. A headpiece and the box in the sill open together, which arms the bomb. Pulled to the face, the headpiece puts the gunner in the bomb. The bomb leaves straight ahead, with its range always in view. [How it works](adr/85-gunner-stations.md#the-glide-bomb-station)
 
-**Live, 1 January,** headset check open. After a hit the gunner watches it from beside the target, and held sticks have no dead zone. [ADR 99](adr/99-watch-the-bomb-hit.md)
+**Live, 1 January,** headset check open. After a hit the gunner watches it from beside the target, and held sticks have no dead zone. [ADR 100](adr/100-watch-the-bomb-hit.md)
 
 ### 10.16.4 The other stations
 

@@ -47,6 +47,8 @@ export class Dispatch {
   private menu?: LobbyMenu;
   /** The player opened the full menu in place of the desk. */
   private expanded = false;
+  /** They have flown since the desk was last on show. */
+  private flew = false;
   private running = 0;
   private browsed = false;
   private sent = 0;
@@ -111,10 +113,16 @@ export class Dispatch {
   render(menu: LobbyMenu, immersive: boolean) {
     this.menu = menu;
     this.desk.sync();
-    const { session } = this,
-      show = immersive && menu.page === 'home' && !this.expanded && (!session.code || session.snapshot?.phase === 'briefing');
+    // A flight ends at the desk, whatever the player last used here.
+    if (this.session.seat.seat) {
+      this.flew = true;
+      this.expanded = false;
+    }
+    const show = immersive && menu.page === 'home' && !this.expanded && !this.session.seat.seat;
     if (show !== this.root.visible) {
       this.desk.reset();
+      if (show && this.flew) this.desk.face();
+      this.flew &&= !show;
       this.input.left.was = this.input.right.was = true;
     }
     this.root.visible = show;
@@ -180,7 +188,7 @@ export class Dispatch {
     if (figures) for (const id in figures) if (id !== playerId) friend = figures[id];
     // Without a pose, as when they take the headset off, they sit still.
     desk.second.follow(friend);
-    if (!snapshot || snapshot.players < 2) return;
+    if (!snapshot || snapshot.players < 2 || snapshot.phase !== 'briefing') return;
     if (now - this.sent < beat) return;
     const pose = rig.sampleCrewPose(this.root, this.station, input) as CrewPose | undefined;
     if (!pose) return;

@@ -136,7 +136,7 @@ const serviceCounts = SIM_HZ;
 /** From losing the aircraft or the mission to flying again. */
 const RESPAWN_TICKS = 5 * SIM_HZ;
 /** Time for both crew views to fade out before a line-up moves the aircraft. */
-/** How far a pilot moves the stick or pedals, out of 1, before it ends Heading Hold. The stick has no dead zone (ADR 99). */
+/** How far a pilot moves the stick or pedals, out of 1, before it ends Heading Hold. The stick has no dead zone (ADR 100). */
 const holdBreak = 0.17;
 const LINE_UP_TICKS = Math.round(0.3 * SIM_HZ);
 
