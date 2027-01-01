@@ -80,7 +80,7 @@ With the desk turned so that each part is in front, its middle is this far from 
 | --- | --- |
 | `hands` | How far each control is from the shoulder that uses it. Which control a hand catches 8 cm out from a handle on six sides. Whether a squeeze misses at 10.5 cm and catches at 9.5 cm. |
 | `buttons` | Whether a finger at the Seeker's FIRE or DROP LOCK, or the bomb's FIRE, presses that one and not its neighbour, with either hand. |
-| `swap` | Whether a Seeker's lock holds while the guns turn away and fire, DROP LOCK and FIRE, a Seeker and a bomb with everything open, whether the scope and the Seeker put each other away, and whether the zoom keys answer. Then the same reach with **Stick on left**. |
+| `swap` | Whether a Seeker's lock holds while the guns turn away and fire, DROP LOCK and FIRE, a Seeker and a bomb with everything open, whether the scope and the Seeker put each other away, whether the zoom keys answer, and whether the scope's free handle moves with the held one. Then the same reach with **Stick on left**. |
 | `bomb` | A small pull that springs back, the headpiece and the sill moving together from either handle, putting them away, FIRE, one launch for one press straight along the nose, steering by the picture, and turning and firing the turret with the other hand in flight. |
 | `visor` | Pulling the headpiece to the face, the reach of the controls in the bomb, launching and steering from there, and coming back by the SEAT handle in flight with the stick still in hand. |
 | `again` | Coming out by a push, leaning in and back, launching from inside, and coming back when the bomb bursts. |

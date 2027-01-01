@@ -4,7 +4,7 @@ import { plate } from './control-panel.scene-asset.ts';
 import { add, box, handle, part, red, rod, role } from './fittings.ts';
 import { missileLamp } from './missile-lamp.ts';
 import { placard } from './placards.ts';
-import { trigger, triggerBlock } from './trigger.ts';
+import { scopeHandles } from './scope-handles.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
 // The Portside gunner's laser scope, the gunship's eye ([ADR 85](../../docs/adr/85-gunner-stations.md)): a screen that lies face
@@ -27,7 +27,6 @@ export const eyeHandle = middle + height / 2 + 0.052;
 export const eyeSwing = { position: [0.930, 0.520, -0.800], turn: -0.80, drop: 0.300 } as const;
 
 const key = new PaintMaterial({ color: 0xd8cfae, shadowed: true }), ink = new PaintMaterial({ color: 0x24100c, shadowed: true });
-const rubber = new PaintMaterial({ color: 0x242725, shadowed: true });
 const lens = new PaintMaterial({ color: 0x1a3c52, gloss: 0.9, shadowed: true });
 
 export const gunshipEye = new Group();
@@ -53,7 +52,7 @@ for (const side of ['left', 'right']) add(part(foot, `Eye ${side} post`, true), 
 const lid = part(foot, 'Eye lid', true);
 add(lid, plate(width + 0.046, height + 0.046, 0.034, 0.028), role.brass, [0, middle, -0.020]);
 add(lid, plate(width - 0.03, height - 0.03, 0.006, 0.020), role.wall, [0, middle, -0.039]);
-placard(lid, 'laser', 0.130, [0, middle, -0.0455]).rotation.x = Math.PI;
+placard(lid, 'laser', 0.130, [0, middle + 0.055, -0.0455]).rotation.x = Math.PI;
 add(lid, plate(width + 0.020, height + 0.020, 0.006, 0.018), role.dark, [0, middle, -0.002]);
 add(lid, rod(0.009, 0.250), role.metal, [0, 0.004, -0.014], [0, 0, quarter]);
 for (const side of [-1, 1]) add(lid, box(0.018, 0.030, 0.016), role.metal, [side * 0.080, 0.012, -0.018]);
@@ -61,18 +60,8 @@ part(lid, 'Scope glass', true, [0, middle, 0.0022]);
 const grab = part(lid, 'Scope handle', true, [0, eyeHandle, -0.004]);
 handle(grab, 'Scope handle bar', [[-0.075, 0, 0], [-0.025, 0, 0], [0.025, 0, 0], [0.075, 0, 0]], 0.0130);
 for (const side of [-1, 1]) add(grab, box(0.014, 0.040, 0.016), role.metal, [side * 0.058, -0.022, -0.004]);
+scopeHandles(lid, { hinge: [width / 2 + 0.020, middle - 0.010, -0.022], behind: 0.037, bar: role.metal, collar: role.brass, tone: 0xb7b09c });
 for (const side of [-1, 1] as const) {
-  const name = side < 0 ? 'left' : 'right';
-  const arm = part(lid, `Scope ${name} arm`, true, [side * (width / 2 + 0.020), middle - 0.010, -0.022]);
-  add(arm, rod(0.008, 0.050), role.metal, [side * 0.024, 0, 0], [0, 0, quarter]);
-  const grip = add(arm, tube([[side * 0.056, -0.055, 0.004], [side * 0.056, -0.020, 0.004], [side * 0.056, 0.015, 0.004], [side * 0.056, 0.045, 0.004]], 0.0165, 16, 14), rubber);
-  grip.name = `Scope ${name} grip`;
-  grip.userData.lamp = true;
-  for (const end of [-0.060, 0.050]) add(arm, rod(0.0175, 0.012), role.dark, [side * 0.056, end, 0.004]);
-  add(arm, triggerBlock, role.metal, [side * 0.034, 0.032, 0.010]);
-  const pull = trigger(`Scope ${name} trigger`, side);
-  pull.position.set(side * 0.034, 0.026, 0.016);
-  arm.add(pull);
   // The zoom keys are on the top corners, out on the left and in on the right.
   const x = side * (width / 2 - 0.016), y = middle + height / 2 + 0.040;
   add(lid, plate(0.052, 0.044, 0.016, 0.008), role.dark, [x, y, -0.010]);

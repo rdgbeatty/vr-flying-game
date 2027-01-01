@@ -1,6 +1,6 @@
 import {
   type BufferGeometry, CircleGeometry, Color, Mesh, type MeshBasicMaterial, type Object3D, PerspectiveCamera, Quaternion,
-  ShaderMaterial, Vector2, Vector3, type World,
+  ShaderMaterial, Vector3, type World,
 } from '@iwsdk/core';
 import type { Station } from '../shared/aircraft.ts';
 import { drawPicture, pictureTarget } from './picture-target.ts';
@@ -18,6 +18,7 @@ import { handMaterial, type HandState } from './hand-state.ts';
 import { Haul, type ScopeControls } from './haul.ts';
 import { laserCue, type LaserView } from './laser-view.ts';
 import { ScopeAim } from './scope-aim.ts';
+import { ScopeGrips } from './scope-grips.ts';
 import { launchState, ScopeZoom, type LaunchFacts } from './scope-launch.ts';
 import { ScopeReadout } from './scope-readout.ts';
 import { ViewCheck } from './view-check.ts';
@@ -65,7 +66,6 @@ export abstract class LaserScope implements ScopeControls {
   readonly grips = { left: new Vector3(), right: new Vector3() };
   readonly zoomKeys = { 'zoom-in': new Vector3(), 'zoom-out': new Vector3() };
   readonly steer = { yaw: 0, pitch: 0 };
-  readonly push = { x: 0, y: 0, held: false };
   ready = false;
   /** Its picture is out of a desktop gunner's sight, so the range is beside the dot there. */
   readonly besideDot: boolean = false;
@@ -73,7 +73,8 @@ export abstract class LaserScope implements ScopeControls {
   pictureOff = false;
   private readonly world: World;
   protected readonly root: Object3D;
-  protected readonly arms: { readonly left: Object3D; readonly right: Object3D };
+  /** The handles, which show how the beam is steered ([ADR 101](../../docs/adr/101-handles-show-their-push.md)). */
+  protected readonly handles: ScopeGrips;
   private readonly handleMesh: Mesh;
   private readonly gripMeshes: { readonly left: Mesh; readonly right: Mesh };
   private readonly triggers: { readonly left: Mesh; readonly right: Mesh };
@@ -117,7 +118,7 @@ export abstract class LaserScope implements ScopeControls {
     fit(model, trim);
     const named = (name: string) => model.getObjectByName(name)!;
     this.handleMesh = named('Scope handle bar') as Mesh;
-    this.arms = { left: named('Scope left arm'), right: named('Scope right arm') };
+    this.handles = new ScopeGrips(model);
     this.gripMeshes = { left: named('Scope left grip') as Mesh, right: named('Scope right grip') as Mesh };
     this.triggers = { left: named('Scope left trigger') as Mesh, right: named('Scope right trigger') as Mesh };
     const key = (name: string): ZoomKey => {
@@ -141,7 +142,7 @@ export abstract class LaserScope implements ScopeControls {
       defines: { ASPECT: face.aspect.toFixed(4), POWER: face.power.toFixed(1), SQUARE: Number(face.power > 2) },
       uniforms: {
         feed: { value: this.target.texture }, live: { value: 0 }, limited: { value: 0 }, rim: { value: 0 },
-        cue: { value: new Color(0xffffff) }, push: { value: new Vector2() }, hands: { value: 0 },
+        cue: { value: new Color(0xffffff) },
       },
       vertexShader: /* glsl */ `
         varying vec2 glass;
@@ -156,13 +157,7 @@ export abstract class LaserScope implements ScopeControls {
         uniform float limited;
         uniform float rim;
         uniform vec3 cue;
-        uniform vec2 push;
-        uniform float hands;
         varying vec2 glass;
-        const float fullPush = 0.42;
-        float ring(float radius, float at, float thick) {
-          return 1.0 - smoothstep(thick, thick + fwidth(radius), abs(radius - at));
-        }
         float line(float across, float along, float end) {
           float soft = fwidth(across);
           return (1.0 - smoothstep(0.006, 0.006 + soft, abs(across))) * step(0.16, abs(along)) * step(abs(along), end);
@@ -180,13 +175,6 @@ export abstract class LaserScope implements ScopeControls {
           color *= 1.0 - 0.85 * smoothstep(0.84, 1.0, outward);
           color = mix(color, vec3(0.90, 1.0, 0.92), live * 0.85 * max(line(glass.x, glass.y, 0.42), line(glass.y, glass.x, 0.80)));
           float soft = fwidth(radius);
-          // The hand on the grips: a ring that leaves the middle as far as it pushes, inside the circle of a full push.
-          vec2 hand = push * fullPush;
-          float along = clamp(dot(glass, hand) / max(dot(hand, hand), 1e-5), 0.0, 1.0);
-          float stem = (1.0 - smoothstep(0.008, 0.008 + soft, length(glass - hand * along))) * step(0.05, length(glass - hand));
-          float held = max(max(stem, ring(length(glass - hand), 0.056, 0.009)),
-            mix(0.28, 0.9, smoothstep(0.9, 1.0, length(push))) * ring(radius, fullPush, 0.004));
-          color = mix(color, vec3(1.0, 0.72, 0.16), live * hands * 0.9 * held);
           color = mix(color, vec3(0.0), live * (1.0 - smoothstep(0.034, 0.034 + soft, radius)));
           color = mix(color, cue, live * (1.0 - smoothstep(0.024, 0.024 + soft, radius)));
           float off = abs(mod(atan(glass.y, glass.x) - rim + 3.14159265, 6.28318531) - 3.14159265);
@@ -214,8 +202,9 @@ export abstract class LaserScope implements ScopeControls {
   /** Puts the scope away and hides it: a seat without one, or a view from outside the cabin. */
   hide() {
     this.haul.reset();
-    this.steer.yaw = this.steer.pitch = this.push.x = this.push.y = 0;
-    this.push.held = this.ready = false;
+    this.steer.yaw = this.steer.pitch = 0;
+    this.ready = false;
+    this.handles.rest();
     this.root.visible = false;
   }
 
@@ -273,6 +262,7 @@ export abstract class LaserScope implements ScopeControls {
     if (this.root.parent !== cockpit) cockpit.add(this.root);
     this.root.visible = true;
     const change = this.haul.update(dt);
+    this.handles.update(dt, this.steer);
     this.pose(place.side);
     cockpit.updateWorldMatrix(true, false);
     this.findLens(this.lens, place, aircraft);
@@ -339,8 +329,6 @@ export abstract class LaserScope implements ScopeControls {
     (uniforms.cue.value as Color).setHex(color);
     uniforms.limited.value = aim.limited ? 1 : 0;
     uniforms.rim.value = aim.rimAngle;
-    (uniforms.push.value as Vector2).set(this.push.x, this.push.y);
-    uniforms.hands.value += (Number(this.push.held) - uniforms.hands.value) * (1 - Math.exp(-10 * dt));
     const state = launchState(this.facts, cast.struck, cast.distance, reach);
     this.ready = state === 'ready';
     this.refused = Math.max(0, this.refused - dt);
@@ -414,13 +402,12 @@ export class RoofScope extends LaserScope {
     const eased = unfold * unfold * (3 - 2 * unfold);
     const centre = roof.down + scopeCentre[1];
     const facing = Math.atan2(centre, Math.hypot(x, roof.z));
-    this.head.rotation.set(foldedTilt + eased * (facing - foldedTilt) + this.steer.pitch * 0.07, this.steer.yaw * 0.09, 0);
+    this.head.rotation.set(foldedTilt + eased * (facing - foldedTilt) + this.handles.lean.y * 0.07, this.handles.lean.x * 0.09, 0);
     for (let i = 0; i < this.lamps.length; i++) {
       this.lamps[i][0].visible = unfold > 0;
       this.lamps[i][1].visible = unfold === 0;
     }
-    this.arms.left.rotation.y = (1 - eased) * 1.75;
-    this.arms.right.rotation.y = (1 - eased) * -1.75;
+    this.handles.stow(1 - eased, 1.75);
     // The handle runs out below the head as it comes down.
     this.bar.position.set(0, -0.062 - 0.258 * travel, 0.066);
     this.rod.scale.y = Math.max(0.01, -this.bar.position.y - 0.036);

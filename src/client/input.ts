@@ -297,8 +297,7 @@ export class CockpitInput {
     this.bomb?.visor.release();
     if (this.scope) {
       this.scope.haul.release();
-      this.scope.steer.yaw = this.scope.steer.pitch = this.scope.push.x = this.scope.push.y = 0;
-      this.scope.push.held = false;
+      this.scope.steer.yaw = this.scope.steer.pitch = 0;
     }
     for (const side of SIDES) this.loseHand(this.hands[side]);
     this.neutral();
@@ -777,7 +776,7 @@ export class CockpitInput {
   /** Hauls the scope, and steers it by how far the hands on its grips have pushed. */
   private updateScope(world: World, scope: ScopeControls, sensitivity: number) {
     this.haulFitting(world, scope, 'Scope Handle');
-    const { haul, steer, push } = scope, { left, right } = this.hands;
+    const { haul, steer } = scope, { left, right } = this.hands;
     if (!haul.open) for (const each of SIDES) if (this.hands[each].held === 'Scope Grip') this.hands[each].held = null;
     const leftHeld = left.held === 'Scope Grip', rightHeld = right.held === 'Scope Grip';
     const owners = Number(leftHeld) + 2 * Number(rightHeld);
@@ -791,13 +790,8 @@ export class CockpitInput {
     const lateral = (leftHeld ? (left.pose.x - left.origin.x) * cos - (left.pose.z - left.origin.z) * sin : 0) +
       (rightHeld ? (right.pose.x - right.origin.x) * cos - (right.pose.z - right.origin.z) * sin : 0);
     const vertical = (leftHeld ? left.pose.y - left.origin.y : 0) + (rightHeld ? right.pose.y - right.origin.y : 0);
-    const across = lateral / count * sensitivity / fullPush, up = vertical / count * sensitivity / fullPush;
-    steer.yaw = clamp(deadZone(across, 0.13));
-    steer.pitch = clamp(deadZone(up, 0.13));
-    const beyond = Math.max(1, Math.hypot(across, up));
-    push.x = across / beyond;
-    push.y = up / beyond;
-    push.held = owners !== 0;
+    steer.yaw = clamp(deadZone(lateral / count * sensitivity / fullPush, 0.13));
+    steer.pitch = clamp(deadZone(vertical / count * sensitivity / fullPush, 0.13));
   }
 
   private updatePoweredYoke(dt: number, gunner: boolean, gunChoice: boolean, mirror: boolean, sensitivity: number,

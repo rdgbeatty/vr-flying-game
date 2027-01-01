@@ -3,8 +3,8 @@ import {
 } from '@iwsdk/core';
 import { box } from './geometry.ts';
 import { missileLamp } from './missile-lamp.ts';
+import { scopeHandles } from './scope-handles.ts';
 import { stencil } from './stencil.ts';
-import { trigger, triggerBlock } from './trigger.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
 // The laser scope's head, and the Bulwark nose's scope that carries it on a column from the roof
@@ -18,7 +18,6 @@ const dark = new PaintMaterial({ color: 0x24261f, shadowed: true });
 const steel = new PaintMaterial({ color: 0x8b9490, shadowed: true });
 const brass = new PaintMaterial({ color: 0xa98a48, shadowed: true });
 const yellow = new PaintMaterial({ color: 0xe0b83a, shadowed: true });
-const rubber = new PaintMaterial({ color: 0x242725, shadowed: true });
 const label = new PaintMaterial({ color: 0xd9694d, shadowed: true });
 const ink = new PaintMaterial({ color: 0x24100c, shadowed: true });
 const red = new MeshBasicMaterial({ color: 0xff3326 });
@@ -84,22 +83,7 @@ export function scopeHead() {
     folded.userData.lamp = true;
   }
 
-  // Each grip swings on its bracket across the glass when the head folds.
-  for (const side of [-1, 1]) {
-    const pivot = new Group();
-    pivot.name = side < 0 ? 'Scope left arm' : 'Scope right arm';
-    pivot.userData.moving = true;
-    pivot.position.set(side * 0.126, -0.018, -0.012);
-    face.add(pivot);
-    part(pivot, new CylinderGeometry(0.010, 0.010, 0.064, 8).rotateZ(quarter), steel, [side * 0.032, 0, 0]);
-    const grip = part(pivot, new CapsuleGeometry(0.019, 0.074, 4, 12), rubber, [side * 0.070, 0, 0.006], side < 0 ? 'Scope left grip' : 'Scope right grip');
-    grip.rotation.set(0.20, 0, side * 0.10);
-    grip.userData.lamp = true;
-    part(pivot, triggerBlock, steel, [side * 0.017, 0.050, 0.012]);
-    const pull = trigger(side < 0 ? 'Scope left trigger' : 'Scope right trigger', side as 1 | -1);
-    pull.position.set(side * 0.017, 0.044, 0.018);
-    pivot.add(pull);
-  }
+  scopeHandles(face, { hinge: [0.126, -0.018, -0.012], behind: 0.060, bar: housing, collar: brass, tone: 0x4a5040, hanger: 0.132 });
 
   // The zoom keys, out on the left and in on the right, far enough from the grips and each other to press without looking.
   for (const side of [-1, 1]) {

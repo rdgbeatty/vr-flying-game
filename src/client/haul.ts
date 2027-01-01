@@ -132,6 +132,4 @@ export interface ScopeControls extends Fitting {
   readonly heading: number;
   /** How far the grips are pushed, -1 to 1: positive is right and up in the picture. */
   readonly steer: { yaw: number; pitch: number };
-  /** Where the hands hold the grips, for the glass to show: right and up from the middle, 1 at full push. */
-  readonly push: { x: number; y: number; held: boolean };
 }

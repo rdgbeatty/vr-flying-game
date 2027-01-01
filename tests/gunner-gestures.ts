@@ -184,6 +184,29 @@ const swap: Exercise = (page, url, room) => board(page, url, room, async (seat) 
   }
   await xr.grip('left', rest.left);
 
+  // The handles show the push (ADR 101): the free one moves as the held one does, and both spring back.
+  await look(seat, .5, -.2);
+  await shot(page, 'scope-neutral');
+  const held = await xr.target('grip/scope-left'), free = await xr.target('grip/scope-right');
+  const moved = async () => { const now = await xr.target('grip/scope-right'); return [(now.x - free.x) * 100, (now.y - free.y) * 100] as const; };
+  await xr.grip('left', held);
+  await xr.button('left', 'squeeze', true);
+  assert.equal(await at('left', 'held'), 'scope-grip');
+  for (const [name, x, y] of [['down', 0, -.08], ['left', -.08, 0], ['down-left', -.045, -.045], ['nudge', .006, -.006]] as const) {
+    await xr.grip('left', offset(held, x, y, 0));
+    await xr.frames(24);
+    await shot(page, `scope-${name}`);
+    const [across, up] = await moved();
+    console.log(`A push ${name} moves the free handle ${across.toFixed(1)} cm across and ${up.toFixed(1)} cm up`);
+    if (name === 'nudge') assert.ok(Math.hypot(across, up) < .1, 'a push too small to steer shows neutral');
+    else assert.ok((y ? up < (x ? -.8 : -2) : Math.abs(up) < 1) && (x ? across < (y ? -.4 : -1.2) : Math.abs(across) < 1), `The free handle does not show a push ${name}`);
+  }
+  await xr.grip('left', offset(held, -.08, -.08, 0));
+  await xr.frames(24);
+  await release('left');
+  await xr.frames(30);
+  assert.ok(Math.hypot(...await moved()) < .1, 'let go of, the handles spring back');
+
   // Stick on left: the same reach, the other way round.
   await page.evaluate(() => {
     const box = [...document.querySelectorAll('label')].find((label) => label.textContent?.includes('Stick on left'))?.querySelector('input');

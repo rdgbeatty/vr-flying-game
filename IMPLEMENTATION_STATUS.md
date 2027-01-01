@@ -66,7 +66,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Launching.** Do the red triggers beside the grips make it obvious how to launch? Is it clear why a pull does nothing?
   - **Missiles left.** Can you tell at a glance, with the scope down and folded?
   - **Zoom keys.** The keys are 48 and 54 cm from the free hand's shoulder, but 65 and 70 cm from the other. Is that stretch a nuisance? Can you find 1× again from the pale mark? Can you still aim at 4×?
-  - **Push.** Does the yellow ring tell you where your hand is, or does it get in the way of the target?
+  - **Push ([ADR 101](docs/adr/101-handles-show-their-push.md)).** With your eyes on the glass, can you tell which way the beam is moving from the handles, and when it is at neutral? Does your hand feel like it is on the handle at full push? Check the Kestrel's and the Portside's too, and the frame rate with the scope down.
   - **With a pilot.** Let go and shoot the turret while the pilot weaves and rolls hard. Does the beam stay put for both of you, or does the pilot see it shake?
   - **Limit.** Is LIMIT clear when the pilot turns too far, and does the beam come back where you left it?
   - **Stick on left, and a Quest 2.** Repeat the haul with the setting on. On a Quest 2, fly two minutes with the scope down, then again with `?scope=off` in the address, and compare.

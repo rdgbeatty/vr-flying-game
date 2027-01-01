@@ -42,15 +42,13 @@ export class DashScope extends LaserScope {
 
   protected pose(side: 1 | -1) {
     this.side = side;
-    const { travel } = this.haul, { head, steer, reach } = this, eased = travel * travel * (3 - 2 * travel);
+    const { travel } = this.haul, { head, handles: { lean }, reach } = this, eased = travel * travel * (3 - 2 * travel);
     this.root.rotation.y = wingTurn * side;
     const y = stowed.y + way.y * travel, z = stowed.z + way.z * travel, tilt = flat + (standing - flat) * eased;
     const cos = Math.cos(tilt), sin = Math.sin(tilt);
     head.position.set(0, y - handleY * cos + handleZ * sin, z - handleY * sin - handleZ * cos);
-    head.rotation.set(tilt + steer.pitch * 0.07, steer.yaw * 0.09, 0);
-    const behind = (1 - clamp((travel - 0.45) / 0.5, 0, 1)) * gripsBehind;
-    this.arms.left.rotation.y = -behind;
-    this.arms.right.rotation.y = behind;
+    head.rotation.set(tilt + lean.y * 0.07, lean.x * 0.09, 0);
+    this.handles.stow(1 - clamp((travel - 0.45) / 0.5, 0, 1), -gripsBehind);
     for (let i = 0; i < 2; i++) {
       const post = this.posts[i];
       post.position.set((i ? 1 : -1) * dashPost.x, dashPost.y, dashPost.z);

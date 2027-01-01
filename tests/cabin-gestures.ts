@@ -101,10 +101,14 @@ const beam: Exercise = (page, url, room) => board(page, url, room, async (seat) 
   // The stick hand keeps the guns while the other steers the beam, and each fires its own.
   const stick = await take(seat, 'right', 'grip/aim'), rounds = crew().ammo.turret, missiles = crew().ammo.laser;
   assert.equal(await at('right', 'held'), 'aim-grip');
+  const free = await xr.target('grip/scope-right');
   const grip = await take(seat, 'left', 'grip/scope-left'), before = beamWay(seat);
   assert.equal(await at('left', 'held'), 'scope-grip');
   await xr.grip('left', offset(grip, 0, -.05, 0));
   await wait('The beam did not come down', () => beamWay(seat).y < before.y - .02);
+  // The other handle shows the push (ADR 101).
+  assert.ok((await xr.target('grip/scope-right')).y < free.y - .012, 'the free handle comes down with the held one');
+  await shot(page, 'kestrel-push');
   await xr.grip('left', grip);
   await xr.frames(10);
   const dot = beamWay(seat);
