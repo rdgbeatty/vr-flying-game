@@ -55,15 +55,16 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 
 ## The desk's suite
 
-`npm run test:gestures:desk` plays seven cases in two rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about five minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
+`npm run test:gestures:desk` plays eight cases in three rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about five minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
 
 | Case | What it answers |
 | --- | --- |
-| `toy` | A toy is caught from 5.5 cm and not from 9 cm, goes home when let go in the air, and stays in one hand while the other turns the desk. |
+| `toy` | A toy is caught from 5.5 cm and not from 9 cm, goes home when let go in the air, and stays in one hand while the other turns the desk. On the map it becomes the crew's toy, and the shelf has its own again. |
 | `seat` | The pilot is pinched into the gunner's seat. A nudge of the throttle is not ready, and a push starts the flight. |
-| `region` | A toy beside a place goes home. A short pull on the tab goes back, and a long one changes the map. |
+| `region` | A toy beside a place goes home. A chart let go in the air goes back to the bin, one laid on the table unrolls, and the first one can be laid back. |
 | `radio` | A hovering finger does nothing, one push hosts once, and a squeeze closes. |
 | `till` | An Arcade player pulls out a drawer until its card is clear of the chest, turns the card over and back with the wrist, holds it while the other hand brings the till round, and buys it with a full turn of the crank. Half a turn buys nothing. |
+| `home` | The server completes an Arcade mission. Five seconds later the player is at the desk, picks up the flight's card, turns it over, and starts the next flight with the throttle. |
 | `menu` | B opens the full menu, its tile comes back, and tracked hands get the menu. |
 | `crew` | Two headsets, each in its own browser: host, find the game by its code, join, suggest, agree, and launch on the second throttle. |
 

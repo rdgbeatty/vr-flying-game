@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import { reachFrom, run, shot, trace, withFriend, type Exercise } from './gesture-run.ts';
 import { gloveTip } from '../src/scene-assets/gloves.ts';
+import { SIM_HZ } from '../src/shared/flight.ts';
 import { distance, enterVR, offset, type Point } from './xr.ts';
 
 type Side = 'left' | 'right';
@@ -91,7 +92,7 @@ async function place({ page, xr, at, take, release }: Awaited<ReturnType<typeof 
   await xr.rest(0.9);
 }
 
-/** One toy from the shelf to the map: a miss, a catch, home again, and carried in one hand while the other turns the desk. */
+/** One toy from the shelf to the map: a miss, a catch that selects it, and carried in one hand while the other turns the desk. */
 const toy: Exercise = async (page, url) => {
   const { game, xr, at, has, take, release, turn, reach } = await sit(page, url);
   assert.ok(!(await has('pilot')), 'the practice range is on neither map, so there is no toy to take');
@@ -99,10 +100,9 @@ const toy: Exercise = async (page, url) => {
   await shot(page, 'desk-shelf');
   const toy = await at('bulwark');
   reach('desk/bulwark, in the palm', palm(toy), 'right');
-  // The back row is the furthest thing on the desk, and a hand takes it from a little nearer.
-  const far = palm(await at('fortress'));
-  reach('desk/fortress, in the palm', far);
-  reach('desk/fortress, where it is caught', offset(far, 0, 0, .055), 'right');
+  // Along the shelf, each is as near as the next once the desk is turned to it.
+  reach('desk/trainer, in the palm', palm(await at('trainer')), 'left');
+  reach('desk/helicopter, in the palm', palm(await at('helicopter')), 'right');
   for (const [gap, caught] of [[.09, false], [.055, true]] as const) {
     await take('right', offset(toy, 0, gap, .02));
     await xr.grip('right', offset(toy, 0, gap + .12, .1));
@@ -111,7 +111,8 @@ const toy: Exercise = async (page, url) => {
     await xr.rest(0.8);
   }
   assert.ok(distance(await at('bulwark'), toy) < .003, 'a toy let go in the air goes back to its place');
-
+  // To have picked it up is to have chosen it.
+  await shot(page, 'desk-picked');
   await take('right', toy);
   await xr.grip('right', offset(toy, -.1, .12, .1));
   await shot(page, 'desk-carry');
@@ -122,7 +123,8 @@ const toy: Exercise = async (page, url) => {
   await release('right');
   await xr.rest(0.8);
   assert.equal(game.count('plan'), 0, 'nothing is sent while alone at the desk');
-  assert.ok(!(await has('bulwark')), 'the toy is on the map and not on the shelf');
+  assert.ok(await has('crew'), 'the crew\'s toy is on the map');
+  assert.ok(await has('bulwark'), 'and the aircraft is back on its stand, which stays lit');
   reach('desk/crew, in the palm', palm(await at('crew')), 'right');
   assert.deepEqual(game.errors, []);
   console.log('Toy passed. 9 cm miss, 5.5 cm catch, home again, and a drop on the map after turning the desk under it.');
@@ -163,23 +165,37 @@ const seat: Exercise = async (page, url) => {
   console.log('Seat passed. The pilot into the gunner\'s seat, a nudge, and one start.');
 };
 
-/** The other region is drawn across by its tab, and drawn back. */
+/** Another map is taken from the bin and laid over the one on the table, and back again. */
 const region: Exercise = async (page, url) => {
-  const player = await sit(page, url), { game, xr, at, has, release, pull, reach } = player;
-  reach('desk/turn the map', await at('turn the map'), 'right');
+  const player = await sit(page, url), { game, xr, at, has, take, release, reach } = player;
+  reach('desk/chart hollow-coast', await at('chart hollow-coast'), 'right');
+  reach('desk/chart veteran', await at('chart veteran'), 'right');
   await place(player, 'trainer', 'first-strike', .15);
   assert.ok(await has('trainer') && !(await has('crew')), 'a toy let go beside a place goes back to the shelf');
   await place(player, 'trainer', 'first-strike');
   assert.ok(await has('crew'));
-  for (const [across, shown] of [[-.08, true], [-.36, false], [-.36, true]] as const) {
-    await pull('right', 'turn the map', (from) => offset(from, across, .02, 0), 6);
+  assert.ok(!(await has('chart islands')), 'the map on the table is not in the bin');
+  // Let go in the air, then laid on the table, and the first map laid on it again.
+  for (const [chart, laid, shown] of [['hollow-coast', false, true], ['hollow-coast', true, false], ['islands', true, true]] as const) {
+    const from = await at('chart ' + chart), table = await at('on map');
+    await take('right', from);
+    await xr.grip('right', offset(from, -.03, .12, .06));
+    if (laid) {
+      await xr.grip('right', offset(table, .08, .12, .02));
+      await xr.rest(0.5);
+      await shot(page, `desk-over-${chart}`);
+    }
     await release('right');
-    await xr.rest(1.5);
-    if (!shown) await shot(page, 'desk-coast');
-    assert.equal(await has('crew'), shown, `the plan's map after a pull of ${across} m`);
+    if (laid) await xr.rest(0.35);
+    if (laid) await shot(page, `desk-unroll-${chart}`);
+    await xr.rest(1.6);
+    await shot(page, `desk-chart-${chart}-${laid}`);
+    assert.equal(await has('crew'), shown, `the plan's map after ${chart} was ${laid ? 'laid down' : 'let go in the air'}`);
+    assert.equal(await has('chart ' + chart), !laid, `${chart} in the bin`);
   }
+  assert.ok(await has('chart hollow-coast'), 'the map that was covered is in the bin again');
   assert.deepEqual(game.errors, []);
-  console.log('Region passed. A short pull goes back, a long one changes the map, and another changes it back.');
+  console.log('Region passed. A map let go in the air goes back to the bin, one laid on the table unrolls, and the first one comes back.');
 };
 
 /** The radio: the dial, the code wheels, HOST by a finger and by a squeeze, and CLOSE. */
@@ -225,7 +241,7 @@ async function push({ xr, at }: Awaited<ReturnType<typeof sit>>, name: string) {
 }
 
 /** Two headsets: one hosts, the other finds the game by its code and joins, they agree on a flight, and two throttles start it. */
-const crew: Exercise = (page, url) => withFriend(async (other) => {
+const crew: Exercise = (page, url, room) => withFriend(async (other) => {
   const [host, guest] = await Promise.all([sit(page, url), sit(other, url)]);
   await Promise.all([host.turn(-89), guest.turn(-89)]);
   await push(host, 'host');
@@ -284,8 +300,16 @@ const crew: Exercise = (page, url) => withFriend(async (other) => {
     assert.equal(host.game.latest!.phase, 'briefing', 'one throttle is not enough for two');
   }
   await host.game.wait('Both throttles should start the flight', () => host.game.latest?.phase === 'flying');
+  // The host's headset brings both of them home.
+  await guest.xr.rest(0.5);
+  room()['strike']!['complete'] = true;
+  await guest.game.wait('Both should come back to the hangar', () => guest.game.latest?.phase === 'briefing');
+  await Promise.all([host.xr.rest(1), guest.xr.rest(1)]);
+  await Promise.all([shot(page, 'desk-home-host'), shot(other, 'desk-home-guest')]);
+  for (const player of [host, guest]) assert.ok(await player.has('throttle') && await player.has('report'), 'each is at their desk, with the flight\'s card');
+  assert.equal(guest.game.count('release'), 0, 'the guest keeps their seat for the next flight');
   for (const { game } of [host, guest]) assert.deepEqual(game.errors, []);
-  console.log('Crew passed. Hosted, found by its code, joined, a suggestion, one plan, and a start on the second throttle.');
+  console.log('Crew passed. Hosted, found by its code, joined, a suggestion, one plan, a start on the second throttle, and home together.');
 });
 
 /** A card from a drawer to the till, in an Arcade game with credits to spend. */
@@ -311,7 +335,7 @@ const till: Exercise = async (page, url) => {
   await shot(page, 'desk-card-back');
   await xr.twist('right', -.9);
   // The other hand brings the till round.
-  await turn(33.5);
+  await turn(73.5);
   const tray = await at('on till');
   assert.ok(!(await has('crank')), 'the crank is locked with nothing on the tray');
   await xr.grip('right', offset(tray, 0, 0, .075));
@@ -367,8 +391,51 @@ const menu: Exercise = async (page, url) => {
   console.log('Menu passed. B to the full menu, its tile back to the desk, and the full menu for tracked hands.');
 };
 
-// Two rounds, because a computer without a graphics card draws every headset on its processor.
-const rounds = [{ crew, menu, radio }, { toy, seat, region, till }];
+/** A win: five seconds later the crew is back at the desk with the flight's card, and pushes the throttle to go again. */
+const home: Exercise = async (page, url, room) => {
+  const player = await sit(page, url.replace('practice', '')), { game, xr, at, has, take, release, pull, reach } = player;
+  const launch = async () => {
+    await pull('left', 'throttle', (from) => offset(from, 0, 0, -.15));
+    await release('left');
+    await game.wait('The flight should begin', () => game.latest?.phase === 'flying');
+  };
+  await launch();
+  await xr.rest(1);
+  assert.ok(!(await has('throttle')), 'the desk is not there in the air');
+  // The server calls the mission complete, as it does when the last target goes.
+  room()['strike']!['complete'] = true;
+  await game.wait('The mission should be over', () => game.latest?.phase === 'debrief');
+  // By the server's clock, because drawing without a graphics card is too slow to time it from here.
+  const over = game.latest!.tick;
+  await xr.rest(0.5);
+  await shot(page, 'desk-win');
+  await game.wait('The crew should come back to the hangar', () => game.latest?.phase === 'briefing');
+  const waited = (game.latest!.tick - over) / SIM_HZ;
+  assert.ok(waited > 4.5 && waited < 9, `the hangar came after ${waited.toFixed(1)} s`);
+  await xr.rest(1.5);
+  await shot(page, 'desk-home');
+  assert.ok(await has('throttle'), 'and it is the desk, not a menu');
+  const card = await at('report');
+  reach('desk/report', card, 'left');
+  await take('left', card);
+  await xr.grip('left', offset(card, .1, .02, .18));
+  await xr.rest(0.8);
+  await shot(page, 'desk-report');
+  await xr.twist('left', -.9);
+  await xr.rest(0.6);
+  await shot(page, 'desk-report-back');
+  await xr.twist('left', .9);
+  await release('left');
+  await xr.rest(0.8);
+  assert.ok(distance(await at('report'), card) < .003, 'the card goes back to its clip');
+  await launch();
+  assert.equal(game.count('restart') + game.count('fly-next'), 0, 'the next flight is the throttle\'s work');
+  assert.deepEqual(game.errors, []);
+  console.log(`Home passed. A win, the hangar ${waited.toFixed(1)} s later, the flight's card front and back, and off again.`);
+};
+
+// In rounds, because a computer without a graphics card draws every headset on its processor.
+const rounds = [{ crew, menu, radio }, { toy, seat, region }, { till, home }];
 const only = process.env.CASES?.split(',');
 for (const round of rounds) {
   const cases = Object.entries(round).filter(([name]) => !only || only.includes(name)).map(([, play]) => play);

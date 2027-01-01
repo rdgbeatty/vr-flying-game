@@ -70,7 +70,7 @@ export class StrikePanel {
     const lost = strike?.theater?.failed || strike?.defense?.stage === 'lost';
     const ended = strike?.complete || lost || debrief && strike?.theater;
     const status = this.pilotText;
-    status.objective = siteObjective ?? (!strike ? '' : (ended ? `${strikeProgress(strike, debrief, true)} · Host can retry` :
+    status.objective = siteObjective ?? (!strike ? '' : (ended ? strikeProgress(strike, debrief, true) :
       strike.defense ? `${defenseCue(strike, drop)} · ${strikeProgress(strike, debrief, true)} · ${strike.score} pts` :
       `${strikeProgress(strike, debrief, true)} · ${strike.score} pts`).toUpperCase());
     const state = weapons && weapons.bombReadyAt > tick ? 'WAIT' : drop ? 'DROP' : '';
@@ -104,9 +104,8 @@ export class StrikePanel {
     const top = takeControls ? 'TAKE CONTROLS' : hit && !strike?.complete && !lost ? 'HIT CONFIRMED' :
       strike && targetsLeft !== undefined && !debrief ? `TARGETS LEFT ${targetsLeft}   ·   ${strike.score} PTS` :
       strike ? `${strikeProgress(strike, debrief, true).toUpperCase()}   ·   ${strike.score} PTS` : 'FLIGHT PRACTICE';
-    const bottom = strike?.complete || lost || debrief && strike?.theater ? 'HOST CAN RETRY' :
-      flight.crew ? crewArsenal(flight, seat, tick, pilotPresent,
-        strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
+    const bottom = flight.crew ? crewArsenal(flight, seat, tick, pilotPresent,
+      strike?.glides?.some((glide) => glide.aircraftId === flight.id)).toUpperCase() :
       strike ? `${pilotGunLabel(flight).toUpperCase()} ${flight.weapons?.gun ?? '∞'}` : 'STRAIGHT & LEVEL';
     const lit = Boolean(strike?.complete || lost || hit);
     if (top === this.first && bottom === this.second && health === this.health && lit === this.lit) return;

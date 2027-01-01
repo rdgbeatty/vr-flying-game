@@ -6,6 +6,7 @@ import { createServer } from 'vite';
 import { attachFlightServer } from '../src/server/socket.ts';
 import type { Room } from '../src/server/room.ts';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
+import { openLocalRunArchive } from '../src/server/local-run-archive.ts';
 import type { Profile } from '../src/shared/progression.ts';
 import type { ClientMessage, Snapshot } from '../src/shared/protocol.ts';
 import { distance, offset, type Point } from './xr.ts';
@@ -90,9 +91,9 @@ export async function run(...exercises: Exercise[]) {
     resolve: { dedupe: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide'] },
     optimizeDeps: { exclude: ['@babylonjs/havok'], esbuildOptions: { target: 'esnext' } },
   });
-  const store = openLocalProfiles(':memory:', 1000);
+  const store = openLocalProfiles(':memory:', 1000), runs = openLocalRunArchive(':memory:', () => {});
   try {
-    const { rooms } = attachFlightServer(server.httpServer!, undefined, undefined, store.profiles);
+    const { rooms } = attachFlightServer(server.httpServer!, undefined, undefined, store.profiles, runs.archive);
     await server.listen();
     const results = await Promise.allSettled(exercises.map(async (exercise, index) => {
       const browser = await browse();
@@ -119,5 +120,6 @@ export async function run(...exercises: Exercise[]) {
   } finally {
     await server.close();
     store.close();
+    runs.close();
   }
 }

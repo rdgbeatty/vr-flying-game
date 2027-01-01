@@ -281,7 +281,7 @@ export class LobbyMenu {
     if (vr) {
       controls.unshift({ id: 'recenter', label: 'Recenter view', size: 'tile', run: this.actions.recenter });
       notes.push('Pilot · grip the stick, squeeze trigger to fire', 'Gunner · aim with the amber grips, squeeze trigger to fire',
-        'In flight · the crew screen low beside your free hand has Return to lobby');
+        'In flight · the crew screen low beside your free hand has Return to hangar');
     }
     return {
       title: 'Settings', detail: status, notes, back: () => this.open('home'), sections,

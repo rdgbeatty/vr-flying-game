@@ -29,8 +29,11 @@ export interface Site {
   ghost?: { toys: readonly Toy[]; by: 'me' | 'friend' };
 }
 
-/** An aircraft on a shelf: the player's own, the friend's to borrow, or the shop's. */
-export interface Shelf { plane: Archetype; from: 'mine' | 'friend' | 'shop'; price: number }
+/** A map that can lie on the table. The Veteran one is Hollow Coast again, with the harder missions on it. */
+export type Chart = PlaceId | 'veteran';
+
+/** An aircraft on the shelf: the player's own, the friend's to borrow, or for sale. `chosen` is the one they will fly. */
+export interface Shelf { plane: Archetype; from: 'mine' | 'friend' | 'shop'; price: number; chosen: boolean }
 
 /** Something in a drawer. `needed` glows: the mission teaches it, and will not start until it is bought. */
 export interface Trinket { item: Item; owned: boolean; price: number; needed: boolean }
@@ -69,14 +72,31 @@ export interface OtherDesk {
   cable: 'off' | 'reach' | 'on' | 'go';
 }
 
+/** The last flight, on a card that stands by the map until the next one. */
+export interface Report {
+  /** Which run it was. */
+  id: string;
+  mission: string;
+  result: 'COMPLETE' | 'FAILED' | 'ENDED';
+  /** What it paid this player, in a mission that is scored. */
+  credits?: number;
+  /** The mission's challenges, and whether this player has done each. */
+  marks: readonly { word: string; done: boolean }[];
+  /** For the back of the card. */
+  facts: readonly (readonly [string, string])[];
+}
+
 export interface DeskState {
   role: 'alone' | 'host' | 'guest';
+  /** The crew's aircraft is flying without this player. Their lever takes them back to a seat in it. */
+  aloft: boolean;
+  report?: Report;
   map: {
     place: PlaceId;
-    /** Another map can be pulled across. */
-    more: boolean;
-    /** The switch, once the player has something to fly with it. */
-    veteran?: boolean;
+    /** The one on the table. */
+    chart: Chart;
+    /** Every map the player has, always in the same order. `next` glows: the next thing to fly is on that one. */
+    charts: readonly { id: Chart; next: boolean }[];
     sites: readonly Site[];
     /** The planned mission's name, for the plate at the front of the map. */
     title: string;
@@ -106,7 +126,7 @@ export interface DeskState {
 }
 
 /** Why the desk gave something back. It shows beside the hand for a moment. */
-export type Refusal = 'LOCKED' | 'NOT YOURS' | 'WRONG AIRCRAFT' | 'HOST ONLY' | 'TOO FEW CREDITS' | 'OWNED' | 'BUY FIRST' | 'FULL' | 'WAIT' | 'OFFLINE';
+export type Refusal = 'LOCKED' | 'NOT YOURS' | 'WRONG AIRCRAFT' | 'HOST ONLY' | 'TOO FEW CREDITS' | 'OWNED' | 'BUY FIRST' | 'FULL' | 'IN FLIGHT' | 'WAIT' | 'OFFLINE';
 
 /** What hands can do. A verb returns why it was refused, or nothing. */
 export interface DeskRules {
@@ -121,12 +141,14 @@ export interface DeskRules {
   move(on: Activity): Refusal | undefined;
   /** A guest takes their ghost off the map. */
   withdraw(): void;
-  /** A toy is in the hand, or no longer. */
+  /** A toy is in the hand, or no longer. The big aircraft outside is that one. */
   hold(plane: Archetype | undefined): void;
+  /** The aircraft that has been picked up is the one to fly, on the mission already planned. */
+  pick(plane: Archetype): Refusal | undefined;
   /** The little pilot is moved to the other seat of the shared aircraft. */
   sit(seat: 'pilot' | 'gunner'): Refusal | undefined;
-  pull(): void;
-  veteran(on: boolean): void;
+  /** A map is laid on the table. */
+  spread(chart: Chart): void;
   throttle(forward: boolean): Refusal | undefined;
   /** A trinket or a shop aircraft is put on the tray, or taken off it. */
   lay(item: Item | undefined): Refusal | undefined;

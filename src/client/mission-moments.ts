@@ -3,7 +3,7 @@ import type { Vec3 } from '../shared/flight-math.ts';
 import { SIM_HZ } from '../shared/flight.ts';
 import { mission } from '../shared/missions/catalog.ts';
 import type { TheaterData } from '../shared/missions/theater/types.ts';
-import type { AircraftSnapshot } from '../shared/protocol.ts';
+import type { AircraftSnapshot, Snapshot } from '../shared/protocol.ts';
 import type { StrikeSnapshot } from '../shared/strike.ts';
 import { siteProgress, targetsLeft } from './map-model.ts';
 import { fitText } from './panel-surface.ts';
@@ -13,8 +13,27 @@ import { sendPicture } from './pictures.ts';
 // objective kill gets a chime and a banner with the targets left, a site that falls gets a double chime, a banner and a
 // fireball, and a completed mission is announced for a few seconds before the debrief opens.
 
-/** How long the completion banner counts down before the debrief opens. */
-export const announceTicks = 6 * SIM_HZ;
+/** How long a mission's end is announced before the debrief opens, or the crew goes back to the hangar. */
+export const announceTicks = 5 * SIM_HZ;
+
+/**
+ * When the announcement of a mission's end is over. A run is known by its game as well as its number, because every game
+ * counts its runs from 0 and its ticks from its own start. By number alone, a first win in a new game waited for the clock
+ * of the last one, which was once five minutes.
+ */
+export class MissionEnd {
+  private seen?: { code: string; run: number; until: number };
+
+  /** Call for every snapshot, and with none when the game is left. */
+  receive(snapshot: Snapshot | undefined) {
+    const { code, strike, tick, phase } = snapshot ?? {};
+    if (!code || !strike || phase !== 'debrief') this.seen = undefined;
+    else if (this.seen?.code !== code || this.seen.run !== strike.run) this.seen = { code, run: strike.run, until: tick! + announceTicks };
+  }
+
+  /** The tick it is over, once this client has seen the run end. */
+  get until() { return this.seen?.until; }
+}
 
 export type MomentKind = 'kill' | 'bonus' | 'wave' | 'alarm' | 'checkpoint' | 'site' | 'complete';
 
@@ -183,10 +202,10 @@ export class MomentBanner {
     this.draw(moment.kind, moment.title.toUpperCase(), moment.detail.toUpperCase());
   }
 
-  /** The completion banner's countdown to the debrief, in whole seconds. */
-  countdown(seconds: number) {
+  /** The completion banner's countdown in whole seconds, to the debrief or, in VR, to the hangar. */
+  countdown(seconds: number, next: 'DEBRIEF' | 'HANGAR') {
     if (this.showing !== 'complete') return;
-    this.draw('complete', this.title, seconds > 0 ? `DEBRIEF IN ${seconds} S` : 'DEBRIEF');
+    this.draw('complete', this.title, seconds > 0 ? `${next} IN ${seconds} S` : next);
   }
 
   hide() { this.mesh.visible = false; }

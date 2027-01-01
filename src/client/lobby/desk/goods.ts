@@ -1,38 +1,22 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, Vector3, type CanvasTexture, type Object3D } from '@iwsdk/core';
+import { Group, Mesh, MeshBasicMaterial, Vector3, type BufferGeometry, type CanvasTexture, type Object3D } from '@iwsdk/core';
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { arcadeAircraft } from '../../../shared/missions/plan.ts';
 import { items, type Item } from '../../../shared/progression.ts';
 import { ball, box, brass, drum, flat, fuse, group, matte, moving, pi, ring, slab, station, steel, texture } from '../dispatch/parts.ts';
 import type { Sheet } from '../dispatch/print.ts';
-import { at, cabinet, chest, deck, row, stall, till as tillBody, top } from './bench.ts';
-import { amber, Figures, glows, green, letters, panel, plane, plinth, spot, word } from './fittings.ts';
+import { at, cabinet, chest, counter, podium, row, till as tillBody, top } from './bench.ts';
+import { amber, Figures, glows, green, letters, panel, plane, spot, word } from './fittings.ts';
 import { Card, Crank, Slide } from './hands.ts';
-import type { DeskState, Drawer, Shelf } from './state.ts';
+import type { DeskState, Drawer, Refusal, Shelf } from './state.ts';
 import type { Table } from './table.ts';
-import { cardGrip, Thing, toyGrip, type Bench } from './things.ts';
+import { cardGrip, cardShape, Thing, toyGrip, type Bench } from './things.ts';
 import { charm, itemBack, itemName, livery, orange, planeWord, yellow } from './toys.ts';
 
-// What the player owns and what is for sale (ADR 98): toy aircraft on two shelves, trinkets in coloured drawers, and the
-// till that turns one into the other.
+// What the player owns and what is for sale (ADR 98): every toy aircraft along one shelf, trinkets in coloured drawers, and
+// the till that turns one into the other.
 
+/** Along the shelf from the map: one-seaters, then those with a gunner. Each has its place whether it is owned or for sale. */
 const planes: readonly Archetype[] = ['trainer', 'swift', 'bulwark', 'helicopter', 'fortress', 'bomber'];
-/** Degrees from the middle of a chest, and which of its two steps, on the player's chest and on the shop's. */
-const mine: Record<Archetype, readonly [number, 'front' | 'rear']> = {
-  trainer: [-14, 'front'],
-  swift: [0, 'front'],
-  bulwark: [14, 'front'],
-  helicopter: [-14, 'rear'],
-  fortress: [0, 'rear'],
-  bomber: [14, 'rear'],
-};
-const theirs: typeof mine = {
-  trainer: [0, 'front'],
-  swift: [-8, 'front'],
-  bulwark: [8, 'front'],
-  helicopter: [-14, 'rear'],
-  fortress: [0, 'rear'],
-  bomber: [14, 'rear'],
-};
 /** Every drawer has a place of its own, from the top, so the player learns where things are. */
 const slots: readonly (readonly Drawer['holds'][])[] = [
   ['trainer', 'swift', 'bulwark', 'helicopter'],
@@ -125,34 +109,8 @@ function drawCard(item: Item) {
   });
 }
 
-let cardShape: BufferGeometry | undefined;
-/** One mesh with a face on each side, a millimetre apart. */
-function cardGeometry() {
-  if (cardShape) return cardShape;
-  const position: number[] = [],
-    uv: number[] = [],
-    x = card.w / 2,
-    z = card.h / 2;
-  for (const back of [0, 1]) {
-    const y = back ? -0.0006 : 0.0006,
-      flip = back ? -1 : 1;
-    // Turned over about its long side, the words on the back are the right way up.
-    for (const [u, v] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ]) {
-      position.push((u * 2 - 1) * x * flip, y, (1 - v * 2) * z);
-      uv.push((u + back) / 2, v);
-    }
-  }
-  cardShape = new BufferGeometry();
-  cardShape.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
-  cardShape.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  cardShape.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
-  return cardShape;
-}
+let shape: BufferGeometry | undefined;
+const cardGeometry = () => shape ??= cardShape(card.w, card.h);
 
 /** Something from a drawer. For sale, it is wired to its card; owned, it is loose. */
 class Trinket {
@@ -311,37 +269,40 @@ class Box {
 
 // ---- Aircraft ------------------------------------------------------------------------------------------------------
 
-/** A toy aircraft on one of the shelves. */
+/** A toy aircraft on the shelf, and its stand, which lights up green under the one that the player will fly. */
 class Model {
   readonly kind: Archetype;
   readonly thing: Thing;
-  private readonly own: Group;
-  private readonly sale: Group;
-  /** Where it stands on each shelf. */
   private readonly home: Group;
-  private readonly stall: Group;
   private readonly tag: Group;
+  private readonly lamp: Group;
   private readonly borrowed: Mesh;
+  /** Why it is not the one to fly, though it is in the hand. */
+  private refused?: Refusal;
+  private landed = false;
   from: Shelf['from'] = 'mine';
 
-  constructor(bench: Bench, goods: Goods, kind: Archetype) {
+  constructor(bench: Bench, goods: Goods, kind: Archetype, i: number) {
     this.kind = kind;
     const { table } = goods,
-      item = arcadeAircraft[kind];
-    const place = (middle: number, [off, step]: (typeof mine)[Archetype]) => {
-      const slot = moving(station(bench.ring, middle + off, deck[step], deck.high + (step === 'rear' ? deck.step : 0))),
-        stand = moving(group(slot, 0, 0.012, 0));
-      plinth(slot, 0.058);
-      stand.rotation.y = facing;
-      fuse(slot);
-      return [slot, stand] as const;
-    };
-    [this.own, this.home] = place(at.chests[0], mine[kind]);
-    [this.sale, this.stall] = place(at.chests[1], theirs[kind]);
-    this.borrowed = moving(ring(this.own, 0.058, 0.0035, orange, 0, 0.004));
+      item = arcadeAircraft[kind],
+      { slot, plate } = podium(bench.ring, i);
+    moving(slot);
+    bench.print.sheet(plate, 0.106, 0.0205, 420, 0, 0.0062, 0)
+      .draw(kind, (c, w, h) => letters(c, planeWord[kind], w / 2, h * 0.54, h * 0.92, '#fff3d6', w * 0.98));
+    this.home = moving(group(slot, 0, 0.012, 0));
+    this.home.rotation.y = facing;
+    fuse(slot);
+    this.lamp = moving(group(slot));
+    drum(this.lamp, 0.0535, 0.008, flat(0x2c9c58), 0, 0.0036, 0, 0.0535, 32);
+    ring(this.lamp, 0.0575, 0.0042, flat(green), 0, 0.006);
+    fuse(this.lamp);
+    this.borrowed = moving(ring(slot, 0.058, 0.0035, orange, 0, 0.004));
     this.thing = new Thing(bench, kind, 0.075, toyGrip, this.home, {
       taken: () => {
         bench.rules.hold(kind);
+        // The aircraft in the hand is the one to fly. Why it cannot be only matters if it is not put anywhere else.
+        this.refused = this.from === 'shop' ? undefined : bench.rules.pick(kind);
         if (item && goods.laid === item) bench.rules.lay(undefined);
         bench.act();
       },
@@ -353,23 +314,24 @@ class Model {
         goods.offer(undefined);
         const site = table.leave(at),
           sold = !site && item && this.from !== 'mine' && goods.over(at);
-        const refused = site ? bench.rules.place(kind, site.id) : sold ? bench.rules.lay(item) : undefined;
+        const refused = site ? bench.rules.place(kind, site.id) : sold ? bench.rules.lay(item) : this.refused;
+        const there = site && !refused && table.meets(site.id, kind, this.thing);
         // The big aircraft outside stays until the server has answered, so it does not change twice.
-        if (site && !refused) table.land(site.id, this.thing, () => bench.rules.hold(undefined));
+        if (site && !refused && !there) table.land(site.id, this.thing, () => bench.rules.hold(undefined));
         else bench.rules.hold(undefined);
         bench.act(refused);
-        return refused ? undefined : site ? table.landing : sold ? goods.tray : undefined;
+        return refused ? undefined : there ? null : site ? table.landing : sold ? goods.tray : undefined;
       },
     });
     this.tag = moving(new Group());
     this.tag.rotation.y = -facing;
-    const slip = group(this.tag, 0, -0.006, 0.066);
+    const slip = group(this.tag, 0, 0, 0.06);
     slip.rotation.x = 0.9;
     slab(slip, 0.056, 0.003, 0.032, 0.005, matte(0xfff0c4));
     ring(slip, 0.003, 0.001, brass, -0.021, 0.003);
     fuse(this.tag);
     if (item) {
-      const cost = moving(group(this.tag, 0, -0.006, 0.066));
+      const cost = moving(group(this.tag, 0, 0, 0.06));
       cost.rotation.x = 0.9;
       word(cost, String(items[item].cost), 0.038, 0.026, '#a5301a', 0.005, 0.0026, 0);
     }
@@ -377,17 +339,18 @@ class Model {
     this.thing.node.name = kind;
   }
 
-  show({ from }: Shelf, flying: boolean, tray: Object3D | undefined, landing: boolean) {
+  show({ from, chosen }: Shelf, tray: Object3D | undefined, landing: boolean) {
     this.from = from;
-    this.own.visible = from !== 'shop';
-    this.sale.visible = from === 'shop';
-    this.borrowed.visible = from === 'friend';
+    this.lamp.visible = chosen && from !== 'shop';
+    this.borrowed.visible = from === 'friend' && !chosen;
     this.tag.visible = from !== 'mine' && !tray;
-    if (landing) return;
-    const { thing } = this;
-    thing.node.visible = !flying || thing.carry.carried;
-    thing.rest(tray ?? (from === 'shop' ? this.stall : this.home));
-    thing.carry.on = thing.node.visible;
+    if (landing) {
+      this.landed = true;
+      return;
+    }
+    // Put on the map, it became the piece that stands there, and the shelf has its own again.
+    this.thing.rest(tray ?? this.home, this.landed && chosen);
+    this.landed = false;
   }
 }
 
@@ -406,7 +369,6 @@ export class Goods {
   private readonly faces = new Map<Drawer['holds'], Group>();
   /** Plain wood, where the player has no drawer yet. */
   private readonly blanks = new Map<Drawer['holds'], Object3D>();
-  private readonly valance: Group;
   private drawers: Box[] = [];
   private kept = '';
   private readonly credits: Figures;
@@ -426,19 +388,17 @@ export class Goods {
     this.table = table;
     const { ring: desk } = bench;
     at.chests.forEach((angle, i) => {
-      const body = cabinet(desk, angle, i > 0);
+      const body = cabinet(desk, angle);
       slots[i].forEach((holds, n) => {
         const face = moving(row(body, n)),
           blank = moving(group(face, 0, 0, 0.007));
-        slab(blank, chest.wide - 0.008, 0.012, chest.high - 0.003, 0.005, i ? 0x6a281c : 0x8a4a28).rotation.x = pi / 2 - 0.36;
+        slab(blank, chest.wide - 0.008, 0.012, chest.high - 0.003, 0.005, 0x8a4a28).rotation.x = pi / 2 - 0.36;
         fuse(blank);
         this.faces.set(holds, face);
         this.blanks.set(holds, blank);
       });
     });
-    this.valance = moving(group(desk));
-    stall(this.valance);
-    fuse(this.valance);
+    counter(desk);
 
     // The till.
     const body = station(desk, at.till[0], at.till[1], top),
@@ -485,7 +445,7 @@ export class Goods {
     fuse(this.arm);
     this.lamp = moving(ball(body, 0.009, 0.009, 0.009, new MeshBasicMaterial(), 0.09, 0.088, 0.03)) as Mesh<BufferGeometry, MeshBasicMaterial>;
 
-    this.models = planes.map((kind) => new Model(bench, this, kind));
+    this.models = planes.map((kind, i) => new Model(bench, this, kind, i));
   }
 
   /** Where the till's tray is, for the emulated hands of the tests. */
@@ -509,7 +469,7 @@ export class Goods {
     for (const other of this.drawers) if (other !== box) other.slide.send(false);
   }
 
-  show({ shelf, drawers, till, map }: DeskState) {
+  show({ shelf, drawers, till }: DeskState) {
     const { bench } = this;
     this.laid = till.tray;
     const kept = JSON.stringify(drawers.map(({ holds, trinkets }) => [holds, trinkets.map(({ item }) => item)]));
@@ -529,16 +489,13 @@ export class Goods {
       if (open) this.drawers.find(({ holds }) => holds === open)?.slide.send(true);
     }
     this.drawers.forEach((box, i) => box.show(drawers[i], till.tray));
-    const flying = new Set(map.sites.flatMap(({ solid }) => solid?.filter(({ crew }) => crew.includes('me')).map(({ plane: kind }) => kind) ?? []));
     this.models.forEach((model, i) =>
       model.show(
         shelf[i],
-        flying.has(model.kind),
         till.tray && arcadeAircraft[model.kind] === till.tray ? this.tray : undefined,
         this.table.expects(model.thing),
       ),
     );
-    this.valance.visible = shelf.some(({ from }) => from === 'shop');
     this.creditsRow.visible = till.credits !== undefined;
     this.credits.set(String(Math.min(9999, till.credits ?? 0)));
     this.easel.visible = this.drawers.some(({ trinkets }) => trinkets.some(({ item }) => item === till.tray));
