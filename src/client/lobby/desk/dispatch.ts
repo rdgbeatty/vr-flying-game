@@ -35,7 +35,7 @@ export class Dispatch {
   readonly eye = new Vector3(seated.x, height + seated.y, seated.z);
   private readonly desk: Desk;
   private readonly rules: Rules;
-  private readonly park: ReturnType<typeof hangar>;
+  private readonly park: ReturnType<typeof hangar>['park'];
   private readonly gloves: Record<Side, { mesh: Mesh; fist: BufferGeometry; point: BufferGeometry }>;
   private readonly input: Record<Side, HandInput & { was: boolean }>;
   private readonly head = new Vector3();
@@ -63,7 +63,15 @@ export class Dispatch {
     world.createTransformEntity(this.root);
     this.rules = new Rules(session, practice);
     this.desk = new Desk(this.root, this.rules, actions.sound);
-    this.park = hangar(this.root);
+    const { park, prepare } = hangar(this.root);
+    this.park = park;
+    // The rest is made a little at a time while the page is still flat. In the headset each part would be a stumble,
+    // and the big aircraft used to be one the first time that its toy was picked up.
+    const ahead = () => {
+      if (prepare()) setTimeout(ahead, 30);
+      else this.desk.prepare();
+    };
+    setTimeout(ahead, 30);
     const leather = new PaintMaterial({ vertexColors: true, gloss: 0.15 });
     const glove = (side: 1 | -1) => {
       const fist = gloveGeometry(side, false), point = gloveGeometry(side, false, true), mesh = new Mesh(point, leather);
@@ -153,6 +161,8 @@ export class Dispatch {
     world.player.head.updateWorldMatrix(true, false);
     this.head.setFromMatrixPosition(world.player.head.matrixWorld).applyMatrix4(this.inverse);
     desk.update(now, dt, input, this.head);
+    const picture = desk.unseen();
+    if (picture) world.renderer.initTexture(picture);
 
     // Only a player who could join is sent the list of open games.
     if (this.browsing !== this.browsed) {

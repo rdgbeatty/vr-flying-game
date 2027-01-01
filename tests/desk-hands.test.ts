@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Group, Quaternion, Vector3 } from '@iwsdk/core';
-import { Carry, Crank, Hands, Key, Knob, Rail, Slide, Wheel, wrap, type HandInput, type Side } from '../src/client/lobby/desk/hands.ts';
+import { Euler, Group, Quaternion, Vector3 } from '@iwsdk/core';
+import { Card, Carry, Crank, Hands, Key, Knob, Rail, Slide, Wheel, wrap, type HandInput, type Side } from '../src/client/lobby/desk/hands.ts';
 import { gloveTip } from '../src/scene-assets/gloves.ts';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -222,10 +222,13 @@ test('a code wheel steps with the hand, and once for a tap', () => {
   assert.deepEqual(steps, [1, -1, -1, -1], 'three steps down and no tap at the end');
 });
 
+/** A desk all the way round. */
+const round = { inner: .25, outer: .75, from: -180, to: 180 };
+
 test('the desk turns with the hand, runs on, settles at a stop, and carries its parts round with it', () => {
   const p = player();
   const stops = [0, 1.3, -1.3];
-  const rail = p.hands.add(new Rail(.25, .75, .82, stops));
+  const rail = p.hands.add(new Rail(round, .82, stops));
   const heard: boolean[] = [];
   const lever = p.hands.add(new Slide('drawer', .06, v(0, .82, -.45), v(0, .82, -.3), (out) => heard.push(out)));
   const step = (count = 1) => { for (let i = 0; i < count; i++) { p.frame(); p.hands.turn = rail.turn; } };
@@ -265,8 +268,8 @@ test('the desk turns with the hand, runs on, settles at a stop, and carries its 
 });
 
 test('two hands on the rail do not fight, and the last to take it leads', () => {
-  const p = player(), rail = p.hands.add(new Rail(.25, .75, .82, []));
-  const other = p.hands.add(new Rail(.25, .75, 2, []));
+  const p = player(), rail = p.hands.add(new Rail(round, .82, []));
+  const other = p.hands.add(new Rail(round, 2, []));
   assert.equal(other.turn, 0);
   p.move('left', v(-.25, .82, 0));
   p.close('left');
@@ -280,6 +283,87 @@ test('two hands on the rail do not fight, and the last to take it leads', () => 
   p.close('right', false);
   p.rest(4);
   assert.ok(Number.isFinite(rail.turn));
+});
+
+test('there is no rail to take where the desk is open', () => {
+  const p = player(), rail = p.hands.add(new Rail({ inner: .42, outer: .8, from: -114, to: 149 }, .82, []));
+  const at = (right: number) => v(Math.sin(right * Math.PI / 180) * .42, .82, -Math.cos(right * Math.PI / 180) * .42);
+  const takes = (right: number) => {
+    p.move('right', at(right));
+    p.close('right');
+    const taken = p.hands.right.part === rail;
+    p.close('right', false);
+    return taken;
+  };
+  for (const [right, taken] of [[0, true], [-110, true], [145, true], [-130, false], [180, false], [165, false]] as const) assert.equal(takes(right), taken, `${right} degrees`);
+  // Turned a quarter to the left, the opening comes round with it.
+  rail.turn = Math.PI / 2;
+  for (const [right, taken] of [[180, true], [90, false], [55, true]] as const) assert.equal(takes(right), taken, `${right} degrees after a turn`);
+});
+
+test('a card faces the player however the hand is held, and a comfortable turn of either wrist shows its back', () => {
+  const home = v(.05, .95, -.45), eye = v(0, 1.336, .04), chest = v(.1, 1.05, -.25);
+  for (const side of ['left', 'right'] as const) for (const way of [1, -1]) {
+    const p = player(), { input } = p;
+    p.hands.eye.copy(eye);
+    const card = p.hands.add(new Card('bombs', .05, { at: v(0, 0, 0), turn: new Quaternion() }, .054, p.hands.eye, (body) => { body.at.copy(home); body.turn.identity(); },
+      { taken: () => undefined, moved: () => undefined, dropped: () => undefined }));
+    card.at.copy(home);
+    /** The hand's roll, clockwise to the player, with its pitch and heading. */
+    const hold = (roll: number, pitch = 0, yaw = 0) => input[side].turn.setFromEuler(new Euler(pitch, yaw, -roll, 'YXZ'));
+    const roll = (from: number, to: number, seconds: number) => {
+      const steps = Math.ceil(seconds / dt);
+      for (let i = 1; i <= steps; i++) { hold(from + (to - from) * i / steps); p.frame(); }
+    };
+    const face = new Vector3(), up = new Vector3();
+    /** Which side the player sees, if it is turned to them and the right way up. */
+    const shows = (level = .99) => {
+      face.set(0, 1, 0).applyQuaternion(card.body.turn);
+      up.set(0, 0, -1).applyQuaternion(card.body.turn);
+      const facing = face.dot(eye.clone().sub(card.body.at).normalize());
+      assert.ok(Math.abs(facing) > level, `turned away from the player, ${facing}`);
+      assert.ok(up.y > .5, `on its side, ${up.y}`);
+      return facing > 0 ? 'front' : 'back';
+    };
+    // Taken from a drawer with the palm down, and turned level as the hand comes up.
+    const over = side === 'left' ? 1.2 : -1.2;
+    hold(over, -.6);
+    p.move(side, home);
+    p.close(side);
+    assert.ok(card.carried);
+    for (let i = 1; i <= 25; i++) { input[side].at.lerpVectors(home, chest, i / 25); hold(over * (1 - i / 25), -.6 * (1 - i / 25)); p.frame(); }
+    p.rest(.4);
+    assert.equal(shows(), 'front', 'lifting it does not turn it over');
+    roll(0, .4 * way, .2);
+    p.rest(.3);
+    assert.equal(card.turned, false, 'about 20 degrees is only a wobble');
+    roll(.4 * way, 0, .2);
+    roll(0, .85 * way, .25);
+    p.rest(.35);
+    assert.equal(shows(), 'back', 'under 50 degrees of wrist is enough');
+    for (const [pitch, yaw] of [[.7, 0], [-.5, .4], [0, -.6], [0, 0]]) { hold(.85 * way, pitch, yaw); p.rest(.5); assert.equal(shows(), 'back', `hand at ${pitch}, ${yaw}`); }
+    p.rest(8);
+    assert.equal(shows(), 'back', 'for as long as it takes to read');
+    roll(.85 * way, .1 * way, .25);
+    p.rest(.35);
+    assert.equal(shows(.95), 'front', 'and the front again with the wrist back');
+    p.rest(3);
+    assert.equal(shows(), 'front', 'level once the hand has settled');
+    assert.ok(card.body.at.distanceTo(chest) < .16, 'it stays in the fingers');
+  }
+});
+
+test('something off its card is held like a toy', () => {
+  const p = player(), home = v(.05, .95, -.45), grip = { at: v(0, .05, -.08), turn: new Quaternion() };
+  const loose = p.hands.add(new Card('drum', .05, grip, .054, p.hands.eye, (body) => { body.at.copy(home); body.turn.identity(); },
+    { taken: () => undefined, moved: () => undefined, dropped: () => undefined }));
+  loose.at.copy(home);
+  loose.loose = true;
+  p.move('right', home);
+  p.close('right');
+  p.input.right.turn.setFromAxisAngle(v(0, 0, 1), 2);
+  p.rest(.6);
+  assert.ok(loose.body.turn.angleTo(p.input.right.turn) < .01, 'it turns with the hand, all the way round');
 });
 
 test('a toy leaves the shelf with the hand, sits in it the same way each time, and says where it was dropped', () => {

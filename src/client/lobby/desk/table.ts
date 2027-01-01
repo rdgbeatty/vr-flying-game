@@ -2,11 +2,11 @@ import { Group, Mesh, MeshBasicMaterial, Vector3, type BufferGeometry, type Obje
 import type { MapId } from '../../../shared/maps.ts';
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { mission, type Activity } from '../../../shared/missions/catalog.ts';
-import { placeIds, places as regions, type PlaceId } from '../../../shared/missions/places.ts';
+import { missionPlace, placeIds, places as regions, type PlaceId } from '../../../shared/missions/places.ts';
 import { box, brass, drum, fuse, group, matte, moving, pi, ring, slab } from '../dispatch/parts.ts';
 import type { Sheet } from '../dispatch/print.ts';
 import { deskHeight, plate } from '../dispatch/relief-model.ts';
-import { Relief } from '../dispatch/relief.ts';
+import { relief } from '../dispatch/relief.ts';
 import { mapTray } from './bench.ts';
 import { Cap, crewed, glows, green, letters, seats, spot, word } from './fittings.ts';
 import { Key, Slide } from './hands.ts';
@@ -18,7 +18,7 @@ import { missionToy, peg, places, yellow } from './toys.ts';
 // and Hollow Coast on the other, and a tab at its edge turns it over.
 
 /** The board's half width and half depth. */
-export const half = { x: 0.285, z: 0.195 };
+export const half = { x: 0.315, z: 0.212 };
 const across = half.x / plate.x,
   deep = half.z / plate.z,
   high = 0.8;
@@ -31,40 +31,21 @@ const patience = 1.5;
 /** How near a carried toy has to be to a mission: across the board, and above it. */
 const near = { across: 0.062, above: 0.17 };
 
-/** Keeps the part of a relief that lies inside the round tray. */
-function crop(root: Object3D, tray: Object3D) {
-  const corner = new Vector3();
-  root.updateWorldMatrix(true, true);
-  tray.updateWorldMatrix(true, false);
-  root.traverse((part) => {
-    if (!(part instanceof Mesh)) return;
-    const {
-      index,
-      attributes: { position },
-    } = part.geometry as BufferGeometry;
-    if (!index) return;
-    const inside = Array.from({ length: position.count }, (_, i) => {
-      tray.worldToLocal(part.localToWorld(corner.fromBufferAttribute(position, i)));
-      return Math.hypot(corner.x / half.x, corner.z / half.z) < 0.985;
+/** How much room a mission's toy needs on the board, from its middle. */
+const stand = 0.046;
+/** The ground of one region, as wide as the tray. */
+export function land(parent: Group, place: PlaceId) {
+  const { map, zoom } = sides[place],
+    root = relief({
+      map,
+      zoom,
+      sites: (Object.keys(places) as Activity[]).filter((id) => missionPlace(id) === place).map((id) => places[id]!.map((v) => v / zoom) as [number, number]),
+      clear: stand / (across * zoom),
     });
-    const kept: number[] = [];
-    for (let i = 0; i < index.count; i += 3) {
-      const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-      if (corners.every((n) => inside[n])) kept.push(...corners);
-    }
-    part.geometry.setIndex(kept);
-  });
-}
-
-/** The ground of one region, inside a tray that it is not yet stretched in. */
-export function land(parent: Group, tray: Object3D, place: PlaceId) {
-  const root = moving(group(parent, 0, 0.002, 0)),
-    { map, zoom } = sides[place];
+  root.position.y = 0.002;
   root.scale.set(across * zoom, high, deep * zoom);
-  const relief = new Relief(root);
-  relief.show(map);
-  relief.runway.visible = false;
-  crop(root, tray);
+  parent.add(root);
+  return root;
 }
 
 /** Where a mission's toy stands on the tray. */
@@ -122,7 +103,7 @@ export class Table {
     this.tray = mapTray(desk, half);
     this.board = moving(group(this.tray));
     const floor = group(this.tray);
-    drum(floor, half.x + 0.004, 0.006, 0x183f41, 0, -0.004, 0, half.x + 0.004, 72).scale.z = half.z / half.x;
+    drum(floor, half.x + 0.004, 0.006, 0x1286a8, 0, -0.004, 0, half.x + 0.004, 72).scale.z = half.z / half.x;
     const circle = (color: number) => {
       const mesh = moving(ring(this.board, 0.039, 0.0026, new MeshBasicMaterial({ color })));
       mesh.visible = false;
@@ -209,7 +190,12 @@ export class Table {
   /** The toys stand up once their map is in place. */
   private risen = 1;
 
-  /** The other map, made the first time it is wanted. */
+  /** Makes the other map before it is wanted. */
+  prepare() {
+    for (const place of placeIds) if (!this.faces.has(place)) this.face(place).root.visible = false;
+  }
+
+  /** The other map. */
   private next() {
     const other = placeIds[(placeIds.indexOf(this.place) + 1) % placeIds.length],
       face = this.face(other);
@@ -229,7 +215,7 @@ export class Table {
     if (known) return known;
     const root = moving(group(this.board)),
       face = { root, toys: moving(group(root)), key: '' };
-    land(root, this.tray, place);
+    land(root, place);
     this.faces.set(place, face);
     return face;
   }
@@ -385,10 +371,11 @@ export class Table {
     expected?.done();
   }
 
-  /** Where a toy stands on each mission of this map, for the emulated hands of the tests. */
+  /** Where a toy stands on each mission of this map, and a shared aircraft's seats, for the emulated hands of the tests. */
   targets(add: (name: string, at: Vector3, normal: Vector3) => void) {
     for (const { id } of this.sites)
       add(`desk/on ${id}`, this.bench.ring.worldToLocal(this.tray.localToWorld(standing(id, this.place, new Vector3()))), new Vector3(0, 1, 0));
+    this.chairs.forEach((chair, i) => add(`desk/on seat ${i}`, spot(chair, this.bench.ring), new Vector3(0, 1, 0)));
   }
 
   /** The mission a toy at `room`, a place in the room, is over. */

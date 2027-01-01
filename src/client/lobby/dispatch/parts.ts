@@ -93,7 +93,7 @@ export function arc(p: Object3D, inner: number, outer: number, start: number, en
     }
   }
   profile.push(profile[0]);
-  const g = new LatheGeometry(profile, 72, pi - end * deg, (end - start) * deg);
+  const g = new LatheGeometry(profile, Math.ceil((end - start) / 5), pi - end * deg, (end - start) * deg);
   const { position, uv } = g.attributes;
   for (let i = 0; i < position.count; i++) {
     uv.setXY(i, position.getX(i) * .62, (position.getY(i) - position.getZ(i)) * 1.4);

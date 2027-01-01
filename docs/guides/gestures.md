@@ -55,7 +55,7 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 
 ## The desk's suite
 
-`npm run test:gestures:desk` plays seven cases in two rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about three and a half minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
+`npm run test:gestures:desk` plays seven cases in two rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about five minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
 
 | Case | What it answers |
 | --- | --- |
@@ -63,13 +63,13 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 | `seat` | The pilot is pinched into the gunner's seat. A nudge of the throttle is not ready, and a push starts the flight. |
 | `region` | A toy beside a place goes home. A short pull on the tab goes back, and a long one changes the map. |
 | `radio` | A hovering finger does nothing, one push hosts once, and a squeeze closes. |
-| `till` | An Arcade player pulls out a drawer, holds a card while the other hand brings the till round, and buys it with a full turn of the crank. Half a turn buys nothing. |
+| `till` | An Arcade player pulls out a drawer until its card is clear of the chest, turns the card over and back with the wrist, holds it while the other hand brings the till round, and buys it with a full turn of the crank. Half a turn buys nothing. |
 | `menu` | B opens the full menu, its tile comes back, and tracked hands get the menu. |
 | `crew` | Two headsets, each in its own browser: host, find the game by its code, join, suggest, agree, and launch on the second throttle. |
 
-Targets are named `desk/<part>`, and `desk/on <mission>` is where a toy stands on the map. A target is the part's middle. `palm()` and `finger()` turn that into where the controller goes. The helpers place the hand directly, since animating each step takes a second in software rendering.
+Targets are named `desk/<part>`. `desk/on <mission>` is where a toy stands on the map, and `desk/on seat <n>` is a seat of the aircraft there. A target is the part's middle. `palm()` and `finger()` turn that into where the controller goes. The helpers place the hand directly, since animating each step takes a second in software rendering.
 
-With the desk turned so that each part is in front, the hand that works it is this far from its own shoulder: throttle 40 cm, map 51 cm, dial 52 cm, HOST 59 cm, code wheels 56 to 57 cm, and the back row of toys 66 cm. The nearest catch for that row is about 8 cm closer. Measured on 31 December 2026.
+With the desk turned so that each part is in front, its middle is this far from the shoulder of the hand that works it: throttle 47 cm, front row of toys 53 cm, map tab, dial and drawers 59 cm, code wheels 63 to 64 cm, HOST 65 cm, crank 67 cm and the back row of toys 69 cm. A toy is caught about 6 cm short of its middle. Measured on 31 December 2026.
 
 ## The Bulwark gunner's suite
 
@@ -201,7 +201,7 @@ import { gestureTargets } from './gesture-targets.ts'; // from src/client/
 if (import.meta.env.DEV) gestureTargets(handle, add => add('grip/example'));
 ```
 
-Use a unique name, the actual rendered node and its local hit point. For an offset touch surface pass `add('touch/example', localPoint, outwardNormal)`. The [resolver](../../src/client/gesture-targets.ts) visits visible nodes and transforms local points and directions on demand. Skip disabled controls in the reader. The [desk](../../src/client/lobby/dispatch/targets.ts) and menu already expose their hit boxes and actionable tiles. Registration only lets agents locate a part. The game's input code still determines what happens.
+Use a unique name, the actual rendered node and its local hit point. For an offset touch surface pass `add('touch/example', localPoint, outwardNormal)`. The [resolver](../../src/client/gesture-targets.ts) visits visible nodes and transforms local points and directions on demand. Skip disabled controls in the reader. The [desk](../../src/client/lobby/desk/desk.ts) and menu already expose their hit boxes and actionable tiles. Registration only lets agents locate a part. The game's input code still determines what happens.
 
 ## Troubleshooting
 

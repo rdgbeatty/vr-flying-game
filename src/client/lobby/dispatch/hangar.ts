@@ -329,19 +329,22 @@ export function hangar(scene: Group) {
   fuse(inside); fuse(outside);
   const apron = moving(group(scene, 0, apronY, 0));
   const parked = new Map<Archetype, Group>();
+  /** Built, and not yet drawn. */
+  const fresh: Group[] = [];
+  let drawing: Group | undefined;
   const spin = new MeshBasicMaterial({ color: 0xf6efd8, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }), sweep = new CircleGeometry(1, 40);
-  /** Shows the aircraft that will be flown, with its engines `running` from 0 to 1. */
-  return function park(plane: Archetype, running = 0) {
-    spin.opacity = .42 * running;
-    spin.visible = running > 0;
-    for (const [other, mount] of parked) mount.visible = other === plane;
+  const eachMesh = (root: Group, culled: boolean) => root.traverse((part) => { if (part instanceof Mesh) part.frustumCulled = culled; });
+  /** Builds an aircraft out of sight. A headset takes about a fifth of a second over a large one. */
+  const build = (plane: Archetype) => {
     if (parked.has(plane)) return;
     const craft = aircraft(plane), size = assembled(plane).bounds.getSize(new Vector3());
     const z = -Math.max(10.8, size.x * 1.06, size.z * 1.20);
     const mount = group(apron, z * .044, 0, z);
     mount.rotation.y = pi * .754;
     mount.add(craft);
+    mount.visible = false;
     parked.set(plane, mount);
+    fresh.push(mount);
     const { bounds, hubs } = assembled(plane);
     for (const [x, y, z, r] of hubs) {
       const disc = new Mesh(sweep, spin);
@@ -362,4 +365,25 @@ export function hangar(scene: Group) {
     outline.traverse((part) => { if (part instanceof Mesh) part.material = dull; });
     shade.add(outline);
   };
+  /** Shows the aircraft that will be flown, with its engines `running` from 0 to 1. Call every frame. */
+  const park = (plane: Archetype, running = 0) => {
+    spin.opacity = .42 * running;
+    spin.visible = running > 0;
+    build(plane);
+    for (const [other, mount] of parked) mount.visible = other === plane;
+    // Each new one is drawn once, too small to see, so that the graphics chip has it before the player picks up its toy.
+    if (drawing) { drawing.scale.setScalar(1); eachMesh(drawing, true); }
+    drawing = fresh.pop();
+    if (!drawing || drawing === parked.get(plane)) { drawing = undefined; return; }
+    drawing.scale.setScalar(1e-4);
+    eachMesh(drawing, false);
+    drawing.visible = true;
+  };
+  /** Builds one more aircraft before it is wanted. Says whether there are others left to build. */
+  const prepare = () => {
+    const left = (Object.keys(fleet) as Archetype[]).filter((plane) => !parked.has(plane));
+    if (left.length) build(left[0]);
+    return left.length > 1;
+  };
+  return { park, prepare };
 }

@@ -99,8 +99,8 @@ export async function run(...exercises: Exercise[]) {
       try {
         const page = await open(browser);
         page.setDefaultTimeout(30000);
-        // Bound stalled XR frame callbacks as well as Playwright locators.
-        const watchdog = setTimeout(() => void page.close(), 150_000);
+        // Bound stalled XR frame callbacks as well as Playwright locators. Two headsets with pictures take nearly three minutes.
+        const watchdog = setTimeout(() => void page.close(), 210_000);
         try {
           await exercise(page, server.resolvedUrls!.local[0] + '?practice',
             () => rooms.playing().find(({ code }) => code === new URL(page.url()).searchParams.get('room'))!);

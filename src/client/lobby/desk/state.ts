@@ -35,8 +35,8 @@ export interface Shelf { plane: Archetype; from: 'mine' | 'friend' | 'shop'; pri
 /** Something in a drawer. `needed` glows: the mission teaches it, and will not start until it is bought. */
 export interface Trinket { item: Item; owned: boolean; price: number; needed: boolean }
 
-/** One drawer for each aircraft the player owns, and one for the items that serve several. */
-export interface Drawer { plane?: Archetype; trinkets: readonly Trinket[] }
+/** One drawer for each aircraft the player owns, and two for what serves several: weapons, and a gunner's upgrades. */
+export interface Drawer { holds: Archetype | 'weapons' | 'upgrades'; trinkets: readonly Trinket[] }
 
 export interface Button { word: 'HOST' | 'CLOSE' | 'SURE?' | 'JOIN' | 'LEAVE'; on: boolean }
 

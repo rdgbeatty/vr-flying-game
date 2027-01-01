@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3, type Group, type Object3D } from '@iwsdk/core';
+import { Matrix4, Quaternion, Vector3, type Group, type Object3D, type Texture } from '@iwsdk/core';
 import { group, moving } from '../dispatch/parts.ts';
 import type { Print } from '../dispatch/print.ts';
 import { Carry, type Hands, type Hold } from './hands.ts';
@@ -15,6 +15,8 @@ export interface Bench {
   readonly rules: DeskRules;
   /** Set when something printed has moved, so the lettering is laid out again. */
   stale: boolean;
+  /** Pictures in shut drawers, for the graphics chip to have before one is opened. */
+  readonly unseen: Texture[];
   /** A hand has used one of the rules' verbs. Shows why it was refused, if it was. */
   act(refused?: Refusal): void;
   /** Shows a refusal for as long as a thing is held where it cannot go. */
@@ -36,9 +38,9 @@ const inverse = new Matrix4(),
   goalTurn = new Quaternion();
 
 /** Something to pick up. It rests on a node of the desk, comes with a hand, and flies back by itself. */
-export class Thing {
+export class Thing<C extends Carry = Carry> {
   readonly node: Group;
-  readonly carry: Carry;
+  readonly carry: C;
   private readonly bench: Bench;
   private home: Object3D;
   private readonly from = { at: new Vector3(), turn: new Quaternion() };
@@ -49,13 +51,22 @@ export class Thing {
   private perk = 0;
   private near = false;
 
-  constructor(bench: Bench, name: string, reach: number, grip: Hold, home: Object3D, uses: Uses) {
+  /** `held` makes the part that a hand takes. It is a `Carry` unless the thing is held in a way of its own. */
+  constructor(
+    bench: Bench,
+    name: string,
+    reach: number,
+    grip: Hold,
+    home: Object3D,
+    uses: Uses,
+    held = (...given: ConstructorParameters<typeof Carry>) => new Carry(...given) as C,
+  ) {
     this.bench = bench;
     this.home = home;
     this.node = moving(group(home));
     this.model = moving(group(this.node));
     this.carry = bench.hands.add(
-      new Carry(name, reach, grip, (body) => this.pose(body), {
+      held(name, reach, grip, (body) => this.pose(body), {
         taken: () => {
           this.lift(this.carry.body);
           uses.taken?.();
@@ -148,7 +159,7 @@ export class Thing {
   }
 }
 
-/** A toy aircraft flies ahead of the hand, and a card is held up to be read. */
+/** A toy aircraft flies ahead of the hand, and something from a drawer is held up to be looked at. */
 export const toyGrip: Hold = { at: new Vector3(0, 0.01, -0.085), turn: new Quaternion() };
 export const cardGrip: Hold = { at: new Vector3(0, 0.045, -0.075), turn: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 1.05) };
 export const pegGrip: Hold = { at: new Vector3(0, -0.01, -0.1), turn: new Quaternion() };

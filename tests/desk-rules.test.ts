@@ -277,8 +277,8 @@ test('buy the lesson weapon, clear the crew hold and launch', async t => {
   await join();
   assert.equal(h.throttle(true), 'BUY FIRST');
   assert.equal(g.throttle(true), 'WAIT');
-  assert.equal(host.state().drawers.at(-1)?.trinkets.find(x => x.item === 'bombs')?.needed, true);
-  assert.equal(guest.state().drawers.at(-1)?.trinkets.some(x => x.needed), false);
+  assert.equal(host.state().drawers.find(x => x.holds === 'weapons')?.trinkets.find(x => x.item === 'bombs')?.needed, true);
+  assert.equal(guest.state().drawers.some(d => d.trinkets.some(x => x.needed)), false);
   h.lay('bombs');
   assert.deepEqual(host.state().till, { credits: 100, tray: 'bombs', price: 100, ready: true });
   assert.equal(h.crank(), undefined);
@@ -307,7 +307,7 @@ test('a loan vanishes on departure, and a guest cannot take a borrowed plan home
   await sync();
   await join();
   assert.deepEqual(host.state().shelf[2], { plane: 'bulwark', price: 250, from: 'friend' });
-  assert.equal(host.state().drawers.some(d => d.plane === 'bulwark'), false);
+  assert.equal(host.state().drawers.some(d => d.holds === 'bulwark'), false);
   assert.equal(host.rules.place('bulwark', 'line-up'), undefined);
   await sync();
   guest.rules.pressJoin();
@@ -406,7 +406,7 @@ test('drawer contents, prerequisites, replacing and clearing the tray and retryi
   assert.equal(h.crank(), 'WAIT');
   d.receive({ type: 'profile', profile: profile({ balance: 300, owned: ['kestrel', 'bulwark', 'trainer-armor'] }) });
   assert.deepEqual(d.state().shelf.map(s => s.plane), ['trainer', 'swift', 'bulwark', 'helicopter', 'fortress', 'bomber']);
-  assert.deepEqual(d.state().drawers.map(x => x.plane), ['trainer', 'bulwark', 'helicopter', undefined]);
+  assert.deepEqual(d.state().drawers.map(x => x.holds), ['trainer', 'bulwark', 'helicopter', 'weapons', 'upgrades']);
   assert.equal(d.state().drawers[0].trinkets[0].owned, true);
   assert.ok(d.state().drawers[2].trinkets.some(x => x.item === 'rockets'));
   assert.ok(d.state().drawers[3].trinkets.some(x => x.item === 'designator'));

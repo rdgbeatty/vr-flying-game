@@ -22,13 +22,13 @@ for (const id of arcadeMissions) {
 }
 const veteranIds = [...veterans.values()];
 const closedMessage = 'The host closed the game.';
-const fittings = new Map<Archetype | undefined, Item[]>();
+const fittings = new Map<Drawer['holds'], Item[]>();
 for (const item of Object.keys(items) as Item[]) {
   const definition = items[item];
   if (definition.kind === 'aircraft') continue;
-  const plane = item === 'rockets' ? 'helicopter' : 'aircraft' in definition ? definition.aircraft : undefined;
-  if (!fittings.has(plane)) fittings.set(plane, []);
-  fittings.get(plane)!.push(item);
+  const holds = item === 'rockets' ? 'helicopter' : 'aircraft' in definition ? definition.aircraft : definition.kind === 'upgrade' ? 'upgrades' : 'weapons';
+  if (!fittings.has(holds)) fittings.set(holds, []);
+  fittings.get(holds)!.push(item);
 }
 const requires: Partial<Record<Item, Item>> = { 'laser-range': 'designator', 'glide-range': 'glide' };
 
@@ -309,11 +309,11 @@ export class Rules implements DeskRules {
     const { snapshot, playerId, profile } = this.session;
     const needed = playerId && snapshot?.buyers?.includes(playerId) ? mission(this.plan.mission).teaches : undefined;
     const owned = shelf.filter(s => s.from === 'mine').map(s => s.plane);
-    return [...owned, undefined].flatMap(plane => {
-      const trinkets = fittings.get(plane)?.map(item => ({
+    return [...owned, 'weapons' as const, 'upgrades' as const].flatMap(holds => {
+      const trinkets = fittings.get(holds)?.map(item => ({
         item, owned: Boolean(profile?.owned.includes(item)), price: items[item].cost, needed: needed === item,
       }));
-      return trinkets?.length ? [{ plane, trinkets }] : [];
+      return trinkets?.length ? [{ holds, trinkets }] : [];
     });
   }
 

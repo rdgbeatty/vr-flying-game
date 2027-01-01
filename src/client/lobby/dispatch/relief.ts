@@ -1,27 +1,66 @@
-import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, Group, InstancedMesh, Mesh, Object3D, SphereGeometry, CylinderGeometry, Vector3 } from '@iwsdk/core';
+import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh } from '@iwsdk/core';
 import { PaintMaterial } from '../../../look/paint-material.ts';
 import { maps, type MapId } from '../../../shared/maps.ts';
-import { missions, type Activity } from '../../../shared/missions/catalog.ts';
-import { ball, box, brass, dark, drum, flat, fuse, group, ivory, moving, pi, randomSource, red, slab, teal } from './parts.ts';
-import { deskHeight, pegs, plate, runwayOn, toDesk } from './relief-model.ts';
+import { ball, box, dark, drum, flat, fuse, group, ivory, moving, pi, randomSource, red, slab, teal } from './parts.ts';
+import { deskHeight, plate, runwayOn, toDesk } from './relief-model.ts';
 
-const columns = 116, rows = 88;
+const columns = 100, rows = 74;
 const greens = [0x71863d, 0x7f9345, 0x90a04e, 0xa3ad5b, 0xb1ae72, 0xae9a74, 0xd0c8b6].map((hex) => new Color(hex));
 const sand = new Color(0xe9cf92), cliff = new Color(0xa9824f), shallow = new Color(0x4fc4c4), water = new Color(0x1286a8);
 
-/** Land, beach and water as one carved sheet, cut to the round plate. */
-function ground(map: MapId) {
+/** The part of a map that a tray shows. */
+export interface View {
+  map: MapId;
+  /** The middle of the map, this many times as large as the whole of it would be. */
+  zoom: number;
+  /** Where toys stand, and how much room each one needs, as the map measures them. */
+  sites: readonly (readonly [number, number])[];
+  clear: number;
+}
+
+/** The ground's height, level under each toy so that no hill grows through it. */
+function levelled({ map, sites, clear }: View) {
+  const stands = sites.map(([x, z]) => [x, z, deskHeight(map, x, z)] as const).filter(([, , y]) => y > 0);
+  return (x: number, z: number) => {
+    const own = deskHeight(map, x, z);
+    if (own <= 0) return own;
+    let height = own;
+    for (const [u, v, y] of stands) {
+      const t = (Math.hypot(u - x, v - z) - clear) / (clear * .45);
+      if (t < 1) height = y + (height - y) * Math.max(0, t) ** 2;
+    }
+    return height;
+  };
+}
+
+/** Land, beach and water as one carved sheet, cut to the round tray. */
+function ground({ map, zoom }: View, height: (x: number, z: number) => number) {
   const heights = new Float32Array(columns * rows), inside = new Uint8Array(columns * rows);
   const position: number[] = [], color: number[] = [], index: number[] = [];
-  const span = (i: number, n: number, half: number) => (i / (n - 1) * 2 - 1) * half * 1.03;
+  const edge = { x: plate.x / zoom, z: plate.z / zoom };
+  const cell = { x: edge.x * 2.06 / (columns - 1), z: edge.z * 2.06 / (rows - 1) };
   for (let row = 0; row < rows; row++) for (let column = 0; column < columns; column++) {
-    let x = span(column, columns, plate.x), z = span(row, rows, plate.z);
-    const reach = Math.hypot(x / plate.x, z / plate.z);
+    let x = column * cell.x - edge.x * 1.03, z = row * cell.z - edge.z * 1.03;
+    const reach = Math.hypot(x / edge.x, z / edge.z), i = row * columns + column;
     // Corners past the edge slide back onto it, which gives the sheet a clean rim.
     if (reach > 1) { x /= reach; z /= reach; }
-    const i = row * columns + column;
     inside[i] = reach <= 1 ? 1 : 0;
-    heights[i] = deskHeight(map, x, z);
+    heights[i] = height(x, z);
+    if (heights[i] > 0 && reach < 1) {
+      // The last corner on land moves out to the water's edge, so the shore is a line and not a staircase.
+      let nearest = 1, toX = 0, toZ = 0;
+      for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const dx = u * cell.x, dz = v * cell.z;
+        if (deskHeight(map, x + dx, z + dz) > 0) continue;
+        let on = 0, off = 1;
+        for (let n = 0; n < 5; n++) {
+          const half = (on + off) / 2;
+          if (deskHeight(map, x + dx * half, z + dz * half) > 0) on = half; else off = half;
+        }
+        if (on < nearest) { nearest = on; toX = dx * on; toZ = dz * on; }
+      }
+      x += toX * .9; z += toZ * .9;
+    }
     position.push(x, Math.max(.0035, heights[i]), z);
   }
   const near = (row: number, column: number, reach: number, land: boolean) => {
@@ -90,36 +129,36 @@ function airfields(p: Group, map: MapId) {
   }
 }
 
-function details(p: Group, map: MapId) {
-  const random = randomSource(153), [homeX, homeZ] = runwayOn(map);
+function details(p: Group, { map, zoom, sites, clear }: View, height: (x: number, z: number) => number) {
+  const random = randomSource(153), [homeX, homeZ] = runwayOn(map), edge = { x: plate.x / zoom, z: plate.z / zoom };
   airfields(p, map);
   const light = maps[map].obstacles.find(({ id }) => id === 'lighthouse');
   if (light && 'x' in light) {
     const [x, z] = toDesk(map, light.x, light.z);
-    tower(p, x, z, Math.max(.012, deskHeight(map, x, z)));
+    if (Math.hypot(x / edge.x, z / edge.z) < .95) tower(p, x, z, Math.max(.012, height(x, z)));
   }
-  const taken = Object.keys(missions).filter((id) => missions[id as Activity].map === map).flatMap((id) => pegs(id as Activity));
-  for (let i = 0, planted = 0; i < 2400 && planted < 110; i++) {
-    const x = (random() * 2 - 1) * plate.x, z = (random() * 2 - 1) * plate.z;
-    if (Math.hypot(x / plate.x, z / plate.z) > .93 || Math.abs(x - homeX) < .062 && Math.abs(z - homeZ) < .1) continue;
-    // The mission plate and its keys cover the front.
-    if (z > .145) continue;
-    const y = deskHeight(map, x, z);
-    // Groves, on level ground, clear of the targets.
+  for (let i = 0, planted = 0; i < 2400 && planted < 90; i++) {
+    const x = (random() * 2 - 1) * edge.x, z = (random() * 2 - 1) * edge.z;
+    if (Math.hypot(x / edge.x, z / edge.z) > .93 || Math.abs(x - homeX) < .062 && Math.abs(z - homeZ) < .1) continue;
+    const y = height(x, z);
+    // Groves, on level ground, clear of the toys.
     if (y < .012 || Math.sin(x * 47 + 1) * Math.sin(z * 53) < .12 || y > .062) continue;
-    if (Math.abs(deskHeight(map, x + .006, z) - y) > .004 || taken.some(([u, v]) => Math.hypot(u - x, v - z) < .024)) continue;
+    if (Math.abs(height(x + .006, z) - y) > .004 || sites.some(([u, v]) => Math.hypot(u - x, v - z) < clear + .008)) continue;
     const h = .014 + random() * .015;
     drum(p, h * .28, h * .62, 0x1d6435, x, y + h * .36, z, h * .06, 6);
     drum(p, h * .21, h * .5, 0x388441, x, y + h * .74, z, 0, 6);
     planted++;
   }
+  const sea = (x: number, z: number, room: number) =>
+    [[0, 0], [room, 0], [-room, 0], [0, room], [0, -room]].every(([u, v]) => deskHeight(map, x + u, z + v) <= 0) &&
+    sites.every(([u, v]) => Math.hypot(u - x, v - z) > clear + .01);
   for (let i = 0; i < 90; i++) {
-    const a = random() * 2 * pi, r = .5 + random() * .46, x = plate.x * r * Math.sin(a), z = plate.z * r * Math.cos(a);
-    if ([-.03, 0, .03].some((d) => deskHeight(map, x + d, z) > 0)) continue;
-    box(p, .004 + .013 * random(), .0005, .0012, i % 2 ? 0x73ced0 : 0x50b6c0, x, .0042, z);
+    const a = random() * 2 * pi, r = .5 + random() * .44, x = edge.x * r * Math.sin(a), z = edge.z * r * Math.cos(a);
+    if (sea(x, z, .03)) box(p, .004 + .013 * random(), .0005, .0012, i % 2 ? 0x73ced0 : 0x50b6c0, x, .0042, z);
   }
-  for (const [x, z, a] of [[-.31, .09, -.6], [.33, .07, .76], [-.29, -.13, .92], [.25, -.2, 2.2]]) {
-    if ([-.02, 0, .02].some((d) => deskHeight(map, x + d, z) > 0 || deskHeight(map, x, z + d) > 0)) continue;
+  for (const [u, v, a] of [[-.77, .3, -.6], [.82, .23, .76], [-.72, -.43, .92], [.62, -.66, 2.2]]) {
+    const x = u * edge.x, z = v * edge.z;
+    if (!sea(x, z, .02)) continue;
     const boat = group(p, x, .008, z);
     boat.rotation.y = a;
     ball(boat, .007, .0055, .017, ivory);
@@ -127,70 +166,12 @@ function details(p: Group, map: MapId) {
   }
 }
 
-const place = new Object3D();
-const pegLimit = 14, dotCount = 14;
-
-/** The three maps, each carved the first time it is wanted, with pegs at the shown mission's targets and a dotted way there. */
-export class Relief {
-  private readonly parent: Group;
-  private readonly built = new Map<MapId, Group>();
-  private shown?: string;
-  private readonly pins: InstancedMesh;
-  private readonly heads: InstancedMesh;
-  private readonly dots: InstancedMesh;
-  /** The miniature's place on the home runway. */
-  readonly runway: Group;
-
-  constructor(parent: Group) {
-    this.parent = parent;
-    this.runway = moving(group(parent));
-    this.pins = new InstancedMesh(new CylinderGeometry(.0012, .0012, 1, 5), brass, pegLimit);
-    this.heads = new InstancedMesh(new SphereGeometry(.0062, 10, 7), new PaintMaterial({ color: red, gloss: .6 }), pegLimit);
-    this.dots = new InstancedMesh(new SphereGeometry(.0042, 8, 6), flat(0xffe785), dotCount);
-    for (const mesh of [this.pins, this.heads, this.dots]) {
-      mesh.frustumCulled = false;
-      parent.add(moving(mesh));
-    }
-  }
-
-  show(map: MapId, id?: Activity) {
-    const key = `${map}/${id}`;
-    if (key === this.shown) return;
-    this.shown = key;
-    if (!this.built.has(map)) {
-      const relief = moving(group(this.parent)), extras = group(relief);
-      relief.name = `Relief · ${maps[map].label}`;
-      details(extras, map);
-      fuse(extras);
-      relief.add(ground(map));
-      this.built.set(map, relief);
-    }
-    for (const [other, relief] of this.built) relief.visible = other === map;
-    const [homeX, homeZ] = runwayOn(map), home = deskHeight(map, homeX, homeZ) + .006;
-    this.runway.position.set(homeX, home, homeZ);
-    const list = id ? pegs(id, pegLimit) : [];
-    list.forEach(([x, z], i) => {
-      const y = deskHeight(map, x, z);
-      place.rotation.set(0, 0, 0);
-      place.position.set(x, y + .009, z); place.scale.set(1, .018, 1); place.updateMatrix();
-      this.pins.setMatrixAt(i, place.matrix);
-      place.position.y = y + .02; place.scale.setScalar(1); place.updateMatrix();
-      this.heads.setMatrixAt(i, place.matrix);
-    });
-    this.pins.count = this.heads.count = list.length;
-    this.dots.count = list.length ? dotCount : 0;
-    if (list.length) {
-      const [x, z] = [0, 1].map((axis) => list.reduce((sum, peg) => sum + peg[axis], 0) / list.length);
-      const height = (u: number, v: number) => Math.max(home, deskHeight(map, u, v)) + .022;
-      const line = new CatmullRomCurve3([0, .33, .66, 1].map((t) => {
-        const u = homeX + (x - homeX) * t, v = homeZ - .05 + (z - homeZ + .05) * t;
-        return new Vector3(u + Math.sin(t * pi) * .02, height(u, v), v);
-      }));
-      line.getSpacedPoints(dotCount - 1).forEach((point, i) => {
-        place.position.copy(point); place.scale.setScalar(1); place.updateMatrix();
-        this.dots.setMatrixAt(i, place.matrix);
-      });
-    }
-    for (const mesh of [this.pins, this.heads, this.dots]) mesh.instanceMatrix.needsUpdate = true;
-  }
+/** A map carved to fill a tray `plate` across. */
+export function relief(view: View) {
+  const root = moving(new Group()), extras = group(root), height = levelled(view);
+  root.name = `Relief · ${maps[view.map].label}`;
+  details(extras, view, height);
+  fuse(extras);
+  root.add(ground(view, height));
+  return root;
 }

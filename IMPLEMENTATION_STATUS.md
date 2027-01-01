@@ -26,13 +26,14 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
 - **Two dispatch desks ([guide](docs/dispatch-handoff.md), [ADR 98](docs/adr/98-two-desks.md)).** Open `https://flight.ryanbeatty.net/?practice&desk` in the headset and enter VR. Leave off `practice&` for Arcade, where the drawers and the till are. Try it once before reading the guide.
-  - **First minute.** Without being told, do you put a toy on the map and push the throttle? What did you try first?
-  - **Turning.** Is the desk comfortable to turn by its rail? Does it stop where you want? If not, the desk can stand still in a full circle.
+  - **Passed on 31 December:** turning by the rail, hosting and closing by the radio, and frame rate. The desk was then made larger, open behind and more vertical, so the rest needs another look.
+  - **Size.** Is there room now? Move your chair back: is anything in the way? Can you reach the back row of aircraft and the crank without leaning?
+  - **Cards.** Does a card turn over when you want it to, and only then? Is its back easy to read?
+  - **Drawers and till.** Is anything still hidden, or poking through something else?
+  - **Pauses.** Is there still one when you first pick up an aircraft, open a drawer or change the region?
   - **Taking things.** Does a hand take what you meant, above all the pilot and not the aircraft? Are the code wheels too small?
-  - **Radio.** Do you try the dial? Is it obvious how to host, join, close and leave?
   - **Two players.** Can you agree on a flight by moving toys? Do you notice your friend's lamp, sign, hands and the bulbs between the desks?
   - **Buying.** Is it clear what is for sale, what you own, and how to pay?
-  - **Frame rate.** Does looking round stay smooth? Is there a hitch when a drawer first opens or the region first changes?
   - **Default.** Would you rather start here than in the menu?
 
 - **The Islands as training ([ADR 90](docs/adr/90-islands-training.md)).** Fly the six lessons in order from a new profile, in the Trainer.

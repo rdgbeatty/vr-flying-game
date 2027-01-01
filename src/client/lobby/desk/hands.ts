@@ -64,6 +64,8 @@ export class Hands {
   readonly right = new DeskHand();
   /** How far the desk is turned, in radians, positive to the left as it comes round. */
   turn = 0;
+  /** The player's eyes, in the room. */
+  readonly eye = new Vector3();
   /** The hand that did the last thing, for a word about it to stand beside. */
   acting: Side = 'right';
   /** Everything a hand can take hold of. */
@@ -431,6 +433,10 @@ export class Key extends Handle implements Part {
   }
 }
 
+const degree = Math.PI / 180;
+/** The two edges of a desk in metres from its middle, and its ends in degrees to the right of the map. */
+export interface Rim { readonly inner: number; readonly outer: number; readonly from: number; readonly to: number }
+
 /**
  * The rail that turns the desk. The desk follows the hand round, runs on a little when it is let go, and settles with
  * the nearest of `stops` in front if it comes to rest close to one.
@@ -441,23 +447,22 @@ export class Rail extends Handle implements Part {
   private speed = 0;
   private last = 0;
   private holder?: Side;
-  private readonly inner: number;
-  private readonly outer: number;
+  private readonly rim: Rim;
   private readonly height: number;
   private readonly stops: readonly number[];
 
-  constructor(inner: number, outer: number, height: number, stops: readonly number[]) {
+  constructor(rim: Rim, height: number, stops: readonly number[]) {
     super('rail', .06, 'room');
-    this.inner = inner;
-    this.outer = outer;
+    this.rim = rim;
     this.height = height;
     this.stops = stops;
   }
 
-  /** Either edge of the desk: the rail round the player, and the brass round the outside. */
-  gap({ at: { x, y, z } }: Hand) {
-    const r = Math.hypot(x, z);
-    return Math.hypot(Math.min(Math.abs(r - this.inner), Math.abs(r - this.outer)), y - this.height);
+  /** Either edge of the desk: the rail round the player, and the brass round the outside. There is none where the desk is open. */
+  gap(hand: Hand) {
+    const { at: { x, y, z } } = hand, { inner, outer, from, to } = this.rim, r = Math.hypot(x, z);
+    const middle = (from + to) / 2, past = Math.abs(wrap(this.turn - this.heading(hand) - middle * degree)) - (to - from) / 2 * degree;
+    return Math.hypot(Math.min(Math.abs(r - inner), Math.abs(r - outer)), y - this.height, Math.max(0, past) * r);
   }
 
   private heading({ at: { x, z } }: Hand) { return Math.atan2(-x, -z); }
@@ -513,8 +518,8 @@ export interface Hold { readonly at: Vector3; readonly turn: Quaternion }
 export class Carry extends Handle implements Part {
   readonly body = { at: new Vector3(), turn: new Quaternion() };
   carried = false;
-  private readonly grip: Hold;
-  private readonly offset = { at: new Vector3(), turn: new Quaternion() };
+  protected readonly grip: Hold;
+  protected readonly offset = { at: new Vector3(), turn: new Quaternion() };
   private readonly events: { taken(): void; moved(at: Vector3): void; dropped(at: Vector3, lost: boolean): void };
   private readonly start: (body: Carry['body']) => void;
 
@@ -539,9 +544,11 @@ export class Carry extends Handle implements Part {
     this.events.taken();
   }
 
-  hold(_hand: Hand, _side: Side, dt: number, room: Hand) {
-    const { body, offset, grip } = this;
-    const ease = 1 - Math.exp(-14 * dt);
+  hold(_hand: Hand, _side: Side, dt: number, room: Hand) { this.follow(room, this.grip, 1 - Math.exp(-14 * dt)); }
+
+  /** Comes with the hand, and a part of the way from how it was picked up to how it is held. */
+  protected follow(room: Hand, grip: Hold, ease: number) {
+    const { body, offset } = this;
     offset.at.lerp(grip.at, ease);
     offset.turn.slerp(grip.turn, ease);
     body.at.copy(offset.at).applyQuaternion(room.turn).add(room.at);
@@ -554,3 +561,98 @@ export class Carry extends Handle implements Part {
     this.events.dropped(this.body.at, lost);
   }
 }
+
+/** How far the wrist turns before a card goes over, and how far it has to come back before the card does, in radians. */
+const over = .68, back = .38;
+/** Seconds after it is picked up in which a card takes no notice of the wrist, because the hand is still coming up. */
+const lifting = .4;
+/** From the hand to the lower edge of a card, in the hand's frame: just above the fist, which would hide the name. */
+const pinch = new Vector3(0, .046, -.07);
+
+/**
+ * A card, held by its lower edge. It faces the player however the hand is held, because a wrist cannot turn a card right
+ * round in comfort. About 40 degrees of wrist either way turns it over to read the back, and turning back shows the front.
+ */
+export class Card extends Carry {
+  /** The back faces the player. */
+  turned = false;
+  /** It has come off its card, and is held like anything else. */
+  loose = false;
+  private readonly eye: Vector3;
+  private readonly half: number;
+  /** The wrist's turn about the way the hand points, clockwise, and the place it is measured from. */
+  private roll = 0;
+  private rest = 0;
+  private held = 0;
+  private side = 1;
+  private flip = 0;
+  private readonly before = new Quaternion();
+  private readonly change = new Quaternion();
+  private readonly undo = new Quaternion();
+  private readonly ahead = new Vector3();
+  private readonly across = new Vector3();
+  private readonly face = new Vector3();
+  private readonly down = new Vector3();
+  private readonly basis = new Matrix4();
+  private readonly goal = { at: new Vector3(), turn: new Quaternion() };
+
+  /** `half` is from a card's middle to its lower edge, and `eye` the player's, in the room. */
+  constructor(name: string, reach: number, grip: Hold, half: number, eye: Vector3, start: (body: Carry['body']) => void, events: ConstructorParameters<typeof Carry>[4]) {
+    super(name, reach, grip, start, events);
+    this.half = half;
+    this.eye = eye;
+  }
+
+  take(hand: Hand, side: Side, room: Hand) {
+    super.take(hand, side, room);
+    this.before.copy(room.turn);
+    this.roll = this.rest = this.held = this.flip = 0;
+    this.turned = false;
+  }
+
+  private wrist(room: Hand, dt: number) {
+    const { change, ahead } = this;
+    change.copy(this.before).invert().premultiply(room.turn);
+    this.before.copy(room.turn);
+    this.roll += wrap(2 * Math.atan2(change.x * ahead.x + change.y * ahead.y + change.z * ahead.z, change.w));
+    this.held += dt;
+    const turn = this.roll - this.rest;
+    if (!this.turned) {
+      // Wherever the hand comes to rest is level, so a card picked up palm down does not show its back.
+      this.rest += turn * (this.held < lifting ? 1 : 1 - Math.exp(-dt / 2.5));
+      if (Math.abs(turn) > over && this.held >= lifting) {
+        this.turned = true;
+        this.side = Math.sign(turn);
+        this.clicks++;
+      }
+    } else if (turn * this.side < back) {
+      this.turned = false;
+      this.clicks++;
+    }
+    // Until it goes over it gives a little with the wrist.
+    const goal = this.turned ? this.side * Math.PI : .5 * Math.max(-over, Math.min(over, this.roll - this.rest));
+    this.flip += (goal - this.flip) * (1 - Math.exp(-13 * dt));
+  }
+
+  hold(hand: Hand, side: Side, dt: number, room: Hand) {
+    if (this.loose) return super.hold(hand, side, dt, room);
+    const { ahead, across, face, down, goal, undo } = this;
+    ahead.set(0, 0, -1).applyQuaternion(room.turn);
+    this.wrist(room, dt);
+    goal.at.copy(pinch).applyQuaternion(room.turn).add(room.at);
+    face.copy(this.eye).sub(goal.at).normalize();
+    // Its top is up, and leans the way the fingers point.
+    down.copy(ahead).multiplyScalar(-.6);
+    down.y -= 1;
+    down.addScaledVector(face, -down.dot(face)).normalize();
+    goal.at.addScaledVector(down, -this.half);
+    across.crossVectors(face, down);
+    goal.turn.setFromRotationMatrix(this.basis.makeBasis(across, face, down)).multiply(this.change.setFromAxisAngle(depth, -this.flip));
+    // As the hand sees it, so that it comes with the hand at once and only then turns to the player.
+    undo.copy(room.turn).invert();
+    goal.at.sub(room.at).applyQuaternion(undo);
+    goal.turn.premultiply(undo);
+    this.follow(room, goal, 1 - Math.exp(-16 * dt));
+  }
+}
+const depth = new Vector3(0, 0, 1);

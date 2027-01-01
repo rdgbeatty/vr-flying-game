@@ -38,16 +38,16 @@ import {
   steel,
   texture,
 } from '../dispatch/parts.ts';
-import { at, mapTray, ring, shop, tier, till, timber, top } from './bench.ts';
+import { at, cabinet, chest, deck, mapTray, ring, row, stall, till, top } from './bench.ts';
 import { amber, coarser, green, label, letters, panel, plane, plinth } from './fittings.ts';
 import type { DeskState, OtherDesk } from './state.ts';
 import { half, land, standing } from './table.ts';
-import { orange, yellow } from './toys.ts';
+import { livery, orange, yellow } from './toys.ts';
 
 // The other half of the hangar (ADR 98): a second desk that stands dark until a game opens, its lamp and sign, the cable of
 // bulbs that joins the two, and the friend who sits there.
 
-const place = { x: -1.95, z: -0.86, turn: -0.42 };
+const place = { x: -1.98, z: -0.94, turn: -0.42 };
 /** A seated player's eye, above the middle of a desk. */
 export const seated = { x: 0, y: 1.336, z: 0.043 };
 const tones = { dark: ['#15363c', '#a08f5c'], amber: ['#f5b921', '#17333a'], orange: ['#ff8f45', '#17333a'], green: ['#63ee8a', '#17333a'] } as const;
@@ -132,24 +132,29 @@ export class SecondDesk {
     const root = moving(group(room, place.x, 0, place.z));
     root.rotation.y = place.turn;
     this.desk = moving(group(root));
-    const { desk } = this,
-      wood = timber();
+    const { desk } = this;
     ring(desk);
-    tier(desk, at.shelf, false, wood);
-    tier(desk, at.shelf, true, wood);
-    shop(desk);
+    at.chests.forEach((angle, i) => {
+      const body = cabinet(desk, angle, i > 0);
+      [livery.trainer, livery.swift, livery.bulwark, livery.helicopter, 0x24434d, 0x5b4a36, livery.fortress, livery.bomber].slice(i * 4, i * 4 + 4).forEach((color, n) => {
+        const face = group(row(body, n), 0, 0, 0.007);
+        slab(face, chest.wide - 0.008, 0.012, chest.high - 0.003, 0.005, color).rotation.x = pi / 2 - 0.36;
+        box(face, 0.088, 0.011, 0.013, orange, 0, -0.006, 0.014);
+      });
+    });
+    stall(desk);
     till(station(desk, at.till[0], at.till[1], top));
     this.tray = moving(mapTray(desk, half));
     this.radio(station(desk, at.radio[0], at.radio[1], top));
     this.throttle(desk);
-    for (const [kind, angle, r] of [
-      ['trainer', 54, 0.475],
-      ['swift', 84, 0.475],
-      ['bulwark', 66, 0.65],
-      ['helicopter', 180, 0.65],
-      ['fortress', 201, 0.65],
+    for (const [kind, i, off, step] of [
+      ['trainer', 0, -14, 'front'],
+      ['swift', 0, 0, 'front'],
+      ['bulwark', 0, 14, 'front'],
+      ['helicopter', 1, -8, 'rear'],
+      ['fortress', 1, 8, 'rear'],
     ] as const) {
-      const g = station(desk, angle, r, top + (r < 0.56 ? 0.024 : 0.132));
+      const g = station(desk, at.chests[i] + off, deck[step], deck.high + (step === 'rear' ? deck.step : 0));
       plinth(g, 0.058);
       const toy = plane(kind, 0.15, true);
       toy.position.y = 0.012;
@@ -200,15 +205,17 @@ export class SecondDesk {
     this.sign.position.z = 0.0115;
     board.add(this.sign);
 
-    // The cable of bulbs, from a brass post beside this player's desk to the other one.
-    const post = station(still, -37, 0.85, 0);
-    drum(post, 0.022, 0.93, brass, 0, 0.465, 0, 0.018, 16);
-    drum(post, 0.07, 0.02, 0x183539, 0, 0.01, 0, 0.06, 24);
-    drum(post, 0.036, 0.05, dark, 0, 0.945, 0, 0.03, 20);
-    ball(post, 0.03, 0.016, 0.03, brass, 0, 0.972, 0);
-    const a = new Vector3(Math.sin(-37 * deg) * 0.85, 0.955, -Math.cos(-37 * deg) * 0.85),
-      b = new Vector3(place.x + 0.66, top + 0.03, place.z + 0.2);
-    drum(still, 0.036, 0.03, brass, b.x, top + 0.012, b.z, 0.03, 20);
+    // The cable of bulbs, between a brass post beside each desk. The posts stand still while the desks turn.
+    const end = (x: number, z: number) => {
+      const post = group(still, x, 0, z);
+      drum(post, 0.022, 0.93, brass, 0, 0.465, 0, 0.018, 16);
+      drum(post, 0.07, 0.02, 0x183539, 0, 0.01, 0, 0.06, 24);
+      drum(post, 0.036, 0.05, dark, 0, 0.945, 0, 0.03, 20);
+      ball(post, 0.03, 0.016, 0.03, brass, 0, 0.972, 0);
+      return new Vector3(x, 0.955, z);
+    };
+    const a = end(Math.sin(-37 * deg) * 0.87, -Math.cos(-37 * deg) * 0.87),
+      b = end(place.x + 0.86, place.z - 0.14);
     const along = (t: number) =>
       a
         .clone()
@@ -258,7 +265,7 @@ export class SecondDesk {
   }
 
   private throttle(p: Group) {
-    const quad = group(p, -0.372, top, -0.36);
+    const quad = group(p, -0.412, top, -0.425);
     slab(quad, 0.115, 0.05, 0.25, 0.018, 0x33251c, 0, 0.026);
     slab(quad, 0.095, 0.006, 0.23, 0.012, 0x15555b, 0, 0.055);
     box(quad, 0.011, 0.085, 0.018, steel, 0, 0.09, 0.07);
@@ -314,7 +321,7 @@ export class SecondDesk {
     if (this.lands.has(id)) return;
     const root = moving(group(this.tray));
     this.lands.set(id, root);
-    land(root, this.tray, id);
+    land(root, id);
     coarser(root, 44);
     this.dim.take(root);
   }

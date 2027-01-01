@@ -16,8 +16,8 @@ import { yellow } from './toys.ts';
 
 // This player's own dispatch desk (ADR 98): it draws what the rules say, and hands work it.
 
-/** What the player turns to: the map, the two chests of drawers, the till, the shop and the radio. */
-const stops = [0, at.drawers[0][0], at.drawers[1][0], at.till[0], (at.shop.from + at.shop.to) / 2, at.radio[0]].map((angle) => wrap(angle * deg));
+/** What the player turns to: the map, the two chests, the till and the radio. */
+const stops = [0, ...at.chests, at.till[0], at.radio[0]].map((angle) => wrap(angle * deg));
 /** A paper slip that stands behind the map while the server has something to say, such as a lost connection. It does not turn with the desk. */
 class Slip {
   private readonly root: Group;
@@ -26,7 +26,7 @@ class Slip {
   private text = '';
 
   constructor(room: Object3D) {
-    const root = (this.root = moving(group(room, 0, top + 0.115, -0.83)));
+    const root = (this.root = moving(group(room, 0, 1.085, -0.765)));
     root.rotation.x = Math.PI / 2 - 0.3;
     slab(root, 0.6, 0.003, 0.074, 0.006, 0xeedfb2);
     fuse(root);
@@ -96,6 +96,7 @@ export class Desk {
       hands,
       rules,
       stale: true,
+      unseen: [],
       act: (refused) => {
         this.changed = true;
         if (refused) {
@@ -110,10 +111,10 @@ export class Desk {
     this.table = new Table(bench);
     this.goods = new Goods(bench, this.table);
     this.radio = new RadioSet(bench, station(this.ring, at.radio[0], at.radio[1], top));
-    this.rail = hands.add(new Rail(rim.inner, rim.outer, top + 0.012, stops));
+    this.rail = hands.add(new Rail(rim, top + 0.012, stops));
 
     // The throttle: all the way forward is ready.
-    const quad = group(this.ring, -0.372, top, -0.36);
+    const quad = group(this.ring, -0.412, top, -0.425);
     slab(quad, 0.115, 0.05, 0.25, 0.018, 0x33251c, 0, 0.026);
     slab(quad, 0.103, 0.006, 0.238, 0.014, brass, 0, 0.053);
     slab(quad, 0.095, 0.004, 0.23, 0.012, enamel, 0, 0.058);
@@ -123,7 +124,7 @@ export class Desk {
     box(this.lever, 0.011, 0.085, 0.018, steel, 0, 0.04, 0);
     const grip = moving(group(this.lever, 0, 0.096, 0));
     slab(grip, 0.074, 0.03, 0.04, 0.012, yellow);
-    for (const x of [-0.02, 0, 0.02]) box(grip, 0.003, 0.031, 0.0405, 0xc98a10, x, 0, 0);
+    for (const x of [-0.02, 0, 0.02]) box(grip, 0.003, 0.0318, 0.0418, 0xc98a10, x, 0, 0);
     fuse(grip);
     fuse(this.lever);
     const handle = (forward: number) => {
@@ -138,8 +139,9 @@ export class Desk {
       }),
     );
     this.throttle.glow = glows(grip);
-    const ready = group(this.ring, -0.385, top + 0.012, -0.196);
-    ready.rotation.y = 55 * deg;
+    const ready = group(quad, 0, 0.072, -0.134);
+    ready.rotation.x = 0.75;
+    box(quad, 0.02, 0.07, 0.012, 0x2a2320, 0, 0.035, -0.139);
     slab(ready, 0.112, 0.02, 0.054, 0.01, 0x2a2320);
     this.plate = new MeshBasicMaterial();
     moving(slab(ready, 0.1, 0.008, 0.042, 0.007, this.plate, 0, 0.012));
@@ -172,6 +174,15 @@ export class Desk {
     this.changed = true;
   }
 
+  /** Makes what the player has not seen yet. */
+  prepare() {
+    this.table.prepare();
+  }
+  /** A picture that the graphics chip does not have yet. */
+  unseen() {
+    return this.bench.unseen.pop();
+  }
+
   /** How far the desk is turned, in whole degrees, and the toy in this player's hand, for the friend to see. */
   get degrees() {
     return Math.round(wrap(this.rail.turn) / deg);
@@ -184,7 +195,7 @@ export class Desk {
   targets(add: (name: string, at?: Vector3, normal?: Vector3) => void) {
     const up = new Vector3(0, 1, 0);
     for (const part of this.hands.parts) {
-      if (part === this.rail) add('desk/rail', new Vector3(-0.217, top + 0.012, -0.125), up);
+      if (part === this.rail) add('desk/rail', station(new Group(), -58, rim.inner, top + 0.012).position, up);
       else if (part.on) add(`desk/${part.name}`, (part as Slide).at, up);
     }
     this.table.targets(add);
@@ -263,6 +274,7 @@ export class Desk {
   update(now: number, dt: number, input: Record<Side, HandInput>, eye: Vector3) {
     const { hands, rail, ring: desk, note } = this;
     hands.turn = rail.turn;
+    hands.eye.copy(eye);
     hands.update(input, dt);
     hands.turn = desk.rotation.y = rail.turn;
     if (this.changed) this.refresh();
