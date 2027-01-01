@@ -1,5 +1,7 @@
 # ADR 95 — Hold the nose where the stick leaves it, one Direct mode, and stick expo
 
+**Changed.** [ADR 99](99-watch-the-bomb-hit.md) removes the held stick's dead zone and holds the nose for a hand near center too.
+
 **Owner decision, 27 December 2026.** After flying the Bulwark, the owner reported outsized movements from tiny stick inputs near center, and a nose that went back to level when the stick was centered in a 20° full-power climb. Both came from plain Direct, which was still the default. The owner made fly-by-wire the way Direct works and removed the plain option: "It's worse in all ways." This replaces the optional setting in [ADR 75](75-direct-fly-by-wire-and-damper-reference.md) and [ADR 77](77-progressive-pitch-support.md). They also asked that the nose stay "in the exact attitude that the stick is released in", because it always snapped down a few degrees, and for expo as an option to try. Assist stays, with its bank hold.
 
 **AI decision: the snap.** It came from the flight model. The headset's playback of 20 Hz snapshots never rewinds a pose. In a pull the nose is above the flight path by more than steady flight needs, and the old hold kept the *path*, so the nose dropped onto it. In [`fixed-wing.ts`](../../src/shared/fixed-wing.ts):

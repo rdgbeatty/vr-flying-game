@@ -32,11 +32,17 @@ const pathHoldRate = radians(12);
 const arrestDamping = 3;
 /** Nose movement slower than this counts as stopped. */
 const arrestedRate = radians(0.5);
+/**
+ * Stick travel, out of 1, within which the nose stops the way it does on release, but for the slow turn the stick still asks
+ * for. A hand seldom brings the stick back to exactly the middle, and its dead zone is gone (ADR 99).
+ */
+const fineStick = 0.06;
 const pathHoldIntegral = 0.5;
 const pathHoldTrimLimit = radians(3);
 /** Pitching moment coefficients of full elevator, and per radian of angle of attack away from the trim. */
 const elevatorMoment = 0.39;
 const pitchStability = 1.18;
+const pitchDampingMoment = 14;
 type Aerodynamics = FixedWingDefinition['aerodynamics'];
 
 const smoothstep = (t: number) => {
@@ -147,7 +153,7 @@ function departureRelease(state: FixedWingState, config: Aerodynamics, speed: nu
 }
 
 /** What `holdPath` asks for, written in place so that per-step use allocates nothing. */
-const path = { trim: 0, arrest: 0 };
+const path = { trim: 0, arrest: 0, fineRate: 0 };
 
 /**
  * Hold the nose where the stick leaves it, and let the flight path rise or fall to meet it (ADR 95).
@@ -167,7 +173,7 @@ function holdPath(state: FixedWingState, config: Aerodynamics, trim: Trim, speed
   const lift = config.mass * GRAVITY * Math.cos(flightPath) / cosBank - config.maxThrust * state.power * Math.sin(alpha);
   const steady = (lift / Math.max(pressureArea, 1) - config.zeroAngleLift) / config.liftSlope;
   const liftRate = Math.max(pressureArea, 1) * config.liftSlope / (config.mass * Math.max(speed, 1));
-  path.arrest = 0;
+  path.arrest = path.fineRate = 0;
   if (weight < 0.5) {
     state.pathHold = state.pathHoldTrim = state.noseHold = undefined;
     path.trim = clamp(steady, -0.5 * config.criticalAngle, trimLimit);
@@ -179,18 +185,24 @@ function holdPath(state: FixedWingState, config: Aerodynamics, trim: Trim, speed
     state.pathHold = pitch >= 0 && speed < trim.glideSpeed ? Math.max(0, start) : start;
   }
   const hold = state.noseHold ??= { nose, reach: 0, turning: 0 };
-  if (pitch !== 0) hold.turning = Math.sign(pitch);
-  else if (noseRate * hold.turning < arrestedRate) hold.turning = 0;
+  // A stick near the middle turns the nose slowly from where it is held, at the rate its elevator would.
+  const fine = Math.abs(pitch) < fineStick, damping = pitchDampingMoment * config.chord / (2 * Math.max(speed, 1) * pitchStability);
+  const fineRate = fine ? stickAngle * liftRate / (1 + liftRate * damping) : 0;
+  if (!fine) hold.turning = Math.sign(pitch);
+  else if ((noseRate - fineRate) * hold.turning < arrestedRate) hold.turning = 0;
   // The nose carries the hold with it in the direction of the stick, until it stops after release. Only a push can
   // deepen a dive, so an automatic recovery descent is never taken for one.
   const nosePath = clamp(nose - steady * cosBank, -pathHoldSteep, pathHoldSteep);
   if (hold.turning * (nosePath - state.pathHold) > 0) state.pathHold = nosePath;
   if (hold.turning !== 0) {
     hold.nose = nose;
-    if (pitch === 0) path.arrest = 1;
+    if (fine) path.arrest = 1;
+    path.fineRate = fineRate;
   } else {
+    hold.nose += fineRate * dt;
+    state.pathHold = clamp(state.pathHold + fineRate * dt, -pathHoldSteep, pathHoldSteep);
     if (state.pathHold > 0) state.pathHold = Math.min(state.pathHold, Math.max(0, hold.nose - steady * cosBank));
-    state.pathHold *= 1 - (1 - smoothstep(Math.abs(state.pathHold) / levelBand - 1)) * dt / levelTime;
+    if (pitch === 0) state.pathHold *= 1 - (1 - smoothstep(Math.abs(state.pathHold) / levelBand - 1)) * dt / levelTime;
   }
 
   const fast = clamp((1.2 * trim.maxLevelSpeed - speed) / (0.25 * trim.maxLevelSpeed), 0, 1);
@@ -220,8 +232,9 @@ function holdPath(state: FixedWingState, config: Aerodynamics, trim: Trim, speed
   let angle = steady + correction + settle;
   // Under pressure the stick adds its own angle of attack. The hold only makes up what the nose needs to stay put as
   // the pressure eases, so that letting the stick back to center moves the nose no more than letting go of it.
-  if (pitch > 0) angle = Math.max(steady, angle - stickAngle);
-  else if (pitch < 0) angle = Math.min(steady, angle - stickAngle);
+  // A stick near the middle leaves the hold alone, since the hold moves with it.
+  if (!fine && pitch > 0) angle = Math.max(steady, angle - stickAngle);
+  else if (!fine && pitch < 0) angle = Math.min(steady, angle - stickAngle);
   path.trim = clamp(angle, -0.5 * config.criticalAngle, Math.max(ceiling, Math.min(trimLimit, steady + hold.reach)));
   return weight;
 }
@@ -289,7 +302,7 @@ function applyMoments(
     trimAngle += (path.trim - trimAngle) * pathHold * airborneControl;
   } else {
     state.pathHold = state.pathHoldTrim = state.noseHold = undefined;
-    path.arrest = 0;
+    path.arrest = path.fineRate = 0;
   }
   // Its limit is sized at cruise speed and shrinks with dynamic pressure, so it never asks for more load factor.
   const damperLimit = phugoidDampingLimit * Math.min(1, (config.cruiseSpeed / Math.max(speed, 1)) ** 2);
@@ -340,10 +353,10 @@ function applyMoments(
 
   // Integrate the linear rate damping implicitly as pressure builds in a dive.
   // Stopping the nose leaves alone the pitch rate that keeps it level in a turn.
-  const pitchDamping = pitchScale * 14 * config.chord * rateLength;
+  const pitchDamping = pitchScale * pitchDampingMoment * config.chord * rateLength;
   const arrest = arrestDamping * path.arrest * pathHold * airborneControl * pitchDamping;
   const turnRate = yawRate * right[1] / Math.max(upHeight, 0.4);
-  const nextPitchRate = (pitchRate + dt * (pitchScale * pitchMoment - pitchCoupling + arrest * turnRate)) /
+  const nextPitchRate = (pitchRate + dt * (pitchScale * pitchMoment - pitchCoupling + arrest * (turnRate + path.fineRate))) /
     (1 + dt * (pitchDamping + arrest));
   const limitedPitchRate = clamp(nextPitchRate, -takeoffPitchRateLimit, takeoffPitchRateLimit);
   state.angularVelocity[0] = nextPitchRate + (limitedPitchRate - nextPitchRate) * pitchRateLimit;

@@ -16,6 +16,7 @@ import type { GunTarget } from './gun-aim.ts';
 import { castLaser, type LaserCast } from './laser-view.ts';
 import { drawPicture, pictureTarget } from './picture-target.ts';
 import { SnapshotPlayback } from './snapshot-playback.ts';
+import { StrikeReplay } from './strike-replay.ts';
 import { ViewCheck } from './view-check.ts';
 
 /** How far the gunner's view is ahead of the middle of the bomb. */
@@ -25,6 +26,11 @@ const bombPaint = new PaintMaterial({ color: 0xe3a0ff, emissive: 0x4a2a58 });
 const fadeToBlackMs = 100;
 const revealMs = 180;
 const monitorPeriod = 1000 / 30;
+/** How much the screen shows, in degrees from top to bottom: from the bomb, and of its hit from farther away. */
+const bombFov = 46, strikeFov = 34;
+
+/** Where the gunner looks from: their seat, the bomb, or beside what it hit. */
+export type GlidePlace = 'seat' | 'bomb' | 'strike';
 
 const screenVertex = /* glsl */ `
   varying vec2 screenUv;
@@ -70,8 +76,8 @@ export class GlideView {
   private readonly world: World;
   private readonly tracks: ReadonlyMap<string, GlideTrack>;
   private readonly target = pictureTarget(768, 465);
-  private readonly camera = new PerspectiveCamera(46, visorScreen[0] / visorScreen[1], 0.1, 5000);
-  /** Black over the view while it moves between the seat and the bomb. */
+  private readonly camera = new PerspectiveCamera(bombFov, visorScreen[0] / visorScreen[1], 0.1, 5000);
+  /** Black over the view while it moves from one place to another. */
   private readonly shade = new Mesh(new PlaneGeometry(2, 2), new MeshBasicMaterial({
     color: 0, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false,
   }));
@@ -98,8 +104,9 @@ export class GlideView {
   private switchAt = 0;
   private revealAt = -Infinity;
   private pending = false;
-  /** Whether the viewer is in the bomb rather than their seat. */
-  riding = false;
+  place: GlidePlace = 'seat';
+  /** The last of the gunner's bomb, and what it did. */
+  readonly replay: StrikeReplay;
   /** The view from the gunner's bomb: the one that flies, or the next one on its rack. */
   readonly eye = new Vector3();
   readonly turn = new Quaternion();
@@ -118,6 +125,7 @@ export class GlideView {
   constructor(world: World) {
     this.world = world;
     this.tracks = new Map(aircraftSlots.map((id) => [id, new GlideTrack(world)]));
+    this.replay = new StrikeReplay(world, new Mesh(bombShape, bombPaint));
     this.shade.name = 'Bomb view shade';
     this.shade.position.z = -0.56;
     this.shade.renderOrder = 990;
@@ -132,8 +140,8 @@ export class GlideView {
     }
   }
 
-  /** Renders the models, and moves the viewer into the bomb while they want to `ride`, and back, while the display is black. */
-  update(now: number, flight: GlidePose | undefined, ride: boolean, immersive: boolean) {
+  /** Renders the models, and moves the viewer to the place they want to be in while the display is black. */
+  update(now: number, flight: GlidePose | undefined, wanted: GlidePlace, immersive: boolean) {
     for (const track of this.tracks.values()) track.render(now);
     const track = flight && this.tracks.get(flight.aircraftId);
     if (track) {
@@ -144,20 +152,20 @@ export class GlideView {
     }
     const { shade } = this, parent = immersive ? this.world.player.head : this.world.camera;
     if (shade.parent !== parent) parent.add(shade);
-    if (ride === this.riding) this.pending = false;
+    if (wanted === this.place) this.pending = false;
     else if (!this.pending) {
       this.pending = true;
       this.switchAt = now + fadeToBlackMs;
     }
     if (this.pending && now >= this.switchAt) {
-      this.riding = ride;
+      this.place = wanted;
       this.pending = false;
       this.revealAt = now;
     }
     const fade = this.pending ? 1 - (this.switchAt - now) / fadeToBlackMs : clamp(1 - (now - this.revealAt) / revealMs, 0, 1);
     shade.material.opacity = fade;
     shade.visible = fade > 0;
-    return this.riding;
+    return this.place;
   }
 
   /** Looks from the next bomb on its rack under `aircraft`, the way the room will send it: along the nose, and no higher than level. */
@@ -180,7 +188,8 @@ export class GlideView {
   }
 
   clear() {
-    this.riding = this.pending = false;
+    this.pending = false;
+    this.place = 'seat';
     this.revealAt = -Infinity;
     this.shade.visible = false;
     this.pictured = false;
@@ -188,7 +197,7 @@ export class GlideView {
   }
 
   /**
-   * Draws the view from the bomb in the visor while it is `wanted`, 30 times a second at most and only while the visor is in
+   * Draws the view from the bomb, or of its hit, in the visor while it is `wanted`, 30 times a second at most and only while the visor is in
    * view. `hidden` is what the picture leaves out. The first call for a seat draws one picture early, so its shaders are
    * built before the gunner first pulls the station down.
    */
@@ -197,11 +206,17 @@ export class GlideView {
     if (!wanted) this.pictured = false;
     live.value = this.pictured ? 1 : 0;
     if (this.warmed && (!wanted || now < this.nextMonitor || !this.inView.sees(this.world.camera, this.monitor, visorScreen[0] * 0.6))) return;
-    this.warmed = true;
     this.nextMonitor = now + monitorPeriod;
-    this.camera.position.copy(this.eye);
-    this.camera.quaternion.copy(this.turn);
-    drawPicture(this.world, this.target, this.camera, hidden);
+    const { replay, camera } = this, from = replay.running ? replay : this, fov = replay.running ? strikeFov : bombFov;
+    camera.position.copy(from.eye);
+    camera.quaternion.copy(from.turn);
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    const draw = () => drawPicture(this.world, this.target, camera, hidden);
+    if (this.warmed) draw(); else replay.warm(draw);
+    this.warmed = true;
     this.pictured = wanted;
     live.value = wanted ? 1 : 0;
   }

@@ -90,13 +90,14 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **On the screen.** Is the picture comfortable for a whole flight without leaning in? Can you read the range under the crosshairs and the bar?
   - **Pulling it to your face.** Is it clear that you can? Does your own headset get in the way? Do you ever go in or come out by accident, by leaning?
   - **In the bomb.** Is the frame steady enough for comfort? Is the SEAT handle an obvious way back, and in reach?
+  - **The hit ([ADR 99](docs/adr/99-watch-the-bomb-hit.md)).** Destroy a target and miss one on purpose. Do you know at once which it was? Is it big enough to cheer? Is it the right length, and is the jump outside comfortable? Watch one on the screen too. Does it matter that the pilot sees the explosion about a second before you?
   - **Straight ahead.** Is it easy to line up a launch with the pilot?
   - **Both hands.** Fly the bomb with one hand and fire the turret with the other. Is it fun, or too much at once?
   - **Frame rate.** Watch for dropped frames with the station down and its picture in view, and in the bomb, on each headset.
 
 - **Nose hold and stick expo ([ADR 95](docs/adr/95-hold-the-nose-and-stick-expo.md)).** Fly the Bulwark first, then the Swift.
   - **Release.** Pull to about 20° nose-up at full power and center the stick, gently and then briskly. Does the nose stay exactly where you left it? Repeat in a 30° bank and in a shallow dive.
-  - **Near center.** Make tiny corrections in level flight and in a climb. Are they still outsized? Then try **Stick expo** at 30%, 50% and 70% on the crew screen's Comfort page. Which one should be the default, if any?
+  - **Near center ([ADR 99](docs/adr/99-watch-the-bomb-hit.md)).** The dead zone is gone. Can you now make the tiny corrections that line up a target, as pilot and with the glide bomb? Does the aircraft wander while your hand rests on the stick? Then try **Stick expo** at 30%, 50% and 70% on the crew screen's Comfort page. Which one should be the default, if any?
   - **Level.** Without the old level capture, is it easy to settle into level flight?
 
 - **Pitch and stall recovery ([ADR 77](docs/adr/77-progressive-pitch-support.md)).** In [practice](https://flight.ryanbeatty.net/?practice), fly the Swift in Direct, then compare Assist. [Measured tradeoffs](docs/flight-handling-investigation.md#implementation-results)

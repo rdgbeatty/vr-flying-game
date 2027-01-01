@@ -779,6 +779,37 @@ for (const assist of [false, true]) {
   });
 }
 
+test('the nose stays as well for a hand that stops a little off center, and then turns slowly the way it leans', () => {
+  // The stick has no dead zone (ADR 99), so a hand that brings it back seldom leaves it at exactly 0.
+  for (const type of ['trainer', 'swift', 'bulwark', 'fortress', 'bomber'] as const) for (const stick of [0.25, -0.25]) {
+    for (const rest of [-0.02, -0.01, -0.003, 0.003, 0.01, 0.02]) {
+      const state = { ...cruise(type), assist: false };
+      fly(state, type, pull(1, 0), 5);
+      for (let i = 0; i < 150 && (Math.sign(stick) * 12 - degrees(pitch(state))) * stick > 0; i++) fixedWing(state, pull(1, stick), definitionOf(type), STEP);
+      const left = degrees(pitch(state));
+      fly(state, type, pull(1, rest), 0.5);
+      const moved = degrees(pitch(state)) - left;
+      assert.ok(Math.abs(moved) < 1.5, `${type}, ${stick} stick then ${rest}: the nose jumped ${moved.toFixed(2)}°`);
+    }
+  }
+});
+
+test('a tiny stick movement turns the nose in proportion, the same up and down', () => {
+  for (const type of ['swift', 'bulwark'] as const) {
+    const rate = (stick: number) => {
+      const state = { ...cruise(type), assist: false };
+      fly(state, type, neutralFlight(state.throttle), 5);
+      const before = degrees(pitch(state));
+      fly(state, type, { ...neutralFlight(state.throttle), pitch: stick }, 2);
+      return (degrees(pitch(state)) - before) / 2;
+    };
+    const whole = rate(0.05) / 0.05;
+    for (const stick of [-0.05, -0.02, -0.01, 0.01, 0.02, 0.1]) {
+      assert.ok(Math.abs(rate(stick) / stick / whole - 1) < 0.35, `${type}: ${stick} turns at ${rate(stick).toFixed(3)}°/s, against ${whole.toFixed(1)}° for all of it`);
+    }
+  }
+});
+
 test('expo softens the stick around center and leaves full deflection alone', () => {
   for (const expo of [0, 0.3, 0.5, 0.7]) {
     assert.equal(expoCurve(0, expo), 0);

@@ -429,57 +429,61 @@ export class StrikeView {
   private receiveEvents(snapshot: StrikeSnapshot, tick: number, now: number, flight: AircraftSnapshot | undefined,
     observer: boolean) {
     for (const event of snapshot.events) {
-      if (!this.cursor.accept(event, tick)) continue;
-      if (event.shot) {
-        const tracer = this.effects[event.shot % this.effects.length];
-        if (tracer.id === event.shot && tracer.mesh.visible && (tracer.kind === 'gun' || tracer.kind === 'burst')) {
-          tracer.playback.finish(tracer.origin.distanceTo(this.end.set(...event.position)));
-        }
+      if (this.cursor.accept(event, tick)) this.show(event, snapshot, now, flight, observer);
+    }
+  }
+
+  /** Draws and sounds one event. */
+  show(event: StrikeEvent, snapshot: StrikeSnapshot, now: number, flight: AircraftSnapshot | undefined, observer: boolean) {
+    if (event.shot) {
+      const tracer = this.effects[event.shot % this.effects.length];
+      if (tracer.id === event.shot && tracer.mesh.visible && (tracer.kind === 'gun' || tracer.kind === 'burst')) {
+        tracer.playback.finish(tracer.origin.distanceTo(this.end.set(...event.position)));
       }
-      const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
-      if (event.aircraftId === flight?.id && (event.kind === 'aa-fire' || event.kind === 'aircraft-hit')) {
-        this.flakFrom = event.kind === 'aa-fire' ? event.position : event.end;
-        this.flakUntil = now + 1750;
-      }
-      if (event.kind === 'hit' || event.kind === 'destroyed') {
-        if (own) this.hitUntil = now + 480;
-      }
-      if (flight) this.onEvent?.(event, snapshot, flight, own);
-      if (event.kind === 'drop' || event.kind === 'incoming' || event.kind === 'hull') continue;
-      // A burst at our own hit point would fill the cockpit view; the direction cue, tone and health readout cover it.
-      if (event.kind === 'aircraft-hit' && event.aircraftId === flight?.id) continue;
-      const effect = this.effects[event.id % this.effects.length];
-      effect.own = own;
-      effect.id = event.id;
-      effect.kind = event.kind;
-      const shot = event.kind === 'gun' || event.kind === 'burst';
-      if (own && (shot || event.shot)) this.shotRevision++;
-      if (own && shot) this.onShot?.(event);
-      const enemyTracer = event.kind === 'asset-fire';
-      effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
-      effect.until = now + effect.duration;
-      effect.blast = event.blast ?? 0;
-      const { mesh } = effect;
-      mesh.visible = true;
-      mesh.position.set(...event.position);
-      if ((shot || enemyTracer) && event.end) {
-        mesh.geometry = tracer;
-        mesh.material = effect.streak;
-        mesh.material.color.setHex(enemyTracer ? enemyRed : event.kind === 'gun' ? cueGold : cyan);
-        effect.end.set(...event.end);
-        effect.origin.copy(mesh.position);
-        effect.direction.copy(effect.end).sub(mesh.position);
-        effect.playback.launch(event, effect.direction.length());
-        effect.direction.normalize();
-        const width = event.kind === 'burst' ? 4.4 : enemyTracer ? 2.8 : 1;
-        mesh.scale.set(width, 0, width);
-        mesh.quaternion.setFromUnitVectors(up, effect.direction);
-      } else {
-        mesh.geometry = burst;
-        mesh.material = effect.flash;
-        mesh.quaternion.identity();
-        mesh.material.color.setHex(event.kind === 'hit' && !event.blast ? cueReady : event.kind === 'aa-fire' ? 0xffe9ac : 0xff9b50);
-      }
+    }
+    const own = event.aircraftId === flight?.id && Boolean(event.station) === observer;
+    if (event.aircraftId === flight?.id && (event.kind === 'aa-fire' || event.kind === 'aircraft-hit')) {
+      this.flakFrom = event.kind === 'aa-fire' ? event.position : event.end;
+      this.flakUntil = now + 1750;
+    }
+    if (event.kind === 'hit' || event.kind === 'destroyed') {
+      if (own) this.hitUntil = now + 480;
+    }
+    if (flight) this.onEvent?.(event, snapshot, flight, own);
+    if (event.kind === 'drop' || event.kind === 'incoming' || event.kind === 'hull') return;
+    // A burst at our own hit point would fill the cockpit view; the direction cue, tone and health readout cover it.
+    if (event.kind === 'aircraft-hit' && event.aircraftId === flight?.id) return;
+    const effect = this.effects[event.id % this.effects.length];
+    effect.own = own;
+    effect.id = event.id;
+    effect.kind = event.kind;
+    const shot = event.kind === 'gun' || event.kind === 'burst';
+    if (own && (shot || event.shot)) this.shotRevision++;
+    if (own && shot) this.onShot?.(event);
+    const enemyTracer = event.kind === 'asset-fire';
+    effect.duration = event.kind === 'aa-fire' ? 210 : event.kind === 'burst' ? 190 : shot ? 94 : enemyTracer ? 160 : event.kind === 'hit' ? 230 : 520;
+    effect.until = now + effect.duration;
+    effect.blast = event.blast ?? 0;
+    const { mesh } = effect;
+    mesh.visible = true;
+    mesh.position.set(...event.position);
+    if ((shot || enemyTracer) && event.end) {
+      mesh.geometry = tracer;
+      mesh.material = effect.streak;
+      mesh.material.color.setHex(enemyTracer ? enemyRed : event.kind === 'gun' ? cueGold : cyan);
+      effect.end.set(...event.end);
+      effect.origin.copy(mesh.position);
+      effect.direction.copy(effect.end).sub(mesh.position);
+      effect.playback.launch(event, effect.direction.length());
+      effect.direction.normalize();
+      const width = event.kind === 'burst' ? 4.4 : enemyTracer ? 2.8 : 1;
+      mesh.scale.set(width, 0, width);
+      mesh.quaternion.setFromUnitVectors(up, effect.direction);
+    } else {
+      mesh.geometry = burst;
+      mesh.material = effect.flash;
+      mesh.quaternion.identity();
+      mesh.material.color.setHex(event.kind === 'hit' && !event.blast ? cueReady : event.kind === 'aa-fire' ? 0xffe9ac : 0xff9b50);
     }
   }
 

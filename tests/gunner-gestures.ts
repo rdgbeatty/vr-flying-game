@@ -378,7 +378,7 @@ const visor: Exercise = (page, url, room) => board(page, url, room, async (seat)
 });
 
 const again: Exercise = (page, url, room) => board(page, url, room, async (seat) => {
-  const { xr, game, crew, release, tap } = seat, { wait } = game;
+  const { xr, game, crew, names, release, tap } = seat, { wait } = game;
   const { inBomb, arrive, wear } = bombView(seat);
   await haul(seat, 'right');
   const home = await xr.target('grip/visor-right');
@@ -416,8 +416,19 @@ const again: Exercise = (page, url, room) => board(page, url, room, async (seat)
   const from = await xr.target('grip/bomb-stick');
   await xr.grip('right', offset(from, ...round(0, .09)));
   await wait('The bomb did not come down', () => !flying(seat));
-  await arrive('they are in the seat again once it has gone', false);
-  console.log('Coming and going passed. A push or a lean back comes out of the bomb, a lean goes in, and the picture ends with the bomb.');
+  // First they watch what it did, from outside, where there is nothing to hold or press (ADR 99).
+  const landed = performance.now(), inSeat = async () => (await names()).includes('grip/yoke-left');
+  await arrive('the bomb is gone', false);
+  assert.equal(await inSeat(), false, 'they are not back yet');
+  const bombs = crew().ammo.glide;
+  await tap('right');
+  while (!await inSeat()) {
+    assert.ok(performance.now() - landed < 12000, 'they are in the seat again once they have seen it');
+    await xr.frames(3);
+  }
+  assert.ok(performance.now() - landed > 2000, `they had time to see it, not ${Math.round(performance.now() - landed)} ms`);
+  assert.equal(crew().ammo.glide, bombs, 'nothing was launched from there');
+  console.log('Coming and going passed. A push or a lean back comes out of the bomb, a lean goes in, and after the hit they watch it before they are back.');
 });
 
 // Each case draws a whole world on the processor, so more than three at once only slow each other down. `CASES=hands,bomb` plays

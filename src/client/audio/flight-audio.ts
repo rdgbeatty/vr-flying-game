@@ -4,6 +4,7 @@ import { criticalHealth, flakGuns } from '../../shared/missions/theater/damage.t
 import type { AircraftSnapshot, Snapshot } from '../../shared/protocol.ts';
 import type { StrikeEvent, StrikeSnapshot } from '../../shared/strike.ts';
 import { seekerFlight } from '../../shared/weapons.ts';
+import type { GlidePlace } from '../glide-view.ts';
 import type { MomentKind } from '../mission-moments.ts';
 import type { SeatContext } from '../seat-context.ts';
 import type { Mix } from './mixer.ts';
@@ -29,6 +30,8 @@ export class FlightAudio {
   rightX = 1;
   rightY = 0;
   rightZ = 0;
+  /** Where the player hears events from, if not their aircraft. */
+  ear?: Vec3;
 
   constructor(mix: Mix) {
     this.mix = mix;
@@ -54,7 +57,8 @@ export class FlightAudio {
     this.releases.fill(0);
   }
 
-  receive(snapshot: Snapshot, seat: SeatContext, before: SeatContext, now: number, ridingGlide: boolean) {
+  receive(snapshot: Snapshot, seat: SeatContext, before: SeatContext, now: number, place: GlidePlace) {
+    const ridingGlide = place !== 'seat';
     const { flight, definition, capabilities } = seat;
     if (!flight || !definition) return this.rest(true);
     const prior = before.flight;
@@ -80,7 +84,7 @@ export class FlightAudio {
     const level = ridingGlide ? 0 : 0.096 + 0.092 * throttle + this.powerChange * 0.11;
     this.mix.loop('prop', rotary ? 0 : level, pitch[archetype] * (0.75 + 0.44 * throttle));
     this.mix.loop('rotor', rotary ? level * 0.78 : 0, 0.93 + 0.09 * throttle);
-    this.mix.loop('air', ridingGlide ? 0.24 : 0.109 * wind ** 2, ridingGlide ? 1.26 : 0.7 + 0.32 * wind);
+    this.mix.loop('air', ridingGlide ? (place === 'bomb' ? 0.24 : 0.05) : 0.109 * wind ** 2, ridingGlide ? 1.26 : 0.7 + 0.32 * wind);
     this.mix.loop('runway', ground && !rotary ? 0.29 * clamp(speed / 25, 0, 1) : 0, 0.61 + wind * 0.66);
 
     // Only the single-seat fixed-wing aircraft fly as a pair.
@@ -154,8 +158,9 @@ export class FlightAudio {
   event(event: StrikeEvent, strike: StrikeSnapshot, flight: AircraftSnapshot, own: boolean) {
     const { kind, position, aircraftId, id } = event;
     const aboard = aircraftId === flight.id;
-    const range = distance(position, flight.position);
-    const pan = this.pan(position, flight.position, range);
+    const ear = this.ear ?? flight.position;
+    const range = distance(position, ear);
+    const pan = this.pan(position, ear, range);
     const near = (reach: number) => Math.max(0, 1 - range / reach);
     const variation = 0.96 + (id * 7 % 11) * 0.008;
     switch (kind) {

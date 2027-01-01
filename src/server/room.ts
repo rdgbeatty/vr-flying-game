@@ -136,6 +136,8 @@ const serviceCounts = SIM_HZ;
 /** From losing the aircraft or the mission to flying again. */
 const RESPAWN_TICKS = 5 * SIM_HZ;
 /** Time for both crew views to fade out before a line-up moves the aircraft. */
+/** How far a pilot moves the stick or pedals, out of 1, before it ends Heading Hold. The stick has no dead zone (ADR 99). */
+const holdBreak = 0.17;
 const LINE_UP_TICKS = Math.round(0.3 * SIM_HZ);
 
 function aircraftSnapshot({ spawn, fit, state, generation, health, lossCause, respawnAt, boundary, aim, weapons, crew, hold, routeLeg, autopilot, service,
@@ -1241,7 +1243,8 @@ export class Room {
         aircraft.hold = null;
         if (state.model === 'rotary-wing') state.hold = undefined;
       } else if (aircraft.hold !== null) {
-        if (Math.max(Math.abs(command.pitch), Math.abs(command.roll), Math.abs(command.yaw)) > 0.08) {
+        // A hand that only rests on the stick does not end the hold.
+        if (Math.max(Math.abs(command.pitch), Math.abs(command.roll), Math.abs(command.yaw)) > holdBreak) {
           aircraft.hold = null;
         } else {
           let desired = aircraft.hold;

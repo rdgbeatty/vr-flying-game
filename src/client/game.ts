@@ -161,6 +161,10 @@ class FlightGame {
   private readonly rig: PlayerRig;
   private readonly glideView: GlideView;
   private localGlide?: GlidePose;
+  /** Which way a VR gunner looked as they went to watch their bomb hit, to the left of the seat's front. */
+  private strikeGaze = 0;
+  /** What a hit achieved, until the gunner has seen it. */
+  private heldMoment?: Moment;
   private readonly xr: ImmersiveMode;
   private dispatch?: Dispatch;
   private deskAsked = false;
@@ -576,6 +580,8 @@ class FlightGame {
         if (!this.enabled() || !flight || !allowed) return;
         // One bomb flies at a time. On desktop it takes the mouse and the fire key meanwhile.
         if (this.localGlide && (action === 'glide' || !this.xr.active)) return;
+        // Beside what the last one hit, there is nothing to launch with.
+        if (this.glideView.place === 'strike') return;
         const bomb = action === 'glide' || action === 'launch' && flight.crew?.weapon === 'glide';
         if (bomb) this.station.press();
         if (action === 'seeker') this.eye.press();
@@ -655,6 +661,8 @@ class FlightGame {
     this.input.flyingGlide = false;
     this.glideView.receive(undefined, 0, 0);
     this.glideView.clear();
+    this.glideView.replay.clear();
+    this.heldMoment = undefined;
     this.range.receive(undefined, 0, 0);
     this.audio.rest(true);
     this.scenery.show(undefined);
@@ -693,26 +701,29 @@ class FlightGame {
     this.handoff.refresh();
     this.handoff.cover(Boolean(flight?.liningUp), now);
     this.crewScreen.invalidate();
+    const { replay } = this.glideView;
     const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
     if (glide?.id !== this.localGlide?.id) {
       this.input.flyingGlide = Boolean(glide);
-      // A bomb that has gone takes its picture with it, so the gunner is back in the seat.
-      if (!glide) this.station.visor.leave();
+      // The gunner sees what it did, and is back in the seat after that. One that hit nothing just takes its picture with it.
+      if (glide) this.endReplay();
+      else if (!this.watchHit(previous, now)) this.station.visor.leave();
       // The keys and the mouse change jobs. In VR every hand keeps what it holds.
       if (!this.xr.active) this.input.resetTransient();
       this.panel.render();
     }
     this.localGlide = glide;
+    if (glide) replay.record(glide, snapshot.tick);
     const right = this.world.camera.matrixWorld.elements;
     this.audio.rightX = right[0];
     this.audio.rightY = right[1];
     this.audio.rightZ = right[2];
     if (this.outcome.active && snapshot.strike?.complete) this.audio.rest(false);
-    else this.audio.receive(snapshot, this.session.seat, before, now, this.glideView.riding);
+    else this.audio.receive(snapshot, this.session.seat, before, now, this.glideView.place);
     this.glideView.receive(snapshot.strike, snapshot.tick, now);
     this.receiveMoment(previous, flight, now);
     const wasReady = this.range.dropReady;
-    this.range.receive(snapshot.strike, snapshot.tick, now, flight, capabilities.gunner, Boolean(glide),
+    this.range.receive(snapshot.strike && replay.hide(snapshot.strike), snapshot.tick, now, flight, capabilities.gunner, Boolean(glide) || replay.running,
       this.mapContents?.waypoint);
     if (!wasReady && this.range.dropReady && dropAvailable(this.controls)) this.audio.releaseWindow(now);
     // Hide aircraft from an earlier plan or run.
@@ -740,6 +751,7 @@ class FlightGame {
       this.turretHold.release();
       this.scope.hide();
       this.station.leave();
+      this.endReplay();
       this.gunKnown = false;
     }
     const hadOutcome = this.outcome.active;
@@ -761,20 +773,54 @@ class FlightGame {
     if (strike.complete && this.completed?.run !== strike.run) this.completed = { run: strike.run, tick: snapshot.tick };
     const moment = missionMoment(previous?.strike, strike) ??
       rearmMoment(previous?.aircraft.find((craft) => craft.id === flight.id), flight, strike);
-    if (moment) {
-      const recent = this.lastMoment && now - this.lastMoment.at < 1000 ? this.lastMoment.moment : undefined;
-      const shown = joinMoments(recent, moment);
-      this.banner.show(shown, now);
-      this.lastMoment = { moment: shown, at: now };
-      // A site that has just been cheered isn't cheered again for its checkpoint.
-      if (shown === moment) {
-        this.audio.moment(moment.kind);
-        this.range.celebrate(moment.kind, moment.position, now);
-      }
-    }
+    if (moment && this.glideView.replay.holding) this.heldMoment = this.heldMoment ? joinMoments(this.heldMoment, moment) : moment;
+    else if (moment) this.cheer(moment, now);
     if (strike.complete && this.completed?.run === strike.run) {
       this.banner.countdown(Math.ceil((this.completed.tick + announceTicks - snapshot.tick) / SIM_HZ));
     }
+  }
+
+  private cheer(moment: Moment, now: number) {
+    const recent = this.lastMoment && now - this.lastMoment.at < 1000 ? this.lastMoment.moment : undefined;
+    const shown = joinMoments(recent, moment);
+    this.banner.show(shown, now);
+    this.lastMoment = { moment: shown, at: now };
+    // A site that has just been cheered isn't cheered again for its checkpoint.
+    if (shown === moment) {
+      this.audio.moment(moment.kind);
+      // The replay has a fireball of its own, and a site's would reach the gunner who watches.
+      if (!this.glideView.replay.running) this.range.celebrate(moment.kind, moment.position, now);
+    }
+  }
+
+  /**
+   * Starts the replay of the hit that ended the gunner's bomb ([ADR 99](../../docs/adr/99-watch-the-bomb-hit.md)), for one who was in
+   * the bomb or has its picture down beside them. Says whether there is one to watch.
+   */
+  private watchHit(previous: Snapshot | undefined, now: number) {
+    const strike = this.session.snapshot?.strike;
+    if (!strike || !this.inputActive || this.xr.active && !this.station.linked && !this.station.haul.open) return false;
+    return this.glideView.replay.begin(previous?.strike, strike, this.range.gunTargets, maps[mission(strike.activity).map].terrain, now);
+  }
+
+  /** The bomb hits, in the gunner's eyes: everything that came of it happens now. */
+  private showHit(now: number) {
+    const { snapshot, seat: { flight, capabilities } } = this.session, { replay } = this.glideView;
+    if (snapshot?.strike) {
+      const { x, y, z } = replay.eye;
+      this.audio.ear = [x, y, z];
+      for (const event of replay.events) this.range.show(event, snapshot.strike, now, flight ?? undefined, capabilities.gunner);
+      this.audio.ear = undefined;
+    }
+    if (this.heldMoment) this.cheer(this.heldMoment, now);
+    this.heldMoment = undefined;
+  }
+
+  /** Cuts the replay short. What the gunner has not seen of it happens at once. */
+  private endReplay() {
+    const { replay } = this.glideView, { holding } = replay;
+    replay.stop();
+    if (holding) this.showHit(performance.now());
   }
 
   private syncOutcome() {
@@ -846,8 +892,15 @@ class FlightGame {
     if (!this.scenery.building) this.map.prepare(performance.now() + (this.scenery.covered ? 9 : 3));
     const immersive = this.xr.active;
     // In VR the gunner looks out of the bomb with the visor at their face, and on desktop whenever one flies.
-    const ride = immersive ? this.station.linked : this.localGlide !== undefined;
-    const glideRide = this.glideView.update(now, this.localGlide, ride, immersive);
+    // Either way they see what it hit before they are back in the seat.
+    const { replay } = this.glideView, seen = replay.update(now);
+    if (seen === 'hit') this.showHit(now);
+    else if (seen === 'over') this.station.visor.leave();
+    const ride = immersive ? this.station.linked : this.localGlide !== undefined || replay.running && !replay.over;
+    const before = this.glideView.place;
+    const place = this.glideView.update(now, this.localGlide, !ride ? 'seat' : replay.running ? 'strike' : 'bomb', immersive);
+    const glideRide = place !== 'seat';
+    if (place === 'strike' && before !== place) this.strikeGaze = immersive ? this.rig.gaze() : 0;
     const desk = this.dispatch?.root.visible && !flight ? this.dispatch : undefined;
     const showLobby = immersive && !flight && !desk;
     if (this.immersiveLobby.root.visible && !showLobby) this.immersiveLobby.disarm();
@@ -909,11 +962,16 @@ class FlightGame {
     if (!active && this.inputActive) this.suspend();
     this.inputActive = active;
     // Menus and results are in the seat, so a gunner who can no longer play is back there too.
-    if (!active) this.station.visor.leave();
-    if (!this.localGlide && this.station.haul.open && (ride || !glideRide)) this.glideView.hang(craft.root);
-    if (glideRide) {
-      this.rideBomb(immersive);
-    } else this.bomb.hide();
+    if (!active) {
+      this.station.visor.leave();
+      this.endReplay();
+    }
+    if (!this.localGlide && !replay.running && this.station.haul.open && (ride || !glideRide)) this.glideView.hang(craft.root);
+    if (place === 'bomb') this.rideBomb(immersive);
+    else {
+      this.bomb.hide();
+      if (place === 'strike') this.watchStrike(immersive);
+    }
     const { left, right } = this.input.hands;
     const heldLeft = left.held, heldRight = right.held;
     if (immersive) this.rig.updateXR(this.input, dt, active, definition.aimMount);
@@ -970,7 +1028,7 @@ class FlightGame {
       this.unseen[this.unseen.length - 1] = craft.root;
       if (this.input.scope) this.scope.drawPicture(now, this.unseen, craft.root);
       if (this.input.seeker) this.eye.drawPicture(now, this.rig.position, this.unseen);
-      if (this.input.bomb) this.glideView.updateMonitor(now, this.localGlide !== undefined || this.station.haul.open, this.unseen);
+      if (this.input.bomb) this.glideView.updateMonitor(now, this.localGlide !== undefined || replay.running || this.station.haul.open, this.unseen);
     }
     // In VR the map draws for a seat with a map screen while its face is in view; on desktop it is always in the panel
     // or the overlay (ADR 68).
@@ -1237,8 +1295,8 @@ class FlightGame {
     bombFacts.cooling = crew.readyAt.glide > tick;
     bombRange.total = reach;
     bombRange.left = this.localGlide?.left ?? reach;
-    bombRange.point = station.haul.open || this.localGlide ? this.glideView.distance(terrain, targets) : undefined;
-    station.show(dt, side, bombFacts, bombRange, input.glide, bombHands);
+    bombRange.point = !this.glideView.replay.running && (station.haul.open || this.localGlide) ? this.glideView.distance(terrain, targets) : undefined;
+    station.show(dt, side, bombFacts, bombRange, input.glide, bombHands, this.glideView.replay.running);
   }
 
   /**
@@ -1254,6 +1312,14 @@ class FlightGame {
     rig.position.copy(glideView.eye).sub(this.pointing);
     this.bomb.show(rig.position, rig.orientation, stationEye, heading, immersive);
     this.bomb.steer(glideView.eye.y, glideView.bearing, glideView.climb);
+  }
+
+  /** Puts the player beside what their bomb hit, level, with it in front of them whichever way they look in VR. */
+  private watchStrike(immersive: boolean) {
+    const { rig, glideView: { replay } } = this;
+    rig.position.copy(replay.eye);
+    if (immersive) rig.orientation.setFromAxisAngle(vertical, replay.heading - this.strikeGaze);
+    else rig.orientation.copy(replay.turn);
   }
 
   /** Whether a hand is on one of the bomb station's handles, or near it. */

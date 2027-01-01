@@ -236,19 +236,23 @@ export class BombStation implements GlideControls {
     return change ?? seen;
   }
 
-  /** Shows the bombs left, the one flying, what a launch would do now, how far it goes, and the hands on the parts. */
-  show(dt: number, side: 1 | -1, facts: LaunchFacts, range: BombRange, steering: AimCommand, hands: StationHands) {
+  /**
+   * Shows the bombs left, the one flying, what a launch would do now, how far it goes, and the hands on the parts. While
+   * the picture is `replaying` a hit there is nothing to aim, and a gunner who watches from there has no button to press.
+   */
+  show(dt: number, side: 1 | -1, facts: LaunchFacts, range: BombRange, steering: AimCommand, hands: StationHands, replaying = false) {
     const { parts, visor, haul, bomb } = this;
     if (!parts) return;
     this.refused = Math.max(0, this.refused - dt);
     const state = glideState(facts, haul.open), { rounds, guiding, cooling } = facts;
-    this.ready = state === 'ready';
+    this.ready = state === 'ready' && !(replaying && visor.on);
     const live = this.live = guiding || haul.open && rounds > 0;
     for (let i = 0; i < parts.bars.length; i++) parts.bars[i].material = handMaterial(hands.handles[i], this.resting);
     parts.lamps.show(rounds, guiding ? rounds : cooling ? rounds - 1 : -1);
     parts.sign.color.setHex(live && haul.open ? 0xffffff : 0x8d7c66);
     this.bar.show(range, live && haul.open);
-    this.glass.root.visible = live && haul.open;
+    this.glass.root.visible = live && haul.open && !replaying;
+    this.words.mesh.visible = !replaying;
     if (live) this.glass.show(range, guiding);
     this.draw(state, this.refused > 0);
     const fire = guiding ? 'away' : this.ready ? 'ready' : 'resting';

@@ -108,6 +108,12 @@ export class PlayerRig {
     return roll;
   }
 
+  /** How far to the left of the seat's front the player looks, in radians. */
+  gaze() {
+    this.direction.set(0, 0, -1).applyQuaternion(this.world.player.head.quaternion).applyQuaternion(this.rigYaw);
+    return Math.atan2(-this.direction.x, -this.direction.z);
+  }
+
   /** The seated position in front of the immersive lobby menu. */
   seatInLobby() {
     this.position.copy(lobbyEye);

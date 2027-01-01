@@ -404,9 +404,14 @@ async function missionScenarios() {
    */
   const seekTarget = async ({ id, position }: { id: string; position: Vec3 }, activity: Activity) => {
     await b.keyboard.press('j');
-    await pointGunner(position, maps[mission(activity).map].terrain.heightAt(position[0], position[2]) + 2);
-    await until(`Both stations should see the Seeker lock on ${id}`, () =>
-      craft(aTrace, 'blue')?.seeker?.locked && craft(bTrace, 'blue')?.seeker?.target === id && craft(bTrace, 'blue')?.seeker?.locked);
+    const height = maps[mission(activity).map].terrain.heightAt(position[0], position[2]) + 2;
+    const locked = () => craft(aTrace, 'blue')?.seeker?.locked && craft(bTrace, 'blue')?.seeker?.target === id && craft(bTrace, 'blue')?.seeker?.locked;
+    // The aircraft moves on, so the gunner keeps pointing.
+    for (let i = 0; i < 60 && !locked(); i++) {
+      await pointGunner(position, height);
+      await delay(100);
+    }
+    await until(`Both stations should see the Seeker lock on ${id}`, locked);
     await b.locator('#weapon-status').filter({ hasText: /Seeker \d locked/ }).waitFor();
   };
   const flyGlide = async ({ id, position }: { id: string; position: Vec3 }) => {

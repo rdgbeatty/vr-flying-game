@@ -13,7 +13,10 @@ import { pullOff } from './visor.ts';
 import type { CockpitSettings, Store } from './settings.ts';
 
 const SIDES = ['left', 'right'] as const;
+/** A thumbstick rests a little off centre, so it has a dead zone. The sticks a hand holds have none. */
 const thumbstickDeadZone = 0.14;
+/** How far the mouse is from the middle of the page before it steers the glide bomb, out of 1. */
+const mouseDeadZone = 0.01;
 /** Powered turret slew rates at full yoke, in radians per second. */
 const TRAVERSE_RATE = 0.96;
 const ELEVATION_RATE = 0.70;
@@ -353,9 +356,9 @@ export class CockpitInput {
       const mouseX = this.pointer.active ? this.pointer.x / this.canvas.clientWidth * 2 - 1 : 0;
       const mouseY = this.pointer.active ? 1 - this.pointer.y / this.canvas.clientHeight * 2 : 0;
       this.glide.yaw = right || left ? Number(right) - Number(left) :
-        clamp(deadZone(usingPad ? x : mouseX, usingPad ? 0.14 : 0.09) * sensitivity);
+        clamp(deadZone(usingPad ? x : mouseX, usingPad ? 0.14 : mouseDeadZone) * sensitivity);
       this.glide.pitch = up || down ? Number(up) - Number(down) :
-        clamp(deadZone(usingPad ? -y : mouseY, usingPad ? 0.14 : 0.09) * sensitivity);
+        clamp(deadZone(usingPad ? -y : mouseY, usingPad ? 0.14 : mouseDeadZone) * sensitivity);
     } else if (seat.role === 'observer') {
       if (Math.abs(x) > 0.14 || Math.abs(y) > 0.14) {
         this.pointer.active = false;
@@ -515,8 +518,8 @@ export class CockpitInput {
         }
       } else if (hand.held === 'Stick') {
         this.gun = seat.armedAircraft && hand.armed && trigger;
-        this.flight.roll = deadZone((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
-        this.flight.pitch = deadZone((hand.pose.z - hand.origin.z) * sensitivity / 0.13);
+        this.flight.roll = clamp((hand.pose.x - hand.origin.x) * sensitivity / 0.13);
+        this.flight.pitch = clamp((hand.pose.z - hand.origin.z) * sensitivity / 0.13);
       } else if (hand.held === 'Throttle') {
         // The throttle hand's trigger releases a bomb, as the stick's fires the gun (ADR 62). A/X on the stick still drops.
         if (seat.armedAircraft && hand.armed && pad.getButtonDown(InputComponent.Trigger)) this.action('drop');

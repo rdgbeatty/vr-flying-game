@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import { reachFrom, run, shot, trace } from './gesture-run.ts';
-import { deadZone, expoCurve } from '../src/shared/flight.ts';
+import { expoCurve } from '../src/shared/flight.ts';
 import { distance, enterVR, offset } from './xr.ts';
 
 /** The stick expo the player has saved, from 0 to 0.7. Run once with EXPO=0.5 after a change to the stick. */
@@ -74,11 +74,16 @@ async function exercise(page: Page, url: string) {
     const { roll, pitch } = await fresh();
     if (gap === .18) assert.ok(!roll && !pitch, 'squeezing outside and moving inside must not take the stick');
     else {
-      const right = expoCurve(deadZone(.09 / .13), expo), back = expoCurve(deadZone(.07 / .13), expo);
+      const right = expoCurve(.09 / .13, expo), back = expoCurve(.07 / .13, expo);
       assert.ok(Math.abs(roll - right) < .02 && Math.abs(pitch - back) < .02,
         `Expected ${right} right and ${back} back, saw ${roll}, ${pitch}`);
       assert.ok((await xr.target('grip/stick')).x > stick.x + .02, 'the rendered stick should tilt right');
       await shot(page, 'deflection');
+      // Two millimetres count too.
+      await xr.grip('right', offset(start, .002, 0, .002));
+      const small = await fresh();
+      assert.ok(Math.abs(small.roll - expoCurve(.002 / .13, expo)) < .004 && Math.abs(small.pitch - expoCurve(.002 / .13, expo)) < .004 &&
+        small.roll > 0 && small.pitch > 0, `a tiny movement should reach the aircraft, saw ${small.roll}, ${small.pitch}`);
     }
     await xr.button('right', 'squeeze', false);
     const neutral = await fresh();

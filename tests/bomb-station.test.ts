@@ -316,10 +316,13 @@ const turned = (neutral: Quaternion, axis: Vector3, angle: number) => neutral.cl
 const unmoved = new Vector3();
 const held = new Quaternion().setFromAxisAngle(new Vector3(0.3, 0.8, -0.5).normalize(), 1.1);
 
-test('the stick steers by the turn of the wrist, however the hand holds it, with a dead zone and full deflection', () => {
+test('the stick steers by the turn of the wrist, however the hand holds it, from the smallest turn to full deflection', () => {
   const steer = (rotation: Quaternion, sensitivity = 1) => stickSteering(held, rotation, unmoved, 0, sensitivity, { yaw: 0, pitch: 0 });
   assert.deepEqual(steer(held), still);
-  assert.deepEqual(steer(turned(held, xAxis, 0.03)), still, 'a steady hand flies straight');
+  for (const angle of [0.002, 0.01, 0.03]) {
+    const { pitch, yaw } = steer(turned(held, xAxis, angle));
+    assert.ok(Math.abs(pitch - Math.sin(angle) / Math.sin(stickTilt)) < 1e-6 && Math.abs(yaw) < 1e-6, `${angle} rad steers by ${pitch}`);
+  }
   const dive = steer(turned(held, xAxis, -0.25));
   assert.ok(dive.pitch < -0.4 && dive.pitch > -0.7 && Math.abs(dive.yaw) < 1e-6, 'tipping it forward dives');
   assert.equal(steer(turned(held, xAxis, stickTilt + 0.2)).pitch, 1, 'tipping it back past full climbs');
@@ -331,7 +334,9 @@ test('the stick steers by the turn of the wrist, however the hand holds it, with
 
 test('it steers by where the hand moves too, and the two add up as they do on a real stick', () => {
   const steer = (x: number, y: number, z: number, rotation = held) => stickSteering(held, rotation, new Vector3(x, y, z), 0, 1, { yaw: 0, pitch: 0 });
-  assert.deepEqual(steer(0.008, 0.05, -0.008), still, 'a hand that drifts a little flies straight');
+  assert.deepEqual(steer(0, 0.05, 0), still, 'only its height does not count');
+  const small = steer(0.001, 0, -0.001);
+  assert.ok(Math.abs(small.yaw - 0.01) < 1e-9 && Math.abs(small.pitch + 0.01) < 1e-9, 'a millimetre is a hundredth of the stick');
   assert.ok(steer(0, 0, -0.05).pitch < -0.4 && steer(0, 0, 0.05).pitch > 0.4, 'pushed forward it dives, pulled back it climbs');
   assert.ok(steer(0.05, 0, 0).yaw > 0.4 && steer(-0.05, 0, 0).yaw < -0.4);
   assert.equal(steer(0, 0, stickPush).pitch, 1);

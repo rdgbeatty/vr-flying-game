@@ -6,6 +6,8 @@ import type { Terrain } from './terrain/index.ts';
 const approach = (value: number, target: number, rate: number, dt: number) =>
   value + (target - value) * (1 - Math.exp(-rate * dt));
 const softCyclic = (value: number) => value * (0.62 + 0.38 * value * value);
+/** How far the stick moves, out of 1, before it ends a hover. The stick itself has no dead zone (ADR 99). */
+const holdBreak = 0.19;
 const landingAngle = radians(10);
 const landingNormal = Math.cos(landingAngle);
 const normal: Vec3 = [0, 0, 0];
@@ -46,7 +48,7 @@ export function rotaryWing(state: RotaryWingState, command: FlightCommand, confi
     state.landed = false;
   }
   if (state.hold && Math.abs(command.throttle - state.hold.collective) > 0.055) state.hold = undefined;
-  if (state.hold && Math.hypot(command.pitch, command.roll) > 0.10) state.hold.anchor = undefined;
+  if (state.hold && Math.hypot(command.pitch, command.roll) > holdBreak) state.hold.anchor = undefined;
 
   state.yawRate = approach(state.yawRate, -command.yaw * config.turnRate, 4.5, dt);
   const heading = state.heading + state.yawRate * dt;

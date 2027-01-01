@@ -1185,6 +1185,8 @@ if (knots > 155 || throttle < 1) {
 
 **Live, 29 December,** headset check open. Protocol 44. It replaces the console flown on 27 December. A headpiece and the box in the sill open together, which arms the bomb. Pulled to the face, the headpiece puts the gunner in the bomb. The bomb leaves straight ahead, with its range always in view. [How it works](adr/85-gunner-stations.md#the-glide-bomb-station)
 
+**Live, 1 January,** headset check open. After a hit the gunner watches it from beside the target, and held sticks have no dead zone. [ADR 99](adr/99-watch-the-bomb-hit.md)
+
 ### 10.16.4 The other stations
 
 **Live, 30 December,** headset check open. Protocol 45. The Kestrel's laser scope lies in the dash with the Seeker beside it. The Portside's gunner holds the window gun by its grips, hauls a handle to load the cannon, and hauls a screen out of a box for the laser. The handheld designator and Seeker are gone. [How it works](adr/85-gunner-stations.md#the-kestrels-dash)
