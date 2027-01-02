@@ -1,4 +1,4 @@
-import { Mesh, TorusGeometry, type Group, type Object3D } from '@iwsdk/core';
+import { Mesh, TorusGeometry, type Group, type Object3D, type Vector3 } from '@iwsdk/core';
 import { arc, ball, body, box, brass, dark, deg, drum, matte, pi, screw, slab, station, teal, walnut } from '../dispatch/parts.ts';
 import { group } from '../dispatch/parts.ts';
 import { panel, plinth, word } from './fittings.ts';
@@ -106,6 +106,30 @@ export function podium(root: Group, i: number) {
   slab(plate, 0.122, 0.006, 0.03, 0.006, brass);
   slab(plate, 0.115, 0.005, 0.0235, 0.005, 0x12343a, 0, 0.003);
   return { slot, plate };
+}
+
+/** The hangar's floor ends at the doors, over the apron. Its sides, its back and its roof are as far as anything gets. */
+export const shed = { x: 2.88, front: -2.34, back: 4.7, roof: 4.3, sill: 0.46 };
+const apron = -0.94;
+/** Whether `p`, in the room, is in the hangar's walls, its floor or the ground outside. */
+export function walls({ x, y, z }: Vector3) {
+  if (y < apron) return true;
+  if (z < shed.front - 0.1) return false;
+  return y < 0 || y > shed.roof || z > shed.back || Math.abs(x) > shed.x || (z < shed.front + 0.14 && y < shed.sill);
+}
+/** Whether `p` is inside the desk, the cabinet, the map or the walls. `turn` is the desk's, in radians to the left. */
+export function solid(p: Vector3, turn: number) {
+  if (walls(p)) return true;
+  const { x, y, z } = p, r = Math.hypot(x, z);
+  if (r > rim.outer + 0.05 || y > 1.2 || y < top - 0.16) return false;
+  let angle = (Math.atan2(x, -z) + turn) / deg;
+  angle -= 360 * Math.round((angle - (rim.from + rim.to) / 2) / 360);
+  if (y < top && r > rim.inner && r < rim.outer && angle > rim.from && angle < rim.to) return true;
+  if (y > top && y < deck.high && r > chest.r && angle > deck.from && angle < deck.to) return true;
+  // The map's tray, as it leans.
+  const c = Math.cos(turn), s = Math.sin(turn), across = x * c - z * s, up = y - trayAt.y, back = x * s + z * c - trayAt.z;
+  const lean = trayAt.lean * deg, high = up * Math.cos(lean) + back * Math.sin(lean), deep = back * Math.cos(lean) - up * Math.sin(lean);
+  return high > -0.045 && high < 0.012 && Math.hypot(across / 0.327, deep / 0.22) < 1;
 }
 
 const stripe = [0xc53a24, 0xf6ead0];

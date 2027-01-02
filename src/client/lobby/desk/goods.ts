@@ -304,6 +304,12 @@ class Model {
     fuse(this.lamp);
     this.borrowed = moving(ring(slot, 0.058, 0.0035, orange, 0, 0.004));
     const done = () => bench.rules.hold(undefined);
+    const putBack = () => {
+      goods.offer(undefined);
+      table.leave(this.thing.carry.body.at);
+      done();
+      bench.act();
+    };
     this.thing = new Thing(bench, kind, 0.075, toyGrip, this.home, {
       taken: () => {
         bench.rules.hold(kind);
@@ -326,12 +332,9 @@ class Model {
         bench.act(refused);
         return refused ? undefined : there ? null : site ? table.landing : sold ? goods.tray : undefined;
       },
-      lost: () => {
-        goods.offer(undefined);
-        table.leave(this.thing.carry.body.at);
-        done();
-        bench.act();
-      },
+      thrown: () => putBack(),
+      over: (at) => Boolean(table.over(at)) || Boolean(item && this.from !== 'mine' && goods.over(at)),
+      lost: () => putBack(),
     }, (...given) => new Perched(...given, () => this.thing.resting && !this.laid, () => {
       const refused: Refusal | undefined = this.from === 'shop' ? 'BUY FIRST' : bench.rules.pick(kind);
       if (!refused) table.call(kind, this.thing, done);

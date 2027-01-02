@@ -55,12 +55,13 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 
 ## The desk's suite
 
-`npm run test:gestures:desk` plays nine cases in three rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about seven minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part.
+`npm run test:gestures:desk` plays ten cases in four rounds with [`tests/desk-gestures.ts`](../../tests/desk-gestures.ts). Allow about seven minutes. `CASES=toy,crew` plays only those, `SHOTS` saves pictures and `REACH_CM=68` checks the reach of each part. `xr.fling()` throws from inside the page, and `snap()` stops the game's clock for a picture of something quick.
 
 | Case | What it answers |
 | --- | --- |
 | `toy` | A toy is caught from 5.5 cm and not from 9 cm, goes home when let go in the air, and stays in one hand while the other turns the desk. On the map it becomes the crew's toy, and its stand is empty. A touch on another swaps the two, one that is picked up and let go changes nothing, and one put on the same mission sends the other home. |
-| `guns` | A toy in the hand fires with the trigger until it is let go, and drops one bomb on the map with A. It fires nothing from its stand. |
+| `guns` | A toy in the hand fires with the trigger until it is let go, and drops one bomb on the map with A. It fires nothing from its stand. With A the Kestrel fires rockets and the Portside its cannon. |
+| `thrown` | A toy let go by a moving hand flies more than a metre and comes back to its stand, one thrown at the desk bursts and does too, and neither plans anything. |
 | `seat` | The pilot is pinched into the gunner's seat. A nudge of the throttle is not ready, and a push starts the flight. |
 | `region` | A toy beside a place goes home. A chart let go in the air goes back to the bin, one laid on the table unrolls, and the first one can be laid back. The aircraft waits on its stand while its map is in the bin. |
 | `radio` | A hovering finger does nothing, one push hosts once, and a squeeze closes. |

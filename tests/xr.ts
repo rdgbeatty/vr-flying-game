@@ -87,6 +87,18 @@ export async function enterVR(page: Page, entry = '#enter-vr-lobby') {
     await command('animate_to', { device, orientation, duration: .3, easing: 'minimum-jerk' });
     await frames();
   };
+  /** Swings a controller at `speed`, in metres a second, for a quarter of a second and lets go of the grip as it moves. In the page, because a command takes longer than a throw. */
+  const fling = (side: Side, speed: Point) => page.evaluate(async ({ device, speed }) => {
+    const xr = Reflect.get(window, 'IWER_DEVICE') as XRDevice, session = xr.activeSession as unknown as XRSession;
+    const frame = () => new Promise<number>(resolve => session.requestAnimationFrame(resolve));
+    const { position: from } = await xr.remote.dispatch('get_transform', { device }) as GetTransformResult;
+    const start = await frame();
+    for (let now = start, i = 0; i < 4 || now - start < 250; i++, now = await frame()) {
+      const t = (now - start) / 1000;
+      void xr.remote.dispatch('set_transform', { device, position: { x: from.x + speed.x * t, y: from.y + speed.y * t, z: from.z + speed.z * t } });
+    }
+    await xr.remote.dispatch('set_gamepad_state', { device, buttons: [{ index: 1, value: 0 }] });
+  }, { device: 'controller-' + side, speed });
   const hand = async (side: Side, steps: SequenceStep[]) => {
     const result = await command<SequenceResult>('run_sequence',
       { device: 'hand-' + side, body: 'fixed', gaze: 'fixed', steps });
@@ -94,5 +106,5 @@ export async function enterVR(page: Page, entry = '#enter-vr-lobby') {
     await frames();
     return result;
   };
-  return { head, command, frames, list, target, mode, pose, button, press, aim, grip, twist, hand };
+  return { head, command, frames, list, target, mode, pose, button, press, aim, grip, twist, fling, hand };
 }

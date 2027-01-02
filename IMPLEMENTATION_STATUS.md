@@ -30,7 +30,8 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **After a win.** Fly on, and let your friend go back to the desk, then the other way round. Is the choice easy to reach and to understand? Does the glowing toy make you want one more mission?
   - **The flight card.** Do you notice it? Can you read its front where it stands, and its back in the hand?
   - **Picking an aircraft ([ADR 102](docs/adr/102-touch-to-swap.md)).** Touch one to swap it, and grab one to carry it. Do you always get the one you meant? The toy leaves its stand after a 5 cm pull: is that too soon or too late? Is the swap easy to follow, and is the empty green stand plain?
-  - **Toy guns and bombs.** Hold a toy by the grip, pull the trigger, and press A. Can you see the rounds and hit what you aim at? Can you put a bomb on a mission?
+  - **Toy guns and bombs.** Hold a toy by the grip, pull the trigger, and press A. Can you see the rounds and hit what you aim at? Can you put a bomb on a mission? Try the Kestrel's rockets and the Portside's cannon too.
+  - **Throwing a toy ([ADR 103](docs/adr/103-toy-throw.md)).** Throw one out of the doors, twist your wrist as you let go, and catch one as it comes back. Does it go where you threw it, and far enough? Is it ever a throw when you meant to put it down, or the other way round?
   - **The charts.** Is it plain that they are maps, and that they go on the table? Would a new player try it?
   - **BOARD.** Return to the hangar while your friend flies. Is it clear how to get back in?
   - **Size.** Move your chair back: is anything in the way? Can you reach all six aircraft and the crank without leaning?

@@ -190,7 +190,7 @@ abstract class Handle {
   readonly at = new Vector3();
   readonly name: string;
   readonly frame: 'room' | 'desk';
-  readonly reach: number;
+  reach: number;
   glow?: (state: HandState) => void;
   constructor(name: string, reach: number, frame: 'room' | 'desk' = 'desk') {
     this.name = name;
@@ -527,6 +527,14 @@ export interface Hold { readonly at: Vector3; readonly turn: Quaternion }
 export class Carry extends Handle implements Part {
   readonly body = { at: new Vector3(), turn: new Quaternion() };
   carried = false;
+  /** How the hand moves it: metres a second now, and at its fastest in the last moment, because a hand slows as it opens. */
+  readonly speed = new Vector3();
+  readonly flung = new Vector3();
+  /** How fast the wrist turns it about the way it points, clockwise, in radians a second. */
+  spin = 0;
+  private since = -1;
+  private readonly palm = new Vector3();
+  private readonly was = { at: new Vector3(), turn: new Quaternion() };
   protected readonly grip: Hold;
   protected readonly offset = { at: new Vector3(), turn: new Quaternion() };
   private readonly events: { taken(): void; moved(at: Vector3): void; dropped(at: Vector3, lost: boolean): void };
@@ -550,10 +558,31 @@ export class Carry extends Handle implements Part {
     offset.at.copy(body.at).sub(room.at).applyQuaternion(offset.turn);
     offset.turn.multiply(body.turn);
     this.carried = true;
+    this.speed.set(0, 0, 0);
+    this.flung.set(0, 0, 0);
+    this.spin = 0;
+    this.since = -1;
     this.events.taken();
   }
 
-  hold(_hand: Hand, _side: Side, dt: number, room: Hand) { this.follow(room, this.grip, 1 - Math.exp(-14 * dt)); }
+  /** Measured where the hand holds it and not where it is, because it is still coming to the hand at first. */
+  private track({ at, turn }: Hand, dt: number) {
+    const { palm, was, speed, flung } = this;
+    palm.copy(this.grip.at).applyQuaternion(turn).add(at);
+    if (this.since >= 0 && dt > 0) {
+      const ease = 1 - Math.exp(-30 * dt);
+      speed.lerp(was.at.negate().add(palm).divideScalar(dt), ease);
+      this.since += dt;
+      if (this.since > .1 || speed.lengthSq() > flung.lengthSq()) { flung.copy(speed); this.since = 0; }
+      const change = was.turn.invert().premultiply(turn);
+      was.at.set(0, 0, -1).applyQuaternion(turn);
+      this.spin += (wrap(2 * Math.atan2(change.x * was.at.x + change.y * was.at.y + change.z * was.at.z, change.w)) / dt - this.spin) * ease;
+    } else this.since = 0;
+    was.at.copy(palm);
+    was.turn.copy(turn);
+  }
+
+  hold(_hand: Hand, _side: Side, dt: number, room: Hand) { this.track(room, dt); this.follow(room, this.grip, 1 - Math.exp(-14 * dt)); }
 
   /** Comes with the hand, and a part of the way from how it was picked up to how it is held. */
   protected follow(room: Hand, grip: Hold, ease: number) {

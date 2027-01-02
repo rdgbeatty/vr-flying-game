@@ -160,6 +160,8 @@ export class Table {
     this.token = new Thing(bench, 'crew', 0.07, toyGrip, this.tokenSpot, {
       moved: (at) => this.hover(at),
       dropped: (at) => this.shift(at, this.token),
+      thrown: () => this.point(undefined),
+      over: (at) => Boolean(this.over(at)),
       lost: () => this.point(undefined),
     });
     this.ghost = new Thing(bench, 'suggestion', 0.07, toyGrip, this.ghostSpot, {
@@ -459,7 +461,7 @@ export class Table {
   }
 
   /** The mission a toy at `room`, a place in the room, is over. */
-  private over(room: Vector3): Site | undefined {
+  over(room: Vector3): Site | undefined {
     if (this.rolling) return undefined;
     this.tray.worldToLocal(this.bench.room.localToWorld(this.from.copy(room)));
     let found: Site | undefined,

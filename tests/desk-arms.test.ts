@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group, Quaternion, Vector3 } from '@iwsdk/core';
-import { Arms, solid } from '../src/client/lobby/desk/arms.ts';
+import { Arms } from '../src/client/lobby/desk/arms.ts';
+import { solid } from '../src/client/lobby/desk/bench.ts';
 import type { HandInput, Side } from '../src/client/lobby/desk/hands.ts';
 import type { Thing } from '../src/client/lobby/desk/things.ts';
 import { aircraft } from '../src/client/lobby/dispatch/hangar.ts';
@@ -13,7 +14,7 @@ const dt = 1 / 72, eye = v(0, 1.45, .05);
 /** A toy aircraft held in the right hand, pointing the way the map is unless it is turned. */
 function pilot(plane: Archetype, at = v(0, 1.25, -.3)) {
   const room = new Group(), heard: string[] = [], arms = new Arms(room, (name) => heard.push(name));
-  const node = new Group(), toy = { plane, node } as Thing;
+  const node = new Group(), speed = v(0, 0, 0), toy = { plane, node, carry: { speed } } as unknown as Thing;
   node.add(aircraft(plane, .15));
   node.position.copy(at);
   room.add(node);
@@ -22,13 +23,13 @@ function pilot(plane: Archetype, at = v(0, 1.25, -.3)) {
   const input: Record<Side, HandInput> = { left: hand(), right: hand() };
   const held: Record<Side, Thing | undefined> = { left: undefined, right: toy };
   const seen = () => {
-    const found: Record<string, Vector3[]> = { round: [], bomb: [], burst: [] };
+    const found: Record<string, Vector3[]> = { round: [], bomb: [], rocket: [], burst: [] };
     arms.targets((name, place) => found[name].push(place.clone()));
     return found;
   };
   const frame = (count = 1) => { for (let i = 0; i < count; i++) arms.update(dt, held, input, 0, eye); };
   frame(2);
-  return { arms, room, node, input: input.right, held, heard, seen, frame, rest: (seconds: number) => frame(Math.ceil(seconds / dt)) };
+  return { arms, room, node, toy, speed, input: input.right, held, heard, seen, frame, rest: (seconds: number) => frame(Math.ceil(seconds / dt)) };
 }
 
 test('the desk, its cabinet, the map and the floor stop a round, and they turn with the desk', () => {
@@ -50,7 +51,7 @@ test('the trigger fires only once it is not what holds the toy, for as long as i
   p.input.grip = false;
   p.held.right = undefined;
   p.frame();
-  p.held.right = { plane: 'trainer', node: p.node } as Thing;
+  p.held.right = p.toy;
   p.rest(.3);
   p.input.grip = true;
   p.rest(.3);
@@ -70,10 +71,10 @@ test('the trigger fires only once it is not what holds the toy, for as long as i
   p.held.right = undefined;
   p.input.trigger = p.input.release = true;
   p.rest(.3);
-  assert.deepEqual(p.arms.flying, { rounds: 0, bombs: 0, bursts: 0 }, 'an empty hand does nothing');
+  assert.deepEqual(p.arms.flying, { rounds: 0, bombs: 0, rockets: 0, bursts: 0 }, 'an empty hand does nothing');
 });
 
-test('every toy fires from its own guns and has a bomb to drop', () => {
+test('every toy fires from its own guns, and A does what the real one does', () => {
   for (const plane of archetypes) {
     const p = pilot(plane);
     p.input.trigger = true;
@@ -90,10 +91,12 @@ test('every toy fires from its own guns and has a bomb to drop', () => {
     p.input.trigger = false;
     p.input.release = true;
     p.frame();
-    const [bomb] = p.seen().bomb;
-    assert.ok(bomb.distanceTo(p.node.position) < .09, `${plane} drops a bomb from under it`);
+    const { bombs, rockets, rounds } = p.arms.flying;
+    // The shot before it is still in the air.
+    assert.deepEqual([bombs, rockets, rounds - round.length], plane === 'helicopter' ? [0, 2, 0] : side ? [0, 0, 1] : [1, 0, 0], plane);
+    for (const at of [...p.seen().bomb, ...p.seen().rocket]) assert.ok(at.distanceTo(p.node.position) < .12, `${plane}'s leaves from the toy`);
     p.rest(.25);
-    assert.equal(p.arms.flying.bombs, 1, 'one for each press');
+    assert.deepEqual([p.arms.flying.bombs, p.arms.flying.rockets], [bombs, rockets], 'once for each press');
   }
 });
 
@@ -111,10 +114,7 @@ test('a round strikes what it is pointed at, and a bomb falls on the map with th
   p.node.rotation.x = 0;
   const land = (speed: number) => {
     p.node.position.set(0, 1.2, -.42);
-    p.held.right = undefined;
-    p.frame();
-    p.held.right = { plane: 'swift', node: p.node } as Thing;
-    for (let i = 0; i < 20; i++) { p.node.position.x += speed * dt; p.frame(); }
+    p.speed.set(speed, 0, 0);
     const from = p.node.position.x;
     p.input.release = true;
     p.frame();
@@ -123,10 +123,22 @@ test('a round strikes what it is pointed at, and a bomb falls on the map with th
     const [burst] = p.seen().burst;
     assert.ok(burst.y > .85 && burst.y < 1.05, `it bursts on the map, ${burst.y}`);
     p.rest(1);
-    assert.deepEqual(p.arms.flying, { rounds: 0, bombs: 0, bursts: 0 });
+    assert.deepEqual(p.arms.flying, { rounds: 0, bombs: 0, rockets: 0, bursts: 0 });
     return burst.x - from;
   };
   assert.ok(Math.abs(land(0)) < .002, 'from a still hand it falls straight down');
   assert.ok(land(.4) > .08, 'and from a moving one it is carried on');
   assert.ok(p.heard.includes('blast'));
+});
+
+test('rockets run straight and a cannon shell goes out of the side, and both burst where they strike', () => {
+  for (const [plane, at] of [['helicopter', v(0, .95, .25)], ['fortress', v(.42, .865, -.5)]] as const) {
+    const p = pilot(plane, at);
+    p.input.release = true;
+    p.frame();
+    for (let i = 0; i < 120 && !p.arms.flying.bursts; i++) p.frame();
+    const [burst] = p.seen().burst;
+    assert.ok(burst.z < -.25 && burst.z > -.7 && Math.abs(burst.x) < .35 && burst.y > .8, `${plane}: on the near side of the map, ${burst.toArray()}`);
+    assert.ok(p.heard.includes(plane === 'fortress' ? 'cannon' : 'launch') && p.heard.includes('blast'));
+  }
 });
