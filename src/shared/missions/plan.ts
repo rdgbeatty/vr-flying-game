@@ -155,6 +155,15 @@ export function planProblem(plan: FlightPlan, mode: RoomMode, access?: CrewAcces
   return undefined;
 }
 
+/**
+ * The weapon this mission teaches, when a pilot can afford it and has yet to buy it (ADR 90). It holds the launch. A pilot
+ * who can't afford it borrows a load, and a replay keeps whatever the first attempt flew with.
+ */
+export function lessonToBuy({ mission: id }: FlightPlan, { owned, balance }: { owned: readonly Item[]; balance: number }): Item | undefined {
+  const { teaches } = mission(id);
+  return teaches && !owned.includes(teaches) && balance >= items[teaches].cost ? teaches : undefined;
+}
+
 /** Validates the shape of an untrusted plan. Rules about what a room can fly are in `planProblem`. */
 export function readPlan(value: unknown): FlightPlan | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;

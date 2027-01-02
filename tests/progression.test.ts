@@ -98,9 +98,8 @@ test('only seated profiles earn, each kill count pays once per profile, and an e
   room.join('first');
   room.join('second');
   assert.match(room.handle('first', { v, type: 'claim', seat: 'blue:pilot' }, 0) ?? '', /profile/);
-  assert.ok(room.setProfile('first', 'profile-a', fresh()));
-  assert.equal(room.setProfile('second', 'profile-a', fresh()), false);
-  assert.ok(room.setProfile('second', 'profile-b', fresh()));
+  room.setProfile('first', 'profile-a', fresh());
+  room.setProfile('second', 'profile-b', fresh());
   const seat = room.snapshot().seats[0].id;
   assert.equal(room.handle('first', { v, type: 'claim', seat }, 0), undefined);
   room.handle('first', { v, type: 'drop', seq: 0, generation: 0 }, 0);

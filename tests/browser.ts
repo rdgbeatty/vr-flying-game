@@ -22,7 +22,7 @@ import { plan, type Preset } from './rooms.ts';
 
 const { values: { scenario } } = parseArgs({ options: { scenario: { type: 'string' } } });
 // The scenarios are independent, so they can also run side by side against one server.
-const scenarios = { 'separate-aircraft': separateAircraft, 'seat-swap': seatSwapScenario, missions: missionScenarios, arcade: arcadeScenario,
+const scenarios = { alone: aloneScenario, 'separate-aircraft': separateAircraft, 'seat-swap': seatSwapScenario, missions: missionScenarios, arcade: arcadeScenario,
   veteran: veteranScenario, 'vr-entry': vrEntryScenario };
 if (scenario !== undefined && !Object.hasOwn(scenarios, scenario)) {
   throw new Error(`Unknown browser scenario ${JSON.stringify(scenario)}. Use --scenario with one of ${Object.keys(scenarios).join(', ')}.`);
@@ -136,31 +136,38 @@ const retry = async (page: Page) => {
   await crew(page, 'retry').click();
   await crew(page, 'retry').filter({ hasText: 'Confirm retry' }).click();
 };
-/** Plans a practice game through the briefing tiles: mission, then the host's aircraft. */
+const roomIn = (page: Page) => new URL(page.url()).searchParams.get('room');
+/** Opens a room around the plan on the page, and gives its invite link. */
+const host = async (page: Page) => {
+  await tile(page, 'host').click();
+  await page.waitForURL(/[?&]room=/);
+  return page.url();
+};
+/** Plans a practice game through the briefing tiles: mission, then the host's aircraft. Only `alone` has no room. */
 const create = async (layout: Preset, activity: Activity = 'flight',
-  join: 'invite' | 'listed' | 'later' = 'invite') => {
+  join: 'invite' | 'listed' | 'later' | 'alone' = 'invite') => {
   if (join === 'listed') {
     await b.goto(origin);
     await button(b, 'Join game').click();
   }
   await a.goto(`${origin}/?practice`);
-  await button(a, 'Start practice game').click();
+  await tile(a, 'start').click();
+  if (join !== 'alone') await host(a);
   const chosen = plan(layout, activity);
   await tile(a, 'mission').click();
   await tile(a, `place-${missionPlace(activity)}`).click();
   await tile(a, activity).click();
-  await until('Host should see the selected mission', () => aTrace.latest()?.plan.mission === activity);
+  if (join !== 'alone') await until('Host should see the selected mission', () => aTrace.latest()?.plan.mission === activity);
   await tile(a, 'aircraft').click();
   await tile(a, chosen.aircraft[0]).click();
+  if (join === 'alone') return a.url();
   await until('The saved briefing should match the flight plan', () => {
     const actual = aTrace.latest()?.plan;
     return actual?.mission === activity && actual.aircraft[0] === chosen.aircraft[0];
   });
   const invite = a.url();
   if (join === 'listed') {
-    const code = new URL(invite).searchParams.get('room');
-    assert.ok(code, 'Host should receive an invite');
-    await b.locator(`[data-tile="game-${code}"]`).click();
+    await b.locator(`[data-tile="game-${roomIn(a)}"]`).click();
   } else if (join === 'invite') {
     await b.goto(invite);
   }
@@ -207,6 +214,42 @@ async function aimTrainers(targets: (() => number | undefined)[], finished: () =
     await delay(45);
   }
   assert.fail(label);
+}
+
+/** A flight alone, a second window that takes it over, and a friend who is asked along in the middle of it. */
+async function aloneScenario() {
+  await a.goto(origin);
+  await tile(a, 'start').click();
+  await launch(a);
+  await until('The flight should begin', () => aTrace.latest()?.phase === 'flying');
+  assert.equal(roomIn(a), null, 'a flight alone has no room');
+  const { code } = aTrace.latest()!;
+  const second = await contexts[0].newPage();
+  second.on('pageerror', (error) => errors.push(error.message));
+  const secondTrace = trace(second);
+  await second.goto(origin);
+  await button(second, 'Take the pilot seat').click();
+  await second.locator('#telemetry').waitFor();
+  assert.equal(secondTrace.latest()?.code, code, 'the same flight goes on in the new window');
+  await a.getByText('Playing in another window.', { exact: false }).first().waitFor();
+  await tile(a, 'resume').click();
+  await second.getByText('Playing in another window.', { exact: false }).first().waitFor();
+  await button(a, 'Take the pilot seat').click();
+  await a.locator('#telemetry').waitFor();
+  await crew(a, 'lobby').click();
+  await b.goto(await host(a));
+  await b.getByText('2/2 players', { exact: false }).first().waitFor();
+  assert.equal(aTrace.latest()?.code, code, 'the friend joins the flight that was under way');
+  await second.close();
+  await Promise.all([leave(a), leave(b)]);
+  // And back alone, a flight leaves nothing behind but the plan.
+  await tile(a, 'start').click();
+  await launch(a);
+  await crew(a, 'lobby').click();
+  await button(a, 'Back to briefing').click();
+  await button(a, 'Launch').and(a.locator(':enabled')).waitFor();
+  assert.equal(roomIn(a), null);
+  console.log('Alone: no room, one flight across two windows, a friend asked along in the air, and back to the same plan');
 }
 
 async function separateAircraft() {
@@ -595,7 +638,7 @@ async function missionScenarios() {
   console.log('Fortress: shared moving targets, two side weapons, Route Assist override, and a clean retry');
   await leave(a);
   await leave(b);
-  const soloPortside = await create('fortress', 'escort', 'later');
+  await create('fortress', 'escort', 'alone');
   await launch(a);
   const portsideGeneration = craft(aTrace, 'blue')!.generation;
   await crew(a, 'switch-seat').click();
@@ -603,9 +646,8 @@ async function missionScenarios() {
   await until('Assisted Crew should fly while the Portside pilot is on the gun', () => craft(aTrace, 'blue')?.autopilot);
   await crew(a, 'switch-seat').click();
   await a.getByText('Portside Gunship · Pilot', { exact: true }).waitFor();
-  assert.equal(a.url(), soloPortside);
+  assert.equal(roomIn(a), null, 'alone there is no room');
   assert.equal(craft(aTrace, 'blue')?.generation, portsideGeneration);
-  await leave(a);
   await create('bomber', 'defense');
   await launch(a, b);
   await Promise.all([a.locator('#strike-status').waitFor(), b.locator('#strike-status').waitFor()]);
@@ -747,7 +789,7 @@ async function missionScenarios() {
 /** Earning, buying and using items. Its purchases need the credits `npm run preview:test` starts profiles with. */
 async function arcadeScenario() {
   await Promise.all([a.goto(origin), b.goto(origin)]);
-  await button(a, 'Start game').click();
+  await tile(a, 'start').click();
   await tile(a, 'mission').click();
   assert.ok(await tile(a, 'place-hollow-coast').isDisabled(), 'a locked place says what opens it');
   await tile(a, 'place-hollow-coast').getByText('Complete Bomb, gun or rearm to open').waitFor();
@@ -757,7 +799,7 @@ async function arcadeScenario() {
   await tile(a, 'line-up').getByText('Complete First strike to open').waitFor();
   await a.locator('#lobby-back').click();
   await button(a, 'Done').click();
-  const arcadeInvite = a.url();
+  const arcadeInvite = await host(a);
   await b.goto(arcadeInvite);
   await b.getByText('2/2 players', { exact: false }).first().waitFor();
   await until('Wingmen should each fly a trainer', () => aTrace.latest()?.plan.aircraft.join() === 'trainer,trainer');
@@ -868,9 +910,8 @@ async function arcadeScenario() {
   await a.locator('[data-tile="swift"][aria-current="true"]').waitFor();
   await a.locator('#lobby-back').click();
   // The host lacks the Bulwark; the guest suggests the second lesson in theirs and the host accepts it.
-  await button(a, 'Start game').click();
-  await tile(a, 'mission').waitFor();
-  await b.goto(a.url());
+  await tile(a, 'start').click();
+  await b.goto(await host(a));
   await b.getByText('2/2 players', { exact: false }).first().waitFor();
   await tile(b, 'mission').click();
   await tile(b, 'place-islands').click();

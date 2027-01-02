@@ -150,6 +150,8 @@ export interface DeskRules {
   /** A map is laid on the table. */
   spread(chart: Chart): void;
   throttle(forward: boolean): Refusal | undefined;
+  /** Time passes. Call every frame that the desk is on show. */
+  step(dt: number): void;
   /** A trinket or a shop aircraft is put on the tray, or taken off it. */
   lay(item: Item | undefined): Refusal | undefined;
   /** The crank has gone right round. */

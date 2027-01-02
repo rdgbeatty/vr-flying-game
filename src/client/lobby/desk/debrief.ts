@@ -10,12 +10,12 @@ const results: Partial<Record<RunOutcome, Report['result']>> = {
 };
 const sum = (counts: Partial<Record<string, number>>) => Object.values(counts).reduce<number>((total, count) => total + (count ?? 0), 0);
 
-/** What the last flight came to, for the card on the desk (ADR 99). There is none before the first flight of a game, or in the air. */
-export function report({ lastRun: run, snapshot, earnings, profile, code }: ClientSession): Report | undefined {
+/** What the last flight came to, for the card on the desk (ADR 99). There is none before the first flight, or in the air. */
+export function report({ lastRun: run, lastRunRoom, snapshot, earnings, profile, mode }: ClientSession): Report | undefined {
   const result = run && results[run.outcome];
   if (!result || snapshot?.phase === 'flying') return undefined;
-  const { label, rewards } = mission(run.mission), scored = snapshot?.mode === 'arcade' && rewards.length > 0;
-  const paid = earnings?.room === code && earnings?.run === run.run ? earnings : undefined;
+  const { label, rewards } = mission(run.mission), scored = mode === 'arcade' && rewards.length > 0;
+  const paid = earnings?.room === lastRunRoom && earnings?.run === run.run ? earnings : undefined;
   return {
     id: run.id, mission: label, result,
     credits: scored ? sum(paid?.earnings ?? emptyEarnings()) : undefined,

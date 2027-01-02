@@ -48,7 +48,7 @@ const tile = (id: string) => page.locator(`[data-tile="${id}"]`);
 
 async function startMission(id: Activity, aircraft = 'trainer') {
   await page.goto(`${origin}?practice`);
-  await button('Start practice game').click();
+  await button('Practice').click();
   await tile('mission').click();
   await tile(`place-${missionPlace(id)}`).click();
   await tile(id).click();

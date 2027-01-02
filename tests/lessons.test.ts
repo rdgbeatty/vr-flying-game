@@ -141,7 +141,7 @@ function bombLesson(...profiles: Partial<Profile>[]) {
   const profile = (index: number, more: Partial<Profile> = {}): Profile =>
     ({ balance: 0, owned: [], cleared: { 'time-on-target': 100 }, ...profiles[index], ...more });
   ids.forEach((id) => room.join(id));
-  ids.forEach((id, index) => assert.ok(room.setProfile(id, id, profile(index))));
+  ids.forEach((id, index) => room.setProfile(id, id, profile(index)));
   assert.equal(room.handle('host', { v, type: 'plan', plan: { ...fromMission('first-bombs'), aircraft: ['trainer'] } }, 0), undefined);
   for (const id of ids) room.handle(id, { v, type: 'ready', ready: true }, 0);
   const buy = (index: number, item: Item) => room.setProfile(ids[index], ids[index], profile(index, { balance: 0, owned: [item] }));

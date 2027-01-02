@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { Rules } from '../src/client/lobby/desk/rules.ts';
+import { Rules, runUp } from '../src/client/lobby/desk/rules.ts';
 import { ClientSession, type OutgoingMessage } from '../src/client/session.ts';
 import { openLocalProfiles } from '../src/server/local-profiles.ts';
 import { openLocalRunArchive } from '../src/server/local-run-archive.ts';
@@ -19,12 +19,12 @@ const idle = () => {};
 // Keep transport and snapshot delivery separate so we can turn a lever twice before the first reply.
 function desk(practice: boolean, server?: RoomServer, mine?: Profile) {
   const sent: OutgoingMessage[] = [];
-  const transport = { online: true, send(message: OutgoingMessage) { sent.push(message); } };
-  const session = new ClientSession(transport, { load: () => null, save: idle, forget: idle },
-    { changed: idle, snapshot: idle, joined: idle, left: idle, cleared: idle, rejected: idle });
+  const transport = { online: true, send(message: OutgoingMessage) { sent.push(message); }, connect: idle, disconnect: idle };
+  const session = new ClientSession(transport, { load: () => null, save: idle },
+    { changed: idle, snapshot: idle, joined: idle, left: idle, cleared: idle, rejected: idle }, practice ? 'sandbox' : 'arcade');
   session.notice = '';
   session.profile = mine;
-  const rules = new Rules(session, practice);
+  const rules = new Rules(session);
   const state = () => rules.state();
   function receive(message: ServerMessage) {
     session.receive(message);
@@ -83,7 +83,7 @@ test('host, tune, join, suggest, accept, trade seats and launch on two throttles
   assert.equal(h.pressHost(), undefined);
   assert.equal(h.pressHost(), 'WAIT');
   await sync();
-  assert.deepEqual(host.sent.map(m => m.type), ['create', 'plan']);
+  assert.deepEqual(host.sent, [{ type: 'create', mode: 'sandbox', listed: true, plan: { mission: 'first-strike', aircraft: ['bulwark'] } }]);
   assert.equal(h.browsing, false);
   assert.deepEqual(host.state().other, { light: 1, friend: 'none', cable: 'reach', sign: { word: 'OPEN', tone: 'amber' } });
   const channel = host.state().radio.at;
@@ -151,7 +151,7 @@ test('host, tune, join, suggest, accept, trade seats and launch on two throttles
   launch();
 });
 
-test('confirm close, reuse the room, then leave voluntarily', async t => {
+test('confirm close, open another room, then leave voluntarily', async t => {
   const { host, guest, sync, join, server } = pair(t);
   const h = host.rules, g = guest.rules;
   h.tune(135);
@@ -167,11 +167,14 @@ test('confirm close, reuse the room, then leave voluntarily', async t => {
   assert.equal(host.state().radio.host.word, 'SURE?');
   h.hold('trainer');
   assert.equal(host.state().radio.host.word, 'CLOSE');
+  h.hold(undefined);
   h.pressHost();
   h.pressHost();
   assert.equal(h.pressHost(), 'WAIT');
   await sync();
   assert.equal(host.state().role, 'alone');
+  assert.equal(server.playing().length, 0, 'alone again, the host has no room');
+  assert.equal(host.state().outside, 'bulwark', 'but still the plan');
   assert.equal(host.state().radio.at, 135);
   assert.equal(h.browsing, true);
   assert.equal(guest.state().other.sign.word, 'CLOSED');
@@ -221,46 +224,114 @@ test('two single seaters and the guest taking over on host disconnect', async t 
   assert.equal(guest.state().outside, 'swift');
 });
 
-test('cold solo start waits for a profile, welcome and the matching plan', async t => {
-  const { host, sync, launch } = pair(t, false);
-  host.rules.throttle(true);
-  assert.deepEqual(host.sent, [{ type: 'profile-open' }]);
-  assert.equal(host.state().throttle, true);
+test('a flight alone: nothing is sent until the engines have run up, and a new player gets a profile first', async t => {
+  const { host, sync, server } = pair(t, false);
+  const h = host.rules;
+  assert.equal(h.throttle(true), undefined);
+  h.step(runUp / 2);
+  assert.deepEqual([host.state().throttle, host.state().starting, host.sent.length], [true, true, 0]);
+  h.step(runUp);
+  h.step(runUp);
+  assert.deepEqual(host.sent.map(m => m.type), ['profile-open']);
+  assert.equal(host.state().throttle, true, 'the throttle stays forward while the server is asked');
+  assert.equal(h.throttle(true), 'WAIT');
   await sync();
-  assert.deepEqual(host.sent.slice(1), [{ type: 'create', mode: 'arcade' }, { type: 'ready', ready: true }]);
-  assert.equal(host.state().starting, true);
-  launch();
+  assert.deepEqual(host.sent.slice(1), [{ type: 'fly', mode: 'arcade', plan: { mission: 'first-strike', aircraft: ['trainer'] } }]);
+  const [room] = server.playing();
+  assert.equal(room.phase, 'flying');
+  assert.equal(host.session.seat.seat?.role, 'pilot');
+  assert.equal(host.session.solo, true);
+  assert.equal(host.state().role, 'alone');
 });
 
-test('pulling back immediately cancels readiness and keeps a usable unlisted room', async t => {
-  const { host, sync, launch } = pair(t);
+test('pulling back or changing the plan stops the engines, and the plan and seat go along', async t => {
+  const { host, sync, server } = pair(t);
   const h = host.rules;
   h.place('bulwark', 'first-strike');
-  h.sit('gunner');
+  assert.equal(h.sit('gunner'), undefined);
   assert.deepEqual(host.site('first-strike').solid?.[0].crew, ['open', 'me']);
+  for (const stop of [() => h.throttle(false), () => h.place('bulwark', 'line-up'), () => h.sit('pilot')]) {
+    h.throttle(true);
+    h.step(1);
+    stop();
+    assert.deepEqual([host.state().throttle, host.state().starting], [false, false]);
+    h.step(runUp);
+  }
+  assert.equal(host.sent.length, 0);
+  h.sit('gunner');
   h.throttle(true);
-  assert.equal(h.throttle(false), undefined);
-  assert.equal(host.state().throttle, false);
+  h.step(runUp);
   await sync();
+  assert.deepEqual(host.sent, [{ type: 'fly', mode: 'sandbox', plan: { mission: 'line-up', aircraft: ['bulwark'] }, seat: 'observer' }]);
+  assert.equal(host.session.seat.seat?.role, 'observer');
+  assert.equal(h.pressHost(), 'IN FLIGHT');
+
+  // Home again, the desk has the same plan and seat, and the server has nothing.
+  host.session.openBriefing();
+  assert.equal(host.session.code, undefined, 'without waiting for an answer');
   await sync();
-  assert.deepEqual(host.sent.map(m => m.type), ['create', 'plan', 'claim']);
-  assert.equal(host.state().starting, false);
+  assert.equal(server.playing().length, 0);
+  assert.equal(host.state().map.title, mission('line-up').label);
+  assert.deepEqual(host.site('line-up').solid?.[0].crew, ['open', 'me']);
   assert.equal(h.browsing, true);
-  h.sit('pilot');
-  await sync();
-  h.throttle(true);
-  await sync();
-  launch();
 });
 
-test('failed creation forgets the launch intent', () => {
+test('stepping out of a flight alone leaves it in the air, and a new plan calls it off', async t => {
+  const { host, sync, server } = pair(t);
+  const h = host.rules;
+  h.throttle(true);
+  h.step(runUp);
+  await sync();
+  host.session.release();
+  await sync();
+  assert.deepEqual([host.state().aloft, host.state().throttle], [true, false]);
+  h.throttle(true);
+  await sync();
+  assert.ok(host.session.seat.seat, 'the throttle takes them back');
+  host.session.release();
+  await sync();
+  assert.equal(h.place('swift', 'first-strike'), undefined);
+  assert.equal(host.state().map.title, mission('first-strike').label, 'at once');
+  await sync();
+  assert.equal(server.playing().length, 0);
+  assert.equal(h.pressHost(), undefined);
+  await sync();
+  assert.deepEqual(server.playing().map(room => room.plan), [{ mission: 'first-strike', aircraft: ['swift'] }]);
+  assert.equal(host.state().role, 'host');
+});
+
+test('the throttle brings the game back from another window', () => {
+  const d = desk(false, undefined, profile());
+  d.receive({ type: 'replaced' });
+  d.transport.online = false;
+  assert.equal(d.state().notice, 'Playing in another window.');
+  assert.equal(d.rules.throttle(true), 'WAIT');
+  assert.equal(d.session.replaced, false);
+  d.transport.online = true;
+  d.session.connectionChanged(true);
+  assert.equal(d.state().throttle, false, 'and nothing starts by itself');
+});
+
+test('a flight or room that is refused gives the throttle and the radio back', () => {
   const d = desk(true);
   d.rules.throttle(true);
+  d.rules.step(runUp);
+  assert.equal(d.state().throttle, true);
   d.receive({ type: 'error', message: 'At capacity' });
   assert.equal(d.state().notice, 'At capacity');
   assert.equal(d.state().throttle, false);
   d.rules.pressHost();
   assert.equal(d.state().throttle, false);
+  assert.equal(d.rules.pressHost(), 'WAIT');
+});
+
+test('alone, the lesson weapon is bought before the flight', () => {
+  const d = desk(false, undefined, profile({ balance: 100, cleared: { 'time-on-target': 60 } }));
+  d.rules.place('trainer', 'first-bombs');
+  assert.equal(d.rules.throttle(true), 'BUY FIRST');
+  assert.equal(d.state().drawers.find(x => x.holds === 'weapons')?.trinkets.find(x => x.item === 'bombs')?.needed, true);
+  d.receive({ type: 'profile', profile: profile({ owned: ['bombs'], cleared: { 'time-on-target': 60 } }) });
+  assert.equal(d.rules.throttle(true), undefined);
 });
 
 test('buy the lesson weapon, clear the crew hold and launch', async t => {
@@ -269,7 +340,7 @@ test('buy the lesson weapon, clear the crew hold and launch', async t => {
   store.profiles.create(id);
   store.profiles.award([{ id: 'lesson', profile: id, kind: 'clear', credits: 100,
     cleared: { mission: 'time-on-target', seconds: 60 } }]);
-  host.session.openProfile(code);
+  host.session.restoreProfile(code);
   await sync();
   const h = host.rules, g = guest.rules;
   assert.equal(h.place('trainer', 'first-bombs'), undefined);
@@ -302,7 +373,7 @@ test('a loan vanishes on departure, and a guest cannot take a borrowed plan home
   store.profiles.create(id);
   store.profiles.award([{ id: 'seed', profile: id, kind: 'clear', credits: 250, cleared: { mission: 'line-up', seconds: 20 } }]);
   store.profiles.purchase(id, 'bulwark');
-  guest.session.openProfile(code);
+  guest.session.restoreProfile(code);
   await sync();
   host.rules.pressHost();
   await sync();
@@ -442,11 +513,11 @@ test('a new pilot gets a profile with the first thing they lay on the tray, and 
   const pilot = desk(false, server);
   assert.equal(pilot.state().till.credits, 0, 'the till shows an empty purse and not a blank');
   pilot.rules.lay(undefined);
-  assert.deepEqual(pilot.sent, [], 'looking round makes no profile');
+  assert.equal(pilot.sent.length, 0, 'looking round makes no profile');
   assert.equal(pilot.rules.lay('trainer-armor'), undefined);
   pilot.rules.lay(undefined);
   pilot.rules.lay('trainer-armor');
-  assert.deepEqual(pilot.sent, [{ type: 'profile-open' }]);
+  assert.deepEqual(pilot.sent.map(m => m.type), ['profile-open']);
   await pilot.send();
   assert.equal(pilot.state().till.credits, 150);
   assert.equal(pilot.rules.crank(), undefined);
@@ -482,34 +553,6 @@ test('radio wraps each wheel independently and finds the closest game in the rig
   assert.equal(d.state().radio.mode, 'search');
   assert.equal(h.pressJoin(), 'WAIT');
   assert.equal(d.sent.length, 0);
-});
-
-test('solo ready follows confirmation of both a different plan and the chosen seat', async t => {
-  const { host, sync, launch } = pair(t);
-  host.rules.place('bulwark', 'first-strike');
-  host.rules.sit('gunner');
-  host.rules.throttle(true);
-  await host.send();
-  assert.deepEqual(host.sent.map(m => m.type), ['create', 'plan']);
-  host.see();
-  assert.deepEqual(host.sent.map(m => m.type), ['create', 'plan', 'claim']);
-  await sync();
-  assert.deepEqual(host.sent.at(-1), { type: 'ready', ready: true });
-  assert.equal(host.session.reservation?.role, 'observer');
-  await sync();
-  launch();
-});
-
-test('a lone player can browse and join from an unlisted room', async t => {
-  const { host, guest, sync, join, server } = pair(t);
-  guest.rules.throttle(true);
-  guest.rules.throttle(false);
-  host.rules.pressHost();
-  await sync();
-  assert.equal(server.playing().length, 2);
-  await join();
-  assert.equal(guest.state().role, 'guest');
-  assert.equal(server.playing().length, 1);
 });
 
 test('a pushed throttle stays where it is until the server has had time to answer', async t => {
@@ -644,30 +687,27 @@ test('a player who steps out of a flight finds the desk, and the throttle takes 
 });
 
 test('the card on the desk tells how the last flight went, until the next one', async t => {
-  const { host, sync, launch, server } = pair(t);
+  const { host, sync, server } = pair(t);
   const h = host.rules;
+  const fly = async () => {
+    h.throttle(true);
+    h.step(runUp);
+    await sync();
+    server.playing()[0].step(performance.now() + 50);
+  };
   h.place('bulwark', 'first-strike');
   assert.equal(host.state().report, undefined);
-  h.throttle(true);
-  await sync();
-  await sync();
-  await sync();
-  launch();
-  host.see();
+  await fly();
   assert.equal(host.state().report, undefined, 'not in the air');
   host.session.openBriefing();
   await sync();
-  const [room] = server.playing();
-  host.receive({ type: 'run-summary', room: room.code, summary: room.lastRun! });
   const { report } = host.state();
   assert.ok(report, 'there is a card after the flight');
   assert.equal(report.mission, mission('first-strike').label);
   assert.equal(report.result, 'ENDED');
   assert.equal(report.credits, undefined, 'practice pays nothing');
   assert.deepEqual(report.facts.slice(0, 4).map(([name]) => name), ['Time', 'Targets', 'Losses', 'Rearms']);
-  h.throttle(true);
-  await sync();
-  launch();
-  host.see();
+  await fly();
   assert.equal(host.state().report, undefined, 'and it goes with the next one');
+  assert.equal(host.session.debriefStats, undefined);
 });

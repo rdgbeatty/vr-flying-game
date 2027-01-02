@@ -2,12 +2,14 @@ import type { DeskFigure } from '../shared/crew-pose.ts';
 import type { RunSummary } from '../shared/run-stats.ts';
 import { theaterTargets } from './theater-targets.ts';
 import { maps } from '../shared/maps.ts';
-import { mission } from '../shared/missions/catalog.ts';
+import { mission, type Activity } from '../shared/missions/catalog.ts';
 import { PROTOCOL_VERSION, ROOM_CODE } from '../shared/protocol.ts';
-import type { ClientMessage, GameListing, ServerMessage, Snapshot } from '../shared/protocol.ts';
-import type { Profile, Item } from '../shared/progression.ts';
-import { samePlan, type FlightPlan, type RoomMode } from '../shared/missions/plan.ts';
-import type { Archetype } from '../shared/aircraft.ts';
+import type { ClientMessage, GameListing, SeatSnapshot, ServerMessage, Snapshot } from '../shared/protocol.ts';
+import { clearedMissions, type Profile, type Item } from '../shared/progression.ts';
+import {
+  aircraftSlots, defaultPlan, lessonToBuy, planProblem, samePlan, sharedCrew, type FlightPlan, type RoomMode,
+} from '../shared/missions/plan.ts';
+import { aircraftDefinitions, seatId, type Archetype, type SeatRole } from '../shared/aircraft.ts';
 import { deriveSeat, unseated, type SeatContext } from './seat-context.ts';
 
 /** A client message before the connection adds the protocol version. */
@@ -17,14 +19,30 @@ export type Earnings = Extract<ServerMessage, { type: 'earnings' }>;
 export interface SessionTransport {
   readonly online: boolean;
   send(message: OutgoingMessage): void;
+  /** Goes back to the server after `disconnect`. */
+  connect(): void;
+  /** Leaves the server and stays away. */
+  disconnect(): void;
 }
 
 /** Where the browser keeps the flight profile recovery code. */
 export interface SavedProfile {
   load(): string | null;
   save(code: string): void;
-  /** Forgets a saved code the server no longer knows, such as after a progression reset. */
-  forget(): void;
+}
+
+/** What the lobby plans with: a room's briefing, or the player's own plan while they are alone. */
+export type Briefing = Pick<Snapshot, 'mode' | 'phase' | 'plan' | 'players' | 'host' | 'seats' | 'aircraft' | 'suggestion' | 'issue' |
+  'buyers' | 'crewAircraft' | 'crewMissions'>;
+
+/** The player, in a briefing that has nobody else in it and no server. */
+const alone = 'me';
+const closedNotice = 'The host closed the game.';
+/** Another window of this browser, or another device, has the player's flight now. */
+const replacedNotice = 'Playing in another window.';
+
+function newRecoveryCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export interface SessionEvents {
@@ -36,8 +54,8 @@ export interface SessionEvents {
   joined(code: string): void;
   /** The player left the room on purpose. */
   left(): void;
-  /** Room state was cleared after leaving or disconnecting. */
-  cleared(): void;
+  /** Room state was cleared after leaving or disconnecting, or a flight alone is over. */
+  cleared(solo: boolean): void;
   /** The server rejected a request. */
   rejected(): void;
 }
@@ -47,8 +65,18 @@ export interface SessionEvents {
  * It has no DOM or Three.js dependencies so lobby rules can be tested in Node.
  */
 export class ClientSession {
+  /** The server's name for the room or the flight alone that the player is in. At the desk alone there is none. */
   code: string | undefined;
+  /** In a flight of their own, which has no room ([ADR 103](../../docs/adr/103-rooms-are-for-two.md)). */
+  solo = false;
   playerId: string | undefined;
+  readonly mode: RoomMode;
+  /** What the player will fly next. They make it alone, and a room they open starts with it. */
+  draft: FlightPlan;
+  /** Their place in a two-seater. */
+  draftSeat: SeatRole = 'pilot';
+  /** Another window took over. This one waits for `resume`. */
+  replaced = false;
   headsetLogging = false;
   snapshot: Snapshot | undefined;
   /** Derived from the snapshot, player and profile whenever one of them changes. */
@@ -56,11 +84,15 @@ export class ClientSession {
   profile: Profile | undefined;
   recoveryCode = '';
   earnings: Earnings | undefined;
+  /** The latest finished run, and the room or flight it was in. Every room counts its runs from one. */
   lastRun?: RunSummary;
+  lastRunRoom?: string;
+  /** The room or flight that the player was last in. */
+  private lastCode?: string;
 
   get debriefStats() {
-    const { snapshot, lastRun } = this;
-    return snapshot?.phase === 'debrief' && lastRun?.run === snapshot.strike?.run ? lastRun : undefined;
+    const { snapshot, lastRun, lastRunRoom, code } = this;
+    return snapshot?.phase === 'debrief' && lastRunRoom === code && lastRun?.run === snapshot.strike?.run ? lastRun : undefined;
   }
   games: GameListing[] | undefined;
   /** A create or join request is waiting for the server. */
@@ -69,8 +101,8 @@ export class ClientSession {
   progressMessage: string | null = null;
   /** Room code to join: from an invite link, the desktop form, or the last room before a disconnect. */
   inviteCode = '';
-  /** A game to create once the flight profile opens: whether to list it. */
-  private pendingStart?: { listed: boolean; mode: RoomMode };
+  /** What to ask for once the flight profile opens. */
+  private afterProfile?: OutgoingMessage;
   /** A profile-open request is waiting for the server. */
   private profileRequested = false;
   private watching = false;
@@ -79,7 +111,9 @@ export class ClientSession {
   private readonly savedProfile: SavedProfile;
   private readonly events: SessionEvents;
 
-  constructor(transport: SessionTransport, savedProfile: SavedProfile, events: SessionEvents) {
+  constructor(transport: SessionTransport, savedProfile: SavedProfile, events: SessionEvents, mode: RoomMode = 'arcade') {
+    this.mode = mode;
+    this.draft = defaultPlan(mode);
     this.transport = transport;
     this.savedProfile = savedProfile;
     this.events = events;
@@ -100,21 +134,29 @@ export class ClientSession {
 
   connectionChanged(online: boolean) {
     if (online) {
-      const saved = this.savedProfile.load();
-      if (saved) this.openProfile(saved);
       this.notice = '';
+      if (this.recoveryCode || this.savedProfile.load()) this.openProfile();
       const code = this.inviteCode.toUpperCase();
       if (ROOM_CODE.test(code)) this.join(code);
     } else {
+      const { code, solo } = this;
+      this.clearRoom();
       this.profile = undefined;
       this.profileRequested = false;
       this.watching = false;
       this.games = undefined;
-      const formerCode = this.code;
-      this.clearRoom();
-      if (formerCode) this.inviteCode = formerCode;
-      this.notice = 'Disconnected. Reconnecting to the server…';
+      if (code && !solo) this.inviteCode = code;
+      if (!this.replaced) this.notice = 'Disconnected. Reconnecting to the server…';
     }
+    this.events.changed();
+  }
+
+  /** Plays in this window again after another one took over. */
+  resume() {
+    if (!this.replaced) return;
+    this.replaced = false;
+    this.notice = 'Connecting to server…';
+    this.transport.connect();
     this.events.changed();
   }
 
@@ -136,33 +178,35 @@ export class ClientSession {
         }
         this.progressMessage = null;
         this.seat = deriveSeat(this.snapshot, this.playerId, this.profile);
-        if (this.pendingStart) {
-          const { mode, listed } = this.pendingStart;
-          this.pendingStart = undefined;
-          this.requestPending = false;
-          this.create(mode, listed);
+        if (!this.code) this.checkDraft();
+        if (this.afterProfile) {
+          this.send(this.afterProfile);
+          this.afterProfile = undefined;
         }
         break;
       case 'profile-missing':
         this.profileRequested = false;
-        // A saved code the server no longer knows, such as after a progression reset: start a fresh profile.
-        if (message.code === this.savedProfile.load()) {
-          this.savedProfile.forget();
-          if (this.pendingStart || this.requestPending || this.code) this.openProfile();
-          break;
-        }
         this.progressMessage = 'Flight profile code was not found.';
+        break;
+      case 'replaced':
+        this.replaced = true;
+        this.clearRoom();
+        this.inviteCode = '';
+        this.notice = replacedNotice;
+        this.transport.disconnect();
+        this.events.left();
         break;
       case 'progress-error':
         this.requestPending = false;
-        this.pendingStart = undefined;
+        this.afterProfile = undefined;
         this.profileRequested = false;
         this.progressMessage = message.message;
         if (this.seat.seat) this.notice = message.message;
         break;
       case 'run-summary':
-        if (message.room !== this.code) return;
+        if (message.room !== (this.code ?? this.lastCode)) return;
         this.lastRun = message.summary;
+        this.lastRunRoom = message.room;
         break;
       case 'earnings':
         this.earnings = message;
@@ -178,16 +222,22 @@ export class ClientSession {
         this.games = undefined;
         this.headsetLogging = message.headsetLogging === true;
         this.playerId = message.playerId;
-        this.code = this.inviteCode = message.code;
+        this.code = this.lastCode = message.code;
+        this.solo = message.solo === true;
         this.notice = '';
+        if (this.solo) break;
+        this.inviteCode = message.code;
         this.events.joined(message.code);
         break;
       case 'left':
+        // The player may have landed already, and asked for something else since.
+        if (message.room !== this.code) return;
         this.watching = false;
         this.games = undefined;
         this.clearRoom();
+        if (message.plan) this.draft = { mission: message.plan.mission, aircraft: message.plan.aircraft.slice(0, 1) };
         this.inviteCode = '';
-        this.notice = message.closed ? 'The host closed the game.' : '';
+        this.notice = message.closed ? closedNotice : message.away ? 'You were away for too long, so your place was given up.' : '';
         this.events.left();
         break;
       case 'error':
@@ -213,95 +263,166 @@ export class ClientSession {
     }
     this.snapshot = snapshot;
     this.seat = deriveSeat(snapshot, this.playerId, this.profile);
+    // Back alone, the player goes on with the same plan and aircraft.
+    const { reservation, plane } = this;
+    if (snapshot.plan.mission !== this.draft.mission || plane !== this.draft.aircraft[0]) {
+      this.draft = { mission: snapshot.plan.mission, aircraft: [plane] };
+    }
+    if (reservation) this.draftSeat = reservation.role;
     this.events.snapshot(previous, before);
     if (!previous || roomViewChanged(previous, snapshot)) this.events.changed();
   }
 
   private clearRoom() {
+    const { solo } = this;
     this.requestPending = false;
+    this.afterProfile = undefined;
     this.headsetLogging = false;
     this.code = this.playerId = undefined;
+    this.solo = false;
     this.snapshot = undefined;
-    this.earnings = undefined;
-    this.lastRun = undefined;
     this.seat = unseated;
-    this.events.cleared();
+    if (!solo) this.draftSeat = 'pilot';
+    this.checkDraft();
+    this.events.cleared(solo);
   }
 
-  private get canBrowse() {
-    return !this.code || (this.snapshot?.phase === 'briefing' && !this.snapshot.listed && this.snapshot.players === 1);
+  /** A friend may have brought the aircraft or opened the mission. Without them the player starts from their own. */
+  private checkDraft() {
+    const { profile, mode, draft } = this;
+    if (mode === 'arcade' && profile && planProblem(draft, mode, { owned: profile.owned, cleared: clearedMissions(profile) })) {
+      this.draft = defaultPlan(mode);
+    }
   }
 
   /** Subscribes to the listed-game directory only while a lobby view shows it. */
   watchGames(wanted: boolean) {
-    const watching = this.canBrowse && this.online && wanted;
+    const watching = !this.code && this.online && wanted;
     if (this.watching === watching) return;
     this.watching = watching;
     this.games = undefined;
     this.send({ type: 'watch-games', watching });
   }
 
-  openProfile(code?: string) {
+  /**
+   * Opens this player's flight profile. The browser keeps the code before the server hears of it, so two windows of a new
+   * player share one profile.
+   */
+  private openProfile() {
+    const code = this.recoveryCode || this.savedProfile.load() || newRecoveryCode();
+    this.savedProfile.save(code);
     this.profileRequested = true;
-    this.send(code === undefined ? { type: 'profile-open' } : { type: 'profile-open', code });
+    this.send({ type: 'profile-open', code, create: true });
+  }
+
+  /** Opens a profile from another browser. */
+  restoreProfile(code: string) {
+    this.profileRequested = true;
+    this.send({ type: 'profile-open', code });
   }
 
   /** Opens the saved flight profile, or a new one for a new player, unless that is done or under way. */
   ensureProfile() {
-    if (this.online && !this.profile && !this.profileRequested) this.openProfile(this.savedProfile.load() ?? undefined);
+    if (this.online && !this.profile && !this.profileRequested) this.openProfile();
   }
 
   purchase(item: Item) { this.send({ type: 'purchase', item }); }
 
-  /**
-   * Creates a room, which opens in the briefing. Arcade needs a flight profile, so a player without one gets a new
-   * profile first and the game starts when it opens. Sandbox is unscored and only reachable from a test URL.
-   */
-  create(mode: RoomMode, listed: boolean) {
+  /** Starts a flight alone with the player's own plan. */
+  fly() {
     if (!this.online || this.code || this.requestPending) return;
-    if (mode === 'arcade' && !this.profile) {
-      this.pendingStart = { mode, listed };
-      this.requestPending = true;
-      this.ensureProfile();
-      this.events.changed();
-      return;
-    }
-    this.request({ type: 'create', mode, ...(listed ? { listed: true as const } : {}) });
+    this.request({ type: 'fly', mode: this.mode, plan: this.draft, ...this.place() });
   }
 
-  /** The host's new plan. Other players see it in the next snapshot. */
-  setPlan(plan: FlightPlan) { this.send({ type: 'plan', plan }); }
+  /** Opens a room for a friend: with this plan, or around the flight the player is in. */
+  host(listed: boolean) {
+    if (!this.online || (this.code && !this.solo) || this.requestPending) return;
+    this.request({ type: 'create', mode: this.mode, ...(listed ? { listed: true as const } : {}), plan: this.draft, ...this.place() });
+  }
+
+  private place() { return sharedCrew(this.draft) && this.draftSeat === 'observer' ? { seat: 'observer' as const } : {}; }
+
+  /** The new plan, from the host or from a player alone. In a room the others see it in the next snapshot. */
+  setPlan(plan: FlightPlan) {
+    if (this.code) return this.send({ type: 'plan', plan });
+    this.draft = { mission: plan.mission, aircraft: plan.aircraft.slice(0, 1) };
+    if (!sharedCrew(this.draft)) this.draftSeat = 'pilot';
+    this.events.changed();
+  }
   /** A guest proposes a plan for the host to accept, or withdraws it with null. */
   suggest(plan: FlightPlan | null) { this.send({ type: 'suggest', plan }); }
   /** Chooses the aircraft this player flies: the crew's aircraft for the host, their own single-seater for a guest. */
-  setAircraft(archetype: Archetype) { this.send({ type: 'aircraft', archetype }); }
-  openGame(open: boolean) { this.send({ type: 'open-game', open }); }
+  setAircraft(archetype: Archetype) {
+    if (this.code) this.send({ type: 'aircraft', archetype });
+    else this.setPlan({ mission: this.draft.mission, aircraft: [archetype] });
+  }
+  /** The host sends the other player away and is alone again. */
+  closeGame() { this.send({ type: 'close' }); }
   sendDesk(figure: DeskFigure) { this.send({ type: 'desk', figure }); }
   setReady(ready: boolean) { this.send({ type: 'ready', ready }); }
-  launch() { this.send({ type: 'launch' }); }
-  /** The host returns everyone to the briefing. */
-  openBriefing() { this.send({ type: 'briefing' }); }
+  launch() {
+    if (this.code) this.send({ type: 'launch' });
+    else this.fly();
+  }
+  /** The host returns everyone to the briefing. A flight alone is over at once, because its plan needs no server. */
+  openBriefing() {
+    this.send({ type: 'briefing' });
+    if (!this.solo) return;
+    this.clearRoom();
+    this.events.changed();
+  }
 
-  /** The local player is the room host. */
-  get hosting() { return Boolean(this.snapshot && this.snapshot.host === this.playerId); }
+  /** This player decides the plan: the room's host, or a player alone. */
+  get hosting() { return this.code ? Boolean(this.snapshot && this.snapshot.host === this.playerId) : true; }
+
+  /** This player in `briefing`. */
+  get self() { return this.code ? this.playerId : alone; }
+
+  /** The briefing the player is in, which is their own plan while they are alone. None during a flight. */
+  get briefing(): Briefing | undefined {
+    const { snapshot, code, mode, draft, draftSeat, profile } = this;
+    if (code) return snapshot?.phase === 'briefing' ? snapshot : undefined;
+    const aircraftId = aircraftSlots[0];
+    const shared = sharedCrew(draft);
+    const seats = aircraftDefinitions[draft.aircraft[0]].stations.map(({ role }): SeatSnapshot => ({
+      id: seatId(aircraftId, role), aircraftId, role, occupant: role === (shared ? draftSeat : 'pilot') ? alone : null,
+    }));
+    const wallet = { owned: profile?.owned ?? [], balance: profile?.balance ?? 0 };
+    const cleared: readonly Activity[] = clearedMissions(profile);
+    const issue = planProblem(draft, mode, mode === 'arcade' ? { owned: wallet.owned, cleared } : undefined);
+    const buys = mode === 'arcade' && !(shared && draftSeat === 'observer') && lessonToBuy(draft, wallet);
+    return { mode, phase: 'briefing', plan: draft, players: 1, host: alone, seats, aircraft: [],
+      ...(issue ? { issue } : {}), ...(buys ? { buyers: [alone] } : {}) };
+  }
+
+  /** The aircraft this player flies. */
+  get plane(): Archetype {
+    const { aircraft } = this.snapshot?.plan ?? this.draft;
+    return aircraft[this.reservation?.aircraftId === aircraftSlots[1] ? 1 : 0] ?? aircraft[0];
+  }
 
   /** Nobody else is in the flight. */
   get aloneAboard() { return Boolean(this.snapshot?.seats.every(({ occupant }) => !occupant || occupant === this.playerId)); }
 
   /** The local player's seat in the briefing, if chosen. */
-  get reservation() { return this.snapshot?.seats.find((seat) => seat.occupant === this.playerId); }
+  get reservation() {
+    const { self } = this;
+    return (this.code ? this.snapshot : this.briefing)?.seats.find((seat) => seat.occupant === self);
+  }
 
   /** Joins by invite code, or from the listed-game directory when `listed` is set. */
   join(code: string, listed = false) {
-    if (!this.online || this.requestPending || (this.code && !(listed && this.canBrowse))) return;
+    if (!this.online || this.requestPending || this.code) return;
     this.notice = '';
-    // Arcade crews need a flight profile to take a seat; open one alongside the join.
-    this.ensureProfile();
     this.request({ type: listed ? 'join-game' : 'join', code });
   }
 
   leave() { this.send({ type: 'leave' }); }
-  claim(seat: string) { this.send({ type: 'claim', seat }); }
+  claim(seat: string) {
+    if (this.code) return this.send({ type: 'claim', seat });
+    this.draftSeat = this.briefing?.seats.find(({ id }) => id === seat)?.role ?? 'pilot';
+    this.events.changed();
+  }
   release() { this.send({ type: 'release' }); }
 
   requestSeatSwap(from: string, seat: string, peer: string) {
@@ -324,9 +445,14 @@ export class ClientSession {
     if (strike) this.send({ type: 'restart', seq: this.nextSequence(), run: strike.run });
   }
 
-  private request(message: OutgoingMessage) {
+  /** Only practice has players without a profile, and an invitation does not say which it is for. */
+  private request(message: Extract<OutgoingMessage, { type: 'fly' | 'create' | 'join' | 'join-game' }>) {
     this.requestPending = true;
-    this.send(message);
+    if (this.profile || ('mode' in message && message.mode === 'sandbox')) this.send(message);
+    else {
+      this.afterProfile = message;
+      this.ensureProfile();
+    }
     this.events.changed();
   }
 }

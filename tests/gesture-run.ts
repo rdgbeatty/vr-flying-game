@@ -11,12 +11,19 @@ import type { Profile } from '../src/shared/progression.ts';
 import type { ClientMessage, Snapshot } from '../src/shared/protocol.ts';
 import { distance, offset, type Point } from './xr.ts';
 
-/** What the page sent and what the room last told it. */
+const traces = new WeakMap<Page, ReturnType<typeof listen>>();
+/** What the page sent, and what the server last told it of its flight or room. */
 export function trace(page: Page) {
+  const known = traces.get(page) ?? listen(page);
+  traces.set(page, known);
+  return known;
+}
+
+function listen(page: Page) {
   const sent = new Map<ClientMessage['type'], number>();
   const last = new Map<ClientMessage['type'], ClientMessage>();
   const errors: string[] = [];
-  let latest: Snapshot | undefined, profile: Profile | undefined;
+  let latest: Snapshot | undefined, profile: Profile | undefined, code: string | undefined;
   page.on('pageerror', error => errors.push(error.message));
   page.on('websocket', socket => {
     if (new URL(socket.url()).pathname !== '/flight') return;
@@ -28,12 +35,17 @@ export function trace(page: Page) {
     socket.on('framereceived', ({ payload }) => {
       const message = JSON.parse(payload.toString());
       if (message.type === 'snapshot') latest = message;
+      if (message.type === 'welcome') code = message.code;
+      if (message.type === 'left') code = undefined;
       if (message.profile) profile = message.profile;
     });
   });
   return {
     errors,
+    /** The last snapshot, which stays when a flight is over. */
     get latest() { return latest; },
+    /** The flight or room the player is in now, as the server calls it. */
+    get code() { return code; },
     /** The player's saved progress. A new player starts with 1,000 credits here. */
     get profile() { return profile; },
     count: (type: ClientMessage['type']) => sent.get(type) ?? 0,
@@ -98,13 +110,13 @@ export async function run(...exercises: Exercise[]) {
     const results = await Promise.allSettled(exercises.map(async (exercise, index) => {
       const browser = await browse();
       try {
-        const page = await open(browser);
+        const page = await open(browser), game = trace(page);
         page.setDefaultTimeout(30000);
         // Bound stalled XR frame callbacks as well as Playwright locators. Two headsets with pictures take over three minutes.
         const watchdog = setTimeout(() => void page.close(), 300_000);
         try {
           await exercise(page, server.resolvedUrls!.local[0] + '?practice',
-            () => rooms.playing().find(({ code }) => code === new URL(page.url()).searchParams.get('room'))!);
+            () => rooms.playing().find(({ code }) => code === game.code)!);
         } catch (error) {
           await shot(page, `failure-${index + 1}`).catch(() => {});
           throw error;

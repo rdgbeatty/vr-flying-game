@@ -135,7 +135,7 @@ Reload to get a fresh session, then start a game as pilot of the Trainer and ent
 
 ```bash
 npx @iwsdk/cli browser reload
-npx @iwsdk/cli browser interact --input-json '{"steps":[{"action":"click","locator":{"role":"button","name":"Start game"}}]}'
+npx @iwsdk/cli browser interact --input-json '{"steps":[{"action":"click","locator":{"role":"button","name":"Fly"}}]}'
 npx @iwsdk/cli browser interact --input-json '{"steps":[{"action":"click","locator":{"role":"button","name":"Launch"}}]}'
 npx @iwsdk/cli browser interact --input-json '{"steps":[{"action":"click","locator":{"role":"button","name":"Enter VR"}}]}'
 npx @iwsdk/cli xr status

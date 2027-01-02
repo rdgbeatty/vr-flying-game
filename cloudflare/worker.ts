@@ -62,6 +62,8 @@ export class FlightRooms extends DurableObject<Env> {
     console.info({ event: 'headset-timing', ...report });
   }), MAX_ROOMS, new Profiles(this.database), this.archive);
   private readonly connections = new Map<WebSocket, Connection>();
+  /** What each socket last saved. */
+  private readonly kept = new WeakMap<WebSocket, SavedConnection>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -98,19 +100,15 @@ export class FlightRooms extends DurableObject<Env> {
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     const connection = this.connections.get(socket);
     if (!connection) return;
-    const { joined, watchingGames, profile } = connection;
     const pending = connection.receive(typeof message === 'string' && message.length <= MAX_MESSAGE_BYTES ? message : null);
     if (pending) await pending;
-    if (connection.joined !== joined || connection.watchingGames !== watchingGames || connection.profile !== profile) {
-      socket.serializeAttachment({
-        joined: connection.joined, watchingGames: connection.watchingGames, profile: connection.profile,
-      } satisfies SavedConnection);
-    }
+    this.save();
     if (this.rooms.hasRooms && this.timer === null) {
       this.rooms.resetClock();
       this.timer = setInterval(() => {
         try {
           this.rooms.advance();
+          this.save();
         } catch (error) {
           console.error({ event: 'room-tick-error', message: String(error), stack: (error as Error)?.stack });
           throw error;
@@ -133,6 +131,17 @@ export class FlightRooms extends DurableObject<Env> {
   webSocketError(socket: WebSocket) {
     this.detachSocket(socket);
     if (socket.readyState === WebSocket.OPEN) socket.close(1011, 'Connection error');
+  }
+
+  /** One player's message can change another's connection, such as the older window of the same player. */
+  private save() {
+    for (const [socket, { joined, watchingGames, profile }] of this.connections) {
+      const last = this.kept.get(socket);
+      if (last && last.joined === joined && last.watchingGames === watchingGames && last.profile === profile) continue;
+      const next: SavedConnection = { joined, watchingGames, profile };
+      this.kept.set(socket, next);
+      socket.serializeAttachment(next);
+    }
   }
 
   private attachSocket(socket: WebSocket) {

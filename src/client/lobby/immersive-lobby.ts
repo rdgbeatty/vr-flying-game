@@ -21,8 +21,8 @@ export class ImmersiveLobby {
   });
 
   constructor(world: World, session: ClientSession, options: Store<LobbyOptions>, settings: Store<CockpitSettings>,
-    actions: ImmersiveLobbyActions, practice: boolean) {
-    this.menu = new LobbyMenu(session, options, settings, actions, { platform: 'vr', practice });
+    actions: ImmersiveLobbyActions) {
+    this.menu = new LobbyMenu(session, options, settings, actions, 'vr');
     // The lobby eye is at (0, 1.55, 240.15): put the panel about half a metre ahead of it and below eye level.
     this.panel.root.position.set(0, 1.33, 239.62);
     this.panel.root.rotation.x = -0.3;
@@ -47,8 +47,8 @@ export class ImmersiveLobby {
   }
 
   /** After leaving or losing a room, keep browsing listed games or return home. */
-  afterRoomCleared() {
-    this.menu.reset(true);
+  afterRoomCleared(solo: boolean) {
+    this.menu.reset(true, solo && !this.desk);
     this.dirty = true;
     this.disarm();
   }
@@ -57,7 +57,7 @@ export class ImmersiveLobby {
     if (this.dirty) {
       this.dirty = false;
       const view = this.menu.view();
-      if (this.desk && this.page === 'home' && view.sections[0]?.tiles.some(t => t.id === 'start' || t.id === 'mission')) {
+      if (this.desk && (this.page === 'home' || this.page === 'plan') && view.sections[0]?.tiles.some(t => t.id === 'start' || t.id === 'mission')) {
         this.panel.show({ ...view, sections: [{ tiles: [{ id: 'desk', label: 'Dispatch desk', size: 'small', run: this.desk }] }, ...view.sections] });
       } else this.panel.show(view);
     }

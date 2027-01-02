@@ -1,6 +1,6 @@
 # Architecture
 
-The server owns the game. Each room steps a deterministic simulation at 30 Hz and sends a snapshot to its players about 20 times a second. Clients send flight or aim commands at 30 Hz and render the snapshots they receive. The same room code runs under Node for local and LAN play and in a Cloudflare Durable Object for the public game ([ADR 10](adr/10-cloudflare-room-server.md)).
+The server owns the game. A player alone plans in the browser and asks the server for a flight, which ends when they land. A room is for two, and holds their briefing as well ([ADR 103](adr/103-rooms-are-for-two.md)). Both are a `Room` that steps a deterministic simulation at 30 Hz and sends a snapshot to its players about 20 times a second. Clients send flight or aim commands at 30 Hz and render the snapshots they receive. The same room code runs under Node for local and LAN play and in a Cloudflare Durable Object for the public game ([ADR 10](adr/10-cloudflare-room-server.md)).
 
 ## Modules
 
@@ -8,7 +8,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | --- | --- |
 | `src/shared/` | Protocol and message validation (`protocol.ts`), flight models (`flight.ts`, `fixed-wing.ts`, `rotary-wing.ts`), combat state types (`strike.ts`), progression (`progression.ts`: aircraft and weapon purchases) and reward buckets (`rewards.ts`). No DOM or Three.js. |
 | `src/shared/` catalogs | `aircraft.ts` defines airframes, seats, weapon mounts and liveries. `weapons.ts` defines weapon systems, and `maps.ts` defines play areas. `missions/catalog.ts` owns the mission IDs and picker order, plus each mission's map, objective, targets, spawn, loadout, requirements, unlock path, recommended aircraft and rewards ([ADR 31](adr/31-mission-tree.md)). `missions/plan.ts` defines the briefing choices and validates plans against the catalogs. `missions/places.ts` groups missions into the Mission page's places by map, and orders each place's branches ([ADR 66](adr/66-mission-page-by-place.md)). |
-| `src/server/` | `room-server.ts` routes connections, profiles and listed games. `room.ts` handles the briefing, flight and debrief, along with seat ownership, input authority and stepping. `strike.ts` handles weapons, projectiles, drops, damage and score; `pose-history.ts` lets guns fire from the pose each player saw. `objectives/` holds the targets, range, escort, defense and scripted objective rules. `mission-runtime/` holds theater scripts and anti-air logic. `socket.ts` and `start.ts` are the Node transport. |
+| `src/server/` | `room-server.ts` routes connections, profiles and listed games. Its `Member` is a player's place in a flight or room, which belongs to the profile and outlives a window. `room.ts` handles the briefing, flight and debrief, along with seat ownership, input authority and stepping. `strike.ts` handles weapons, projectiles, drops, damage and score; `pose-history.ts` lets guns fire from the pose each player saw. `objectives/` holds the targets, range, escort, defense and scripted objective rules. `mission-runtime/` holds theater scripts and anti-air logic. `socket.ts` and `start.ts` are the Node transport. |
 | `cloudflare/worker.ts` | The Worker and Durable Object that host `RoomServer`. |
 | `src/client/` | The browser client, described below. |
 | `src/scene-assets/`, `src/assets.ts` | Procedural models and their asset manifest. |
@@ -53,7 +53,7 @@ The server owns the game. Each room steps a deterministic simulation at 30 Hz an
 | `mission-moments.ts` | Kill, site and completion moments between two snapshots (pure), stage banners and asset alarms from the mission's data ([ADR 97](adr/97-fort-rounds.md)), and the head-fixed banner that shows them ([ADR 65](adr/65-mission-pacing.md)). |
 | `connection.ts` | WebSocket with ping, timeout and reconnect. After the page itself freezes, it allows two seconds to read waiting messages before it counts the server as silent. |
 
-Server messages arrive through `connection.ts` into `ClientSession.receive()`. The session updates its state and emits `changed`, `snapshot`, `joined`, `left`, `cleared` or `rejected`. `FlightGame` reacts, then `render()` refreshes the DOM views and marks the VR menu for redraw. Views call session methods or update a `Store`; they never change another view.
+Server messages arrive through `connection.ts` into `ClientSession.receive()`. `session.briefing` is the room's briefing, or the player's own plan (`draft`) while they are alone, so the menu and the desk read both the same way. The session updates its state and emits `changed`, `snapshot`, `joined`, `left`, `cleared` or `rejected`. `FlightGame` reacts, then `render()` refreshes the DOM views and marks the VR menu for redraw. Views call session methods or update a `Store`; they never change another view.
 
 For incoming client messages, [readClientMessage](../src/shared/protocol.ts) parses the wire payload, [RoomServer.receive](../src/server/room-server.ts) handles connection and membership rules, and [Room.handle](../src/server/room.ts) checks what the player can do in the room's current phase.
 

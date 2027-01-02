@@ -10,15 +10,13 @@ import { hangar } from '../dispatch/hangar.ts';
 import type { LobbyMenu } from '../lobby-menu.ts';
 import { Desk } from './desk.ts';
 import { sides, type HandInput, type Side } from './hands.ts';
-import { Rules } from './rules.ts';
+import { Rules, runUp } from './rules.ts';
 import { seated } from './second.ts';
 
 /** The hangar floats this far above the islands, whose scenery stays loaded for the flight. */
 const height = 512;
 /** Milliseconds between two poses sent to the friend. */
 const beat = 100;
-/** How long the engines take to run up, in seconds, which is the server's countdown. */
-const runUp = 2;
 
 export interface DispatchActions {
   /** Redraws the lobby and updates the game-directory subscription. */
@@ -56,14 +54,14 @@ export class Dispatch {
   private readonly session: ClientSession;
   private readonly actions: DispatchActions;
 
-  constructor(world: World, session: ClientSession, practice: boolean, actions: DispatchActions) {
+  constructor(world: World, session: ClientSession, actions: DispatchActions) {
     this.world = world;
     this.session = session;
     this.actions = actions;
     this.root.position.y = height;
     this.root.visible = false;
     world.createTransformEntity(this.root);
-    this.rules = new Rules(session, practice);
+    this.rules = new Rules(session);
     this.desk = new Desk(this.root, this.rules, actions.sound);
     const { park, prepare } = hangar(this.root);
     this.park = park;
@@ -168,6 +166,7 @@ export class Dispatch {
     }
     world.player.head.updateWorldMatrix(true, false);
     this.head.setFromMatrixPosition(world.player.head.matrixWorld).applyMatrix4(this.inverse);
+    this.rules.step(dt);
     desk.update(now, dt, input, this.head);
     const picture = desk.unseen();
     if (picture) world.renderer.initTexture(picture);

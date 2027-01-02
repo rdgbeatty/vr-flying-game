@@ -13,10 +13,9 @@ async function exercise(page: Page, url: string) {
   await page.addInitScript(value => localStorage.setItem('flight-expo', value), String(expo));
   await page.goto(url);
   const tile = (id: string) => page.locator(`[data-tile="${id}"]`);
-  await page.getByRole('button', { name: 'Start practice game', exact: true }).click();
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   for (const id of ['mission', 'place-islands', 'range', 'aircraft', 'bulwark']) await tile(id).click();
-  await wait('Expected the server to confirm the Bulwark and Free play range',
-    () => game.latest?.plan.mission === 'range' && game.latest.plan.aircraft[0] === 'bulwark');
+  assert.equal(game.latest, undefined, 'the server has nothing to do yet');
   const xr = await enterVR(page);
   const reach = reachFrom(xr.head);
   await xr.mode('hand');
@@ -30,7 +29,7 @@ async function exercise(page: Page, url: string) {
   ]);
   assert.ok(pinch.events.some(e => e.type === 'selectstart') && pinch.events.some(e => e.type === 'selectend'),
     JSON.stringify(pinch.events));
-  assert.equal(count('launch'), 0, 'pinching in front of the tile should not press it');
+  assert.equal(count('fly'), 0, 'pinching in front of the tile should not press it');
   const finger = async (gap: number) => {
     await xr.hand('left', [{ target: 'touch/launch', anchor: 'index-tip', poseId: 'point', offset: { normal: gap } }]);
     const actual = distance(await xr.pose('left', 'index-tip'), launch);
@@ -38,11 +37,12 @@ async function exercise(page: Page, url: string) {
   };
   await finger(.06);
   await finger(.010);
-  assert.equal(count('launch'), 0, 'hovering must not launch');
+  assert.equal(count('fly'), 0, 'hovering must not launch');
   await shot(page, 'hover');
   await finger(.002);
   await wait('Touch should launch', () => game.latest?.phase === 'flying');
-  assert.equal(count('launch'), 1);
+  assert.equal(count('fly'), 1);
+  assert.deepEqual(game.latest!.plan, { mission: 'range', aircraft: ['bulwark'] });
   console.log('Hand tracking passed. Full menu, pinch in free space, 10 mm hover, 2 mm press and one launch.');
 
   await xr.mode('controller');

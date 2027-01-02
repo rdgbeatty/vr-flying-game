@@ -135,7 +135,6 @@ function inviteUrl(code?: string) {
 const savedProfile = {
   load: () => localStorage.getItem('flight-profile'),
   save: (code: string) => localStorage.setItem('flight-profile', code),
-  forget: () => localStorage.removeItem('flight-profile'),
 };
 
 /**
@@ -260,7 +259,10 @@ class FlightGame {
     this.connection = new FlightConnection((message) => this.session.receive(message),
       (online) => this.session.connectionChanged(online));
     this.session = new ClientSession(this.connection, savedProfile, {
-      changed: () => this.render(),
+      changed: () => {
+        this.planAhead();
+        this.render();
+      },
       snapshot: (previous, before) => this.receiveSnapshot(previous, before),
       joined: (code) => {
         this.immersiveLobby.show('home');
@@ -268,12 +270,13 @@ class FlightGame {
         history.replaceState(null, '', inviteUrl(code));
       },
       left: () => history.replaceState(null, '', inviteUrl()),
-      cleared: () => this.clearRoom(),
+      cleared: (solo) => this.clearRoom(solo),
       rejected: () => {
         this.handoff.finish(performance.now());
         this.returningToLobby = false;
       },
-    });
+      // Unscored Sandbox flights are for automated tests and are only offered with `?practice` in the URL.
+    }, new URL(location.href).searchParams.has('practice') ? 'sandbox' : 'arcade');
     const code = new URL(location.href).searchParams.get('room')?.toUpperCase() ?? '';
     if (ROOM_CODE.test(code)) this.session.inviteCode = code;
 
@@ -313,6 +316,7 @@ class FlightGame {
     this.xr = new ImmersiveMode(world, this.settings, {
       started: () => {
         if (!this.session.code && this.desktopLobby.joining) this.immersiveLobby.show('join');
+        else if (this.desktopLobby.planning) this.immersiveLobby.show('plan');
         this.immersiveLobby.disarm();
         this.rig.startSession();
         this.suspend();
@@ -335,16 +339,14 @@ class FlightGame {
       },
     });
     const refresh = () => this.render();
-    // Unscored Sandbox games are for automated tests and are only offered with `?practice` in the URL.
-    const practice = new URL(location.href).searchParams.has('practice');
     this.desktopLobby = new DesktopLobby(this.session, this.options, this.settings,
-      { copyInvite: () => this.copyInvite(), refresh }, practice);
+      { copyInvite: () => this.copyInvite(), refresh });
     this.immersiveLobby = new ImmersiveLobby(world, this.session, this.options, this.settings, {
       copyInvite: () => this.copyInvite(),
       recenter: () => this.rig.requestRecenter(),
       exitVR: () => this.xr.exit(),
       changed: refresh,
-    }, practice);
+    });
     const crewActions = {
       action: (action: CockpitAction) => this.action(action),
       returnToLobby: () => this.returnToLobby(),
@@ -443,7 +445,7 @@ class FlightGame {
     if (this.deskAsked || !this.xr.supported || query.get('desk') === 'off') return;
     this.deskAsked = true;
     void import('./lobby/desk/dispatch.ts').then(({ Dispatch }) => {
-      this.dispatch = new Dispatch(this.world, this.session, query.has('practice'),
+      this.dispatch = new Dispatch(this.world, this.session,
         { changed: () => this.render(), sound: (name, volume, rate) => this.mixer.play(name, volume, rate) });
       this.immersiveLobby.desk = () => this.dispatch?.toggle();
       this.render();
@@ -676,7 +678,7 @@ class FlightGame {
     this.render();
   }
 
-  private clearRoom() {
+  private clearRoom(solo: boolean) {
     this.suspend();
     this.lessonStep = undefined;
     this.dismissedOutcomeRun = undefined;
@@ -695,11 +697,23 @@ class FlightGame {
     this.range.receive(undefined, 0, 0);
     this.audio.rest(true);
     this.scenery.show(undefined);
-    this.desktopLobby.afterRoomCleared();
+    this.desktopLobby.afterRoomCleared(solo);
     this.cockpit.root.visible = false;
     this.crewmate.hide();
     for (const view of this.views.values()) view.clear();
-    this.immersiveLobby.afterRoomCleared();
+    this.immersiveLobby.afterRoomCleared(solo);
+    if (solo && this.xr.active) this.handoff.reveal(performance.now());
+    this.planAhead();
+  }
+
+  /** Alone, the next flight's map and aircraft are readied from the player's own plan. In a room they follow its snapshots. */
+  private planAhead() {
+    const { code, draft, plane } = this.session;
+    if (code) return;
+    const { map } = mission(draft.mission);
+    this.scenery.show(map);
+    this.map.setMap(map);
+    this.prep.receive(draft, plane);
   }
 
   private receiveSnapshot(previous: Snapshot | undefined, before: SeatContext) {
@@ -730,6 +744,8 @@ class FlightGame {
     this.handoff.refresh();
     this.ending.receive(snapshot);
     this.headHome(snapshot, now);
+    // A flight alone ends there and then.
+    if (!this.session.snapshot) return;
     this.crewScreen.invalidate();
     const { replay } = this.glideView;
     const glide = capabilities.gunner ? snapshot.strike?.glides?.find((pose) => pose.aircraftId === flight?.id) : undefined;
@@ -945,7 +961,7 @@ class FlightGame {
       this.cockpit.strike.setGunOnTarget(false);
       this.inputActive = false;
       this.light.update();
-      if (this.session.snapshot?.phase === 'briefing') this.prep.update(immersive, desk?.root);
+      if (this.session.briefing) this.prep.update(immersive, desk?.root);
       if (immersive) {
         this.rig.seatInLobby();
         if (desk) this.rig.position.copy(desk.eye);

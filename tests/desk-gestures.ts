@@ -133,7 +133,7 @@ const toy: Exercise = async (page, url) => {
   await shot(page, 'desk-over');
   await release('right');
   await xr.rest(0.8);
-  assert.equal(game.count('plan'), 0, 'nothing is sent while alone at the desk');
+  assert.equal(game.count('plan') + game.count('create') + game.count('fly'), 0, 'nothing is sent while alone at the desk');
   assert.ok(await has('crew'), 'the crew\'s toy is on the map');
   assert.ok(!(await has('bulwark')), 'and its stand is empty');
   reach('desk/crew, in the palm', palm(await at('crew')), 'right');
@@ -202,14 +202,15 @@ const seat: Exercise = async (page, url) => {
   await pull('left', 'throttle', (from) => offset(from, 0, 0, -.05));
   await release('left');
   await xr.rest(0.7);
-  assert.equal(game.count('ready') + game.count('create'), 0, 'a nudge is not ready');
+  assert.equal(game.count('fly'), 0, 'a nudge starts nothing');
   await pull('left', 'throttle', (from) => offset(from, 0, 0, -.15));
   await release('left');
   await game.wait('The engines should start and the flight begin', () => game.latest?.phase === 'flying');
   assert.equal(game.latest!.plan.aircraft[0], 'bulwark');
   assert.equal(game.latest!.plan.mission, 'first-strike');
   assert.ok(game.latest!.seats.find(({ id }) => id === 'blue/observer')?.occupant, 'the player is the gunner');
-  assert.equal(game.count('launch'), 0, 'a throttle launches without a launch key');
+  assert.equal(game.count('fly'), 1);
+  assert.equal(new URL(page.url()).searchParams.get('room'), null, 'alone there is no room');
   assert.deepEqual(game.errors, []);
   console.log('Seat passed. The pilot into the gunner\'s seat, a nudge, and one start.');
 };
@@ -279,7 +280,7 @@ const radio: Exercise = async (page, url) => {
   // Alone, CLOSE needs no second push.
   await take('right', key);
   await release('right');
-  await game.wait('CLOSE should close it', () => !game.latest?.listed);
+  await game.wait('CLOSE should close it', () => !game.code);
   assert.deepEqual(game.errors, []);
   console.log('Radio passed. The dial by the wrist, a hover, one push, and one squeeze.');
 };
@@ -462,7 +463,7 @@ const home: Exercise = async (page, url, room) => {
   const launch = async () => {
     await pull('left', 'throttle', (from) => offset(from, 0, 0, -.15));
     await release('left');
-    await game.wait('The flight should begin', () => game.latest?.phase === 'flying');
+    await game.wait('The flight should begin', () => Boolean(game.code) && game.latest?.phase === 'flying');
   };
   await launch();
   await xr.rest(1);
@@ -489,7 +490,7 @@ const home: Exercise = async (page, url, room) => {
   assert.ok(game.count('flight') > flown && !(await xr.list()).some(({ name }) => name === 'touch/continue'), 'the pilot has the controls, and is asked once');
   await shot(page, 'desk-flying-on-alone');
   await page.evaluate(() => document.querySelector<HTMLElement>('#crew-actions [data-tile="lobby"]')!.click());
-  await game.wait('The crew should come back to the hangar', () => game.latest?.phase === 'briefing');
+  await game.wait('The player should come back to the hangar', () => !game.code);
   await xr.rest(1.5);
   await shot(page, 'desk-home');
   assert.ok(await has('throttle'), 'and it is the desk, not a menu');
@@ -512,7 +513,7 @@ const home: Exercise = async (page, url, room) => {
   room()['strike']!.abort();
   await game.wait('The mission should be lost', () => game.latest?.phase === 'debrief');
   const lost = game.latest!.tick;
-  await game.wait('A lost mission should go back by itself', () => game.latest?.phase === 'briefing');
+  await game.wait('A lost mission should go back by itself', () => !game.code);
   const back = (game.latest!.tick - lost) / SIM_HZ;
   assert.ok(back > 4.5 && back < 9, `the hangar came after ${back.toFixed(1)} s`);
   assert.deepEqual(game.errors, []);

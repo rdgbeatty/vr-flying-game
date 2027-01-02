@@ -9,7 +9,7 @@ import { boundaryClearance, maps, runwayNear, type MapDefinition, type ServicePo
 import { lineUpOffer, lineUpSpot, serviceRunway } from '../shared/line-up.ts';
 import { mission, missionBlocker, spawnPoints, suppliesPayload, type MissionDefinition } from '../shared/missions/catalog.ts';
 import {
-  aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, missionOpen, nextMission, normalize,
+  aircraftOptions, aircraftSlots, arcadeMissions, crewedAircraft, defaultPlan, lessonToBuy, missionOpen, nextMission, normalize,
   ownsAircraft, planProblem, samePlan, sharedCrew, union, withMission, type CrewAccess, type FlightPlan, type RoomMode,
 } from '../shared/missions/plan.ts';
 import { INPUT_TIMEOUT_MS, neutralFlight, SIM_HZ, spawnFlight, stepFlight, STEP } from '../shared/flight.ts';
@@ -123,8 +123,8 @@ export interface RoomOptions {
   archive?: RunArchive;
 }
 
-type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'join' | 'leave' | 'ping' | 'headset-timing' |
-  'profile-open' | 'purchase' | 'watch-games' | 'join-game' | 'open-game' }>;
+type RoomMessage = Exclude<ClientMessage, { type: 'create' | 'fly' | 'close' | 'join' | 'leave' | 'ping' | 'headset-timing' |
+  'profile-open' | 'purchase' | 'watch-games' | 'join-game' }>;
 type BriefingPlanMessage = Extract<RoomMessage, { type: 'plan' | 'suggest' | 'aircraft' }>;
 /**
  * The next step fires the first shot from the pose the client was showing when it sent `view`. A message without
@@ -180,7 +180,6 @@ export class Room {
   readonly mode: RoomMode;
   channel?: string;
   get listed() { return this.channel !== undefined; }
-  get canBrowse() { return !this.listed && this.phase === 'briefing' && this.players.size === 1; }
   private readonly awardsPending?: () => boolean;
   private countdown = 0;
   phase: RoomPhase = 'briefing';
@@ -212,6 +211,8 @@ export class Room {
   private readonly earnings = new Map<string, { earnings: RunEarnings; challenges: string[] }>();
   tick = 0;
   emptySince: number | null = null;
+  /** One player's own flight, with no code to join it by ([ADR 103](../../docs/adr/103-rooms-are-for-two.md)). */
+  solo = false;
 
   constructor(code: string, options: RoomOptions = {}) {
     this.code = code;
@@ -318,15 +319,10 @@ export class Room {
     return this.mode === 'arcade' ? planProblem(this.plan, 'arcade', this.crewAccess()) : undefined;
   }
 
-  /**
-   * The pilots who can afford the weapon this mission teaches and have yet to buy it (ADR 90). They hold the launch. A
-   * pilot who can't afford it borrows a load, and a replay keeps whatever the first attempt flew with.
-   */
+  /** The pilots who must buy the weapon this mission teaches before the launch. */
   private buyers(): string[] {
-    const { teaches } = mission(this.plan.mission);
-    if (!teaches || this.mode !== 'arcade') return [];
-    return [...this.players].filter(([, { seat, owned, balance }]) =>
-      seat?.role === 'pilot' && !owned.includes(teaches) && balance >= items[teaches].cost).map(([id]) => id);
+    if (this.mode !== 'arcade') return [];
+    return [...this.players].filter(([, player]) => player.seat?.role === 'pilot' && lessonToBuy(this.plan, player)).map(([id]) => id);
   }
 
   private launchProblem() {
@@ -593,7 +589,7 @@ export class Room {
 
   setProfile(id: string, profileId: string, profile: Profile) {
     const player = this.players.get(id);
-    if (!player || [...this.players.values()].some((other) => other !== player && other.profileId === profileId)) return false;
+    if (!player) return;
     player.profileId = profileId;
     player.owned = [...profile.owned];
     player.balance = profile.balance;
@@ -601,7 +597,17 @@ export class Room {
     this.arrange();
     this.dropIn(player);
     this.updateCountdown();
-    return true;
+  }
+
+  /** A player's window is gone. Their place waits for them, but not at the controls. */
+  away(id: string, now: number) {
+    const player = this.players.get(id);
+    if (!player) return;
+    this.stats?.clock(now, this.tick);
+    if (this.phase !== 'briefing') this.release(player);
+    player.ready = false;
+    player.desk = player.pose = undefined;
+    this.countdown = 0;
   }
 
   /** A saved award that paid. The debrief adds it to the player's earnings for this run. */

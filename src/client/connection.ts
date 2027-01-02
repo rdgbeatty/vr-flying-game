@@ -18,6 +18,8 @@ export class FlightConnection {
   private nextPing = 0;
   private lastHeard = 0;
   private lastFrame = 0;
+  private stopped = false;
+  private timer?: number;
 
   private readonly receive: (message: ServerMessage) => void;
   private readonly changed: (online: boolean) => void;
@@ -27,7 +29,16 @@ export class FlightConnection {
     this.changed = changed;
   }
 
+  /** Another window has the player. This one stays away until `connect`. */
+  disconnect() {
+    this.stopped = true;
+    if (this.socket) this.lose(this.socket);
+  }
+
   connect() {
+    this.stopped = false;
+    // Frames stop in a hidden page, and the server gives up the place of a player it has not heard from.
+    this.timer ??= window.setInterval(() => this.service(performance.now()), 1000);
     if (this.socket) return;
     const configured = import.meta.env.VITE_FLIGHT_SOCKET_URL;
     const url = configured ? publicSocketUrl(configured) : new URL(SOCKET_PATH, location.href);
@@ -46,18 +57,18 @@ export class FlightConnection {
       if (message.type === 'pong') this.rtt = this.lastHeard - message.sent;
       else this.receive(message);
     };
-    socket.onclose = () => this.disconnect(socket);
-    socket.onerror = () => this.disconnect(socket);
+    socket.onclose = () => this.lose(socket);
+    socket.onerror = () => this.lose(socket);
   }
 
-  private disconnect(socket: WebSocket) {
+  private lose(socket: WebSocket) {
     if (this.socket !== socket) return;
     this.socket = undefined;
     this.online = false;
     this.rtt = null;
     socket.close();
     this.changed(false);
-    window.setTimeout(() => this.connect(), 1200);
+    window.setTimeout(() => { if (!this.stopped) this.connect(); }, 1200);
   }
 
   service(now: number) {
@@ -66,7 +77,7 @@ export class FlightConnection {
     const socket = this.socket;
     if (!this.online || !socket) return;
     if (now - this.lastHeard > SILENCE_MS) {
-      this.disconnect(socket);
+      this.lose(socket);
     } else if (now >= this.nextPing) {
       this.nextPing = now + 1000;
       this.send({ type: 'ping', sent: now });
@@ -77,7 +88,7 @@ export class FlightConnection {
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN) return;
     if (socket.bufferedAmount > 16_384) {
-      if (message.type !== 'headset-timing') this.disconnect(socket);
+      if (message.type !== 'headset-timing') this.lose(socket);
       return;
     }
     socket.send(JSON.stringify({ v: PROTOCOL_VERSION, ...message }));

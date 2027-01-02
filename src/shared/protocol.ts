@@ -12,7 +12,7 @@ import type { Activity, StrikeSnapshot, WeaponCommand, WeaponReadout } from './s
 import { items, type Item, type Profile } from './progression.ts';
 import type { RunEarnings } from './rewards.ts';
 
-export const PROTOCOL_VERSION = 46;
+export const PROTOCOL_VERSION = 47;
 export const SOCKET_PATH = '/flight';
 export const ROOM_CODE = /^[0-9A-F]{10}$/;
 export interface AimCommand { yaw: number; pitch: number }
@@ -95,8 +95,17 @@ export interface HeadsetReport extends HeadsetFrameReport {
 }
 
 export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
-  { type: 'create'; mode: RoomMode; listed?: true } |
-  { type: 'profile-open'; code?: string } |
+  /**
+   * Opens a flight profile, which takes over its flight or room from the window that had it
+   * ([ADR 103](../../docs/adr/103-rooms-are-for-two.md)). `create` starts a new one when no profile has this code.
+   */
+  { type: 'profile-open'; code: string; create?: true } |
+  /** One player flies alone, without a room. `seat` is their place in a two-seater. */
+  { type: 'fly'; mode: RoomMode; plan: FlightPlan; seat?: SeatRole } |
+  /** Opens a room for two, with the plan the player made alone. During a flight alone, that flight becomes the room. */
+  { type: 'create'; mode: RoomMode; listed?: true; plan?: FlightPlan; seat?: SeatRole } |
+  /** The host closes the room, which sends the other player away. */
+  { type: 'close' } |
   { type: 'purchase'; item: Item } |
   { type: 'plan'; plan: FlightPlan } |
   /** A guest proposes a mission for the host to accept; null withdraws it. */
@@ -106,7 +115,6 @@ export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
    * A guest chooses their own single-seater when the host flies one.
    */
   { type: 'aircraft'; archetype: Archetype } |
-  { type: 'open-game'; open: boolean } |
   { type: 'desk'; figure: DeskFigure } |
   { type: 'ready'; ready: boolean } |
   { type: 'launch' } |
@@ -232,8 +240,15 @@ export interface Snapshot {
 
 export type ServerMessage =
   { type: 'run-summary'; room: string; summary: RunSummary } |
-  { type: 'welcome'; v: typeof PROTOCOL_VERSION; playerId: string; code: string; headsetLogging?: true } |
-  { type: 'left'; closed?: true } |
+  /** `solo` is a flight alone: nobody else can join it. */
+  { type: 'welcome'; v: typeof PROTOCOL_VERSION; playerId: string; code: string; solo?: true; headsetLogging?: true } |
+  /**
+   * The player is out of this room or flight: the host `closed` it, they were `away` too long, or a flight alone ended
+   * with `plan` as the next one.
+   */
+  { type: 'left'; room: string; closed?: true; away?: true; plan?: FlightPlan } |
+  /** The same player opened the game in another window, which has their flight or room now. */
+  { type: 'replaced' } |
   { type: 'games'; games: GameListing[] } |
   { type: 'error'; message: string } |
   { type: 'pong'; sent: number } |
@@ -348,8 +363,8 @@ export function readClientMessage(json: string): ClientMessage | null {
   const v = PROTOCOL_VERSION;
   switch (data.type) {
     case 'profile-open':
-      return data.code === undefined || typeof data.code === 'string' && /^[0-9a-f]{64}$/.test(data.code) ?
-        { v, type: data.type, code: data.code as string | undefined } : null;
+      return typeof data.code === 'string' && /^[0-9a-f]{64}$/.test(data.code) && (data.create === undefined || data.create === true) ?
+        { v, type: data.type, code: data.code, ...(data.create ? { create: true as const } : {}) } : null;
     case 'purchase':
       return typeof data.item === 'string' && Object.hasOwn(items, data.item) ?
         { v, type: data.type, item: data.item as Item } : null;
@@ -365,8 +380,6 @@ export function readClientMessage(json: string): ClientMessage | null {
     case 'aircraft':
       return archetypes.some((archetype) => archetype === data.archetype) ?
         { v, type: data.type, archetype: data.archetype as Archetype } : null;
-    case 'open-game':
-      return typeof data.open === 'boolean' ? { v, type: data.type, open: data.open } : null;
     case 'desk': {
       const figure = readDeskFigure(data.figure);
       return figure ? { v, type: data.type, figure } : null;
@@ -375,12 +388,21 @@ export function readClientMessage(json: string): ClientMessage | null {
       return typeof data.ready === 'boolean' ? { v, type: data.type, ready: data.ready } : null;
     case 'launch':
     case 'briefing':
+    case 'close':
       return { v, type: data.type };
     case 'end-mission':
       return validSequence(data.run) ? { v, type: data.type, run: data.run } : null;
     case 'create':
-      return roomModes.some((mode) => mode === data.mode) && (data.listed === undefined || data.listed === true) ?
-        { v, type: data.type, mode: data.mode as RoomMode, ...(data.listed ? { listed: true as const } : {}) } : null;
+    case 'fly': {
+      const mode = roomModes.find((entry) => entry === data.mode);
+      const plan = data.plan === undefined ? undefined : readPlan(data.plan);
+      const { seat } = data;
+      if (!mode || plan === null || (seat !== undefined && seat !== 'pilot' && seat !== 'observer')) return null;
+      const place = seat ? { seat } as const : {};
+      if (data.type === 'fly') return plan ? { v, type: data.type, mode, plan, ...place } : null;
+      return data.listed === undefined || data.listed === true ?
+        { v, type: data.type, mode, ...(data.listed ? { listed: true as const } : {}), ...(plan ? { plan } : {}), ...place } : null;
+    }
     case 'join':
     case 'join-game':
       return typeof data.code === 'string' && ROOM_CODE.test(data.code) ?

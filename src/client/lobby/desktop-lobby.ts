@@ -25,7 +25,7 @@ export class DesktopLobby {
   private readonly session: ClientSession;
 
   constructor(session: ClientSession, options: Store<LobbyOptions>, settings: Store<CockpitSettings>,
-    actions: DesktopLobbyActions, practice: boolean) {
+    actions: DesktopLobbyActions) {
     this.session = session;
     this.menu = new LobbyMenu(session, options, settings, {
       copyInvite: actions.copyInvite, changed: actions.refresh,
@@ -33,7 +33,7 @@ export class DesktopLobby {
         if (await copyRunStats(summary)) session.setNotice('Run stats copied.');
       },
     },
-      { platform: 'desktop', practice });
+      'desktop');
     element('lobby-back').onclick = () => this.view?.back?.();
     const field = element<HTMLInputElement>('code-input');
     field.oninput = () => {
@@ -42,7 +42,7 @@ export class DesktopLobby {
     element<HTMLFormElement>('code-entry').onsubmit = (event) => {
       event.preventDefault();
       if (this.view?.entry === 'restore') {
-        session.openProfile(field.value.toLowerCase());
+        session.restoreProfile(field.value.toLowerCase());
         field.value = '';
         this.menu.open('settings');
       } else {
@@ -55,13 +55,15 @@ export class DesktopLobby {
   /** Showing the listed-game directory. */
   get joining() { return this.menu.browsing; }
 
+  get planning() { return this.menu.planning; }
+
   setImages(images: Map<Archetype, string>) {
     this.images = images;
     this.layout = '';
   }
 
-  /** After leaving or losing a room, keep browsing listed games or return home. */
-  afterRoomCleared() { this.menu.reset(true); }
+  /** After a flight alone, plan the next one. After leaving or losing a room, keep browsing listed games or return home. */
+  afterRoomCleared(solo: boolean) { this.menu.reset(true, solo); }
 
   render() {
     const { session } = this;

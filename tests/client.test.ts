@@ -5,7 +5,7 @@ import { flyingRoom, type Preset } from './rooms.ts';
 import { Room } from '../src/server/room.ts';
 import { aircraftDefinitions, type Archetype } from '../src/shared/aircraft.ts';
 import { activities, mission } from '../src/shared/missions/catalog.ts';
-import { aircraftOptions, arcadeMissions, fromMission, withMission } from '../src/shared/missions/plan.ts';
+import { aircraftOptions, arcadeMissions, fromMission, withMission, type RoomMode } from '../src/shared/missions/plan.ts';
 import { missionPlace, placeBranches } from '../src/shared/missions/places.ts';
 import type { Profile, Item } from '../src/shared/progression.ts';
 import { standardReach } from '../src/shared/weapons.ts';
@@ -175,17 +175,18 @@ test('the crewmate figure is the other seat in a shared cabin, a player or the a
   assert.equal(deriveSeat(seated('separate', 'flight', { a: 'blue/pilot', b: 'orange/pilot' }), 'a', undefined).crewmate, undefined);
 });
 
-function session(online = true, saved: string | null = null) {
+function session(online = true, saved: string | null = null, mode: RoomMode = 'arcade') {
   const sent: OutgoingMessage[] = [];
   const events: string[] = [];
   const handlers: SessionEvents = {
     changed: () => events.push('changed'), snapshot: () => events.push('snapshot'), joined: (room) => events.push(`joined ${room}`),
     left: () => events.push('left'), cleared: () => events.push('cleared'), rejected: () => events.push('rejected'),
   };
-  const transport = { online, send: (message: OutgoingMessage) => { sent.push(message); } };
+  const transport = { online, send: (message: OutgoingMessage) => { sent.push(message); },
+    connect: () => { events.push('connect'); }, disconnect: () => { events.push('disconnect'); } };
   const stored: string[] = [];
   const client = new ClientSession(transport,
-    { load: () => saved, save: (value) => { stored.push(value); }, forget: () => { stored.push('forgotten'); } }, handlers);
+    { load: () => stored.at(-1) ?? saved, save: (value) => { stored.push(value); } }, handlers, mode);
   return { client, sent, events, transport, stored };
 }
 
@@ -193,25 +194,45 @@ test('the session reopens the saved profile and rejoins the invited room on conn
   const { client, sent } = session(true, 'a'.repeat(64));
   client.inviteCode = code.toLowerCase();
   client.connectionChanged(true);
-  assert.deepEqual(sent, [{ type: 'profile-open', code: 'a'.repeat(64) }, { type: 'join', code }]);
+  assert.deepEqual(sent, [{ type: 'profile-open', code: 'a'.repeat(64), create: true }], 'who is asking comes first');
   assert.equal(client.requestPending, true);
   client.join(code);
-  assert.equal(sent.length, 2, 'a pending request blocks another');
+  client.receive({ type: 'profile', profile: wallet(), code: 'a'.repeat(64) });
+  assert.deepEqual(sent.slice(1), [{ type: 'join', code }], 'and a pending request blocks another');
 });
 
-test('a saved code the server no longer knows is forgotten and replaced while joining', () => {
-  const { client, sent, stored } = session(true, 'a'.repeat(64));
-  client.connectionChanged(true);
-  client.receive({ type: 'profile-missing', code: 'a'.repeat(64) });
-  assert.deepEqual(stored, ['forgotten']);
-  assert.equal(sent.length, 1, 'browsing without a game creates no profile');
-  client.receive({ type: 'profile-missing', code: 'b'.repeat(64) });
-  assert.equal(client.progressMessage, 'Flight profile code was not found.', 'a typed code that is wrong is reported');
+const wallet = (): Profile => ({ balance: 0, owned: [], cleared: {} });
 
-  const joining = session(true, 'a'.repeat(64));
-  joining.client.join(code);
-  joining.client.receive({ type: 'profile-missing', code: 'a'.repeat(64) });
-  assert.deepEqual(joining.sent.at(-1), { type: 'profile-open' }, 'a player joining a game gets a fresh profile');
+test('the browser has a new player\'s code before the server does, and a mistyped one is reported', () => {
+  const { client, sent, stored } = session();
+  client.connectionChanged(true);
+  assert.equal(sent.length, 0, 'looking round makes no profile');
+  client.ensureProfile();
+  assert.match(stored[0], /^[0-9a-f]{64}$/);
+  assert.deepEqual(sent, [{ type: 'profile-open', code: stored[0], create: true }]);
+  client.receive({ type: 'profile', profile: wallet(), code: stored[0] });
+  client.restoreProfile('b'.repeat(64));
+  assert.deepEqual(sent.at(-1), { type: 'profile-open', code: 'b'.repeat(64) }, 'a typed code never makes a profile');
+  client.receive({ type: 'profile-missing', code: 'b'.repeat(64) });
+  assert.equal(client.progressMessage, 'Flight profile code was not found.');
+  assert.equal(stored.at(-1), stored[0]);
+});
+
+test('a window that another one replaced goes quiet until the player asks for it back', () => {
+  const { client, events, transport, sent } = session(true, 'a'.repeat(64));
+  client.receive({ type: 'welcome', v, playerId: 'a', code });
+  client.receive(seated('separate', 'strike', { a: 'blue/pilot' }));
+  client.receive({ type: 'replaced' });
+  assert.deepEqual([client.code, client.seat, client.inviteCode], [undefined, unseated, '']);
+  assert.ok(events.includes('disconnect'));
+  transport.online = false;
+  client.connectionChanged(false);
+  assert.equal(client.notice, 'Playing in another window.');
+  client.resume();
+  assert.equal(events.filter((event) => event === 'connect').length, 1);
+  transport.online = true;
+  client.connectionChanged(true);
+  assert.deepEqual(sent, [{ type: 'profile-open', code: 'a'.repeat(64), create: true }]);
 });
 
 test('the session tracks room membership, snapshots and disconnects', () => {
@@ -244,25 +265,31 @@ test('server errors release a pending request and notify the shell', () => {
   assert.equal(client.notice, 'Room not found.');
   assert.ok(events.includes('rejected'));
   client.receive({ type: 'welcome', v, playerId: 'a', code });
-  client.receive({ type: 'left' } satisfies ServerMessage);
+  client.receive({ type: 'left', room: 'FFFFFFFFFF' } satisfies ServerMessage);
+  assert.equal(client.code, code, 'another room\'s news is not for this one');
+  client.receive({ type: 'left', room: code } satisfies ServerMessage);
   assert.equal(client.code, undefined);
   assert.equal(client.inviteCode, '');
   assert.ok(events.includes('left'));
 });
 
-test('the session creates arcade and sandbox rooms and watches games only while browsing', () => {
-  const { client, sent, stored } = session();
-  client.create('arcade', true);
-  assert.deepEqual(sent, [{ type: 'profile-open' }], 'arcade opens a new profile first');
-  client.create('arcade', true);
+test('the session starts flights and rooms from the player\'s own plan, and watches games only while browsing', () => {
+  const { client, sent } = session();
+  client.fly();
+  assert.deepEqual(sent.map(({ type }) => type), ['profile-open'], 'arcade opens a new profile first');
+  client.fly();
+  client.host(true);
   assert.equal(sent.length, 1, 'one start at a time');
-  client.receive({ type: 'profile', profile: { balance: 0, owned: [], cleared: {} }, code: 'b'.repeat(64) });
-  assert.deepEqual(stored, ['b'.repeat(64)]);
+  client.receive({ type: 'profile', profile: wallet(), code: 'b'.repeat(64) });
   assert.equal(client.recoveryCode, 'b'.repeat(64));
-  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'arcade', listed: true }, 'and starts the game once it opens');
+  const plan = { mission: 'first-strike', aircraft: ['trainer'] };
+  assert.deepEqual(sent.at(-1), { type: 'fly', mode: 'arcade', plan }, 'and starts the flight once it opens');
   client.requestPending = false;
-  client.create('sandbox', false);
-  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'sandbox' });
+  client.host(true);
+  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'arcade', listed: true, plan });
+  const practice = session(true, null, 'sandbox');
+  practice.client.host(false);
+  assert.deepEqual(practice.sent, [{ type: 'create', mode: 'sandbox', plan: { mission: 'flight', aircraft: ['trainer'] } }]);
 
   client.requestPending = false;
   const before = sent.length;
@@ -294,7 +321,7 @@ function lobby(room: Room, playerId: string, owned: Item[] = [], platform: 'desk
   client.code = code;
   if (room.mode === 'arcade') client.profile = { balance: 0, owned, cleared };
   const menu = new LobbyMenu(client, new Store(defaultLobbyOptions), new Store(defaultCockpitSettings),
-    { copyInvite: () => undefined, changed: () => undefined }, { platform, practice: false });
+    { copyInvite: () => undefined, changed: () => undefined }, platform);
   const view = () => {
     client.snapshot = room.snapshot();
     return menu.view();
@@ -386,8 +413,9 @@ test('a briefing seats the crew itself, trades seats aboard a two-seater, and la
 
 test('lobby labels match between desktop and VR', () => {
   const snapshot = seated('shared', 'crew', { a: 'blue/pilot' });
-  assert.equal(roomTitle(snapshot), `Crew training · ${code} · 1/2 players`);
-  assert.equal(roomTitle({ ...snapshot, listed: true }), 'Crew training · Game 6789 · 1/2 players');
+  assert.equal(roomTitle(snapshot, false), `Crew training · ${code} · 1/2 players`);
+  assert.equal(roomTitle({ ...snapshot, listed: true }, false), 'Crew training · Game 6789 · 1/2 players');
+  assert.equal(roomTitle(snapshot, true), 'Crew training', 'a flight alone has no code');
   const plan = { mission: 'flight' as const, aircraft: ['trainer' as const, 'trainer' as const] };
   assert.equal(gameLabel({ code, channel: '12345', mode: 'sandbox', phase: 'briefing', plan, players: 2 }), 'Flight practice · Game 6789 · 2/2 · Full');
   assert.equal(gameLabel({ code, channel: '12345', mode: 'arcade', phase: 'flying', plan: { mission: 'crew', aircraft: ['bulwark'] }, players: 1 }),
@@ -413,6 +441,39 @@ test('lobby labels match between desktop and VR', () => {
   assert.equal(earningsSummary(escort.snapshot(), undefined), 'Saved rewards · Kills +0 · Challenges +0 · First clear +0', 'only the mission\'s buckets');
 });
 
+test('a player alone picks any seat and aircraft they own, and can ask a friend along', () => {
+  const { client, sent } = session();
+  client.receive({ type: 'profile', profile: { ...wallet(), balance: 30, owned: ['bulwark'], cleared: { 'first-strike': 40, 'line-up': 30 } } });
+  const menu = new LobbyMenu(client, new Store(defaultLobbyOptions), new Store(defaultCockpitSettings),
+    { copyInvite: () => undefined, changed: () => undefined }, 'desktop');
+  menu.open('aircraft');
+  assert.equal(tile(menu.view(), 'swift')!.run, undefined);
+  tile(menu.view(), 'bulwark')!.run!();
+  menu.open('seat');
+  tile(menu.view(), 'blue/observer')!.run!();
+  assert.equal(tile(menu.view(), 'seat')!.label, 'Gunner');
+  const order = { plan: { mission: 'first-strike', aircraft: ['bulwark'] }, seat: 'observer' };
+  tile(menu.view(), 'host')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'arcade', listed: true, ...order });
+  client.receive({ type: 'error', message: 'At capacity' });
+  menu.open('plan');
+  tile(menu.view(), 'launch')!.run!();
+  assert.deepEqual(sent.at(-1), { type: 'fly', mode: 'arcade', ...order });
+});
+
+test('a replaced window offers only to play there again', () => {
+  const { client, events } = session();
+  const menu = new LobbyMenu(client, new Store(defaultLobbyOptions), new Store(defaultCockpitSettings),
+    { copyInvite: () => undefined, changed: () => undefined }, 'vr');
+  menu.open('mission');
+  client.receive({ type: 'replaced' });
+  const view = menu.view();
+  assert.equal(view.detail, 'Playing in another window.');
+  assert.deepEqual(tiles(view).map(({ id }) => id), ['resume']);
+  tile(view, 'resume')!.run!();
+  assert.equal(events.filter((event) => event === 'connect').length, 1);
+});
+
 test('home offers start and join as large tiles and hangar and settings as small ones', () => {
   const room = new Room(code, { mode: 'arcade' });
   const { client, menu, sent } = lobby(room, 'host');
@@ -421,11 +482,30 @@ test('home offers start and join as large tiles and hangar and settings as small
   const home = menu.view();
   assert.deepEqual(tiles(home).map(({ id, size }) => [id, size]),
     [['start', 'hero'], ['join', 'hero'], ['hangar', 'small'], ['settings', 'small']]);
+  assert.equal(tile(home, 'start')!.label, 'Fly');
   tile(home, 'start')!.run!();
-  assert.deepEqual(sent.at(-1), { type: 'profile-open' }, 'starting without a profile makes one first');
+  assert.equal(sent.length, 0, 'the briefing of a player alone is their own');
+  const hub = menu.view();
+  assert.deepEqual(tiles(hub).map(({ id }) => id), ['mission', 'aircraft', 'launch', 'hangar', 'settings', 'host']);
+  assert.equal(hub.title, 'First strike');
+  tile(hub, 'mission')!.run!();
+  tile(menu.view(), 'place-islands')!.run!();
+  assert.equal(tile(menu.view(), 'line-up')!.run, undefined, 'locked until First strike is done');
+  menu.view().back!();
+  menu.view().back!();
+  assert.equal(menu.page, 'plan', 'and its pages lead back to it');
+  for (const from of ['home', 'plan'] as const) for (const page of ['hangar', 'settings'] as const) {
+    menu.open(from);
+    menu.open(page);
+    menu.view().back!();
+    assert.equal(menu.page, from, `${page} leads back to ${from}`);
+  }
+  tile(menu.view(), 'launch')!.run!();
+  assert.deepEqual(sent.map(({ type }) => type), ['profile-open'], 'starting without a profile makes one first');
   assert.equal(client.requestPending, true);
-  client.receive({ type: 'profile', profile: { balance: 0, owned: [], cleared: {} }, code: 'f'.repeat(64) });
-  assert.deepEqual(sent.at(-1), { type: 'create', mode: 'arcade', listed: true }, 'then the game starts');
+  assert.equal(tile(menu.view(), 'launch')!.run, undefined);
+  client.receive({ type: 'profile', profile: wallet(), code: 'f'.repeat(64) });
+  assert.deepEqual(sent.at(-1), { type: 'fly', mode: 'arcade', plan: { mission: 'first-strike', aircraft: ['trainer'] } }, 'then the flight starts');
 
   menu.open('settings');
   assert.equal(menu.view().entry, undefined, 'the VR panel shows no recovery code');
@@ -706,7 +786,7 @@ test('VR settings toggle riding the turret and levelling the horizon separately'
   const settings = new Store(defaultCockpitSettings);
   const { client } = session();
   const menu = new LobbyMenu(client, new Store(defaultLobbyOptions), settings,
-    { copyInvite: () => undefined, changed: () => undefined }, { platform: 'vr', practice: false });
+    { copyInvite: () => undefined, changed: () => undefined }, 'vr');
   client.snapshot = room.snapshot();
   menu.open('settings');
   assert.equal(tile(menu.view(), 'ride-turret')!.detail, 'On · rides the turret');
@@ -1211,44 +1291,37 @@ test('the pilot health plate leaves flak and the flight-area warning to the annu
   assert.equal(pilotHealth({ archetype: 'trainer' } as typeof flight), '');
 });
 
-test('a lone desk watches and switches only on welcome, clearing old room data and resubscribing', () => {
-  const { client, sent, transport } = session();
+test('only a player with no flight or room looks for games, and the last flight\'s card outlives the room', () => {
+  const { client, sent, transport } = session(true, null, 'sandbox');
   const room = new Room(code);
   room.join('host');
   room.step(0);
   const snapshot = room.snapshot();
-  const welcome = { v, type: 'welcome', code, playerId: 'host' } as const;
+  client.profile = wallet();
   client.watchGames(true);
-  client.receive(welcome);
+  client.receive({ v, type: 'welcome', code, playerId: 'host' });
   client.receive(snapshot);
   client.watchGames(true);
-  assert.equal(sent.length, 2);
-  assert.deepEqual(sent.at(-1), { type: 'watch-games', watching: true });
+  assert.deepEqual(sent, [{ type: 'watch-games', watching: true }]);
   const target = 'ABCDEF1234';
-  client.join(target);
-  assert.equal(sent.length, 2);
+  client.join(target, true);
+  assert.equal(sent.length, 1, 'a room is left before another is joined');
+  client.receive({ type: 'earnings', room: code, run: 1, challenges: [], earnings: { kills: 1, challenge: 0, clear: 0, objective: 0 } });
+  const summary = { id: 'old', run: 1, mission: 'crew' as const, aircraft: ['bulwark' as const],
+    players: 2, startedAt: 0, endedAt: 100, durationMs: 100, outcome: 'completed' as const, objectives: 1, weapons: [], craft: [] };
+  client.receive({ type: 'run-summary', room: code, summary });
+  client.receive({ type: 'left', room: code, closed: true });
+  assert.equal(client.notice, 'The host closed the game.');
+  assert.ok(client.lastRun && client.earnings);
   client.join(target, true);
   assert.deepEqual(sent.at(-1), { type: 'join-game', code: target });
-  client.receive({ type: 'error', message: 'Full' });
-  assert.equal(client.code, code);
-  assert.equal(client.snapshot, snapshot);
-  client.receive({ type: 'earnings', room: code, run: 1, challenges: [], earnings: { kills: 1, challenge: 0, clear: 0, objective: 0 } });
-  client.receive({ type: 'run-summary', room: code, summary: { id: 'old', run: 1, mission: 'crew', aircraft: ['bulwark'],
-    players: 2, startedAt: 0, endedAt: 100, durationMs: 100, outcome: 'completed', objectives: 1, weapons: [], craft: [] } });
-  client.join(target, true);
-  assert.equal(client.snapshot, snapshot);
-  assert.ok(client.lastRun && client.earnings);
-  client.receive({ ...welcome, code: target, playerId: 'guest' });
-  assert.equal(client.code, target);
-  assert.deepEqual([client.snapshot, client.earnings, client.lastRun], [undefined, undefined, undefined]);
+  client.receive({ v, type: 'welcome', code: target, playerId: 'guest' });
   client.receive({ ...snapshot, code: target, players: 2, tick: 0 });
   assert.equal(client.snapshot?.tick, 0);
+  client.receive({ type: 'run-summary', room: code, summary: { ...summary, id: 'late' } });
+  assert.equal(client.lastRun?.id, 'old');
+  client.receive({ type: 'left', room: target });
   const before = sent.length;
-  client.watchGames(true);
-  client.join(code, true);
-  assert.equal(sent.length, before);
-  client.receive({ type: 'left', closed: true });
-  assert.equal(client.notice, 'The host closed the game.');
   client.watchGames(true);
   transport.online = false;
   client.connectionChanged(false);
@@ -1275,7 +1348,7 @@ test('listing, channel and countdown redraw the lobby, moving figures only updat
   events.length = 0;
   client.receive({ ...starting, desks: { host: figure } });
   assert.deepEqual(events, ['snapshot']);
-  client.openGame(false);
+  client.closeGame();
   client.sendDesk(figure);
-  assert.deepEqual(sent, [{ type: 'open-game', open: false }, { type: 'desk', figure }]);
+  assert.deepEqual(sent, [{ type: 'close' }, { type: 'desk', figure }]);
 });

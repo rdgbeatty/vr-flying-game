@@ -195,15 +195,13 @@ async function run(config: typeof configs[number]) {
   const button = (text: string) => page.getByRole('button', { name: text, exact: true });
   const tile = (id: string) => page.locator(`[data-tile="${id}"]`);
   await page.goto(`${origin}?practice${query}`);
-  await button('Start practice game').click();
+  await button('Practice').click();
   await tile('mission').click();
   await tile(`place-${config.place}`).click();
   await tile(config.mission).click();
-  await until('plan', () => latest?.plan.mission === config.mission);
   if (await button('Done').isVisible()) await button('Done').click();
   await tile('aircraft').click();
   await tile(config.aircraft).click();
-  await until('aircraft', () => latest?.plan.aircraft[0] === config.aircraft);
   await button('Launch').and(page.locator(':enabled')).waitFor();
   await button('Launch').click();
   await page.locator('#telemetry').waitFor();

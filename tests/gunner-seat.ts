@@ -43,7 +43,7 @@ export async function board(page: Page, url: string, room: () => Room, exercise:
   const tile = (id: string) => page.locator(`[data-tile="${id}"]`);
   const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
   await page.goto(url);
-  await press('Start practice game');
+  await press('Practice');
   await tile('mission').click();
   await tile('place-islands').click();
   await tile('crew').click();
@@ -51,10 +51,10 @@ export async function board(page: Page, url: string, room: () => Room, exercise:
   await tile(aircraft).click();
   await tile('seat').click();
   await tile('blue/observer').click();
-  await wait('The seat was not taken', () => game.latest?.plan.aircraft[0] === aircraft &&
-    !!game.latest.seats.find(({ id }) => id === 'blue/observer')?.occupant);
   await press('Launch');
   await wait('No flight', () => game.latest?.phase === 'flying' && !!game.latest.strike);
+  assert.equal(game.latest!.plan.aircraft[0], aircraft);
+  assert.ok(game.latest!.seats.find(({ id }) => id === 'blue/observer')?.occupant, 'the seat was not taken');
   const hold = park(room(), aircraft);
   try {
     await exercise(await sit(page, game));

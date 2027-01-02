@@ -6,7 +6,7 @@ import { aircraftItems, missionOpen, ownsAircraft, sharedCrew, union, withMissio
 import { clearedMissions, items, type Item, type ItemKind, type ItemSeat, type Profile } from '../../shared/progression.ts';
 import { challengeKey, challenges, emptyEarnings, formatTime, rewardKinds, rewardNames, type ChallengeBucket } from '../../shared/rewards.ts';
 import type { GameListing, RoomPhase, Snapshot } from '../../shared/protocol.ts';
-import type { ClientSession, Earnings } from '../session.ts';
+import type { Briefing, ClientSession, Earnings } from '../session.ts';
 
 export const planTitle = ({ mission: id }: FlightPlan) => mission(id).label;
 
@@ -151,7 +151,8 @@ export const gameLabel = (game: GameListing) =>
   `${planTitle(game.plan)} · ${gameName(game.code)} · ${game.players}/2` +
   (game.phase === 'briefing' ? '' : ` · ${phaseNames[game.phase]}`) + (gameFull(game) ? ' · Full' : '');
 
-export function roomTitle({ plan, players, listed, code }: Snapshot) {
+export function roomTitle({ plan, players, listed, code }: Snapshot, solo: boolean) {
+  if (solo) return planTitle(plan);
   return `${planTitle(plan)} · ${listed ? gameName(code) : code} · ${players}/2 players`;
 }
 
@@ -174,7 +175,7 @@ export const statusText = ({ notice, progressMessage }: ClientSession) => notice
  * Whether the host can launch: the crew can fly the plan, every player has a seat, and every player other than the
  * host is ready. Launching is the host's own ready.
  */
-export function crewReady({ seats, players, issue, buyers, host }: Snapshot, playerId = host) {
+export function crewReady({ seats, players, issue, buyers, host }: Briefing, playerId = host) {
   const seated = seats.filter((seat) => seat.occupant);
   return !issue && !buyers && players > 0 && seated.length === players && seated.every((seat) => seat.ready || seat.occupant === playerId);
 }
@@ -184,7 +185,7 @@ const ownCleared = ({ profile }: ClientSession) => clearedMissions(profile);
 
 /** Whether this player opened the mission themselves, rather than through a crewmate. */
 export const ownsMission = (session: ClientSession, id: Activity) =>
-  session.snapshot?.mode !== 'arcade' || missionOpen(id, ownCleared(session));
+  (session.snapshot?.mode ?? session.mode) !== 'arcade' || missionOpen(id, ownCleared(session));
 const sharedSuffix = ' · Shared by your crewmate';
 
 /**
@@ -202,7 +203,7 @@ const ownSuggestion = ({ snapshot, playerId }: ClientSession) =>
 
 /** The mission choice that is selected: the plan for the host, or the guest's own pending suggestion. */
 export function selectedMission(session: ClientSession): Activity | undefined {
-  const plan = session.hosting ? session.snapshot?.plan : ownSuggestion(session) ?? session.snapshot?.plan;
+  const plan = session.hosting ? session.briefing?.plan : ownSuggestion(session) ?? session.briefing?.plan;
   return plan?.mission;
 }
 
@@ -211,23 +212,25 @@ export function selectedMission(session: ClientSession): Activity | undefined {
  * the plan; a guest suggests one, or withdraws their suggestion by picking the current mission. Undefined means withdraw.
  */
 export function missionRequest(session: ClientSession, choice: Activity): FlightPlan | undefined {
-  const { plan, mode } = session.snapshot!;
+  const { plan, mode } = session.snapshot ?? session.briefing!;
   if (!session.hosting && plan.mission === choice) return undefined;
   return withMission(plan, choice, mode, ownItems(session), crewItemsSeen(session));
 }
 
 /** What a pilot must buy before the launch (ADR 90). */
-export function purchaseText({ snapshot, playerId }: ClientSession): string | undefined {
-  const { teaches } = mission(snapshot!.plan.mission);
-  if (!snapshot?.buyers || !teaches) return undefined;
+export function purchaseText({ briefing, self }: ClientSession): string | undefined {
+  if (!briefing?.buyers) return undefined;
+  const { teaches } = mission(briefing.plan.mission);
+  if (!teaches) return undefined;
   const { name, cost } = items[teaches];
-  return playerId && snapshot.buyers.includes(playerId) ? `Buy ${name} in the Hangar shop first · ${cost} credits` :
+  return briefing.buyers.includes(self!) ? `Buy ${name} in the Hangar shop first · ${cost} credits` :
     `Your crewmate needs to buy ${name} in the Hangar shop first`;
 }
 
 /** What the crew is flying through a crewmate's unlocks, for the briefing. */
 export function sharedSummary(session: ClientSession): string | undefined {
   const { snapshot } = session;
+  // Alone, everything is the player's own.
   if (snapshot?.mode !== 'arcade') return undefined;
   const owned = ownItems(session);
   const { plan } = snapshot;

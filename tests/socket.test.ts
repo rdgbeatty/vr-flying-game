@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { RoomServer } from '../src/server/room-server.ts';
 import { test } from 'node:test';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -59,6 +60,8 @@ async function connect(url: string, origin?: string) {
 }
 
 type Client = Awaited<ReturnType<typeof connect>>;
+/** What a browser sends for a player it has never seen. */
+const newProfile = () => ({ code: randomBytes(32).toString('hex'), create: true });
 
 /**
  * Creates a room, sets its plan, seats the host as the first pilot and launches, as the briefing does.
@@ -234,8 +237,8 @@ if (workerSocket) {
     };
     const pilot = await joinWorker();
     const wingman = await joinWorker();
-    pilot.send('profile-open');
-    wingman.send('profile-open');
+    pilot.send('profile-open', newProfile());
+    wingman.send('profile-open', newProfile());
     const identity = await pilot.wait('profile', (message) => !!message.code);
     assert.notEqual((await wingman.wait('profile')).code, identity.code);
     pilot.send('create', { mode: 'arcade' });
@@ -283,7 +286,7 @@ if (workerSocket) {
     restored.send('create', { mode: 'arcade' });
     await restored.wait('welcome');
     restored.send('plan', { plan: { mission: 'line-up', aircraft: ['trainer'] } });
-    wingman.send('profile-open');
+    wingman.send('profile-open', newProfile());
     await wingman.wait('profile', (message) => !!message.code && message.profile.balance === 0);
     wingman.send('join', { code: (await restored.wait('welcome')).code });
     await wingman.wait('welcome', (message) => message.code !== code);
@@ -331,7 +334,7 @@ test('a new host flies a veteran guest\'s convoy mission and needs its owner for
     store.close();
     await rm(dir, { recursive: true, force: true });
   });
-  host.send('profile-open');
+  host.send('profile-open', newProfile());
   guest.send('profile-open', { code: veteranCode });
   await host.wait('profile');
   assert.deepEqual((await guest.wait('profile')).profile.owned, ['gunship']);
@@ -651,7 +654,7 @@ test('a connection restored to a new server instance still has its flight profil
   const store = openLocalProfiles(join(dir, 'save.sqlite'));
   try {
     const first = peer(new RoomServer(undefined, 8, store.profiles));
-    await first.send('profile-open');
+    await first.send('profile-open', newProfile());
     const { profile } = first.connection;
     assert.equal(profile, await profileId(first.last('profile').code!));
 
@@ -668,66 +671,49 @@ test('a connection restored to a new server instance still has its flight profil
   }
 });
 
-test('hosts reuse one room across radio cycles, eject guests and can only open in briefing', () => {
+test('closing a room sends everyone back to a desk of their own, and only the host can, in the briefing', () => {
   const server = new RoomServer(undefined, 8);
   const host = peer(server), guest = peer(server), watcher = peer(server);
   watcher.send('watch-games', { watching: true });
-  host.send('create', { mode: 'sandbox' });
-  host.send('plan', { plan: plan('shared') });
-  const [room] = server.playing();
-  const { code } = room;
-  host.send('open-game', { open: 1 });
-  host.last('error');
   for (let i = 0; i < 10; i++) {
-    host.send('open-game', { open: true });
+    host.send('create', { mode: 'sandbox', listed: true, plan: plan('shared') });
+    const [room] = server.playing();
     const [game] = watcher.last('games').games;
     assert.match(game.channel, /^\d{5}$/);
     assert.equal(room.snapshot().channel, game.channel);
-    const count = watcher.messages.length;
-    host.send('open-game', { open: true });
-    assert.equal(watcher.messages.length, count);
-    assert.equal(room.channel, game.channel);
-    host.send('open-game', { open: false });
+    assert.deepEqual(room.plan, plan('shared'));
+    guest.send('join', { code: room.code });
+    guest.send('close');
+    assert.match(guest.last('error').message, /host/);
+    host.send('close');
+    assert.deepEqual(guest.last('left'), { type: 'left', room: room.code, closed: true });
+    assert.deepEqual(host.last('left'), { type: 'left', room: room.code });
     assert.deepEqual(watcher.last('games').games, []);
-    assert.equal(room.snapshot().channel, undefined);
+    assert.equal(guest.connection.joined || host.connection.joined, false);
+    assert.equal(server.playing().length, 0);
   }
-  assert.deepEqual(server.playing(), [room]);
-  guest.send('join', { code });
-  guest.send('open-game', { open: true });
-  assert.match(guest.last('error').message, /host/);
-  host.send('open-game', { open: true });
-  guest.send('open-game', { open: false });
-  guest.last('error');
-  host.send('open-game', { open: false });
-  assert.deepEqual(guest.last('left'), { type: 'left', closed: true });
-  assert.equal(guest.connection.joined, false);
-  assert.equal(room.players.size, 1);
-  assert.equal(room.code, code);
-  assert.deepEqual(room.plan, plan('shared'));
+  host.send('create', { mode: 'sandbox', listed: true });
   host.send('launch');
-  host.send('open-game', { open: true });
+  host.send('close');
   assert.match(host.last('error').message, /briefing/);
-  assert.equal(room.listed, false);
   server.close();
 });
 
-test('browse from a private briefing validates before moving and immediately frees the old room', (t) => {
+test('joining another game checks it first, then gives up the old place', (t) => {
   t.mock.method(Math, 'random', () => 0);
   const server = new RoomServer(undefined, 8);
   const host = peer(server), visitor = peer(server), other = peer(server);
   host.send('create', { mode: 'sandbox', listed: true });
   visitor.send('create', { mode: 'sandbox' });
   const [target, old] = server.playing();
-  visitor.send('watch-games', { watching: true });
-  assert.equal(visitor.last('games').games[0].channel, target.channel);
   assert.equal(target.channel, '04000');
-  for (const code of [target.channel, old.code, 'FFFFFFFFFF']) {
+  for (const code of [target.channel, 'FFFFFFFFFF']) {
     visitor.send('join-game', { code });
     visitor.last('error');
     assert.equal(old.players.size, 1);
   }
-  other.send('join', { code: target.channel });
-  other.last('error');
+  other.send('join-game', { code: old.code });
+  assert.match(other.last('error').message, /no longer listed/, 'a code is not an invitation through the directory');
   other.send('join', { code: target.code });
   visitor.send('join-game', { code: target.code });
   assert.match(visitor.last('error').message, /two players/);
@@ -735,13 +721,12 @@ test('browse from a private briefing validates before moving and immediately fre
   other.send('leave');
   visitor.send('join-game', { code: target.code });
   assert.equal(visitor.last('snapshot').code, target.code);
-  assert.equal(old.players.size, 0);
   assert.deepEqual(server.playing(), [target]);
   other.send('join', { code: old.code });
   assert.match(other.last('error').message, /not found/);
-  visitor.send('join-game', { code: target.code });
+  visitor.send('create', { mode: 'sandbox' });
   assert.match(visitor.last('error').message, /Leave the current room first/);
-  // Asking for the directory from inside a listed game is ignored rather than refused.
+  // Asking for the directory from inside a game is ignored rather than refused.
   const heard = visitor.messages.length;
   visitor.send('watch-games', { watching: true });
   assert.equal(visitor.messages.length, heard);
@@ -750,42 +735,6 @@ test('browse from a private briefing validates before moving and immediately fre
   assert.equal(dial.length, 10);
   for (let i = 1; i < dial.length; i++) assert.ok(dial[i] - dial[i - 1] >= 4000, 'games keep apart on the dial');
   server.close();
-});
-
-test('duplicate profile leaves both rooms unchanged and closing removes guest-only access', async (t) => {
-  const store = openLocalProfiles(':memory:');
-  const server = new RoomServer(undefined, 8, store.profiles);
-  t.after(() => { server.close(); store.close(); });
-  const host = peer(server), duplicate = peer(server), guest = peer(server);
-  await host.send('profile-open');
-  const code = host.last('profile').code!;
-  await duplicate.send('profile-open', { code });
-  host.send('create', { mode: 'arcade', listed: true });
-  duplicate.send('create', { mode: 'arcade' });
-  const [room, old] = server.playing();
-  const before = room.snapshot();
-  duplicate.send('join-game', { code: room.code });
-  assert.match(duplicate.last('error').message, /profile is already/);
-  assert.deepEqual(room.snapshot(), before);
-  assert.equal(old.players.size, 1);
-  const opening = peer(server);
-  opening.send('create', { mode: 'sandbox' });
-  opening.send('profile-open', { code });
-  await opening.send('join-game', { code: room.code });
-  assert.match(opening.last('error').message, /profile is already/);
-  assert.equal(server.playing()[2].players.size, 1);
-  const veteran = 'c'.repeat(64);
-  const id = await profileId(veteran);
-  store.profiles.create(id);
-  store.profiles.award([{ id: 'seed', profile: id, kind: 'clear', credits: 600, cleared: { mission: 'bomb-or-rearm', seconds: 60 } }]);
-  store.profiles.purchase(id, 'gunship');
-  await guest.send('profile-open', { code: veteran });
-  guest.send('join-game', { code: room.code });
-  host.send('plan', { plan: plan('fortress') });
-  assert.equal(room.snapshot().issue, undefined);
-  host.send('open-game', { open: false });
-  assert.deepEqual(room.plan, plan('fortress'));
-  assert.match(room.snapshot().issue!, /Bomb, gun or rearm/);
 });
 
 test('advance publishes the listed phase at automatic launch', (t) => {
@@ -800,7 +749,5 @@ test('advance publishes the listed phase at automatic launch', (t) => {
   host.send('ready', { ready: true });
   for (now = 100; now <= 2100; now += 100) server.advance();
   assert.deepEqual(watcher.last('games').games, [{ ...listing, phase: 'flying' }]);
-  host.send('open-game', { open: false });
-  assert.match(host.last('error').message, /briefing/);
   server.close();
 });

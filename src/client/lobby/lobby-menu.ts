@@ -9,7 +9,7 @@ import {
 import { missionPlace, placeBranches, placeIds, places, type PlaceId } from '../../shared/missions/places.ts';
 import { items } from '../../shared/progression.ts';
 import type { SeatSnapshot, Snapshot } from '../../shared/protocol.ts';
-import type { ClientSession } from '../session.ts';
+import type { Briefing, ClientSession } from '../session.ts';
 import { comfortDetail, comfortRows, comfortStep, soundRows, type CockpitSettings, type LobbyOptions, type Store } from '../settings.ts';
 import {
   branchHeading, canEndMission, challengeBrief, challengeLines, crewReady, crewItemsSeen, earningsSummary, gameDirectoryStatus, gameFull,
@@ -62,7 +62,8 @@ export interface MenuView {
   readonly entry?: CodeEntry;
 }
 
-export type LobbyPage = 'home' | 'join' | 'code' | 'restore' | 'hangar' | 'settings' | 'mission' | 'aircraft' | 'seat';
+/** `plan` is the briefing of a player who is alone. A room's briefing is its home page. */
+export type LobbyPage = 'home' | 'plan' | 'join' | 'code' | 'restore' | 'hangar' | 'settings' | 'mission' | 'aircraft' | 'seat';
 
 export interface LobbyMenuActions {
   copyInvite(): void;
@@ -73,17 +74,11 @@ export interface LobbyMenuActions {
   exitVR?(): void;
 }
 
-export interface LobbyMenuOptions {
-  platform: 'desktop' | 'vr';
-  /** Start unscored Sandbox games. Only the test URL `?practice` sets it; players always start Arcade. */
-  practice: boolean;
-}
-
 const hexDigits = '0123456789ABCDEF';
 const codeLength: Record<'join' | 'restore', number> = { join: 10, restore: 64 };
 
 /** The aircraft a seat belongs to, by plan order. */
-const seatAircraft = (snapshot: Snapshot, seat: SeatSnapshot): Archetype => {
+const seatAircraft = (snapshot: Briefing, seat: SeatSnapshot): Archetype => {
   const ids = [...new Set(snapshot.seats.map((entry) => entry.aircraftId))];
   return snapshot.aircraft.find((craft) => craft.id === seat.aircraftId)?.archetype ??
     snapshot.plan.aircraft[ids.indexOf(seat.aircraftId)] ?? snapshot.plan.aircraft[0];
@@ -92,7 +87,7 @@ const seatAircraft = (snapshot: Snapshot, seat: SeatSnapshot): Archetype => {
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A seat's name: Pilot, Gunner, or the station's own label outside combat. */
-const roleName = (snapshot: Snapshot, seat: SeatSnapshot) => {
+const roleName = (snapshot: Briefing, seat: SeatSnapshot) => {
   const definition = aircraftDefinitions[seatAircraft(snapshot, seat)];
   const station = definition.stations.find((entry) => entry.role === seat.role) ?? definition.stations[0];
   return definition.gunner && seat.role === 'observer' && snapshot.plan.mission !== 'flight' ? 'Gunner' : station.label;
@@ -109,26 +104,29 @@ export class LobbyMenu {
   /** The Hangar shop's open page. */
   shop: ShopPage = 'aircraft';
   typedCode = '';
+  /** The main page that the shop or the settings were opened from. */
+  private opener: 'home' | 'plan' = 'home';
 
   private readonly session: ClientSession;
   private readonly lobby: Store<LobbyOptions>;
   private readonly settings: Store<CockpitSettings>;
   private readonly actions: LobbyMenuActions;
-  private readonly options: LobbyMenuOptions;
+  private readonly platform: 'desktop' | 'vr';
 
   constructor(session: ClientSession, lobby: Store<LobbyOptions>, settings: Store<CockpitSettings>, actions: LobbyMenuActions,
-    options: LobbyMenuOptions) {
+    platform: 'desktop' | 'vr') {
     this.session = session;
     this.lobby = lobby;
     this.settings = settings;
     this.actions = actions;
-    this.options = options;
+    this.platform = platform;
   }
 
   /** Showing the listed-game directory, which keeps a subscription open. */
   get browsing() { return !this.session.code && this.page === 'join'; }
 
   open(page: LobbyPage) {
+    if (this.page === 'home' || this.page === 'plan') this.opener = this.page;
     this.page = page;
     if (page === 'mission') this.place = undefined;
     if (page === 'code' || page === 'restore') this.typedCode = '';
@@ -144,9 +142,18 @@ export class LobbyMenu {
   }
 
   /** After joining or leaving a room, start on its main page; keep browsing listed games after leaving one. */
-  reset(keepBrowsing = false) {
-    this.page = keepBrowsing && this.page === 'join' ? 'join' : 'home';
+  reset(keepBrowsing = false, planning = false) {
+    this.page = keepBrowsing && this.page === 'join' ? 'join' : planning ? 'plan' : 'home';
   }
+
+  /** The briefing that the mission, aircraft and seat pages belong to. */
+  private get hub(): LobbyPage { return this.session.code ? 'home' : 'plan'; }
+
+  /** Where the shop and the settings lead back to. */
+  private get front(): LobbyPage { return this.session.code ? 'home' : this.opener; }
+
+  /** The player is making a plan of their own. */
+  get planning() { return !this.session.code && (this.page === 'plan' || this.page === 'mission' || this.page === 'aircraft' || this.page === 'seat'); }
 
   private get connected() { return this.session.online && !this.session.requestPending; }
 
@@ -154,8 +161,8 @@ export class LobbyMenu {
     const { session } = this;
     const status = statusText(session);
     const inRoom = Boolean(session.code && session.snapshot);
-    const roomPage = this.page === 'mission' || this.page === 'aircraft' || this.page === 'seat';
-    if (roomPage && (!inRoom || session.snapshot!.phase !== 'briefing')) this.page = 'home';
+    const briefingPage = this.page === 'plan' || this.page === 'mission' || this.page === 'aircraft' || this.page === 'seat';
+    if (briefingPage && (session.replaced || !session.briefing || (session.code && this.page === 'plan'))) this.page = 'home';
     switch (this.page) {
       case 'join': return this.joinView(status);
       case 'code':
@@ -165,13 +172,21 @@ export class LobbyMenu {
       case 'mission': return this.missionView(status);
       case 'aircraft': return this.aircraftView(status);
       case 'seat': return this.seatView(status);
-      default: return inRoom ? this.roomView(status) : this.homeView(status);
+      case 'plan': return this.briefingView(status);
+      default: return !inRoom ? this.homeView(status) : session.briefing ? this.briefingView(status) : this.flightView(status);
     }
   }
 
   private homeView(status: string): MenuView {
-    const { session } = this;
-    const { practice, platform } = this.options;
+    const { session, platform } = this;
+    const practice = session.mode === 'sandbox';
+    if (session.replaced) {
+      return {
+        title: 'Flight Sandbox', detail: status, notes: [],
+        sections: [{ tiles: [{ id: 'resume', label: 'Play here', detail: 'Your flight or game moves to this window', size: 'hero', primary: true,
+          run: () => session.resume() }] }],
+      };
+    }
     const extras: MenuTile[] = [
       { id: 'hangar', label: 'Hangar shop', detail: session.profile ? `${session.profile.balance} credits to spend` : 'Aircraft and weapons',
         size: 'small', run: () => this.open('hangar') },
@@ -182,9 +197,9 @@ export class LobbyMenu {
     return {
       title: 'Flight Sandbox', detail: status || (session.online ? walletText(session.profile) : 'Connecting to server…'), notes: [],
       sections: [{ tiles: [
-        { id: 'start', label: practice ? 'Start practice game' : 'Start game', primary: true, size: 'hero',
-          detail: practice ? 'Unscored · every aircraft and mission' : 'Choose a mission, an aircraft and a seat',
-          run: this.connected ? () => session.create(practice ? 'sandbox' : 'arcade', this.lobby.value.listed) : undefined },
+        { id: 'start', label: practice ? 'Practice' : 'Fly', primary: true, size: 'hero',
+          detail: practice ? 'Unscored · every aircraft and mission' : 'Choose a mission and an aircraft',
+          run: this.connected ? () => this.open('plan') : undefined },
         { id: 'join', label: 'Join game', size: 'hero', detail: 'Listed games or an invite code',
           run: session.online ? () => this.open('join') : undefined },
       ] }, { tiles: extras }],
@@ -211,7 +226,7 @@ export class LobbyMenu {
     const length = codeLength[kind];
     const title = restore ? 'Restore flight profile' : 'Join with an invite code';
     const back = () => this.open(restore ? 'settings' : 'join');
-    if (this.options.platform === 'desktop') return { title, detail: status, notes: [], sections: [], back, entry: kind };
+    if (this.platform === 'desktop') return { title, detail: status, notes: [], sections: [], back, entry: kind };
     const type = (code: string) => {
       this.typedCode = code;
       session.setNotice('');
@@ -225,7 +240,7 @@ export class LobbyMenu {
       { id: 'submit', label: restore ? 'Restore profile' : 'Join game', size: 'tile', primary: true,
         run: complete && this.connected ? () => {
           if (!restore) return session.join(this.typedCode);
-          session.openProfile(this.typedCode.toLowerCase());
+          session.restoreProfile(this.typedCode.toLowerCase());
           this.open('settings');
         } : undefined },
     ];
@@ -255,18 +270,18 @@ export class LobbyMenu {
         run: affordable ? () => session.purchase(id) : undefined,
       })),
     }))] : [{ tiles: [{ id: 'create-profile', label: 'Create flight profile', size: 'tile', primary: true,
-      detail: 'Saves your credits and what you buy', run: session.online ? () => session.openProfile() : undefined }] }];
+      detail: 'Saves your credits and what you buy', run: session.online ? () => session.ensureProfile() : undefined }] }];
     return {
-      title: 'Hangar shop', detail: status || walletText(session.profile), notes: [], back: () => this.open('home'), sections,
+      title: 'Hangar shop', detail: status || walletText(session.profile), notes: [], back: () => this.open(this.front), sections,
     };
   }
 
   private settingsView(status: string): MenuView {
     const { session, lobby, settings } = this;
     const { listed } = lobby.value;
-    const vr = this.options.platform === 'vr';
+    const vr = this.platform === 'vr';
     const general: MenuTile[] = [
-      { id: 'listing', label: 'New games', detail: listed ? 'Listed under Join game' : 'Invite only', size: 'tile',
+      { id: 'listing', label: 'Games with a friend', detail: listed ? 'Listed under Join game' : 'Invite only', size: 'tile',
         run: () => lobby.update({ listed: !listed }) },
       { id: 'restore', label: 'Restore flight profile', detail: 'From another browser', size: 'tile',
         run: session.code ? undefined : () => this.open('restore') },
@@ -284,31 +299,42 @@ export class LobbyMenu {
         'In flight · the crew screen low beside your free hand has Return to hangar');
     }
     return {
-      title: 'Settings', detail: status, notes, back: () => this.open('home'), sections,
+      title: 'Settings', detail: status, notes, back: () => this.open(this.front), sections,
       ...(!vr && session.recoveryCode ? { entry: 'recovery' as const } : {}),
     };
   }
 
-  /** The briefing hub, or the room page during a flight for a player who stepped out of their seat. */
-  private roomView(status: string): MenuView {
+  private inviteTiles(): MenuTile[] {
+    const { session } = this, { snapshot } = session, { listed } = this.lobby.value;
+    if (!session.code || session.solo) {
+      return [{ id: 'host', label: 'Invite a friend', size: 'small', detail: listed ? 'Listed under Join game' : 'With a link',
+        run: this.connected ? () => session.host(listed) : undefined }];
+    }
+    return [
+      { id: 'invite', label: snapshot?.listed ? 'Copy invite link' : `Invite · ${session.code}`, size: 'small',
+        run: this.actions.copyInvite },
+      { id: 'leave', label: 'Leave game', size: 'small', run: () => session.leave() },
+    ];
+  }
+
+  /** The briefing hub: the player's own plan, or the room's. */
+  private briefingView(status: string): MenuView {
     const { session } = this;
-    const snapshot = session.snapshot!;
+    const snapshot = session.briefing!;
+    const room = session.snapshot;
     // The weapon the mission teaches is on the pilot's page.
-    const mustBuy = Boolean(session.playerId && snapshot.buyers?.includes(session.playerId));
+    const mustBuy = Boolean(snapshot.buyers?.includes(session.self!));
     const extras: MenuTile[] = [
-      ...(snapshot.mode === 'arcade' && snapshot.phase === 'briefing' ?
+      ...(snapshot.mode === 'arcade' ?
         [{ id: 'hangar', label: 'Hangar shop', detail: session.profile ? `${session.profile.balance} credits to spend` : undefined,
           size: 'small' as const, primary: mustBuy, run: () => {
             if (mustBuy) this.shop = 'pilot';
             this.open('hangar');
           } }] : []),
       { id: 'settings', label: 'Settings', size: 'small', run: () => this.open('settings') },
-      { id: 'invite', label: snapshot.listed ? 'Copy invite link' : `Invite · ${session.code}`, size: 'small',
-        run: this.actions.copyInvite },
-      { id: 'leave', label: 'Leave game', size: 'small', run: () => session.leave() },
+      ...this.inviteTiles(),
     ];
-    const title = roomTitle(snapshot);
-    if (snapshot.phase !== 'briefing') return this.flightView(snapshot, status, title, extras);
+    const title = room ? roomTitle(room, false) : planTitle(snapshot.plan);
     const previous = session.lastRun;
     if (previous) this.addCopyStats(extras, previous);
     const notes = [...missionBrief(snapshot.plan),
@@ -318,11 +344,12 @@ export class LobbyMenu {
     return {
       title, detail: status || (session.hosting ? 'Choose the mission and aircraft, then launch.' :
         'The host chooses the mission. Pick your aircraft or seat, then select Ready.'),
-      notes, sections: [{ tiles: this.hubTiles(snapshot) }, { tiles: this.crewTiles(snapshot) }, { tiles: extras }],
+      notes, ...(room ? {} : { back: () => this.open('home') }),
+      sections: [{ tiles: this.hubTiles(snapshot) }, { tiles: this.crewTiles(snapshot) }, { tiles: extras }],
     };
   }
 
-  private hubTiles(snapshot: Snapshot): MenuTile[] {
+  private hubTiles(snapshot: Briefing): MenuTile[] {
     const { session } = this;
     const { plan } = snapshot;
     const hosting = session.hosting;
@@ -343,22 +370,22 @@ export class LobbyMenu {
     if (shared) {
       tiles.push({
         id: 'seat', label: seat ? roleName(snapshot, seat) : 'Choose a seat', size: 'card', badge: 'Seat',
-        detail: this.crewmateSeat(snapshot), run: session.profile || snapshot.mode === 'sandbox' ? () => this.open('seat') : undefined,
+        detail: this.crewmateSeat(snapshot), run: () => this.open('seat'),
       });
     }
     return tiles;
   }
 
   /** Where the other player sits aboard a two-seater. */
-  private crewmateSeat(snapshot: Snapshot) {
-    const other = snapshot.seats.find((seat) => seat.occupant && seat.occupant !== this.session.playerId);
+  private crewmateSeat(snapshot: Briefing) {
+    const other = snapshot.seats.find((seat) => seat.occupant && seat.occupant !== this.session.self);
     if (other) return `Crewmate · ${roleName(snapshot, other)}`;
     const pilot = snapshot.seats.find((seat) => seat.role === 'pilot');
     return pilot && !pilot.occupant ? 'The autopilot flies an empty pilot seat' : 'Gunner seat open';
   }
 
   /** Ready for a guest, Launch for the host (launching is the host's ready), and the suggestion controls. */
-  private crewTiles(snapshot: Snapshot): MenuTile[] {
+  private crewTiles(snapshot: Briefing): MenuTile[] {
     const { session } = this;
     const tiles: MenuTile[] = [];
     const suggestion = snapshot.suggestion;
@@ -371,10 +398,10 @@ export class LobbyMenu {
     }
     const seat = session.reservation;
     if (session.hosting) {
-      const ready = crewReady(snapshot, session.playerId);
+      const ready = crewReady(snapshot, session.self) && this.connected;
       tiles.push({ id: 'launch', label: 'Launch', primary: true, size: 'hero',
         detail: ready ? (snapshot.players > 1 ? 'Your crewmate is ready' : 'Fly now') :
-          snapshot.issue ? 'Choose a mission this crew can fly' : snapshot.buyers ? 'Hangar shop first' : !seat ? 'Choose a seat first' : 'Waiting for your crewmate',
+          !this.connected ? undefined : snapshot.issue ? 'Choose a mission this crew can fly' : snapshot.buyers ? 'Hangar shop first' : !seat ? 'Choose a seat first' : 'Waiting for your crewmate',
         run: ready ? () => session.launch() : undefined });
     } else {
       tiles.push({ id: 'ready', label: seat?.ready ? 'Ready ✓' : 'Ready', primary: !seat?.ready, size: 'hero',
@@ -390,8 +417,13 @@ export class LobbyMenu {
     if (copyStats) tiles.push({ id: 'copy-stats', label: 'Copy stats', size: 'small', run: () => copyStats(stats) });
   }
 
-  private flightView(snapshot: Snapshot, status: string, title: string, extras: MenuTile[]): MenuView {
+  private flightView(status: string): MenuView {
     const { session } = this;
+    const snapshot = session.snapshot!;
+    const title = roomTitle(snapshot, session.solo);
+    const extras: MenuTile[] = [
+      { id: 'settings', label: 'Settings', size: 'small', run: () => this.open('settings') }, ...this.inviteTiles(),
+    ];
     const seats: MenuTile[] = snapshot.seats.filter((seat) => !seat.occupant).map((seat) => ({
       id: `seat-${seat.id}`, label: `Take the ${roleName(snapshot, seat).toLowerCase()} seat`,
       detail: aircraftDefinitions[seatAircraft(snapshot, seat)].name, size: 'card', image: seatAircraft(snapshot, seat),
@@ -428,7 +460,7 @@ export class LobbyMenu {
    */
   private missionView(status: string): MenuView {
     const { session } = this;
-    const snapshot = session.snapshot!;
+    const snapshot = session.briefing!;
     const hosting = session.hosting;
     const arcade = snapshot.mode === 'arcade';
     const list = arcade ? arcadeMissions : activities;
@@ -448,18 +480,18 @@ export class LobbyMenu {
       }];
     });
     const sections: MenuSection[] = [{ tiles }];
-    sections.push({ tiles: [{ id: 'done', label: 'Done', size: 'small', primary: true, run: () => this.open('home') }] });
+    sections.push({ tiles: [{ id: 'done', label: 'Done', size: 'small', primary: true, run: () => this.open(this.hub) }] });
     return {
       title: hosting ? 'Choose a mission' : 'Suggest a mission',
       detail: status || (hosting ? 'Choose a place, then a mission. Any compatible aircraft can fly it.' :
         'The host sees your suggestion and can accept it.'),
-      notes: [], back: () => this.open('home'), sections,
+      notes: [], back: () => this.open(this.hub), sections,
     };
   }
 
   private placeView(place: PlaceId, list: readonly Activity[], status: string): MenuView {
     const { session } = this;
-    const snapshot = session.snapshot!;
+    const snapshot = session.briefing!;
     const hosting = session.hosting;
     const arcade = snapshot.mode === 'arcade';
     const current = selectedMission(session);
@@ -470,7 +502,7 @@ export class LobbyMenu {
       if (hosting) {
         if (request) session.setPlan(request);
       } else session.suggest(request ?? null);
-      this.open('home');
+      this.open(this.hub);
     };
     const tile = (id: Activity): MenuTile => {
       const definition = mission(id);
@@ -500,7 +532,7 @@ export class LobbyMenu {
 
   private aircraftView(status: string): MenuView {
     const { session } = this;
-    const snapshot = session.snapshot!;
+    const snapshot = session.briefing!;
     const { plan, mode } = snapshot;
     const hosting = session.hosting;
     const owned = session.profile?.owned ?? [];
@@ -519,7 +551,7 @@ export class LobbyMenu {
           mine ? crewedAircraft(archetype) ? 'Pilot and gunner' : 'One pilot' : 'Shared by your crewmate',
         run: blocker || !available ? undefined : () => {
           session.setAircraft(archetype);
-          this.open('home');
+          this.open(this.hub);
         },
       };
     };
@@ -531,16 +563,16 @@ export class LobbyMenu {
       title: hosting ? 'Choose the aircraft' : 'Choose your aircraft',
       detail: status || (hosting ? 'A two-seater carries the whole crew. With a single-seater, your crewmate brings their own.' :
         'The host flies a single-seater, so you bring your own.'),
-      notes: [], back: () => this.open('home'), sections,
+      notes: [], back: () => this.open(this.hub), sections,
     };
   }
 
   private seatView(status: string): MenuView {
     const { session } = this;
-    const snapshot = session.snapshot!;
+    const snapshot = session.briefing!;
     const mine = session.reservation;
     const tiles = snapshot.seats.map((seat): MenuTile => {
-      const yours = seat.occupant === session.playerId;
+      const yours = seat.occupant === session.self;
       const empty = !seat.occupant;
       return {
         id: seat.id, label: roleName(snapshot, seat), size: 'card', selected: yours,
@@ -549,13 +581,13 @@ export class LobbyMenu {
         badge: seat.ready ? 'Ready' : undefined,
         run: yours || (!empty && !mine) ? undefined : () => {
           session.claim(seat.id);
-          this.open('home');
+          this.open(this.hub);
         },
       };
     });
     return {
       title: 'Choose your seat', detail: status || `${aircraftDefinitions[snapshot.plan.aircraft[0]].name} · either seat works solo`,
-      notes: [], back: () => this.open('home'), sections: [{ tiles }],
+      notes: [], back: () => this.open(this.hub), sections: [{ tiles }],
     };
   }
 }
