@@ -5,8 +5,8 @@ import { SIM_HZ } from '../../../shared/flight.ts';
 import { rocketFlight } from '../../../shared/weapons.ts';
 import type { Shot } from '../../audio/mixer.ts';
 import { ball, box, drum, flat, fuse, ivory, group, moving, pi } from '../dispatch/parts.ts';
-import { solid } from './bench.ts';
 import { sides, type HandInput, type Side } from './hands.ts';
+import { stand, type Solids } from './solids.ts';
 import type { Thing } from './things.ts';
 
 // A toy aircraft in the hand fires its guns with the trigger, and with A or X whatever the real one's pilot or gunner has
@@ -23,10 +23,13 @@ const lives = 1.6, reload = { bomb: 0.2, rocket: 0.4, cannon: 0.5 };
 const thrown = 3;
 /** How long a streak is, and how big a bomb's burst gets, in metres, and how long it lasts. */
 const streak = 0.036, blast = 0.055, small = 0.04, lasts = 0.55, flash = 0.13;
+/** How far off a surface something that strikes it stops, in metres, so that what is drawn there can be seen. */
+const skin = 0.002;
 /** Half a round's thickness for each metre from the eye, and at the least, because a player sees most of them from behind. */
 const thick = 0.0024, least = 0.0018;
 
-interface Shell { left: number; readonly at: Vector3; readonly go: Vector3 }
+/** `own` is the toy that it came out of, which does not stop it. */
+interface Shell { left: number; readonly at: Vector3; readonly go: Vector3; own?: Object3D }
 const shells = (count: number): Shell[] => Array.from({ length: count }, () => ({ left: 0, at: new Vector3(), go: new Vector3() }));
 /** The one that has been spent the longest. */
 const spare = <T extends { left: number }>(pool: T[]) => pool.reduce((best, next) => (next.left < best.left ? next : best));
@@ -55,6 +58,7 @@ export class Arms {
   private readonly flashes = new InstancedMesh(new SphereGeometry(1, 8, 6), new MeshBasicMaterial({ color: 0xffb347, toneMapped: false }), this.sparks.length);
   private readonly hands = { left: trigger(), right: trigger() };
   private readonly room: Object3D;
+  private readonly solids: Solids;
   private readonly sound: (name: Shot, volume: number, rate?: number) => void;
   /** Frames in which one of each is drawn too small to see, so the first shot is not a stumble. */
   private fresh = 2;
@@ -66,9 +70,13 @@ export class Arms {
   private readonly way = new Vector3();
   private readonly muzzle = new Vector3();
   private readonly barrel: Vec3 = [0, 0, 0];
+  /** The toy that is firing, and where it is. */
+  private own?: Object3D;
+  private readonly middle = new Vector3();
 
-  constructor(room: Object3D, sound: (name: Shot, volume: number, rate?: number) => void) {
+  constructor(room: Object3D, solids: Solids, sound: (name: Shot, volume: number, rate?: number) => void) {
     this.room = room;
+    this.solids = solids;
     this.sound = sound;
     for (const mesh of [this.streaks, this.flashes]) {
       mesh.count = 0;
@@ -76,7 +84,7 @@ export class Arms {
       room.add(moving(mesh));
     }
     this.bombs = shells(6).map((shell) => {
-      const root = moving(group(room));
+      const root = stand(moving(group(room)));
       ball(root, 0.0062, 0.0062, 0.0155, 0xf5b921);
       drum(root, 0.0064, 0.0025, 0x24343a, 0, 0, -0.006, 0.0064, 12).rotation.x = pi / 2;
       box(root, 0.0155, 0.0012, 0.008, 0x24343a, 0, 0, 0.0145);
@@ -86,7 +94,7 @@ export class Arms {
       return { ...shell, root, nose: new Vector3() };
     });
     this.rockets = shells(6).map((shell) => {
-      const root = moving(group(room));
+      const root = stand(moving(group(room)));
       drum(root, 0.0036, 0.022, ivory, 0, 0, 0, 0.0036, 10).rotation.x = pi / 2;
       drum(root, 0.0037, 0.008, 0xb6301c, 0, 0, -0.0148, 0.0004, 10).rotation.x = -pi / 2;
       box(root, 0.013, 0.0011, 0.006, 0xb6301c, 0, 0, 0.009);
@@ -122,11 +130,11 @@ export class Arms {
     for (const side of sides) this.hands[side].toy = undefined;
   }
 
-  /** `held` is the toy aircraft in each hand, `turn` the desk's, and `eye` the player's in the room. Call once the toys are where the hands have them. */
-  update(dt: number, held: Record<Side, Thing | undefined>, input: Record<Side, HandInput>, turn: number, eye: Vector3) {
+  /** `held` is the toy aircraft in each hand, and `eye` the player's in the room. Call once the toys are where the hands have them. */
+  update(dt: number, held: Record<Side, Thing | undefined>, input: Record<Side, HandInput>, eye: Vector3) {
     this.inverse.copy(this.room.matrixWorld).invert();
     for (const side of sides) this.work(side, held[side], input[side], dt);
-    this.fly(dt, turn);
+    this.fly(dt);
     this.draw(eye);
   }
 
@@ -149,6 +157,7 @@ export class Arms {
     if (!craft) return;
     craft.updateWorldMatrix(true, false);
     this.matrix.multiplyMatrices(this.inverse, craft.matrixWorld);
+    this.own = toy.node;
     if (fires) {
       hand.wait = this.fire(toy.plane, speed);
       pulse(0.22, 18);
@@ -177,9 +186,18 @@ export class Arms {
     const round = spare(this.rounds);
     round.big = big;
     round.left = lives;
-    round.at.fromArray(from).applyMatrix4(this.matrix);
+    this.leave(round, from[0], from[1], from[2]);
     round.go.set(-Math.sin(heading), 0, -Math.cos(heading)).transformDirection(this.matrix).multiplyScalar(pace).add(speed);
     this.spark(round.at);
+  }
+
+  /** Puts `shell` at a place on the toy. With the nose through something, it starts on this side of it. */
+  private leave(shell: Shell, x: number, y: number, z: number) {
+    shell.own = this.own;
+    this.middle.setFromMatrixPosition(this.matrix);
+    shell.at.set(x, y, z).applyMatrix4(this.matrix);
+    const struck = this.solids.hit(this.middle, shell.at, this.own);
+    if (struck) shell.at.copy(struck.at).addScaledVector(struck.normal, skin);
   }
 
   /** A flash, at the muzzle and where a round strikes. */
@@ -211,7 +229,7 @@ export class Arms {
       for (const side of [-1, 1]) {
         const rocket = spare(this.rockets);
         rocket.left = lives;
-        rocket.at.set(position[0] + side * rocketFlight.spread, position[1], position[2]).applyMatrix4(this.matrix);
+        this.leave(rocket, position[0] + side * rocketFlight.spread, position[1], position[2]);
         rocket.nose.copy(ahead).transformDirection(this.matrix);
         rocket.go.copy(rocket.nose).multiplyScalar(leaves).add(speed);
       }
@@ -220,31 +238,26 @@ export class Arms {
     }
     const bomb = spare(this.bombs);
     bomb.left = 3;
-    bomb.at.fromArray(position).applyMatrix4(this.matrix);
+    this.leave(bomb, position[0], position[1], position[2]);
     bomb.go.copy(speed).clampLength(0, thrown);
     bomb.nose.copy(ahead).transformDirection(this.matrix);
     this.sound('latch', 0.34, 1.25);
     return 'bomb';
   }
 
-  /** Moves `shell`, and stops it in the first thing it meets. */
-  private travel({ at, go }: Shell, dt: number, turn: number) {
-    const steps = Math.max(1, Math.ceil((go.length() * dt) / 0.012));
-    this.step.copy(go).multiplyScalar(dt / steps);
-    for (let i = 0; i < steps; i++) {
-      at.add(this.step);
-      if (!solid(at, turn)) continue;
-      at.addScaledVector(this.step, -0.5);
-      return true;
-    }
-    return false;
+  /** Moves `shell`, and stops it at the first thing it meets. */
+  private travel({ at, go, own }: Shell, dt: number) {
+    const next = this.step.copy(at).addScaledVector(go, dt), struck = this.solids.hit(at, next, own);
+    at.copy(struck ? struck.at : next);
+    if (struck) at.addScaledVector(struck.normal, skin);
+    return Boolean(struck);
   }
 
-  private fly(dt: number, turn: number) {
+  private fly(dt: number) {
     for (const round of this.rounds) {
       if (round.left <= 0) continue;
       round.left -= dt;
-      const struck = this.travel(round, dt, turn);
+      const struck = this.travel(round, dt);
       if (struck) round.left = 0;
       if (round.big && round.left <= 0) this.boom(round.at, small, 0.24);
       else if (struck) {
@@ -257,7 +270,7 @@ export class Arms {
       rocket.left -= dt;
       rocket.go.addScaledVector(rocket.nose, thrust * dt);
       this.spark(rocket.at);
-      if (this.travel(rocket, dt, turn)) rocket.left = 0;
+      if (this.travel(rocket, dt)) rocket.left = 0;
       if (rocket.left <= 0) this.boom(rocket.at, small, 0.26);
     }
     for (const spark of this.sparks) spark.left = Math.max(0, spark.left - dt);
@@ -266,7 +279,7 @@ export class Arms {
       if (bomb.left <= 0) continue;
       bomb.left -= dt;
       bomb.go.y -= gravity * dt;
-      if (!this.travel(bomb, dt, turn)) continue;
+      if (!this.travel(bomb, dt)) continue;
       bomb.left = 0;
       this.boom(bomb.at, blast, 0.3);
     }

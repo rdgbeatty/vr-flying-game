@@ -1,4 +1,4 @@
-import { Mesh, TorusGeometry, type Group, type Object3D, type Vector3 } from '@iwsdk/core';
+import { Mesh, TorusGeometry, type Group, type Object3D } from '@iwsdk/core';
 import { arc, ball, body, box, brass, dark, deg, drum, matte, pi, screw, slab, station, teal, walnut } from '../dispatch/parts.ts';
 import { group } from '../dispatch/parts.ts';
 import { panel, plinth, word } from './fittings.ts';
@@ -33,7 +33,7 @@ export function ring(root: Group) {
   arc(root, inner + 0.04, outer - 0.04, from + 2, to - 2, top - 0.125, 0.11, teal);
   arc(root, inner + 0.022, outer - 0.015, from + 1, to - 1, top - 0.06, 0.034, 0x522a1a);
   arc(root, inner + 0.008, outer, from, to, top - 0.022, 0.044, timber());
-  arc(root, outer - 0.004, outer + 0.005, from, to, top - 0.02, 0.036, brass);
+  arc(root, outer - 0.004, outer + 0.005, from - 0.2, to + 0.2, top - 0.02, 0.036, brass);
   arc(root, outer - 0.022, outer - 0.019, from + 1, to - 1, top + 0.0005, 0.0015, brass);
   for (let a = Math.ceil(from / 15) * 15; a < to; a += 15) screw(station(root, a, outer - 0.034, top), 0, 0.001, 0, 0.005);
   // The rail follows the edge and turns in at both ends.
@@ -91,8 +91,8 @@ export function counter(root: Group) {
   const { high, from, to } = deck,
     lip = chest.r - 0.004 + chest.back * (chest.rows - 1);
   arc(root, lip, 0.773, from, to, high - 0.006, 0.012, timber());
-  arc(root, lip - 0.003, lip + 0.003, from, to, high - 0.006, 0.014, brass);
-  arc(root, 0.771, 0.777, from, to, high - 0.002, 0.016, brass);
+  arc(root, lip - 0.003, lip + 0.003, from - 0.2, to + 0.2, high - 0.006, 0.014, brass);
+  arc(root, 0.771, 0.777, from - 0.2, to + 0.2, high - 0.002, 0.016, brass);
   const post = station(root, (at.chests[0] + at.chests[1]) / 2, 0.506, top);
   box(post, 0.022, high - top - 0.012, 0.03, 0x3e2114, 0, (high - top - 0.012) / 2, -0.008);
 }
@@ -108,29 +108,15 @@ export function podium(root: Group, i: number) {
   return { slot, plate };
 }
 
-/** The hangar's floor ends at the doors, over the apron. Its sides, its back and its roof are as far as anything gets. */
-export const shed = { x: 2.88, front: -2.34, back: 4.7, roof: 4.3, sill: 0.46 };
-const apron = -0.94;
-/** Whether `p`, in the room, is in the hangar's walls, its floor or the ground outside. */
-export function walls({ x, y, z }: Vector3) {
-  if (y < apron) return true;
-  if (z < shed.front - 0.1) return false;
-  return y < 0 || y > shed.roof || z > shed.back || Math.abs(x) > shed.x || (z < shed.front + 0.14 && y < shed.sill);
-}
-/** Whether `p` is inside the desk, the cabinet, the map or the walls. `turn` is the desk's, in radians to the left. */
-export function solid(p: Vector3, turn: number) {
-  if (walls(p)) return true;
-  const { x, y, z } = p, r = Math.hypot(x, z);
-  if (r > rim.outer + 0.05 || y > 1.2 || y < top - 0.16) return false;
-  let angle = (Math.atan2(x, -z) + turn) / deg;
-  angle -= 360 * Math.round((angle - (rim.from + rim.to) / 2) / 360);
-  if (y < top && r > rim.inner && r < rim.outer && angle > rim.from && angle < rim.to) return true;
-  if (y > top && y < deck.high && r > chest.r && angle > deck.from && angle < deck.to) return true;
-  // The map's tray, as it leans.
-  const c = Math.cos(turn), s = Math.sin(turn), across = x * c - z * s, up = y - trayAt.y, back = x * s + z * c - trayAt.z;
-  const lean = trayAt.lean * deg, high = up * Math.cos(lean) + back * Math.sin(lean), deep = back * Math.cos(lean) - up * Math.sin(lean);
-  return high > -0.045 && high < 0.012 && Math.hypot(across / 0.327, deep / 0.22) < 1;
-}
+/**
+ * How far a thrown toy on its way home may go inside the hangar. What it can really strike is what is drawn (`solids.ts`).
+ * It is open at the front, between the door posts and over the sill, and at both sides, between the pillars.
+ */
+export const shed = {
+  x: 2.88, front: -2.34, back: 4.7, roof: 4.2, sill: 0.46,
+  /** The ways in: how far up, how far from the middle of the doors, and where along each side, with half the width. */
+  low: 0.85, high: 2.1, doors: 1.4, bays: [[-0.7, 0.3], [1, 0.7], [3.3, 0.9]],
+} as const;
 
 const stripe = [0xc53a24, 0xf6ead0];
 

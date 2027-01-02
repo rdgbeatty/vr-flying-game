@@ -13,9 +13,9 @@ export const hollowCoastFar = Math.hypot(area.east - area.west, area.south - are
 /**
  * A nearer far plane would not help depth precision, which the near plane sets. Raising the near plane from 3.5 to
  * 8 cm in flight over Hollow Coast more than doubles the depth resolution at range; nothing in a cockpit comes that
- * close to the eye.
+ * close to the eye. Flights over the training islands use it too. The lobby does not, where a player holds things up to look at them.
  */
-export const hollowCoastNear = 0.08;
+export const flightNear = 0.08;
 /** Time each frame may spend building terrain tiles in the briefing, before the flight needs them. */
 const buildSliceMs = 4;
 /** Behind the loading room, which costs almost nothing to draw, a frame can spend most of its time building. */
@@ -113,15 +113,21 @@ export class MapScenery {
     const coast = map === 'hollow-coast';
     this.coast.visible = coast;
     if (this.terrain) this.terrain.root.visible = coast;
-    const camera = this.world.camera;
-    camera.near = coast ? hollowCoastNear : this.near;
-    camera.far = coast ? hollowCoastFar : this.far;
+    this.world.camera.far = coast ? hollowCoastFar : this.far;
+    this.world.camera.updateProjectionMatrix();
+  }
+
+  private clip(near: number) {
+    const { camera } = this.world;
+    if (camera.near === near) return;
+    camera.near = near;
     camera.updateProjectionMatrix();
   }
 
   /** Call each frame. Builds Hollow Coast a slice at a time, and covers the view while a flight waits for it. */
   update(flying: boolean, now: number) {
     this.loading.update(now);
+    this.clip(flying ? flightNear : this.near);
     const terrain = this.terrain;
     if (this.map !== 'hollow-coast' || !terrain) {
       this.loading.clear();

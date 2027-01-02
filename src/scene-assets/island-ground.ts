@@ -3,7 +3,7 @@ import { landMaterial } from '../look/island-materials.ts';
 import { airstrip } from '../shared/runway.ts';
 
 import { maps } from '../shared/maps.ts';
-import { islandCenterZ, grassRadius, islandStretch } from '../shared/terrain/islands.ts';
+import { beachHeight, islandCenterZ, grassRadius, islandStretch } from '../shared/terrain/islands.ts';
 import { smoothstep, terrainNoise } from '../shared/terrain/shapes.ts';
 
 export const islandElevation = (x: number, z: number) => maps.island.terrain.heightAt(x, z);
@@ -52,11 +52,24 @@ export function makeGrass() {
     }
   }
 
+  // A low bank down to the beach, which does not go on under the grass. It is lit as the flat ground is, or it would be painted as rock.
+  const rim = positions.length / 3 - segments, bank = positions.length / 3;
+  for (let step = 0; step < segments; step++) for (const foot of [false, true]) {
+    const i = 3 * (rim + step);
+    positions.push(positions[i], foot ? beachHeight - 0.1 : positions[i + 1], positions[i + 2]);
+    colors.push(colors[i], colors[i + 1], colors[i + 2]);
+  }
+  for (let step = 0; step < segments; step++) {
+    const a = bank + 2 * step, b = bank + 2 * ((step + 1) % segments);
+    indices.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  for (let i = bank; i < positions.length / 3; i++) geometry.getAttribute('normal').setXYZ(i, 0, 1, 0);
   const grass = new Mesh(geometry, islandGround);
   grass.name = 'Grass with mown airfield verges';
   return grass;

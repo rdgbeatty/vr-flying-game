@@ -41,6 +41,8 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Picking an aircraft ([ADR 102](docs/adr/102-touch-to-swap.md)).** Touch one to swap it, and grab one to carry it. Do you always get the one you meant? The toy leaves its stand after a 5 cm pull: is that too soon or too late? Is the swap easy to follow, and is the empty green stand plain?
   - **Toy guns and bombs.** Hold a toy by the grip, pull the trigger, and press A. Can you see the rounds and hit what you aim at? Can you put a bomb on a mission? Try the Kestrel's rockets and the Portside's cannon too.
   - **Throwing a toy ([ADR 103](docs/adr/103-toy-throw.md)).** Throw one out of the doors, twist your wrist as you let go, and catch one as it comes back. Does it go where you threw it, and far enough? Is it ever a throw when you meant to put it down, or the other way round?
+  - **What stops them ([ADR 105](docs/adr/105-what-is-drawn-is-solid.md)).** Shoot and throw at the radio, the till, the door posts, the other desk and the aircraft outside. Does anything still let them through, or stop them in empty air? Throw one out of an open side. Does a toy burst too easily near the posts? Do frames stay smooth with the trigger held?
+  - **Flicker.** Look at the foot of both door posts. Then climb above 2,000 ft over each training island and look down at the grass and the sand.
   - **The charts.** Is it plain that they are maps, and that they go on the table? Would a new player try it?
   - **BOARD.** Return to the hangar while your friend flies. Is it clear how to get back in?
   - **Size.** Move your chair back: is anything in the way? Can you reach all six aircraft and the crank without leaning?

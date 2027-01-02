@@ -12,6 +12,7 @@ import { Desk } from './desk.ts';
 import { sides, type HandInput, type Side } from './hands.ts';
 import { Rules, runUp } from './rules.ts';
 import { seated } from './second.ts';
+import { stand } from './solids.ts';
 
 /** The hangar floats this far above the islands, whose scenery stays loaded for the flight. */
 const height = 512;
@@ -69,12 +70,16 @@ export class Dispatch {
     // and the big aircraft used to be one the first time that its toy was picked up.
     const ahead = () => {
       if (prepare()) setTimeout(ahead, 30);
-      else this.desk.prepare();
+      else {
+        this.desk.prepare();
+        setTimeout(sort, 30);
+      }
     };
+    const sort = () => { if (this.desk.solids.prepare()) setTimeout(sort, 10); };
     setTimeout(ahead, 30);
     const leather = new PaintMaterial({ vertexColors: true, gloss: 0.15 });
     const glove = (side: 1 | -1) => {
-      const fist = gloveGeometry(side, 'fist'), point = gloveGeometry(side, 'point'), mesh = new Mesh(point, leather);
+      const fist = gloveGeometry(side, 'fist'), point = gloveGeometry(side, 'point'), mesh = stand(new Mesh(point, leather));
       mesh.visible = false;
       this.root.add(mesh);
       return { mesh, fist, point };

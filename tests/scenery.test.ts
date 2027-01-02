@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { Mesh, Raycaster, RepeatWrapping, Vector3 } from '@iwsdk/core';
 import { treeCell, unpackTrees } from '../src/look/coast-trees.ts';
 import { noiseTexture, reliefTexture } from '../src/look/noise.ts';
+import { island } from '../src/scene-assets/island.scene-asset.ts';
 import { outerIsland } from '../src/scene-assets/outer-island.scene-asset.ts';
 import { outerLandmasses } from '../src/shared/terrain/islands.ts';
 import { maps } from '../src/shared/maps.ts';
@@ -15,6 +16,23 @@ import {
 } from '../src/shared/terrain/hollow-coast-sites.ts';
 import { northFieldRaid } from '../src/shared/missions/theater/theater-strike.ts';
 import { targetHitVolume } from '../src/shared/target-hit-volume.ts';
+
+test('on Starter Island nothing lies under the grass, where it would show through from high up', () => {
+  const scene = island.clone();
+  scene.updateMatrixWorld(true);
+  const under = ['Grass with mown airfield verges', 'Beach', 'Open water with swell and surface ripples'].map((name) => scene.getObjectByName(name)!);
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  const names = (x: number, z: number) => {
+    ray.ray.origin.set(x, 200, z);
+    return [...new Set(ray.intersectObjects(under).map(({ object }) => object.name.split(' ')[0]))].join();
+  };
+  for (let i = 0; i < 200; i++) {
+    const angle = i * 2.4, at = (r: number) => names(Math.cos(angle) * r, -130 + Math.sin(angle) * r * 1.12);
+    assert.equal(at(3.05 * i), 'Grass');
+    assert.equal(at(635), 'Beach');
+    assert.equal(at(700), 'Open');
+  }
+});
 
 test('Outer Island terrain, water, and runway cover each site with one surface', () => {
   const scene = outerIsland.clone();

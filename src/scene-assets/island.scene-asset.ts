@@ -1,10 +1,10 @@
-import { CircleGeometry, Color, Group, Mesh, Vector2 } from '@iwsdk/core';
+import { Color, Group, LatheGeometry, Mesh, Vector2 } from '@iwsdk/core';
 import { PaintMaterial } from '../look/paint-material.ts';
 import { pavingMaterial } from '../look/paving-material.ts';
 import { structureMaterial, surface } from '../look/structure-material.ts';
 import { airstrip } from '../shared/runway.ts';
 import { maps, starterHelipad } from '../shared/maps.ts';
-import { beachRadius, beachHeight, islandCenterZ, islandStretch } from '../shared/terrain/islands.ts';
+import { beachRadius, beachHeight, grassRadius, islandCenterZ, islandStretch, seaLevel } from '../shared/terrain/islands.ts';
 import { box } from './geometry.ts';
 import { makeHelipad } from './helipad.ts';
 import { makeGrass } from './island-ground.ts';
@@ -15,13 +15,15 @@ import { archedHangar, StructureMesh } from './structure-mesh.ts';
 export const island = new Group();
 island.name = 'Island airfield';
 
-// Render the beach and sea after the opaque ground so covered pixels can fail the depth test.
+// Render the beach and sea after the opaque ground so covered pixels can fail the depth test. The sand stops just inside the
+// edge of the grass: all the way under it, 1.8 m down, it came through in patches when seen from a few hundred metres up. At
+// the water it has a bank down to the sea, or the sky shows under it.
 const sides = 96;
-const beach = new Mesh(new CircleGeometry(beachRadius, sides), new PaintMaterial({ color: 0xe6d4a4, gloss: 0 }));
+const sand = [[beachRadius + 1, seaLevel - beachHeight - 0.1], [beachRadius, 0], [beachRadius - 0.1, 0], [grassRadius * 0.999, 0]];
+const beach = new Mesh(new LatheGeometry(sand.map(([r, y]) => new Vector2(r, y)), sides), new PaintMaterial({ color: 0xe6d4a4, gloss: 0 }));
 beach.name = 'Beach';
-beach.rotation.x = -Math.PI / 2;
 beach.position.set(0, beachHeight, islandCenterZ);
-beach.scale.y = islandStretch;
+beach.scale.z = islandStretch;
 beach.renderOrder = 1;
 // The sea's hole is a little smaller than the beach, so no gap shows at the water's edge.
 const shoreline = Array.from({ length: sides }, (_, i) => {
@@ -34,7 +36,7 @@ island.add(makeHelipad(starterHelipad, maps.island.terrain), makeAirfieldVegetat
 const { width, length } = airstrip;
 box(island, [width, airstrip.thickness, length], pavingMaterial({ width, length, friendly: true }),
   [airstrip.x, airstrip.surface - airstrip.thickness / 2, airstrip.z], 'Airstrip');
-const tar = new PaintMaterial({ color: 0x6b6f70, gloss: 0.1 });
+const tar = new PaintMaterial({ color: 0x6b6f70, gloss: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
 box(island, [224, 0.12, 9], tar, [96, 0.10, 81], 'Service road');
 
 const buildings = new StructureMesh(), color = (hex: number) => new Color(hex);

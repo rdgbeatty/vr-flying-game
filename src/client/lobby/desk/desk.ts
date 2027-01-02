@@ -12,6 +12,7 @@ import type { Shot } from '../../audio/mixer.ts';
 import { RadioSet } from './radio.ts';
 import { FlightCard } from './report.ts';
 import { SecondDesk } from './second.ts';
+import { Solids } from './solids.ts';
 import type { DeskRules, DeskState, Refusal } from './state.ts';
 import { Table } from './table.ts';
 import type { Bench, Thing } from './things.ts';
@@ -78,6 +79,8 @@ export class Desk {
   private readonly goods: Goods;
   private readonly radio: RadioSet;
   readonly second: SecondDesk;
+  /** What stops whatever flies: everything under this desk's parent, which is the hangar. */
+  readonly solids: Solids;
   /** What the toy aircraft in the player's hands fire and drop. */
   private readonly arms: Arms;
   private readonly held: Record<Side, Thing | undefined> = { left: undefined, right: undefined };
@@ -98,6 +101,7 @@ export class Desk {
     this.root = group(parent);
     this.root.name = 'Dispatch desk';
     this.ring = moving(group(this.root));
+    this.solids = new Solids(this.root, parent);
     this.state = rules.state();
     const { hands, print } = this;
     this.bench = {
@@ -117,6 +121,7 @@ export class Desk {
       },
       warn: (refused) => this.say(refused, 0.2),
       sound,
+      solids: this.solids,
       crash: (at) => this.arms.boom(at, 0.12, 0.34),
     };
     const { bench } = this;
@@ -164,7 +169,7 @@ export class Desk {
     this.says = { ready: say('READY'), board: say('BOARD') };
 
     this.second = new SecondDesk(this.root);
-    this.arms = new Arms(this.root, sound);
+    this.arms = new Arms(this.root, this.solids, sound);
     this.note = moving(group(this.root));
     this.slip = new Slip(this.root);
     hands.heard = (did, part) => {
@@ -308,6 +313,7 @@ export class Desk {
   /** `eye` is the player's head in the room. */
   update(now: number, dt: number, input: Record<Side, HandInput>, eye: Vector3) {
     const { hands, rail, ring: desk, note } = this;
+    this.solids.moved();
     hands.turn = rail.turn;
     hands.eye.copy(eye);
     hands.update(input, dt);
@@ -321,7 +327,7 @@ export class Desk {
     this.card.update(dt);
     this.goods.update(dt);
     for (const side of sides) this.held[side] = this.toy(hands[side].part);
-    this.arms.update(dt, this.held, input, rail.turn, hands.eye);
+    this.arms.update(dt, this.held, input, hands.eye);
     this.radio.update(now, dt, Key.travel);
     this.second.update(dt);
     this.noted = Math.max(0, this.noted - dt);

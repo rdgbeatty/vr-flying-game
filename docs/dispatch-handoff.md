@@ -34,7 +34,8 @@ A guest's toy on the map is a suggestion and shows as a ghost. The host accepts 
 | `dispatch.ts` | The controllers, gloves, sounds and the friend's pose, ten times a second. |
 | `bench.ts` | The woodwork of both desks, with the size of the desk and where everything stands. |
 | `desk.ts` | One desk: the rail, throttle, refusals and slip. It owns `table.ts` (map), `charts.ts` (the bin and its rolls), `report.ts` (flight card), `goods.ts` (aircraft, drawers and till) and `radio.ts`. |
-| `arms.ts` | The rounds, bombs, rockets and shells of a toy in the hand. What stops them is `solid()` in `bench.ts`. |
+| `arms.ts` | The rounds, bombs, rockets and shells of a toy in the hand. |
+| `solids.ts` | What stops those and a thrown toy: every opaque part that is drawn ([ADR 105](adr/105-what-is-drawn-is-solid.md)). |
 | `throw.ts` | How a thrown toy flies and comes home. |
 | `debrief.ts` | What the flight card says. No drawing. |
 | `second.ts` | The friend's desk, lamp, sign and cable. |
@@ -43,6 +44,8 @@ A guest's toy on the map is a suggestion and shows as a ghost. The host accepts 
 - Wrap a part in `moving()` if it moves, hides or changes colour, since `fuse()` joins the rest and drops empty groups.
 - Whatever is slow to make belongs in `prepare()`, which runs while the page loads. In the headset it is a visible pause.
 - A part that is off cannot see a hand. A key therefore stays spent until it is on and the finger has left it.
+- An opaque part stops shots and thrown toys by itself. Wrap it in `stand()` if it should not, or to give it a simpler shape.
+- Keep two faces that overlap a few millimetres apart. In one plane they flicker.
 - Never add a light to the scene.
 
 `tests/desk-rules.test.ts` and `tests/desk-hands.test.ts` need no browser. [`npm run test:gestures:desk`](guides/gestures.md#the-desks-suite) works the real parts with emulated controllers, with two headsets in one room.

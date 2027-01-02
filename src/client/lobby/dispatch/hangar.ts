@@ -9,6 +9,7 @@ import { fortress, portGun } from '../../../scene-assets/fortress.scene-asset.ts
 import { helicopter } from '../../../scene-assets/helicopter.scene-asset.ts';
 import { bellyTurret, poweredNose } from '../../../scene-assets/powered-nose.scene-asset.ts';
 import { aircraftDefinitions, type Archetype } from '../../../shared/aircraft.ts';
+import { stand } from '../desk/solids.ts';
 import {
   badge, ball, beam, body, box, brass, dark, decal, drum, flat, fuse, group, ivory, moving, pi, randomSource, red, ring, shadow, teal,
   texture,
@@ -252,11 +253,12 @@ function exterior(p: Group) {
   drum(tower, .054, 2, ivory, 0, 9.6, 0);
   for (let i = 0; i < 8; i++) {
     drum(tower, .037, 1.94, ivory, 1.96 * Math.sin(i * pi / 4), 7.48, 1.96 * Math.cos(i * pi / 4));
-    box(tower, .105, .78, .105, teal, 2.39 * Math.sin(i * pi / 4), 6.96, 2.39 * Math.cos(i * pi / 4));
+    box(tower, .125, .78, .125, teal, 2.39 * Math.sin(i * pi / 4), 6.96, 2.39 * Math.cos(i * pi / 4));
   }
   const rail = ring(tower, 2.39, .057, teal, 0, 7.34); rail.scale.z = .85;
   box(tower, .81, 1.85, .15, teal, 0, .93, 1.92);
 }
+/** Two parts that meet keep their faces a few millimetres apart. Where two faces are in one plane they flicker. */
 function frame(p: Group) {
   const shed = group(p);
   const steel = 0x34696e, lit = 0x5b9596;
@@ -269,7 +271,7 @@ function frame(p: Group) {
     for (let i = 0; i < 3; i++) {
       const pillar = group(moulding, 0, 0, i * 2.19);
       box(pillar, .33, 4.65, .24, steel, 0, 2.34);
-      box(pillar, .37, 4.65, .07, lit, 0, 2.34, .146);
+      box(pillar, .37, 4.63, .07, lit, 0, 2.34, .146);
       box(pillar, .45, .16, .41, 0x183539, 0, .49);
       box(pillar, .47, .04, .42, brass, 0, .59);
       for (let k = 0; k < 6; k++)for (const s of [-1, 1]) ball(pillar, .02, .02, .014, brass, s * .124, .71 + k * .25, .19);
@@ -278,15 +280,15 @@ function frame(p: Group) {
     for (let i = 0; i < 5; i++) {
       box(moulding, .22, .092, 7, i === 3 ? lit : steel, 0, [.43, .52, 2.36, 2.57, 3.55][i], 3.4);
     }
-    box(moulding, .23, .45, 7, teal, 0, .22, 3.4);
-    box(moulding, .22, 3.8, .08, steel, 0, 1.91, 1.04);
+    box(moulding, .23, .45, 6.98, teal, 0, .22, 3.4);
+    box(moulding, .2, 3.8, .08, steel, 0, 1.91, 1.04);
   }
   // The wide opening leaves a clear sightline from desk to the selected aircraft.
   for (const side of [-1, 1]) {
     const joinery = group(shed, side * 1.65, 0, -2.32);
     box(joinery, .072, 3.91, .095, steel, 0, 1.92);
     box(joinery, .094, 3.92, .03, lit, 0, 1.92, .055);
-    box(joinery, .12, .31, .14, steel, 0, .58);
+    box(joinery, .12, .31, .156, steel, 0, .58);
     for (let j = 0; j < 7; j++)ball(joinery, .014, .014, .01, brass, 0, .65 + j * .25, .086);
   }
   box(shed, 6, .36, .12, teal, 0, .18, -2.32);
@@ -294,7 +296,7 @@ function frame(p: Group) {
     box(shed, .013, .36, .022, 0x19393c, i * .171, .18, -2.259);
   }
   box(shed, 6, .072, .31, 0x92542d, 0, .421, -2.30);
-  box(shed, 6, .022, .23, brass, 0, .364, -2.30);
+  box(shed, 5.98, .022, .23, brass, 0, .364, -2.30);
   for (const y of [2.46, 3.5, 4.4]) box(shed, 7, .13, .18, steel, 0, y, -2.32);
   for (let i = -3; i <= 3; i++) {
     box(shed, .068, 2.1, .085, steel, i * .83, 3.49, -2.32);
@@ -310,7 +312,7 @@ function frame(p: Group) {
   for (let i = 0; i < 2; i++) {
     const crest = group(shed, i ? 2.72 : -2.72, 1.61, -2.07);
     box(crest, .66, 1.14, .035, teal);
-    box(crest, .66, .05, .037, 0xe89e3c, 0, -.49, 0);
+    box(crest, .67, .05, .041, 0xe89e3c, 0, -.49, 0);
     decal(crest, .82, .66, crests, 0, .13, .021).rotation.x = 0;
     for (const d of [-1, 1]) box(crest, .29, .041, .016, ivory, d * .128, -.296, .02).rotation.z = d * .4;
     box(crest, .27, .018, .016, brass, 0, -.176, .02);
@@ -359,13 +361,17 @@ export function hangar(scene: Group) {
     shadow(patches, size.x * .39, size.z * 1.42, 0, .04, 0, .74);
     fuse(patches);
     // A thin copy flattened along the sunlight anchors the wheels and the wing tips.
-    const shade = group(mount), light = sunDirection.clone().applyAxisAngle(new Vector3(0, 1, 0), -mount.rotation.y);
+    const shade = stand(group(mount)), light = sunDirection.clone().applyAxisAngle(new Vector3(0, 1, 0), -mount.rotation.y);
     shade.matrixAutoUpdate = false;
     shade.matrix.set(1, -light.x / light.y, 0, 0, 0, .0001, 0, .019, 0, -light.z / light.y, 1, 0, 0, 0, 0, 1);
     const outline = aircraft(plane, 1), dull = flat(0x58534e);
     outline.scale.setScalar(1);
     outline.traverse((part) => { if (part instanceof Mesh) part.material = dull; });
     shade.add(outline);
+    // That copy is also what a round or a toy strikes, in place of an aircraft of many more triangles.
+    const solid: Mesh[] = [];
+    outline.traverse((part) => { if (part instanceof Mesh) solid.push(new Mesh(part.geometry, dull)); });
+    stand(craft.getObjectByName('Airframe')!, solid);
   };
   /** Shows the aircraft that will be flown, with its engines `running` from 0 to 1. Call every frame. */
   const park = (plane: Archetype, running = 0) => {

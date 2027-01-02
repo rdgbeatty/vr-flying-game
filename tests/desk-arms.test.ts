@@ -1,24 +1,30 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Group, Quaternion, Vector3 } from '@iwsdk/core';
+import { Group, Object3D, Quaternion, Vector3 } from '@iwsdk/core';
 import { Arms } from '../src/client/lobby/desk/arms.ts';
-import { solid } from '../src/client/lobby/desk/bench.ts';
 import type { HandInput, Side } from '../src/client/lobby/desk/hands.ts';
 import type { Thing } from '../src/client/lobby/desk/things.ts';
 import { aircraft } from '../src/client/lobby/dispatch/hangar.ts';
 import { archetypes, type Archetype } from '../src/shared/aircraft.ts';
+import { hangarRoom } from './desk-room.ts';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const dt = 1 / 72, eye = v(0, 1.45, .05);
 
+const { desk, solids, scene } = await hangarRoom(), room = desk.root;
+/** Places everything again after something has been moved. */
+const settle = () => { scene.updateMatrixWorld(true); solids.moved(); };
+
+let last: Object3D | undefined;
 /** A toy aircraft held in the right hand, pointing the way the map is unless it is turned. */
 function pilot(plane: Archetype, at = v(0, 1.25, -.3)) {
-  const room = new Group(), heard: string[] = [], arms = new Arms(room, (name) => heard.push(name));
+  last?.removeFromParent();
+  const heard: string[] = [], arms = new Arms(room, solids, (name) => heard.push(name));
   const node = new Group(), speed = v(0, 0, 0), toy = { plane, node, carry: { speed } } as unknown as Thing;
   node.add(aircraft(plane, .15));
   node.position.copy(at);
-  room.add(node);
-  room.updateMatrixWorld(true);
+  room.add(last = node);
+  settle();
   const hand = (): HandInput => ({ tracked: true, at: v(0, 0, 0), turn: new Quaternion(), closed: true, grip: true, trigger: false, release: false, pulse() {} });
   const input: Record<Side, HandInput> = { left: hand(), right: hand() };
   const held: Record<Side, Thing | undefined> = { left: undefined, right: toy };
@@ -27,22 +33,58 @@ function pilot(plane: Archetype, at = v(0, 1.25, -.3)) {
     arms.targets((name, place) => found[name].push(place.clone()));
     return found;
   };
-  const frame = (count = 1) => { for (let i = 0; i < count; i++) arms.update(dt, held, input, 0, eye); };
+  const frame = (count = 1) => { for (let i = 0; i < count; i++) arms.update(dt, held, input, eye); };
   frame(2);
-  return { arms, room, node, toy, speed, input: input.right, held, heard, seen, frame, rest: (seconds: number) => frame(Math.ceil(seconds / dt)) };
+  return { arms, node, toy, speed, input: input.right, held, heard, seen, frame, rest: (seconds: number) => frame(Math.ceil(seconds / dt)) };
 }
 
-test('the desk, its cabinet, the map and the floor stop a round, and they turn with the desk', () => {
-  const on = (angle: number, r: number, y: number, turn = 0) => solid(v(Math.sin(angle * Math.PI / 180) * r, y, -Math.cos(angle * Math.PI / 180) * r), turn * Math.PI / 180);
-  assert.ok(on(0, .5, .9), 'the map');
-  assert.ok(!on(0, .5, 1), 'the air over the map');
-  assert.ok(on(-60, .6, .79) && !on(-60, .6, .82), 'the desk\'s top');
-  assert.ok(on(80, .6, .95) && !on(80, .6, 1.03), 'the cabinet, and not the aircraft on it');
-  assert.ok(!on(180, .6, .79), 'the desk is open behind the player');
-  assert.ok(!on(0, .2, .79), 'and round them');
-  // Turned 80 degrees to the left, the cabinet is where the map was.
-  assert.ok(on(0, .6, 1, 80) && !on(80, .6, .95, 80));
-  assert.ok(solid(v(0, -.01, 0), 0) && !solid(v(0, -.5, -5), 0) && solid(v(0, -.95, -5), 0), 'the floor ends at the doors, over the apron');
+/** What a path from `from` meets, `far` metres on towards `to` at the most. */
+const meets = (from: Vector3, to: Vector3, far = 20) => solids.hit(from, to.clone().sub(from).setLength(far).add(from))?.at.clone();
+
+test('what can be seen stops a round, and what can be seen through does not', () => {
+  const on = (angle: number, r: number, y: number) => v(Math.sin(angle * Math.PI / 180) * r, y, -Math.cos(angle * Math.PI / 180) * r);
+  /** How high the first thing below a place round the desk is. */
+  const below = (angle: number, r: number) => meets(on(angle, r, 1.6), on(angle, r, 0))!.y;
+  const near = (got: number, want: number, off: number, what: string) => assert.ok(Math.abs(got - want) < off, `${what} at ${got}`);
+  near(below(-60, .6), .8, .01, 'the desk');
+  near(below(0, .5), .93, .05, 'the map');
+  near(below(79, .6), 1.014, .01, 'the cabinet');
+  near(below(180, .6), 0, .02, 'the floor, open behind the player');
+  near(below(-89, .61), 1.05, .2, 'the radio');
+  near(below(133.5, .6), 1.1, .15, 'the till');
+  near(below(48.25, .681), 1.06, .04, 'a toy on its stand');
+  assert.equal(meets(on(-60, .6, .5), on(-60, .6, 1.5), .1), undefined, 'the air under the desk');
+  // The hangar, from the player's seat.
+  const from = v(0, 1.4, 0);
+  near(meets(from, v(1.65, 1.4, -2.32))!.z, -2.26, .03, 'a door post');
+  near(meets(v(0, .7, -1), v(0, .2, -2.3))!.z, -2.2, .1, 'the sill');
+  near(meets(from, v(0, 2.46, -2.32))!.z, -2.22, .03, 'the bar over the doors');
+  near(meets(from, v(2.99, 1.4, -.09))!.x, 2.82, .03, 'a pillar');
+  near(meets(from, v(2.99, .3, 1))!.x, 2.87, .03, 'the low wall');
+  near(meets(from, v(0, 1.4, 4.8))!.z, 4.7, .01, 'the back wall');
+  for (const open of [v(0, 1.2, -2.32), v(1.2, 2, -2.32), v(2.99, 1.4, 1), v(-2.99, 1.6, 3.2)]) {
+    const met = meets(from, open);
+    assert.ok(!met || met.distanceTo(from) > open.distanceTo(from) + 1, `open at ${open.toArray()}, and not ${met?.toArray()}`);
+  }
+  const plane = meets(from, v(0, .6, -11), 30)!;
+  assert.ok(plane.z < -4 && plane.y > -.9, `the aircraft on the apron, at ${plane.toArray()}`);
+});
+
+test('things stop a round where they are now, and a toy is not in the way of its own', () => {
+  const at = (angle: number) => { const a = angle * Math.PI / 180; return v(Math.sin(a) * .5, 1.6, -Math.cos(a) * .5); };
+  const high = () => meets(at(-60), at(-60).setY(0))!.y;
+  assert.ok(high() < .81);
+  // The cabinet, turned to where the bare desk was.
+  desk.ring.rotation.y = 140 * Math.PI / 180;
+  settle();
+  assert.ok(high() > 1, `${high()}`);
+  desk.ring.rotation.y = 0;
+  const p = pilot('bomber', v(0, 1.5, 0)), above = v(0, 2, 0), under = v(0, 1.2, 0);
+  assert.ok(solids.hit(above, under)!.at.y > 1.45);
+  assert.equal(solids.hit(above, under, p.node), undefined);
+  p.node.visible = false;
+  settle();
+  assert.equal(solids.hit(above, under), undefined, 'nor is anything hidden');
 });
 
 test('the trigger fires only once it is not what holds the toy, for as long as it is held', () => {
@@ -103,7 +145,7 @@ test('every toy fires from its own guns, and A does what the real one does', () 
 test('a round strikes what it is pointed at, and a bomb falls on the map with the speed of the hand', () => {
   const p = pilot('swift');
   p.node.rotation.x = -Math.PI / 2;
-  p.room.updateMatrixWorld(true);
+  settle();
   p.input.trigger = true;
   p.frame();
   p.input.trigger = false;

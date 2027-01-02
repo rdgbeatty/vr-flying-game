@@ -4,6 +4,7 @@ import type { Shot } from '../../audio/mixer.ts';
 import { group, moving } from '../dispatch/parts.ts';
 import type { Print } from '../dispatch/print.ts';
 import { Carry, type Hands, type Hold } from './hands.ts';
+import type { Probe, Solids } from './solids.ts';
 import type { DeskRules, Refusal } from './state.ts';
 import { Flight, hurl, hurlOver } from './throw.ts';
 
@@ -23,6 +24,8 @@ export interface Bench {
   /** A hand has used one of the rules' verbs. Shows why it was refused, if it was. */
   act(refused?: Refusal): void;
   sound(name: Shot, volume: number, rate?: number): void;
+  /** What stops something thrown. */
+  readonly solids: Solids;
   /** Something thrown has hit something, here in the room. */
   crash(at: Vector3): void;
   /** Shows a refusal for as long as a thing is held where it cannot go. */
@@ -73,6 +76,7 @@ export class Thing<C extends Carry = Carry> {
   private readonly model: Group;
   private perk = 0;
   private readonly flight = new Flight();
+  private readonly probe: Probe = (from, to) => this.bench.solids.hit(from, to, this.node);
   private aloft = false;
   /** Below 1 while it comes back on its stand after a crash. */
   private whole = 1;
@@ -223,7 +227,7 @@ export class Thing<C extends Carry = Carry> {
 
   /** The next moment of a throw. */
   private soar(dt: number) {
-    const { flight, node, bench } = this, now = flight.step(dt, goalAt, bench.hands.eye, bench.hands.turn);
+    const { flight, node, bench } = this, now = flight.step(dt, goalAt, bench.hands.eye, this.probe);
     node.position.copy(flight.at);
     node.quaternion.copy(flight.turn);
     if (now === 'home') {

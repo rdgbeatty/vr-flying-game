@@ -10,3 +10,5 @@
 - **All six fly alike,** the Kestrel too. Nothing else on the desk can be thrown, and the friend does not see it.
 
 **AI decision: the weapons.** Rockets leave in a pair, one from each pod, and run straight along the nose. The cannon fires one heavy shell out of the left side. Both burst where they strike. The Lantern keeps its bomb.
+
+What it can hit, and its way home, changed in [ADR 105](105-what-is-drawn-is-solid.md).

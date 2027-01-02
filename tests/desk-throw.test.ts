@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group, Quaternion, Vector3 } from '@iwsdk/core';
-import { deck, berth, walls } from '../src/client/lobby/desk/bench.ts';
+import { deck, berth } from '../src/client/lobby/desk/bench.ts';
 import { Hands } from '../src/client/lobby/desk/hands.ts';
 import { Thing, toyGrip, type Bench } from '../src/client/lobby/desk/things.ts';
 import { Flight } from '../src/client/lobby/desk/throw.ts';
+import { hangarRoom } from './desk-room.ts';
+
+const { solids } = await hangarRoom();
+const probe = (from: Vector3, to: Vector3) => solids.hit(from, to);
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 const dt = 1 / 72, eye = v(0, 1.45, .05), hand = v(.15, 1.3, -.35);
@@ -16,7 +20,7 @@ function toss(speed: Vector3, home = stand(2), spin = 0) {
   let end: string = 'flying';
   for (let i = 0; end === 'flying'; i++) {
     assert.ok(i < 9 / dt, 'it is always brought home');
-    end = flight.step(dt, home, eye, 0);
+    end = flight.step(dt, home, eye, probe);
     path.push(flight.at.clone());
     turns.push(flight.turn.clone());
   }
@@ -58,10 +62,10 @@ test('any throw comes home or hits something, soon, and misses the player\'s fac
     // It turns for home after 0.75 s, unless it is about to hit a wall.
     const back = end === 'home' ? path.slice(Math.round(.75 / dt) + 1) : [];
     for (const at of back) nearest = Math.min(nearest, at.distanceTo(eye));
-    if (back.some((at) => walls(at))) through++;
-    assert.ok(end === 'home' || seconds < 1.1, `it only crashes on the way out, ${seconds} s`);
+    if (back.some((at, i) => i && probe(back[i - 1], at))) through++;
+    assert.ok(end === 'home' || seconds < 1.2, `it only crashes on the way out, ${seconds} s`);
   }
-  console.log(`# ${ends.home} home, ${ends.crashed} crashed, the longest ${longest.toFixed(1)} s, ${(nearest * 100).toFixed(0)} cm from the eyes, ${through} brushed a wall on the way back`);
+  console.log(`# ${ends.home} home, ${ends.crashed} crashed, the longest ${longest.toFixed(1)} s, ${(nearest * 100).toFixed(0)} cm from the eyes, ${through} went through something on the way back`);
   assert.ok(ends.home > 200, 'half of these are thrown at the floor');
   assert.equal(through, 0);
   assert.ok(longest < 6, `${longest} s`);
@@ -71,6 +75,17 @@ test('any throw comes home or hits something, soon, and misses the player\'s fac
 
 test('thrown down at the desk it crashes', () => assert.equal(toss(v(0, -3, -.5)).end, 'crashed'));
 
+test('thrown out of an open side it goes out and comes back in, and at a pillar it crashes', () => {
+  for (const side of [-1, 1]) {
+    const out = toss(v(5 * side, 1, 2.3));
+    assert.equal(out.end, 'home');
+    assert.ok(Math.max(...out.path.map(({ x }) => side * x)) > 3.1, 'past the wall');
+    const post = v(2.99 * side, 1.6, -.09).sub(hand), hit = toss(post.setLength(5).setY(.9));
+    assert.equal(hit.end, 'crashed');
+    assert.ok(Math.abs(hit.path.at(-1)!.x) > 2.6, `${hit.path.at(-1)!.toArray()}`);
+  }
+});
+
 /** A toy on a stand, a hand beside it, and a record of what happened to it. */
 function desk() {
   const room = new Group(), ring = new Group(), home = new Group(), hands = new Hands(), log: string[] = [];
@@ -78,7 +93,7 @@ function desk() {
   ring.add(home);
   home.position.copy(stand(2));
   hands.eye.copy(eye);
-  const bench = { room, ring, hands, sound() {}, crash: () => log.push('crash') } as unknown as Bench;
+  const bench = { room, ring, hands, solids: { hit: probe }, sound() {}, crash: () => log.push('crash') } as unknown as Bench;
   const toy = new Thing(bench, 'swift', .075, toyGrip, home, {
     dropped: () => { log.push('dropped'); return undefined; }, thrown: () => log.push('thrown'), over: (at) => at.x > .3,
   });
