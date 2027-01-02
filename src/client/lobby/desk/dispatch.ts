@@ -85,6 +85,9 @@ export class Dispatch {
       at: new Vector3(),
       turn: new Quaternion(),
       closed: true,
+      grip: false,
+      trigger: false,
+      release: false,
       was: true,
       pulse: (strength: number, ms: number) => {
         const pad = world.input.xr.gamepads[side]?.gamepad as
@@ -153,7 +156,10 @@ export class Dispatch {
       const ray = world.player.raySpaces[side];
       ray.updateWorldMatrix(true, false);
       this.ray.multiplyMatrices(this.inverse, ray.matrixWorld).decompose(this.from, hand.turn, this.size);
-      hand.closed = pad!.getButtonPressed(InputComponent.Squeeze) || pad!.getButtonPressed(InputComponent.Trigger);
+      hand.grip = pad!.getButtonPressed(InputComponent.Squeeze);
+      hand.trigger = pad!.getButtonPressed(InputComponent.Trigger);
+      hand.release = pad!.getButtonPressed(side === 'left' ? InputComponent.X_Button : InputComponent.A_Button);
+      hand.closed = hand.grip || hand.trigger;
       glove.mesh.geometry = hand.closed ? glove.fist : glove.point;
       glove.mesh.position.copy(hand.at);
       glove.mesh.quaternion.copy(hand.turn);

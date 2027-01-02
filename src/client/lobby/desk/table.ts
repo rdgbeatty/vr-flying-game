@@ -97,6 +97,8 @@ export class Table {
   private readonly token: Thing;
   private readonly ghost: Thing;
   private readonly pilot: Thing;
+  /** The toy aircraft that a hand can take off the map. */
+  readonly toys: readonly Thing[];
   private readonly tokenSpot: Group;
   private readonly ghostSpot: Group;
   private body = new Group();
@@ -181,6 +183,7 @@ export class Table {
         return refused ? undefined : this.chairs[next];
       },
     });
+    this.toys = [this.token, this.ghost];
     const me = new Group();
     peg(me, yellow, 0, 0, 0, span * 5.4);
     fuse(me);
@@ -301,6 +304,7 @@ export class Table {
       }
       if (ghost) {
         this.ghost.fill(crewed(ghost.ghost!.toys, span, ghost.ghost!.by));
+        this.ghost.plane = ghost.ghost!.toys[0].plane;
         standing(ghost.id, place, this.ghostSpot.position).y += ghost === solid ? 0.125 : 0.062;
       }
       // Whatever a hand has just put down becomes the toy that stands there.
@@ -359,6 +363,7 @@ export class Table {
   private build(toys: readonly Toy[]) {
     const last = this.mine?.plane;
     this.mine = toys.find(({ crew }) => crew.includes('me')) ?? toys[0];
+    this.token.plane = this.mine.plane;
     // A hand that holds the crew's toy lets go of it when it becomes another aircraft.
     if (last !== this.mine.plane) this.bench.hands.free(this.token.carry);
     const { plane, crew } = this.mine,
@@ -434,7 +439,7 @@ export class Table {
   }
   /** The aircraft in the player's hand, taken off the map. */
   get holding() {
-    return this.token.carry.carried || this.ghost.carry.carried ? this.mine?.plane : undefined;
+    return this.toys.find(({ carry }) => carry.carried)?.plane;
   }
   expects(thing: Thing) {
     return this.expected?.thing === thing;

@@ -1,3 +1,4 @@
+import type { Archetype } from '../../../shared/aircraft.ts';
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3, type Group, type Object3D, type Texture } from '@iwsdk/core';
 import { group, moving } from '../dispatch/parts.ts';
 import type { Print } from '../dispatch/print.ts';
@@ -49,6 +50,8 @@ const low = 0.1;
 export class Thing<C extends Carry = Carry> {
   readonly node: Group;
   readonly carry: C;
+  /** The aircraft that it is, if it is one. */
+  plane?: Archetype;
   private readonly bench: Bench;
   private home: Object3D;
   private readonly from = { at: new Vector3(), turn: new Quaternion() };

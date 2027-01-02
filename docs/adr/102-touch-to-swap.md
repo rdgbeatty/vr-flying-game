@@ -15,3 +15,7 @@
 - A friend's aircraft is the exception. The one on the map is theirs, and the one on this shelf is for sale, so it stays where it can be carried to the till.
 - An aircraft that is for sale says BUY FIRST when it is touched.
 - The big aircraft outside still shows what is in the hand, and goes back when that is let go.
+
+**Owner decision, later the same day.** A toy in the hand fires its guns with the trigger, with rounds to see, and drops a bomb with A. It was the first thing the owner tried.
+
+**AI decision: how it plays.** Rounds leave the toy where the real aircraft's gun is, at that gun's rate. The Portside has no gun in the nose, so its side guns fire. Every toy has a bomb, with no end of either. A bomb keeps the speed of the hand, so it can be thrown. The desk, the map, the cabinet and the floor stop both, and nothing is damaged. The trigger fires only while the grip holds the toy, since either can pick one up. X does it for a toy in the left hand. The friend does not see the shots, because that would need a change to the server.

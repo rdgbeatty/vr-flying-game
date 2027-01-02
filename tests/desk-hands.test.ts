@@ -10,7 +10,7 @@ const dt = 1 / 72, away = v(0, 1.6, .4);
 /** Two scripted hands. Each move is shown to the desk for one frame, and `rest` lets time pass. */
 function player() {
   const hands = new Hands(), pulses: number[] = [];
-  const make = (): HandInput => ({ tracked: true, at: away.clone(), turn: new Quaternion(), closed: false, pulse: (strength) => { pulses.push(strength); } });
+  const make = (): HandInput => ({ tracked: true, at: away.clone(), turn: new Quaternion(), closed: false, grip: false, trigger: false, release: false, pulse: (strength) => { pulses.push(strength); } });
   const input: Record<Side, HandInput> = { left: make(), right: make() };
   const frame = (count = 1) => { for (let i = 0; i < count; i++) hands.update(input, dt); };
   frame(2);

@@ -139,6 +139,8 @@ export function aircraft(plane: Archetype, span?: number) {
     geometry.setIndex(index);
     craft.add(new Mesh(span ? thinned(geometry, widest / 64) : geometry, part.material));
   }
+  // The toys on the desk fire from here.
+  craft.name = 'Airframe';
   craft.position.y = -bounds.min.y;
   root.scale.setScalar(span ? span / widest : 1);
   root.name = fleet[plane].title;

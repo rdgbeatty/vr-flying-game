@@ -141,10 +141,12 @@ export function till(p: Group) {
   return hood;
 }
 
+/** The middle of the map's tray, straight ahead, and how far it leans towards the player in degrees. */
+export const trayAt = { y: 0.912, z: -0.5, lean: 31 };
 /** The round tray the map lies in, and the foot it stands on. Returns the tray, which leans towards the player. */
 export function mapTray(root: Group, half: { x: number; z: number }) {
-  const tray = group(root, 0, 0.912, -0.5);
-  tray.rotation.x = 31 * deg;
+  const tray = group(root, 0, trayAt.y, trayAt.z);
+  tray.rotation.x = trayAt.lean * deg;
   const disc = (r: number, y: number, h: number, color: number) => {
     drum(tray, r, h, color, 0, y, 0, r, 72).scale.z = half.z / half.x;
   };

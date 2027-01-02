@@ -2,18 +2,19 @@ import { CanvasTexture, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Qu
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { box, brass, deg, enamel, fuse, group, ivory, moving, slab, station, steel } from '../dispatch/parts.ts';
 import { Print } from '../dispatch/print.ts';
+import { Arms } from './arms.ts';
 import { at, rim, ring, top } from './bench.ts';
 import { Charts } from './charts.ts';
 import { amber, glows, green, letters, spot, word } from './fittings.ts';
 import { Goods } from './goods.ts';
-import { Hands, Key, Rail, Slide, wrap, type HandInput, type Side } from './hands.ts';
+import { Hands, Key, Rail, sides, Slide, wrap, type HandInput, type Part, type Side } from './hands.ts';
 import type { Shot } from '../../audio/mixer.ts';
 import { RadioSet } from './radio.ts';
 import { FlightCard } from './report.ts';
 import { SecondDesk } from './second.ts';
 import type { DeskRules, DeskState, Refusal } from './state.ts';
 import { Table } from './table.ts';
-import type { Bench } from './things.ts';
+import type { Bench, Thing } from './things.ts';
 import { yellow } from './toys.ts';
 
 // This player's own dispatch desk (ADR 98): it draws what the rules say, and hands work it.
@@ -77,6 +78,9 @@ export class Desk {
   private readonly goods: Goods;
   private readonly radio: RadioSet;
   readonly second: SecondDesk;
+  /** What the toy aircraft in the player's hands fire and drop. */
+  private readonly arms: Arms;
+  private readonly held: Record<Side, Thing | undefined> = { left: undefined, right: undefined };
   private readonly lever: Group;
   private readonly throttle: Slide;
   private readonly plate: MeshBasicMaterial;
@@ -158,6 +162,7 @@ export class Desk {
     this.says = { ready: say('READY'), board: say('BOARD') };
 
     this.second = new SecondDesk(this.root);
+    this.arms = new Arms(this.root, sound);
     this.note = moving(group(this.root));
     this.slip = new Slip(this.root);
     hands.heard = (did, part) => {
@@ -215,6 +220,12 @@ export class Desk {
     }
     this.table.targets(add);
     this.goods.targets(add);
+    this.arms.targets((name, at) => add(`desk/${name}`, this.ring.worldToLocal(this.root.localToWorld(at.clone())), up));
+  }
+
+  /** The toy aircraft that `part` carries. */
+  private toy(part: Part | undefined) {
+    if (part) for (const { toys } of [this.goods, this.table]) for (const toy of toys) if (toy.carry === part && toy.carry.carried) return toy;
   }
 
   private push(forward: number) {
@@ -289,6 +300,7 @@ export class Desk {
   /** Lets go of everything. Call when the desk appears or a menu covers it. */
   reset() {
     this.hands.reset();
+    this.arms.clear();
   }
 
   /** `eye` is the player's head in the room. */
@@ -306,6 +318,8 @@ export class Desk {
     this.charts.update(now, dt);
     this.card.update(dt);
     this.goods.update(dt);
+    for (const side of sides) this.held[side] = this.toy(hands[side].part);
+    this.arms.update(dt, this.held, input, rail.turn, hands.eye);
     this.radio.update(now, dt, Key.travel);
     this.second.update(dt);
     this.noted = Math.max(0, this.noted - dt);
@@ -320,5 +334,5 @@ export class Desk {
 export const still = { left: idle(), right: idle() };
 /** A hand that is not there. */
 function idle(): HandInput {
-  return { tracked: false, at: new Vector3(), turn: new Quaternion(), closed: false, pulse() {} };
+  return { tracked: false, at: new Vector3(), turn: new Quaternion(), closed: false, grip: false, trigger: false, release: false, pulse() {} };
 }
