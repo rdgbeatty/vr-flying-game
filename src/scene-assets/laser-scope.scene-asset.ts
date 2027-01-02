@@ -1,26 +1,29 @@
 import {
-  CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Object3D, SphereGeometry, TorusGeometry,
+  type BufferGeometry, CapsuleGeometry, CylinderGeometry, Group, MeshBasicMaterial, Object3D, TorusGeometry,
 } from '@iwsdk/core';
+import type { Vec3 } from '../shared/flight-math.ts';
+import { plate } from './control-panel.scene-asset.ts';
+import { add, part } from './fittings.ts';
 import { box } from './geometry.ts';
 import { missileLamp } from './missile-lamp.ts';
+import { placard } from './placards.ts';
+import { recenterBed, recenterKey } from './recenter-key.ts';
 import { scopeHandles } from './scope-handles.ts';
-import { stencil } from './stencil.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
 // The laser scope's head, and the Bulwark nose's scope that carries it on a column from the roof
 // ([ADR 85](../../docs/adr/85-gunner-stations.md)). The head has two steering grips, and its origin is its top edge, with +Z
 // toward the gunner. LASER is on the front of the plate for when the scope is out and on its lower edge for when it is
-// folded, and beside each a lit missile stands for every one left. Two keys on the head's shoulders zoom out and in, and a
-// pointer between them slides along a scale on the rim. `client/laser-scope.ts` moves the parts.
+// folded, and beside each a lit missile stands for every one left. The round RECENTER key is at the plate's end. Two keys on the
+// head's shoulders zoom out and in, and a pointer between them slides along a scale on the rim. `client/laser-scope.ts` moves the
+// parts.
 
 const housing = new PaintMaterial({ color: 0x4a5040, shadowed: true });
 const dark = new PaintMaterial({ color: 0x24261f, shadowed: true });
 const steel = new PaintMaterial({ color: 0x8b9490, shadowed: true });
 const brass = new PaintMaterial({ color: 0xa98a48, shadowed: true });
 const yellow = new PaintMaterial({ color: 0xe0b83a, shadowed: true });
-const label = new PaintMaterial({ color: 0xd9694d, shadowed: true });
 const ink = new PaintMaterial({ color: 0x24100c, shadowed: true });
-const red = new MeshBasicMaterial({ color: 0xff3326 });
 const key = new PaintMaterial({ color: 0xd8cfae, shadowed: true });
 
 /** The glass, in metres, and its centre from the hinge while the head hangs straight down. */
@@ -28,16 +31,15 @@ export const scopeGlass = 0.098;
 export const scopeCentre = [0, -0.13, 0.07] as const;
 /** Where the zoom pointer stands for the first and last stop, in radians round the rim from the right. */
 export const zoomScale = [2.14, 1.0] as const;
+/** The middle of the plate's height, and of the RECENTER key, from the middle of the glass. */
+const plateY = -0.1465, keyAt = [-0.1050, -0.1343] as const;
 /** How many stops the scale is marked with. */
 export const zoomMarks = 4;
 
 const quarter = Math.PI / 2;
-function part(parent: Object3D, geometry: ConstructorParameters<typeof Mesh>[0], material: PaintMaterial | MeshBasicMaterial,
-  position: readonly [number, number, number] = [0, 0, 0], name = '') {
-  const mesh = new Mesh(geometry, material);
-  mesh.position.set(...position);
+function piece(parent: Object3D, geometry: BufferGeometry, material: PaintMaterial | MeshBasicMaterial, position: Vec3 = [0, 0, 0], name = '') {
+  const mesh = add(parent, geometry, material, position);
   mesh.name = name;
-  parent.add(mesh);
   return mesh;
 }
 
@@ -49,38 +51,32 @@ export function scopeHead() {
   const face = new Group();
   face.position.set(...scopeCentre);
   head.add(face);
-  part(face, new CylinderGeometry(0.119, 0.106, 0.060, 28).rotateX(quarter), housing, [0, 0, -0.032]);
-  part(face, new CylinderGeometry(0.094, 0.094, 0.006, 28).rotateX(quarter), dark, [0, 0, -0.064]);
-  part(face, new TorusGeometry(0.111, 0.0095, 8, 40), brass);
-  part(face, new TorusGeometry(0.100, 0.006, 8, 36), brass, [0, 0, -0.062]);
+  piece(face, new CylinderGeometry(0.119, 0.106, 0.060, 28).rotateX(quarter), housing, [0, 0, -0.032]);
+  piece(face, new CylinderGeometry(0.094, 0.094, 0.006, 28).rotateX(quarter), dark, [0, 0, -0.064]);
+  piece(face, new TorusGeometry(0.111, 0.0095, 8, 40), brass);
+  piece(face, new TorusGeometry(0.100, 0.006, 8, 36), brass, [0, 0, -0.062]);
   box(face, [0.07, 0.04, 0.05], dark, [0, 0.120, -0.050], 'Scope hinge');
   const mount = new Object3D();
   mount.name = 'Scope glass';
   mount.userData.moving = true;
   face.add(mount);
 
-  const plate = new Group();
-  plate.position.set(0, -0.146, -0.006);
-  face.add(plate);
-  box(plate, [0.192, 0.036, 0.034], dark, [0, 0, 0]);
-  box(plate, [0.066, 0.022, 0.0016], label, [-0.056, 0, 0.0174]);
-  box(plate, [0.066, 0.0016, 0.022], label, [-0.056, -0.0184, 0]);
-  for (const [turn, x, y, z] of [[quarter, -0.056, 0, 0.0176], [Math.PI, -0.056, -0.0186, 0]] as const) {
-    const words = new Group();
-    words.position.set(x, y, z);
-    words.rotation.x = turn;
-    plate.add(words);
-    stencil(words, 'LASER', 0.0085, 0.013, 0.0025, 0.0065, 0, ink);
-  }
-  const lamp = missileLamp(0.045);
-  for (let i = 0; i < 2; i++) {
-    const x = 0.008 + i * 0.053;
-    box(plate, [0.050, 0.027, 0.0012], ink, [x, 0, 0.0172]);
-    box(plate, [0.050, 0.0012, 0.027], ink, [x, -0.0182, 0]);
-    part(plate, lamp, new MeshBasicMaterial({ color: 0x7dff8a }), [x, 0, 0.0184], `Scope lamp ${i + 1}`).userData.lamp = true;
-    const folded = part(plate, lamp, new MeshBasicMaterial({ color: 0x7dff8a }), [x, -0.0194, 0], `Scope lamp ${i + 1} folded`);
-    folded.rotation.x = quarter;
-    folded.userData.lamp = true;
+  // The plate, with RECENTER at its left end. Nothing else on it is a key, so the rest is painted flat on dark.
+  const bed = part(face, 'Scope plate', true);
+  // Its rounded edges add 4 mm all round.
+  add(bed, plate(0.162, 0.028, 0.025, 0.004), dark, [-0.003, plateY, -0.001]);
+  recenterBed(bed, [keyAt[0], keyAt[1], 0], brass);
+  recenterKey(face, [...keyAt, 0]);
+  const name = part(face, 'Scope name', true, [-0.0290, plateY, 0]);
+  placard(name, 'laser', 0.050, [0, 0, 0.0004]);
+  placard(name, 'laser', 0.050, [0, -0.0184, -0.0135]).rotation.x = quarter;
+  const lamp = missileLamp(0.036);
+  for (let i = 0; i < 2; i++) for (const folded of [false, true]) {
+    const x = 0.0190 + i * 0.0400;
+    const light = add(face, lamp, new MeshBasicMaterial({ color: 0x7dff8a }), folded ? [x, plateY - 0.0186, -0.0135] : [x, plateY, 0.0010]);
+    light.rotation.x = folded ? quarter : 0;
+    light.name = `Scope lamp ${i + 1}${folded ? ' folded' : ''}`;
+    light.userData.lamp = true;
   }
 
   scopeHandles(face, { hinge: [0.126, -0.018, -0.012], behind: 0.080, bar: housing, collar: brass, tone: 0x4a5040, hanger: 0.132 });
@@ -110,7 +106,7 @@ export function scopeHead() {
   zoomPointer.name = 'Scope zoom pointer';
   zoomPointer.userData.moving = true;
   face.add(zoomPointer);
-  part(zoomPointer, new CylinderGeometry(0.0115, 0.0115, 0.006, 3).rotateX(quarter).rotateZ(-quarter), new MeshBasicMaterial({ color: 0xffd76a }), [0.128, 0, 0.006]);
+  piece(zoomPointer, new CylinderGeometry(0.0115, 0.0115, 0.006, 3).rotateX(quarter).rotateZ(-quarter), new MeshBasicMaterial({ color: 0xffd76a }), [0.128, 0, 0.006]);
   return head;
 }
 
@@ -122,30 +118,15 @@ export const laserScope = new Group();
 laserScope.name = 'Laser scope';
 
 // Unit lengths along +Y, stretched as the scope comes down.
-part(laserScope, new CylinderGeometry(0.024, 0.024, 1, 14).translate(0, 0.5, 0), steel, [0, 0, -0.02], 'Scope column').userData.lamp = true;
-part(laserScope, new CylinderGeometry(0.008, 0.008, 1, 8).translate(0, 0.5, 0), steel, [0, 0, -0.012], 'Scope rod').userData.lamp = true;
+piece(laserScope, new CylinderGeometry(0.024, 0.024, 1, 14).translate(0, 0.5, 0), steel, [0, 0, -0.02], 'Scope column').userData.lamp = true;
+piece(laserScope, new CylinderGeometry(0.008, 0.008, 1, 8).translate(0, 0.5, 0), steel, [0, 0, -0.012], 'Scope rod').userData.lamp = true;
 laserScope.add(scopeHead());
 
 const handle = new Group();
 handle.name = 'Scope handle';
 handle.userData.moving = true;
 laserScope.add(handle);
-part(handle, new CapsuleGeometry(0.0105, 0.082, 4, 12).rotateZ(quarter), yellow, [0, 0, 0], 'Scope handle bar').userData.lamp = true;
-for (const side of [-1, 1]) part(handle, new CylinderGeometry(0.0065, 0.0065, 0.034, 8), steel, [side * 0.036, 0.017, 0]);
+piece(handle, new CapsuleGeometry(0.0105, 0.082, 4, 12).rotateZ(quarter), yellow, [0, 0, 0], 'Scope handle bar').userData.lamp = true;
+for (const side of [-1, 1]) piece(handle, new CylinderGeometry(0.0065, 0.0065, 0.034, 8), steel, [side * 0.036, 0.017, 0]);
 box(handle, [0.09, 0.010, 0.014], steel, [0, 0.036, 0]);
 box(handle, [0.014, 0.010, 0.09], steel, [0, 0.036, -0.036]);
-
-// A little brass telescope over the head shows where the beam is looking.
-const pointer = new Group();
-pointer.name = 'Scope pointer';
-pointer.userData.moving = true;
-pointer.position.set(0, 0.060, 0.045);
-laserScope.add(pointer);
-part(pointer, new TorusGeometry(0.036, 0.003, 6, 28).rotateX(quarter), steel);
-part(pointer, new CylinderGeometry(0.005, 0.005, 0.05, 8), steel, [0, -0.030, 0]);
-const barrel = new Group();
-barrel.name = 'Scope pointer barrel';
-barrel.userData.moving = true;
-pointer.add(barrel);
-part(barrel, new CylinderGeometry(0.0075, 0.0105, 0.058, 12).rotateX(-quarter), brass, [0, 0, -0.010]);
-part(barrel, new SphereGeometry(0.0062, 8, 6), red, [0, 0, -0.041]);

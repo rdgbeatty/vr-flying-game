@@ -212,7 +212,7 @@ export function crewHelp(seat: SeatCapabilities, flight?: AircraftSnapshot): str
   }
   if (seat.designator) {
     lines.push(`${scopeHaul(seat)} for the laser scope. Push a grip to steer, and pull its trigger: missiles fly to the dot.`,
-      'Let go and the beam stays on its spot. A hand at the + or − key and a trigger pull zoom. Push the handle back to put it away.');
+      'Let go and the beam stays on its spot. A hand at the + or − key and a trigger pull zoom. RECENTER points the beam ahead again. Push the handle back to put it away.');
   }
   if (seat.seeker) {
     const [place, aim] = seat.poweredTurret ? ['between the yoke\'s grips', 'the yoke'] : ['on the dash', 'the amber grip'];
@@ -266,7 +266,7 @@ function seatGuide(seat: SeatCapabilities, flight?: AircraftSnapshot, strike?: S
   const glideHint = seat.glideAvailable ?
     ' With the Glide bomb selected, Space launches it straight ahead of the aircraft, and you fly it to the target.' : '';
   const laserHint = seat.designator ? ' L takes the laser scope out: Space then launches a laser missile at its dot, and Z zooms. ' +
-    `In VR, ${scopeHaul(seat).toLowerCase()}, push a grip to steer the beam, pull its trigger to launch, and pull the trigger at its + or − key to zoom.` : '';
+    `In VR, ${scopeHaul(seat).toLowerCase()}, push a grip to steer the beam, pull its trigger to launch, pull the trigger at its + or − key to zoom, and at RECENTER to point the beam ahead again.` : '';
   const seekerHint = seat.seeker ? ' J opens the Seeker: hold the sight on a target until it reads LOCKED, then Space launches and X drops the lock. ' +
     `In VR, lift the yellow handle ${seat.poweredTurret ? 'between the yoke\'s grips' : 'on the dash'}, aim with the ${seat.poweredTurret ? 'yoke' : 'grip'}, and press FIRE or DROP LOCK.` : '';
   const cycles = seat.glideAvailable || seat.gunChoice;

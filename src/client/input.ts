@@ -4,7 +4,7 @@ import type { FlightCommand } from '../shared/flight.ts';
 import { pitchCommand, yawCommand, type AimMount } from '../shared/aircraft.ts';
 import type { AimCommand } from '../shared/protocol.ts';
 import type { HauledWeapon } from '../shared/weapons.ts';
-import type { CockpitAction, SeatControls, SwitchAction, ZoomKeyAction } from './cockpit-actions.ts';
+import { scopeKeys, type CockpitAction, type ScopeKeyAction, type SeatControls, type SwitchAction } from './cockpit-actions.ts';
 import { controlLocations, noseGrip } from './cockpit-layout.ts';
 import { readyAfterMenu } from './menu-input.ts';
 import type { Fitting, GlideControls, GunControls, ScopeControls, SeekerControls } from './haul.ts';
@@ -40,7 +40,6 @@ function pulse(pad: StatefulGamepad | undefined, strength: number, ms: number) {
 
 /** How near a hand must be to a switch or key to press it with the trigger, in metres. */
 const switchRadius = 0.085;
-const zoomKeys = ['zoom-in', 'zoom-out'] as const satisfies readonly ZoomKeyAction[];
 const seekerKeys = ['seeker', 'drop-lock'] as const satisfies readonly CockpitAction[];
 
 const isFitting = (control: Control | CockpitAction | null): control is FittingControl => fittingControls.has(control);
@@ -573,7 +572,7 @@ export class CockpitInput {
   /** Presses the switch or key a free hand is at with its trigger, and returns the nearest one within its reach. */
   private pressSwitch(hand: Hand, pad: StatefulGamepad, squeeze: boolean) {
     const { bomb } = this;
-    let near: SwitchAction | ZoomKeyAction | 'glide' | 'seeker' | 'drop-lock' | undefined;
+    let near: SwitchAction | ScopeKeyAction | 'glide' | 'seeker' | 'drop-lock' | undefined;
     let nearest = switchRadius ** 2;
     if (!bomb?.visor.on) {
       for (const { action, point } of this.switchPoints) {
@@ -582,8 +581,8 @@ export class CockpitInput {
         nearest = distance;
         near = action;
       }
-      if (this.scope?.haul.open) for (const action of zoomKeys) {
-        const distance = hand.pose.distanceToSquared(this.scope.zoomKeys[action]);
+      if (this.scope?.haul.open) for (const action of scopeKeys) {
+        const distance = hand.pose.distanceToSquared(this.scope.keyPoints[action]);
         if (distance >= nearest) continue;
         nearest = distance;
         near = action;
@@ -785,6 +784,7 @@ export class CockpitInput {
       if (rightHeld) right.origin.copy(right.pose);
       this.scopeOwners = owners;
     }
+    scope.held = owners > 0;
     const count = Math.max(1, Number(leftHeld) + Number(rightHeld));
     const cos = Math.cos(scope.heading), sin = Math.sin(scope.heading);
     const lateral = (leftHeld ? (left.pose.x - left.origin.x) * cos - (left.pose.z - left.origin.z) * sin : 0) +

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { Euler, Quaternion } from '@iwsdk/core';
 import { run, shot, type Exercise } from './gesture-run.ts';
-import { board, look, type Side } from './gunner-seat.ts';
+import { board, look, recenterBeam, type Side } from './gunner-seat.ts';
 import { distance, offset, type Point } from './xr.ts';
 
 type Seat = Parameters<Parameters<typeof board>[3]>[0];
@@ -168,6 +168,11 @@ const swap: Exercise = (page, url, room) => board(page, url, room, async (seat) 
 
   // The scope comes down, which shuts the Seeker. Its zoom keys are by the hand that steers it, and the far one is a stretch of
   // 70 cm for the other.
+  if (process.env.SHOTS) {
+    await look(seat, .5, .35);
+    await shot(page, 'scope-folded');
+    await look(seat, 0, 0);
+  }
   const handle = await xr.target('grip/scope-handle');
   await pull('left', handle, [0, -.55, 0]);
   await release('left');
@@ -176,7 +181,7 @@ const swap: Exercise = (page, url, room) => board(page, url, room, async (seat) 
   await xr.frames(20);
   reach('grip/scope-left', await xr.target('grip/scope-left'), 'left');
   reach('grip/scope-right', await xr.target('grip/scope-right'), 'right');
-  for (const key of ['zoom-out', 'zoom-in'] as const) {
+  for (const key of ['zoom-out', 'zoom-in', 'beam-ahead'] as const) {
     const point = await xr.target(`trigger/${key}`);
     reach(`trigger/${key}`, point, 'left');
     await xr.grip('left', point);
@@ -206,6 +211,8 @@ const swap: Exercise = (page, url, room) => board(page, url, room, async (seat) 
   await release('left');
   await xr.frames(30);
   assert.ok(Math.hypot(...await moved()) < .1, 'let go of, the handles spring back');
+  await recenterBeam(seat, 'left', 'grip/scope-left', [-.08, 0, 0], () => shot(page, 'scope-lost'));
+  await shot(page, 'scope-recentred');
 
   // Stick on left: the same reach, the other way round.
   await page.evaluate(() => {

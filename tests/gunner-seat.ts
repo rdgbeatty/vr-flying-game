@@ -4,6 +4,7 @@ import { Euler, Quaternion } from '@iwsdk/core';
 import type { Page } from 'playwright';
 import type { Room } from '../src/server/room.ts';
 import { aircraftDefinitions, type AimMount } from '../src/shared/aircraft.ts';
+import { scopeAhead } from '../src/client/scope-aim.ts';
 import { rangeMarkerHeight } from '../src/shared/missions/range.ts';
 import type { AimCommand } from '../src/shared/protocol.ts';
 import { reachFrom, trace } from './gesture-run.ts';
@@ -35,6 +36,8 @@ function park(room: Room, aircraft: Gunner) {
   craft.generation = inside.nextGeneration('blue');
   return setInterval(pin, 4);
 }
+
+export type Seat = Awaited<ReturnType<typeof sit>>;
 
 /** Takes the gunner's seat over the Free play range, in VR, with a controller in each hand. */
 export async function board(page: Page, url: string, room: () => Room, exercise: (seat: Awaited<ReturnType<typeof sit>>) => Promise<void>,
@@ -69,6 +72,36 @@ export async function look({ xr }: Pick<Awaited<ReturnType<typeof sit>>, 'xr'>, 
   const { x, y, z, w } = new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ'));
   await xr.command('set_transform', { device: 'headset', position: xr.head, orientation: { x, y, z, w } });
   await xr.frames(8);
+}
+
+/**
+ * Steers the beam round behind the aircraft with a `push` to the picture's left, then presses RECENTER with the same hand, and checks that the
+ * beam is ahead of the aircraft again and stays there. `picture` is taken while the beam is lost and the key is lit.
+ */
+export async function recenterBeam({ xr, craft, game, at, tap, release }: Seat, side: Side, grip: string, push: readonly [number, number, number], picture?: () => Promise<void>) {
+  // The ray is in the seat's frame, and a seat may look out of the side.
+  const { heading } = aircraftDefinitions[game.latest!.plan.aircraft[0]].stations[1];
+  const way = () => {
+    const [, , , x, y, z] = craft().laser!.ray, length = Math.hypot(x, y, z);
+    return { ahead: (z * Math.cos(heading) - x * Math.sin(heading)) / -length, down: -y / length };
+  };
+  const centred = () => Math.abs(way().down - Math.sin(scopeAhead)) < .01 && Math.abs(way().ahead - Math.cos(scopeAhead)) < .01;
+  const from = await xr.target(grip);
+  await xr.grip(side, from);
+  await xr.button(side, 'squeeze', true);
+  await xr.grip(side, offset(from, ...push));
+  await game.wait('The beam did not go behind', () => way().ahead < -.3);
+  await release(side);
+  await xr.frames(10);
+  await picture?.();
+  await xr.grip(side, await xr.target('trigger/beam-ahead'));
+  assert.equal(await at(side, 'near'), 'beam-ahead');
+  await tap(side);
+  await game.wait('RECENTER did not bring the beam ahead', centred);
+  await xr.grip(side, from);
+  await xr.frames(30);
+  assert.ok(centred(), 'a hand near a grip leaves it there');
+  await release(side);
 }
 
 async function sit(page: Page, game: ReturnType<typeof trace>) {

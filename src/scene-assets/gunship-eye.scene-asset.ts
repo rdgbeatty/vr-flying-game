@@ -4,6 +4,7 @@ import { plate } from './control-panel.scene-asset.ts';
 import { add, box, handle, part, red, rod, role } from './fittings.ts';
 import { missileLamp } from './missile-lamp.ts';
 import { placard } from './placards.ts';
+import { recenterBed, recenterKey } from './recenter-key.ts';
 import { scopeHandles } from './scope-handles.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
@@ -47,6 +48,10 @@ for (let i = 0; i < 2; i++) {
   light.name = `Scope lamp ${i + 1}`;
   light.userData.lamp = true;
 }
+// RECENTER lies in the box, where the lid covers it while the scope is away.
+const tray = part(foot, 'Eye tray', false, [-0.100, 0.018, 0.115], [-quarter + 0.20, 0, 0]);
+recenterBed(tray, [0, 0, 0]);
+recenterKey(tray, [0, 0, 0]);
 for (const side of ['left', 'right']) add(part(foot, `Eye ${side} post`, true), rod(0.011, 1).translate(0, 0.5, 0), role.metal);
 
 const lid = part(foot, 'Eye lid', true);

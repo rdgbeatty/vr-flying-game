@@ -36,7 +36,7 @@ function fitted(kind: Kind, mirror = false) {
   const place = laserScopePlace(kind, 'observer', mirror)!;
   const step = (travel: number, count = 1) => {
     scope.haul.travel = scope.haul['goal'] = travel;
-    for (let i = 0; i < count; i++) scope.move(frame, cockpit, aircraft, place, undefined, new Vector3(0, 0, -1));
+    for (let i = 0; i < count; i++) scope.move(frame, cockpit, aircraft, place);
     cockpit.updateMatrixWorld(true);
   };
   /** Steers for long enough that the handles have caught up. */
@@ -123,7 +123,7 @@ test('a finger on the trigger, and the trigger itself, clear the crossbar whiche
     scope.ready = true;
     for (const [yaw, pitch] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
       push(yaw, pitch);
-      for (let i = 0; i < 60; i++) scope.showFingers(frame, false, false, false, false);
+      for (let i = 0; i < 60; i++) scope.showFingers(frame, false, false, false, false, false);
       face.updateMatrixWorld(true);
       for (const side of sides) {
         let bar = -Infinity, lever = Infinity;

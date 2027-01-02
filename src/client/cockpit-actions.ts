@@ -10,12 +10,16 @@ export const panelSwitches = ['assist', 'hold', 'drop', 'map-mode', 'map-range']
 export type PanelSwitch = typeof panelSwitches[number];
 /** Every action a seat can take from a console switch, the crew screen, the desktop panel or a key. */
 export type SwitchAction = PanelSwitch | 'recenter' | 'reset' | 'restart' | 'gunner-help' | 'lobby' | 'switch-seat' | 'line-up';
-/** The keys on the laser scope's shoulders ([ADR 85](../../docs/adr/85-gunner-stations.md)). */
-export type ZoomKeyAction = 'zoom-in' | 'zoom-out';
+/**
+ * The keys on the laser scope ([ADR 85](../../docs/adr/85-gunner-stations.md)): two zoom, and the round RECENTER key sends its
+ * beam ahead of the aircraft.
+ */
+export const scopeKeys = ['zoom-in', 'zoom-out', 'beam-ahead'] as const;
+export type ScopeKeyAction = typeof scopeKeys[number];
 /** What the glide bomb's station says: a launch, and a try to launch before it is down and locked. */
 export type StationAction = 'glide' | 'bomb-stowed';
 /** `drop-lock` lets go of the Seeker's target, and `zoom` is the desktop's one key for the scope's zoom. */
-export type CockpitAction = SwitchAction | ZoomKeyAction | StationAction | 'zoom' | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'drop-lock' | 'map';
+export type CockpitAction = SwitchAction | ScopeKeyAction | StationAction | 'zoom' | 'view' | 'cycle' | 'launch' | 'laser' | 'seeker' | 'drop-lock' | 'map';
 
 /** The read-only seat state shared by input, the cockpit and the flight panel. */
 export interface SeatControls {

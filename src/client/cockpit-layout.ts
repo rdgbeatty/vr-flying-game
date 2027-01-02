@@ -70,10 +70,10 @@ const panels: Record<`${Archetype}/${SeatRole}`, SeatPanel> = {
   'fortress/pilot': widePilot, 'fortress/observer': gunnerPanel,
   'bomber/pilot': widePilot,
   'bomber/observer': { screen: [-0.34, -0.33, -0.06], scale: 0.62, mount: 'bracket' },
-  // The Kestrel's seats sit side by side, each close to its own door.
+  // The Kestrel's seats sit side by side, each close to its own door. Its gunner's map stands clear of the round corner of the dash.
   'helicopter/pilot': narrowPilot,
   'helicopter/observer': { ...gunnerPanel, screen: [-0.42, -0.44, -0.04],
-    scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.50), map: [-0.42, -0.40, -0.34], mapScale: 0.8 },
+    scale: 0.8, free: deck(-0.28, -0.52, -0.53, -0.50), map: [-0.46, -0.36, -0.32], mapScale: 0.8 },
 };
 
 /** Whether a seat's consoles carry the moving map. Seats on a turret bracket have no room for one. */

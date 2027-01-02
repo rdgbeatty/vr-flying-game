@@ -1,8 +1,8 @@
 import { type Object3D, Quaternion, Vector3, type World } from '@iwsdk/core';
 import { trims } from '../look/trims.ts';
-import { dashHandle, dashPost, wingTurn } from '../scene-assets/dash-scope.scene-asset.ts';
+import { dashHandle, dashPost, dashYoke, wingTurn } from '../scene-assets/dash-scope.scene-asset.ts';
 import { clamp } from '../shared/flight-math.ts';
-import { LaserScope } from './laser-scope.ts';
+import { LaserScope, ScopePlate } from './laser-scope.ts';
 
 // The Kestrel gunner's laser scope ([ADR 85](../../docs/adr/85-gunner-stations.md)), which lies in the dash glass up. The hand
 // lifts it by the yellow handle on its near edge, and the head stands up behind the handle, already turned to the gunner.
@@ -21,6 +21,7 @@ const vertical = new Vector3(0, 1, 0);
 
 export class DashScope extends LaserScope {
   private readonly head: Object3D;
+  private readonly plate: ScopePlate;
   private readonly posts: readonly [Object3D, Object3D];
   private readonly reach = new Vector3();
   private readonly lean = new Quaternion();
@@ -30,6 +31,7 @@ export class DashScope extends LaserScope {
     super(world, model, trims.helicopter, dashHaul);
     const named = (name: string) => model.getObjectByName(name)!;
     this.head = named('Scope head');
+    this.plate = new ScopePlate(model);
     this.posts = [named('Scope left post'), named('Scope right post')];
   }
 
@@ -42,6 +44,7 @@ export class DashScope extends LaserScope {
 
   protected pose(side: 1 | -1) {
     this.side = side;
+    this.plate.turn(side);
     const { travel } = this.haul, { head, handles: { lean }, reach } = this, eased = travel * travel * (3 - 2 * travel);
     this.root.rotation.y = wingTurn * side;
     const y = stowed.y + way.y * travel, z = stowed.z + way.z * travel, tilt = flat + (standing - flat) * eased;
@@ -52,12 +55,9 @@ export class DashScope extends LaserScope {
     for (let i = 0; i < 2; i++) {
       const post = this.posts[i];
       post.position.set((i ? 1 : -1) * dashPost.x, dashPost.y, dashPost.z);
-      reach.set(0, y + 0.024 - dashPost.y, z - 0.030 - dashPost.z);
+      reach.set(0, y + dashYoke.y * cos - dashYoke.z * sin - dashPost.y, z + dashYoke.y * sin + dashYoke.z * cos - dashPost.z);
       post.scale.y = reach.length();
       post.quaternion.copy(this.lean.setFromUnitVectors(vertical, reach.normalize()));
     }
   }
-
-  /** The beam leaves the nose below the dash, in the gunner's own view, so nothing on the scope points along it. */
-  protected showAim() {}
 }

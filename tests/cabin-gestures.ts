@@ -2,7 +2,7 @@
 // and catches, how each fitting is hauled out and put away, and what fires.
 import assert from 'node:assert/strict';
 import { run, shot, type Exercise } from './gesture-run.ts';
-import { board, look, type Side } from './gunner-seat.ts';
+import { board, look, recenterBeam, type Side } from './gunner-seat.ts';
 import { distance, offset } from './xr.ts';
 
 type Seat = Parameters<Parameters<typeof board>[3]>[0];
@@ -80,8 +80,8 @@ const scope: Exercise = (page, url, room) => board(page, url, room, async (seat)
   await wait('The scope did not come up', () => !!craft().laser);
   await look(seat, .15, -.30);
   await shot(page, 'kestrel-scope');
-  await reachAll(seat, [['grip/scope-left', 'left'], ['grip/scope-right', 'left'], ['trigger/zoom-in', 'left'], ['trigger/zoom-out', 'left'], ['grip/scope-handle', 'left']]);
-  for (const key of ['zoom-in', 'zoom-out'] as const) {
+  await reachAll(seat, [['grip/scope-left', 'left'], ['grip/scope-right', 'left'], ['trigger/zoom-in', 'left'], ['trigger/zoom-out', 'left'], ['trigger/beam-ahead', 'left'], ['grip/scope-handle', 'left']]);
+  for (const key of ['zoom-in', 'zoom-out', 'beam-ahead'] as const) {
     await xr.grip('left', await xr.target(`trigger/${key}`));
     assert.equal(await at('left', 'near'), key);
   }
@@ -123,6 +123,7 @@ const beam: Exercise = (page, url, room) => board(page, url, room, async (seat) 
   await release('right');
   const now = beamWay(seat);
   assert.ok(Math.hypot(now.x - dot.x, now.y - dot.y, now.z - dot.z) < .01, 'let go of, the beam stays on its spot');
+  await recenterBeam(seat, 'left', 'grip/scope-left', [-.08, 0, 0], () => shot(page, 'kestrel-lost'));
   console.log('Kestrel beam passed. One hand steers and launches while the other fires the guns.');
 }, 'helicopter');
 
@@ -173,7 +174,7 @@ const kestrelLeft: Exercise = (page, url, room) => board(page, url, room, async 
   await reachAll(seat, [['grip/aim', 'left'], ['grip/scope-handle', 'right'], ['grip/seeker-handle', 'right']]);
   await haul(seat, 'right', 'grip/scope-handle', 'scope-handle', scopeUp);
   await wait('The mirrored scope did not come up', () => !!craft().laser);
-  await reachAll(seat, [['grip/scope-left', 'right'], ['grip/scope-right', 'right'], ['trigger/zoom-in', 'right'], ['trigger/zoom-out', 'right']]);
+  await reachAll(seat, [['grip/scope-left', 'right'], ['grip/scope-right', 'right'], ['trigger/zoom-in', 'right'], ['trigger/zoom-out', 'right'], ['trigger/beam-ahead', 'right']]);
   await look(seat, -.15, -.35);
   await shot(page, 'kestrel-mirrored');
   await haul(seat, 'right', 'grip/seeker-handle', 'seeker-handle', eyeUp);
@@ -255,7 +256,7 @@ const screen: Exercise = (page, url, room) => board(page, url, room, async (seat
   await wait('The screen did not come up', () => !!craft().laser);
   await look(seat, -.7, -.22);
   await shot(page, 'portside-eye');
-  await reachAll(seat, [['grip/scope-right', 'right'], ['trigger/zoom-in', 'right'], ['grip/scope-handle', 'right']]);
+  await reachAll(seat, [['grip/scope-right', 'right'], ['trigger/zoom-in', 'right'], ['trigger/beam-ahead', 'right'], ['grip/scope-handle', 'right']]);
   for (const name of ['grip/scope-left', 'trigger/zoom-out']) seat.reach(name, await xr.target(name));
   await haul(seat, 'right', 'grip/scope-handle', 'scope-handle', back(screenUp));
   await wait('The screen did not go away', () => !craft().laser);
@@ -285,6 +286,7 @@ const ball: Exercise = (page, url, room) => board(page, url, room, async (seat) 
   await shot(page, 'portside-both-hands');
   await release('left');
   await release('right');
+  await recenterBeam(seat, 'right', 'grip/scope-right', [-.029, 0, -.075], () => shot(page, 'portside-lost'));
   console.log('Portside beam passed. One hand steers and launches while the other fires the guns.');
 }, 'fortress');
 
@@ -296,7 +298,7 @@ const portsideLeft: Exercise = (page, url, room) => board(page, url, room, async
   await shot(page, 'portside-mirrored-box');
   await haul(seat, 'left', 'grip/scope-handle', 'scope-handle', [-screenUp[0], screenUp[1], screenUp[2]]);
   await wait('The mirrored screen did not come up', () => !!craft().laser);
-  await reachAll(seat, [['grip/scope-left', 'left'], ['trigger/zoom-out', 'left'], ['grip/scope-handle', 'left']]);
+  await reachAll(seat, [['grip/scope-left', 'left'], ['trigger/zoom-out', 'left'], ['trigger/beam-ahead', 'left'], ['grip/scope-handle', 'left']]);
   await shot(page, 'portside-mirrored');
   await haul(seat, 'right', 'grip/cocking-handle', 'cocking-handle', load);
   await wait('The cannon did not load', () => craft().crew!.weapon === 'burst');

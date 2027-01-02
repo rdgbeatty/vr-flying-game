@@ -25,6 +25,11 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Finding them.** Does the waypoint take you to the trucks? Does the alarm come in time to act on?
   - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
+- **RECENTER on the laser scope ([ADR 107](docs/adr/107-laser-recenter.md)).** Fly past a target with the scope out on the Bulwark, the Kestrel and the Portside.
+  - **Finding the beam.** Do you notice the key light up once the beam is lost? Is it clear from the red dot where the beam went? One press should bring it ahead.
+  - **Ahead.** The beam starts 10° below the nose and stays there until you take a grip. Is that the right height? On the Portside, the nose is to your right: is it useful there?
+  - **The key.** Can you read RECENTER and the dial at a glance? Does your hand catch the key and not the grip or the yellow handle?
+  - **The Kestrel's map** moved a little to the left and up. Is it still easy to read and press?
 - **Triggers that stand up ([ADR 106](docs/adr/106-triggers-stand-up.md)).** Try the pilot's stick, the Bulwark's yoke, scope and glide bomb, the Portside's gun and cannon, and the Kestrel.
   - **Reading them.** Do the words read at a glance, above all FIRE on the laser scope? Do you notice a trigger stand up when it becomes ready, and lie flat after a missile?
   - **The pull.** Can you see it over your hand, and does the glove's finger look right on the lever? Is the chatter under the guns too much?

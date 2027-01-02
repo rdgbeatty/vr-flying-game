@@ -13,7 +13,7 @@ import { firesRockets, gunRange, type HauledWeapon } from '../shared/weapons.ts'
 import {
   aimPitch, aimYaw, fireBlocked, pitchCommand, yawCommand, type AimMount, type AircraftDefinition, type Station,
 } from '../shared/aircraft.ts';
-import { dropAvailable, switchVisible, type CockpitAction, type SeatControls } from './cockpit-actions.ts';
+import { dropAvailable, switchVisible, type CockpitAction, type ScopeKeyAction, type SeatControls } from './cockpit-actions.ts';
 import { CockpitView } from './cockpit.ts';
 import { FlightConnection } from './connection.ts';
 import { CrewFigure } from './crew-figure.ts';
@@ -555,6 +555,9 @@ class FlightGame {
       case 'zoom-out':
         this.scope.pressZoom(action);
         return this.mixer.play('switch', 0.26, action === 'zoom-in' ? 1.25 : 1.1);
+      case 'beam-ahead':
+        this.scope.pressRecenter();
+        return this.mixer.play('switch', 0.34, 0.9);
       case 'bomb-stowed':
         this.station.press();
         this.station.refuse();
@@ -1230,7 +1233,7 @@ class FlightGame {
     this.cockpit.strike.besideScope = !mirror && scope.haul.travel > 0.5;
     if (!snapshot || !strike || !crew || !(bombSide || scopePlace || hasEye || hasGun)) return;
     if (hasGun) this.updateGun(dt, flight, crew, snapshot.tick, yaw, pitch, now, immersive, fireBlocked(definition.aimMount!, yaw, pitch));
-    // Along the guns, in the world: where the Seeker points, and where the scope's beam starts.
+    // Along the guns, in the world: where the Seeker points, and a desktop gunner's beam.
     if (definition.aimMount) this.pointAlong(aircraft, definition.aimMount, yaw, pitch);
     const terrain = maps[mission(strike.activity).map].terrain;
     const targets = snapshot.phase === 'flying' && flight.health !== 0 ? this.range.gunTargets : noTargets;
@@ -1274,15 +1277,14 @@ class FlightGame {
 
   /**
    * The laser scope ([ADR 85](../../docs/adr/85-gunner-stations.md)). In VR the hands haul it out and steer it, and its beam
-   * holds a spot in the world until it is put away. On desktop L takes it out and the mouse aims it with the turret. Only one
+   * starts ahead of the aircraft and holds a spot in the world once a hand has steered it. On desktop L takes it out and the mouse aims it with the turret. Only one
    * of the scope and the Seeker is out at a time, so locking it out shuts the Seeker's eye.
    */
   private updateScope(dt: number, aircraft: Group, station: Station, place: ScopePlacement, terrain: Terrain,
     targets: readonly GunTarget[], reach: number, immersive: boolean) {
     const { scope, input } = this;
     if (!immersive) scope.haul.send(input.tool === 'laser');
-    const sight = this.sight.root.visible ? this.sight.root.position : undefined;
-    const change = scope.move(dt, this.cockpit.root, aircraft, place, sight, this.pointing);
+    const change = scope.move(dt, this.cockpit.root, aircraft, place);
     if (change === 'out') this.mixer.play('latch', 0.49, 0.77);
     else if (change) this.mixer.play('switch', 0.37, 0.8);
     if (change === 'out' && immersive) this.eye.haul.send(false);
@@ -1293,7 +1295,13 @@ class FlightGame {
     const { left, right } = input.hands;
     scope.showFingers(dt, this.fingerOn('Scope Grip', left, 'left') || this.fingerOn('Scope Grip', right, 'left'),
       this.fingerOn('Scope Grip', left, 'right') || this.fingerOn('Scope Grip', right, 'right'),
-      left.hover === 'zoom-in' || right.hover === 'zoom-in', left.hover === 'zoom-out' || right.hover === 'zoom-out');
+      this.handAtKey('zoom-in'), this.handAtKey('zoom-out'), this.handAtKey('beam-ahead'));
+  }
+
+  /** Whether a free hand is at that key of the scope. */
+  private handAtKey(key: ScopeKeyAction) {
+    const { left, right } = this.input.hands;
+    return left.hover === key || right.hover === key;
   }
 
   /** Whether a hand on that grip of the scope or the window gun has its trigger pulled. */

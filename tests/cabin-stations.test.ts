@@ -48,7 +48,7 @@ function fitted(kind: Kind, mirror = false) {
   const place = laserScopePlace(kind, 'observer', mirror)!;
   const at = (travel: number) => {
     scope.haul.travel = scope.haul['goal'] = travel;
-    scope.move(frame, cockpit, aircraft, place, undefined, ahead);
+    scope.move(frame, cockpit, aircraft, place);
     cockpit.updateMatrixWorld(true);
     return scope.handle.clone();
   };
@@ -111,7 +111,7 @@ function carry(kind: Kind, mirror: boolean, from: number, to: number) {
   const { scope, cockpit, aircraft, place, at } = fitted(kind, mirror), way = fitted(kind, mirror), changes: string[] = [];
   at(from);
   if (from) scope.haul.send(true);
-  const step = () => { const change = scope.move(frame, cockpit, aircraft, place, undefined, ahead); if (change) changes.push(change); };
+  const step = () => { const change = scope.move(frame, cockpit, aircraft, place); if (change) changes.push(change); };
   for (let i = 0; i < 40; i++) step();
   changes.length = 0;
   scope.haul.grab(scope.along(scope.handle));

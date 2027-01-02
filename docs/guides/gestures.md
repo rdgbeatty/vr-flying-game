@@ -82,7 +82,7 @@ With the desk turned so that each part is in front, its middle is this far from 
 | --- | --- |
 | `hands` | How far each control is from the shoulder that uses it. Which control a hand catches 8 cm out from a handle on six sides. Whether a squeeze misses at 10.5 cm and catches at 9.5 cm. |
 | `buttons` | Whether a finger at the Seeker's FIRE or DROP LOCK, or the bomb's FIRE, presses that one and not its neighbour, with either hand. |
-| `swap` | Whether a Seeker's lock holds while the guns turn away and fire, DROP LOCK and FIRE, a Seeker and a bomb with everything open, whether the scope and the Seeker put each other away, whether the zoom keys answer, and whether the scope's free handle moves with the held one. Then the same reach with **Stick on left**. |
+| `swap` | Whether a Seeker's lock holds while the guns turn away and fire, DROP LOCK and FIRE, a Seeker and a bomb with everything open, whether the scope and the Seeker put each other away, whether the zoom keys answer, whether the scope's free handle moves with the held one, and whether RECENTER brings a beam steered behind the aircraft ahead again. Then the same reach with **Stick on left**. |
 | `bomb` | A small pull that springs back, the headpiece and the sill moving together from either handle, putting them away, FIRE, one launch for one press straight along the nose, steering by the picture, and turning and firing the turret with the other hand in flight. |
 | `visor` | Pulling the headpiece to the face, the reach of the controls in the bomb, launching and steering from there, and coming back by the SEAT handle in flight with the stick still in hand. |
 | `again` | Coming out by a push, leaning in and back, launching from inside, and coming back when the bomb bursts. |
@@ -100,7 +100,7 @@ To add a gunner case, start from `board()` in [`tests/gunner-seat.ts`](../../tes
 | Case | What it answers |
 | --- | --- |
 | `scope`, `screen` | How far the controls of the Kestrel's scope and the Portside's screen are, whether a handle misses at 10.5 cm and catches at 9.5 cm, a small pull that springs back, and putting them away. The Kestrel's handle may not move to a side as it rises. |
-| `beam`, `ball` | Steering the beam and launching with one hand while the other fires the guns. |
+| `beam`, `ball` | Steering the beam and launching with one hand while the other fires the guns. Then RECENTER, with the beam steered behind the aircraft. |
 | `seeker` | The Seeker shutting the scope, a lock that holds while the guns turn away and fire, FIRE and DROP LOCK. |
 | `gun` | Swinging the window gun with one hand and with two, and that nothing jumps as a hand joins or lets go. |
 | `cannon` | A short pull that does nothing, loading, one shell from a trigger while the guns stay quiet, no change from A, and the guns again. |

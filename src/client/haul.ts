@@ -1,6 +1,7 @@
 import type { Vector3 } from '@iwsdk/core';
 import { clamp } from '../shared/flight-math.ts';
 import type { AimCommand } from '../shared/protocol.ts';
+import type { ScopeKeyAction } from './cockpit-actions.ts';
 import type { Visor } from './visor.ts';
 
 // Hauling a gunner's fitting out and putting it away ([ADR 85](../../docs/adr/85-gunner-stations.md)): the laser scope out of
@@ -126,8 +127,10 @@ export interface GunControls extends Fitting {
 /** What the gunner's hands work on the laser scope. */
 export interface ScopeControls extends Fitting {
   readonly grips: { readonly left: Vector3; readonly right: Vector3 };
-  /** The keys on its shoulders. */
-  readonly zoomKeys: { readonly 'zoom-in': Vector3; readonly 'zoom-out': Vector3 };
+  /** Where its keys are. */
+  readonly keyPoints: Readonly<Record<ScopeKeyAction, Vector3>>;
+  /** Whether a hand has a grip, so the beam is the gunner's to steer. */
+  held: boolean;
   /** How far its picture is turned from the seat's front, in radians to the left, so a push to the right is to its right. */
   readonly heading: number;
   /** How far the grips are pushed, -1 to 1: positive is right and up in the picture. */

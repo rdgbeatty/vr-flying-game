@@ -17,7 +17,7 @@ This replaces the handheld and grab-only parts of ADR 63, and the ride setting o
 **AI decision.** The laser scope comes first, as a rough version in the Bulwark nose only, for a headset playtest before the other fittings. The Kestrel and Portside kept the handheld designator until [their own fittings](#the-kestrels-dash) replaced it.
 - **No protocol change.** The scope sends the same seat-local ray as the designator, from a lens under the nose. The lens sits 1.5 m below the gunner's eye, as low as the wire format allows. The room already lets the turret fire in the same message. Protocol stays 39.
 - **The haul.** The handle travels 0.52 m. The scope lags the hand, catches at 93%, and finishes by itself if let go past halfway. A small push on the handle does not cut the beam.
-- **The start.** The beam starts at the gun sight's mark, so the gunner points the guns roughly and then hauls.
+- **The start.** The beam starts ahead of the aircraft, and RECENTER brings it back there ([ADR 107](107-laser-recenter.md)). Until 2 January it started at the gun sight's mark.
 - **Steering.** Pushing a grip moves the spot in the picture's own directions, finely at first. Either grip works, and its trigger launches. A hand on the scope neither slews nor fires the guns; the other hand still flies the turret.
 - **The rim** is 5° above the airframe's horizontal. The picture shows LIMIT, with an amber arc on the side the spot went.
 - **The picture.** 512 × 512, at most 30 times a second, and only while the glass is in view. It frames about 46 m across. `?scope=off` leaves the glass dark, to measure what it costs.

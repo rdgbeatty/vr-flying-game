@@ -63,7 +63,7 @@ function fitted(travel = 0) {
 function roofHandle(travel: number) {
   const scope = new RoofScope(undefined as unknown as World, laserScope.clone()), cockpit = new Group();
   scope.haul.travel = scope.haul['goal'] = travel;
-  scope.move(frame, cockpit, cockpit, laserScopePlace('bulwark', 'observer', false)!, undefined, ahead);
+  scope.move(frame, cockpit, cockpit, laserScopePlace('bulwark', 'observer', false)!);
   return scope.handle;
 }
 /** Where the handle is as the eye turns, which is how a hand carries it. */

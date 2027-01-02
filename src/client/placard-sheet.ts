@@ -59,6 +59,25 @@ const tall = (word: string): Draw => (pen, w, h) => {
   pen.scale(w * 0.93 / width, high / rise);
   pen.fillText(word, 0, 0);
 };
+/** Writes a word round the top of a circle about the origin, no longer than `most` along it. */
+function around(ink: Ink, word: string, radius: number, size: number, most: number) {
+  const gap = size * 0.09, long = () => [...word].reduce((sum, letter) => sum + ink.measureText(letter).width + gap, 0);
+  ink.font = `700 ${size}px ${font}`;
+  const wide = long(), fit = Math.min(1, most / wide);
+  ink.font = `700 ${size * fit}px ${font}`;
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
+  ink.fillStyle = '#1d1a14';
+  let along = -wide * fit / 2;
+  for (const letter of word) {
+    const width = (ink.measureText(letter).width + gap * fit);
+    ink.save();
+    ink.rotate((along + width / 2) / radius);
+    ink.fillText(letter, 0, -radius);
+    ink.restore();
+    along += width;
+  }
+}
 /** Marks round a dial. Every `every`th is longer, with a label from `name`. */
 function marks(pen: Ink, w: number, count: number, from: number, sweep: number, every: number, name: (index: number) => string) {
   const c = w / 2;
@@ -122,7 +141,31 @@ const drawings: Record<Placard, Draw> = {
     pen.fillStyle = '#ffffff';
     pen.fillRect(0, 0, w, h);
   },
-  laser: engraved('LASER', '#d9694d', '#24100c'),
+  // Flat letters on dark, because the plate is not a key.
+  laser(pen, w, h) {
+    pen.fillStyle = '#24261f';
+    pen.fillRect(0, 0, w, h);
+    write(pen, 'LASER', w / 2, h * 0.54, h * 0.92, '#ff7a5c', 700, w * 0.92);
+  },
+  recenter(pen, w) {
+    const c = w / 2;
+    pen.translate(c, c);
+    around(pen, 'RECENTER', w * 0.397, w * 0.162, w * 0.90);
+    disc(pen, 0, 0, w * 0.306, '#15211f');
+    pen.strokeStyle = '#6f827b';
+    pen.lineWidth = w * 0.011;
+    pen.beginPath();
+    pen.arc(0, 0, w * 0.2625, 0, Math.PI * 2);
+    pen.stroke();
+    // The aircraft from above, nose up.
+    const m = w * 0.306;
+    pen.fillStyle = '#d6dccd';
+    pen.beginPath();
+    pen.ellipse(0, 0, m * 0.085, m * 0.42, 0, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillRect(-0.50 * m, -0.13 * m, m, 0.16 * m);
+    pen.fillRect(-0.20 * m, 0.27 * m, 0.40 * m, 0.11 * m);
+  },
   guns: state('GUNS', true),
   'guns-off': state('GUNS', false),
   cannon: state('CANNON', true),

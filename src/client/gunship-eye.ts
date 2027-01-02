@@ -87,7 +87,7 @@ export class GunshipEye extends LaserScope {
     out.setFromMatrixPosition(this.ball.matrixWorld);
   }
 
-  protected showAim(direction: Vector3) {
+  protected override showAim(direction: Vector3) {
     this.ball.quaternion.setFromUnitVectors(forward, this.start.copy(direction).applyQuaternion(this.arm.getWorldQuaternion(this.turn).invert()));
   }
 }
