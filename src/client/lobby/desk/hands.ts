@@ -85,6 +85,11 @@ export class Hands {
     }
   }
 
+  /** Takes `part` out of whichever hand has it. */
+  free(part: Part) {
+    for (const side of sides) if (this[side].part === part) this.let(this[side], side, true);
+  }
+
   /** Lets go of everything, and waits for open hands. For when the desk appears, or the player looks away to a menu. */
   reset() {
     for (const side of sides) {
@@ -559,6 +564,46 @@ export class Carry extends Handle implements Part {
   drop(_hand: Hand, _side: Side, lost: boolean) {
     this.carried = false;
     this.events.dropped(this.body.at, lost);
+  }
+}
+
+/** How far a hand pulls, in metres at the fingertip, before something comes off its stand. Closing a hand moves it a centimetre or two. */
+export const give = .05;
+
+/**
+ * Something on a stand that holds it a little. Closed on and let go there, it has been touched. Pulled further than
+ * `give`, by moving or by turning the wrist, it comes off with a click and is carried. So what a release will do can be seen and felt.
+ */
+export class Perched extends Carry {
+  private readonly perched: () => boolean;
+  private readonly touched: () => void;
+  private readonly pinched = new Vector3();
+
+  /** `perched` says whether it is on its stand now. Anywhere else it comes with the hand at once. */
+  constructor(...[name, reach, grip, start, events, perched, touched]: [...ConstructorParameters<typeof Carry>, () => boolean, () => void]) {
+    super(name, reach, grip, start, events);
+    this.perched = perched;
+    this.touched = touched;
+  }
+
+  take(hand: Hand, side: Side, room: Hand) {
+    this.pinched.copy(hand.tip);
+    if (!this.perched()) super.take(hand, side, room);
+  }
+
+  hold(hand: Hand, side: Side, dt: number, room: Hand) {
+    if (!this.carried) {
+      // Measured on the desk, so turning the desk away from the hand pulls it off too.
+      if (hand.tip.distanceTo(this.pinched) < give) return;
+      super.take(hand, side, room);
+      this.clicks++;
+    }
+    super.hold(hand, side, dt, room);
+  }
+
+  drop(hand: Hand, side: Side, lost: boolean) {
+    if (this.carried) super.drop(hand, side, lost);
+    else if (!lost) this.touched();
   }
 }
 

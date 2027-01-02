@@ -6,7 +6,7 @@ import { ball, box, brass, drum, flat, fuse, group, matte, moving, pi, ring, sla
 import type { Sheet } from '../dispatch/print.ts';
 import { at, cabinet, chest, counter, podium, row, till as tillBody, top } from './bench.ts';
 import { amber, Figures, glows, green, letters, panel, plane, spot, word } from './fittings.ts';
-import { Card, Crank, Slide } from './hands.ts';
+import { Card, Crank, Perched, Slide } from './hands.ts';
 import type { DeskState, Drawer, Refusal, Shelf } from './state.ts';
 import type { Table } from './table.ts';
 import { cardGrip, cardShape, Thing, toyGrip, type Bench } from './things.ts';
@@ -269,17 +269,22 @@ class Box {
 
 // ---- Aircraft ------------------------------------------------------------------------------------------------------
 
-/** A toy aircraft on the shelf, and its stand, which lights up green under the one that the player will fly. */
+/**
+ * A toy aircraft on the shelf, and its stand. Touched there, it changes places with the one on the map. Carried off, it
+ * goes where the hand puts it or back here. The player's own is in one place at a time: while it stands on the map, its
+ * stand is empty and lit green.
+ */
 class Model {
   readonly kind: Archetype;
-  readonly thing: Thing;
+  readonly thing: Thing<Perched>;
   private readonly home: Group;
   private readonly tag: Group;
   private readonly lamp: Group;
   private readonly borrowed: Mesh;
-  /** Why it is not the one to fly, though it is in the hand. */
-  private refused?: Refusal;
   private landed = false;
+  /** On the map, and unknown until the desk has been drawn once. */
+  private away?: boolean;
+  private laid = false;
   from: Shelf['from'] = 'mine';
 
   constructor(bench: Bench, goods: Goods, kind: Archetype, i: number) {
@@ -298,11 +303,10 @@ class Model {
     ring(this.lamp, 0.0575, 0.0042, flat(green), 0, 0.006);
     fuse(this.lamp);
     this.borrowed = moving(ring(slot, 0.058, 0.0035, orange, 0, 0.004));
+    const done = () => bench.rules.hold(undefined);
     this.thing = new Thing(bench, kind, 0.075, toyGrip, this.home, {
       taken: () => {
         bench.rules.hold(kind);
-        // The aircraft in the hand is the one to fly. Why it cannot be only matters if it is not put anywhere else.
-        this.refused = this.from === 'shop' ? undefined : bench.rules.pick(kind);
         if (item && goods.laid === item) bench.rules.lay(undefined);
         bench.act();
       },
@@ -314,15 +318,25 @@ class Model {
         goods.offer(undefined);
         const site = table.leave(at),
           sold = !site && item && this.from !== 'mine' && goods.over(at);
-        const refused = site ? bench.rules.place(kind, site.id) : sold ? bench.rules.lay(item) : this.refused;
+        const refused = site ? bench.rules.place(kind, site.id) : sold ? bench.rules.lay(item) : undefined;
         const there = site && !refused && table.meets(site.id, kind, this.thing);
         // The big aircraft outside stays until the server has answered, so it does not change twice.
-        if (site && !refused && !there) table.land(site.id, this.thing, () => bench.rules.hold(undefined));
+        if (site && !refused && !there) table.land(site.id, this.thing, done);
         else bench.rules.hold(undefined);
         bench.act(refused);
         return refused ? undefined : there ? null : site ? table.landing : sold ? goods.tray : undefined;
       },
-    });
+      lost: () => {
+        goods.offer(undefined);
+        table.leave(this.thing.carry.body.at);
+        done();
+        bench.act();
+      },
+    }, (...given) => new Perched(...given, () => this.thing.resting && !this.laid, () => {
+      const refused: Refusal | undefined = this.from === 'shop' ? 'BUY FIRST' : bench.rules.pick(kind);
+      if (!refused) table.call(kind, this.thing, done);
+      bench.act(refused);
+    }));
     this.tag = moving(new Group());
     this.tag.rotation.y = -facing;
     const slip = group(this.tag, 0, 0, 0.06);
@@ -339,18 +353,34 @@ class Model {
     this.thing.node.name = kind;
   }
 
-  show({ from, chosen }: Shelf, tray: Object3D | undefined, landing: boolean) {
+  /** Returns whether it waits here for its map to unroll. */
+  show({ from, chosen }: Shelf, tray: Object3D | undefined, landing: boolean, table: Table) {
+    const { thing, kind } = this;
     this.from = from;
+    this.laid = Boolean(tray);
     this.lamp.visible = chosen && from !== 'shop';
     this.borrowed.visible = from === 'friend' && !chosen;
     this.tag.visible = from !== 'mine' && !tray;
     if (landing) {
       this.landed = true;
-      return;
+      return false;
     }
-    // Put on the map, it became the piece that stands there, and the shelf has its own again.
-    this.thing.rest(tray ?? this.home, this.landed && chosen);
+    // A friend's or the shop's stays on the shelf, where it is for sale, and the one on the map is another.
+    const away = from === 'mine' && table.has(kind) && !thing.carry.carried,
+      wait = away && this.away === false && table.rolling;
+    if (away && !wait) {
+      if (!this.away) {
+        if (this.away === false) table.receive(kind, thing);
+        thing.stow(this.home);
+      }
+    } else if (this.away) {
+      const from = table.left(kind);
+      if (from) thing.comeFrom(from);
+    } else thing.rest(tray ?? this.home, this.landed && chosen);
+    this.away = away && !wait;
+    thing.node.visible = thing.carry.on = !this.away;
     this.landed = false;
+    return wait;
   }
 }
 
@@ -489,13 +519,12 @@ export class Goods {
       if (open) this.drawers.find(({ holds }) => holds === open)?.slide.send(true);
     }
     this.drawers.forEach((box, i) => box.show(drawers[i], till.tray));
-    this.models.forEach((model, i) =>
-      model.show(
-        shelf[i],
-        till.tray && arcadeAircraft[model.kind] === till.tray ? this.tray : undefined,
-        this.table.expects(model.thing),
-      ),
-    );
+    let wait = false;
+    this.models.forEach((model, i) => {
+      const tray = till.tray && arcadeAircraft[model.kind] === till.tray ? this.tray : undefined;
+      if (model.show(shelf[i], tray, this.table.expects(model.thing), this.table)) wait = true;
+    });
+    if (wait) this.table.wait();
     this.creditsRow.visible = till.credits !== undefined;
     this.credits.set(String(Math.min(9999, till.credits ?? 0)));
     this.easel.visible = this.drawers.some(({ trinkets }) => trinkets.some(({ item }) => item === till.tray));

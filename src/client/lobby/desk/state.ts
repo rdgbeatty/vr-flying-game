@@ -143,7 +143,7 @@ export interface DeskRules {
   withdraw(): void;
   /** A toy is in the hand, or no longer. The big aircraft outside is that one. */
   hold(plane: Archetype | undefined): void;
-  /** The aircraft that has been picked up is the one to fly, on the mission already planned. */
+  /** The aircraft that has been touched on the shelf is the one to fly, on the mission already planned. */
   pick(plane: Archetype): Refusal | undefined;
   /** The little pilot is moved to the other seat of the shared aircraft. */
   sit(seat: 'pilot' | 'gunner'): Refusal | undefined;

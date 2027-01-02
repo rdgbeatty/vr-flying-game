@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Euler, Group, Quaternion, Vector3 } from '@iwsdk/core';
-import { Card, Carry, Crank, Hands, Key, Knob, Rail, Slide, Wheel, wrap, type HandInput, type Side } from '../src/client/lobby/desk/hands.ts';
+import { Card, Carry, Crank, give, Hands, Key, Knob, Perched, Rail, Slide, Wheel, wrap, type HandInput, type Side } from '../src/client/lobby/desk/hands.ts';
 import { gloveTip } from '../src/scene-assets/gloves.ts';
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
@@ -392,6 +392,37 @@ test('a toy leaves the shelf with the hand, sits in it the same way each time, a
   p.input.right.tracked = false;
   p.frame();
   assert.deepEqual(log.slice(2), ['taken', 'lost'], 'a lost controller is not a drop');
+});
+
+test('something on a stand is touched by a hand that lets go there, and carried by one that pulls', () => {
+  const p = player(), home = v(.3, .85, -.36), log: string[] = [];
+  let perched = true;
+  const toy = p.hands.add(new Perched('bulwark', .08, { at: v(0, .05, -.06), turn: new Quaternion() }, (body) => { body.at.copy(home); body.turn.identity(); },
+    { taken: () => log.push('taken'), moved: () => undefined, dropped: (_, lost) => log.push(lost ? 'lost' : 'dropped') }, () => perched, () => log.push('touched')));
+  toy.at.copy(home);
+  const play = (act: () => void) => {
+    log.length = 0;
+    p.move('right', home);
+    p.close('right');
+    act();
+    p.close('right', false);
+    p.input.right.turn.identity();
+    return log.join();
+  };
+  assert.equal(play(() => p.rest(2)), 'touched', 'however long it is held');
+  assert.equal(play(() => p.move('right', home.clone().add(v(give - .01, 0, 0)), 5)), 'touched', 'and though the hand moves a little');
+  assert.equal(play(() => {
+    p.move('right', home.clone().add(v(0, give + .01, 0)), 5);
+    assert.ok(toy.carried);
+    p.move('right', home, 5);
+  }), 'taken,dropped', 'once off its stand it is carried, though it comes back to where it was');
+  assert.equal(play(() => { p.input.right.turn.setFromAxisAngle(v(1, 0, 0), 1); p.frame(); }), 'taken,dropped', 'a turn of the wrist pulls it off');
+  assert.equal(play(() => { p.hands.turn = .3; p.frame(); p.hands.turn = 0; }), 'taken,dropped', 'and so does turning the desk away');
+  assert.equal(play(() => { p.input.right.tracked = false; p.frame(); p.input.right.tracked = true; }), '', 'a lost controller touches nothing');
+  perched = false;
+  assert.equal(play(() => assert.ok(toy.carried)), 'taken,dropped', 'away from its stand it comes at once');
+  perched = true;
+  assert.equal(play(() => { p.move('right', home.clone().add(v(0, .2, 0)), 5); p.hands.free(toy); }), 'taken,lost', 'it can be taken out of the hand');
 });
 
 test('the nearer thing wins, glows alone, and a held one is out of the other hand', () => {

@@ -59,9 +59,9 @@ The first suite covers the Launch tile and the Bulwark pilot's stick, throttle a
 
 | Case | What it answers |
 | --- | --- |
-| `toy` | A toy is caught from 5.5 cm and not from 9 cm, goes home when let go in the air, and stays in one hand while the other turns the desk. On the map it becomes the crew's toy, and the shelf has its own again. |
+| `toy` | A toy is caught from 5.5 cm and not from 9 cm, goes home when let go in the air, and stays in one hand while the other turns the desk. On the map it becomes the crew's toy, and its stand is empty. A touch on another swaps the two, one that is picked up and let go changes nothing, and one put on the same mission sends the other home. |
 | `seat` | The pilot is pinched into the gunner's seat. A nudge of the throttle is not ready, and a push starts the flight. |
-| `region` | A toy beside a place goes home. A chart let go in the air goes back to the bin, one laid on the table unrolls, and the first one can be laid back. |
+| `region` | A toy beside a place goes home. A chart let go in the air goes back to the bin, one laid on the table unrolls, and the first one can be laid back. The aircraft waits on its stand while its map is in the bin. |
 | `radio` | A hovering finger does nothing, one push hosts once, and a squeeze closes. |
 | `till` | An Arcade player pulls out a drawer until its card is clear of the chest, turns the card over and back with the wrist, holds it while the other hand brings the till round, and buys it with a full turn of the crank. Half a turn buys nothing. |
 | `home` | The server completes an Arcade mission. Five seconds later the tip of a controller presses **Continue Flying**, and the pilot keeps the aircraft until they choose to go back. At the desk they pick up the flight's card, turn it over, and start the next flight with the throttle. That one is ended, and goes back to the desk by itself. |

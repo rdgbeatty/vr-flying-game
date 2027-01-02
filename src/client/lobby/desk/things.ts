@@ -29,13 +29,21 @@ export interface Uses {
   moved?(at: Vector3): void;
   /** Says where it goes next, or nothing to fly back where it came from, or `null` to be back there at once. */
   dropped(at: Vector3): Object3D | null | undefined;
+  /** The controller went out of sight, or the thing was taken out of the hand. It flies back where it came from. */
+  lost?(): void;
 }
+
+/** A place in the room. */
+export type Pose = Carry['body'];
 
 const inverse = new Matrix4(),
   local = new Matrix4(),
   size = new Vector3(),
   goalAt = new Vector3(),
   goalTurn = new Quaternion();
+
+/** Metres that something rises on its way home. */
+const low = 0.1;
 
 /** Something to pick up. It rests on a node of the desk, comes with a hand, and flies back by itself. */
 export class Thing<C extends Carry = Carry> {
@@ -46,6 +54,9 @@ export class Thing<C extends Carry = Carry> {
   private readonly from = { at: new Vector3(), turn: new Quaternion() };
   /** 1 once it is home. */
   private flown = 1;
+  /** Seconds the flight takes, more for a longer one, or 0 until it is known how far it is. And how high it goes on the way. */
+  private lasts = 0;
+  private high = low;
   /** What it looks like. It perks up a little under a hand, and keeps its own paint, so a card can still be read. */
   private readonly model: Group;
   private perk = 0;
@@ -73,6 +84,7 @@ export class Thing<C extends Carry = Carry> {
         },
         moved: (at) => uses.moved?.(at),
         dropped: (at, lost) => {
+          if (lost) uses.lost?.();
           const next = lost ? undefined : uses.dropped(at);
           this.home = next ?? this.home;
           if (next === null) this.arrive();
@@ -81,7 +93,8 @@ export class Thing<C extends Carry = Carry> {
       }),
     );
     this.carry.glow = (state) => {
-      this.near = state === 'near';
+      // One that is held and has not come off its stand is still only touched.
+      this.near = state === 'near' || (state === 'held' && !this.carry.carried);
     };
   }
 
@@ -95,15 +108,17 @@ export class Thing<C extends Carry = Carry> {
     return this.flown === 1 && !this.carry.carried;
   }
 
-  private pose(body: Carry['body']) {
+  /** Where it is in the room. */
+  pose(body: Pose) {
     this.node.updateWorldMatrix(true, false);
     this.bench.room.updateWorldMatrix(true, false);
     local.copy(inverse.copy(this.bench.room.matrixWorld).invert()).multiply(this.node.matrixWorld).decompose(body.at, body.turn, size);
   }
 
   /** Off the desk, into the room. */
-  private lift({ at, turn }: Carry['body']) {
-    this.flown = 0;
+  private lift({ at, turn }: Pose) {
+    this.flown = this.lasts = 0;
+    this.high = low;
     this.bench.room.add(this.node);
     this.node.position.copy(at);
     this.node.quaternion.copy(turn);
@@ -130,10 +145,29 @@ export class Thing<C extends Carry = Carry> {
     this.node.quaternion.identity();
   }
 
-  /** Comes home from where another thing is, as if it had been that thing all along. */
-  follow(other: Thing) {
+  /** Is there at once, wherever it was. */
+  stow(home: Object3D) {
+    this.home = home;
+    this.arrive();
+  }
+
+  /** Comes home from where another thing is, as if it had been that thing all along. If that was on its way to `same`, which is this one's home too, it flies on. */
+  follow(other: Thing, same?: Object3D) {
     other.pose(this.from);
     this.lift(this.from);
+    if (other.home !== same || !other.lasts || other.flown === 1) return;
+    this.from.at.copy(other.from.at);
+    this.from.turn.copy(other.from.turn);
+    this.flown = other.flown;
+    this.lasts = other.lasts;
+  }
+
+  /** Comes home from a place in the room, high enough to pass over something that flies the other way. */
+  comeFrom({ at, turn }: Pose) {
+    this.from.at.copy(at);
+    this.from.turn.copy(turn);
+    this.lift(this.from);
+    this.high = 2 * low;
   }
 
   /** Flies home from where a part of the desk is. */
@@ -155,12 +189,13 @@ export class Thing<C extends Carry = Carry> {
       return;
     }
     if (this.flown < 1) {
-      this.flown = Math.min(1, this.flown + dt / 0.28);
-      const t = this.flown * this.flown * (3 - 2 * this.flown);
       this.home.updateWorldMatrix(true, false);
       local.copy(inverse.copy(bench.room.matrixWorld).invert()).multiply(this.home.matrixWorld).decompose(goalAt, goalTurn, size);
+      this.lasts ||= Math.max(0.28, 0.6 * this.from.at.distanceTo(goalAt));
+      this.flown = Math.min(1, this.flown + dt / this.lasts);
+      const t = this.flown * this.flown * (3 - 2 * this.flown);
       node.position.lerpVectors(this.from.at, goalAt, t);
-      node.position.y += 0.1 * Math.sin(Math.PI * t);
+      node.position.y += this.high * Math.sin(Math.PI * t);
       node.quaternion.slerpQuaternions(this.from.turn, goalTurn, t);
       if (this.flown === 1) this.arrive();
     }

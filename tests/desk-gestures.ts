@@ -102,7 +102,10 @@ async function place({ page, xr, at, take, release }: Awaited<ReturnType<typeof 
   await xr.rest(0.9);
 }
 
-/** One toy from the shelf to the map: a miss, a catch that selects it, and carried in one hand while the other turns the desk. */
+/**
+ * One toy from the shelf to the map: a miss, a catch, and carried in one hand while the other turns the desk. Then the two
+ * ways to change aircraft, by a touch and by hand, and one that was only looked at.
+ */
 const toy: Exercise = async (page, url) => {
   const { game, xr, at, has, take, release, turn, reach } = await sit(page, url);
   assert.ok(!(await has('pilot')), 'the practice range is on neither map, so there is no toy to take');
@@ -121,8 +124,6 @@ const toy: Exercise = async (page, url) => {
     await xr.rest(0.8);
   }
   assert.ok(distance(await at('bulwark'), toy) < .003, 'a toy let go in the air goes back to its place');
-  // To have picked it up is to have chosen it.
-  await shot(page, 'desk-picked');
   await take('right', toy);
   await xr.grip('right', offset(toy, -.1, .12, .1));
   await shot(page, 'desk-carry');
@@ -134,10 +135,48 @@ const toy: Exercise = async (page, url) => {
   await xr.rest(0.8);
   assert.equal(game.count('plan'), 0, 'nothing is sent while alone at the desk');
   assert.ok(await has('crew'), 'the crew\'s toy is on the map');
-  assert.ok(await has('bulwark'), 'and the aircraft is back on its stand, which stays lit');
+  assert.ok(!(await has('bulwark')), 'and its stand is empty');
   reach('desk/crew, in the palm', palm(await at('crew')), 'right');
+
+  // Touched on the shelf, another takes its place, and it comes home.
+  await turn(60);
+  await shot(page, 'desk-empty-stand');
+  const site = await at('crew'), swift = await at('swift');
+  await take('right', swift);
+  await xr.grip('right', offset(swift, 0, .03, 0));
+  assert.ok(distance(await at('swift'), swift) < .003, 'it stays on its stand under a hand that only touches it');
+  await release('right');
+  await shot(page, 'desk-swap');
+  await xr.rest(1);
+  await shot(page, 'desk-swapped');
+  assert.ok(!(await has('swift')) && await has('crew'), 'the one that was touched is on the map');
+  assert.ok(distance(await at('bulwark'), toy) < .003, 'and the one that was there is back on its own stand');
+  assert.ok(distance(await at('crew'), site) < .003, 'on the same mission');
+
+  // Picked up, looked at and let go, it changes nothing.
+  const trainer = await at('trainer');
+  await take('right', trainer);
+  await xr.grip('right', offset(trainer, -.05, .15, .12));
+  await xr.rest(0.5);
+  await shot(page, 'desk-look');
+  await release('right');
+  await xr.rest(0.8);
+  assert.ok(distance(await at('trainer'), trainer) < .003, 'it goes back to its stand');
+  assert.ok(!(await has('swift')), 'and the one on the map stays there');
+
+  // Carried to the same mission by hand, it takes the other's place.
+  await take('right', trainer);
+  await xr.grip('right', offset(trainer, -.1, .12, .1));
+  await turn(-60);
+  await xr.grip('right', offset(palm(await at('on first-strike')), 0, .04, 0));
+  await xr.rest(0.7);
+  assert.ok(!(await has('swift')), 'nothing changes while it is in the hand');
+  await release('right');
+  await xr.rest(1);
+  await shot(page, 'desk-put');
+  assert.ok(await has('swift') && !(await has('trainer')), 'put on the map, it sends the other one home');
   assert.deepEqual(game.errors, []);
-  console.log('Toy passed. 9 cm miss, 5.5 cm catch, home again, and a drop on the map after turning the desk under it.');
+  console.log('Toy passed. 9 cm miss, 5.5 cm catch, home again, a drop on the map after turning the desk under it, a swap by a touch and one by hand, and a look that changed nothing.');
 };
 
 /** The pilot is pinched out of a shared aircraft and put in its other seat, and the throttle starts the flight. */
@@ -200,6 +239,7 @@ const region: Exercise = async (page, url) => {
     if (laid) await shot(page, `desk-unroll-${chart}`);
     await xr.rest(1.6);
     await shot(page, `desk-chart-${chart}-${laid}`);
+    assert.equal(await has('trainer'), !shown, `the aircraft is on the map or on its stand after ${chart}`);
     assert.equal(await has('crew'), shown, `the plan's map after ${chart} was ${laid ? 'laid down' : 'let go in the air'}`);
     assert.equal(await has('chart ' + chart), !laid, `${chart} in the bin`);
   }

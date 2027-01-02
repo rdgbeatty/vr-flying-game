@@ -256,12 +256,13 @@ const crewColor = (who: Who) => (who === 'me' ? yellow : orange);
 
 /**
  * An aircraft with its crew aboard, or two one-seaters joined by a rod. The origin is under the first one's wheels.
- * A suggestion is made of coloured glass.
+ * A suggestion is made of coloured glass. With `only`, just that one of two, where it stands beside the other.
  */
-export function crewed(toys: readonly { plane: Archetype; crew: readonly (Who | undefined)[] }[], span: number, ghost?: 'me' | 'friend') {
+export function crewed(toys: readonly { plane: Archetype; crew: readonly (Who | undefined)[] }[], span: number, ghost?: 'me' | 'friend', only?: number) {
   const root = new Group(),
     gap = span * 0.62;
   toys.forEach(({ plane: kind, crew }, i) => {
+    if (only !== undefined && i !== only) return;
     const side = toys.length < 2 ? 0 : i ? 1 : -1,
       g = group(root, side * gap * 0.6, 0, side * gap * 0.22);
     g.add(plane(kind, span));
@@ -272,7 +273,8 @@ export function crewed(toys: readonly { plane: Archetype; crew: readonly (Who | 
       else if (who) peg(seated, crewColor(who), x * span, (y - 0.05) * span, z * span, span * 5.4);
     });
   });
-  if (toys.length > 1) beam(root, new Vector3(-gap * 0.6, 0.004, -gap * 0.22), new Vector3(gap * 0.6, 0.004, gap * 0.22), 0.004, brass);
+  // The bar between the two goes with the one that is not this player's, which stays where it is.
+  if (toys.length > 1 && !(only !== undefined && toys[only].crew.includes('me'))) beam(root, new Vector3(-gap * 0.6, 0.004, -gap * 0.22), new Vector3(gap * 0.6, 0.004, gap * 0.22), 0.004, brass);
   fuse(root);
   if (ghost)
     root.traverse((part) => {

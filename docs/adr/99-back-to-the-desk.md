@@ -1,5 +1,7 @@
 # ADR 99 — Back to the desk
 
+**Replaced in part.** How an aircraft is selected, and the copy of it on the map, are replaced by [ADR 102](102-touch-to-swap.md).
+
 **Owner feedback, 1 January 2027, after a whole game from the desk.** It worked wonderfully. Six things to fix:
 
 - Picking up an aircraft should select it. Its stand should light up green, and the stands need the aircraft's names.

@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3, type BufferGeometry, type CanvasTexture, type Object3D } from '@iwsdk/core';
+import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3, type BufferGeometry, type CanvasTexture, type Object3D } from '@iwsdk/core';
 import type { MapId } from '../../../shared/maps.ts';
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { mission, type Activity } from '../../../shared/missions/catalog.ts';
@@ -10,7 +10,7 @@ import { mapTray } from './bench.ts';
 import { paper, roll } from './charts.ts';
 import { crewed, green, letters, seats, spot } from './fittings.ts';
 import type { Chart, DeskState, Refusal, Site, Toy } from './state.ts';
-import { pegGrip, Thing, toyGrip, type Bench } from './things.ts';
+import { pegGrip, Thing, toyGrip, type Bench, type Pose } from './things.ts';
 import { missionToy, peg, places, yellow } from './toys.ts';
 
 // The map on the dispatch desk (ADR 98): a round board with a toy on it for each mission. Another map, laid on it by hand,
@@ -104,6 +104,13 @@ export class Table {
   private seat = 0;
   private swell = 0;
   private mine?: Toy;
+  /** The wingman's toy beside this player's own. It stays on the map while this player's flies there from the shelf. */
+  private wing?: Group;
+  private apart = false;
+  /** The aircraft that this player's own suggestion has. */
+  private suggested?: Archetype;
+  /** Which aircraft stood on the map before the last change, and where. */
+  private readonly before = [this.nowhere(), this.nowhere()];
   private expected?: { thing: Thing; left: number; done(): void };
   private readonly board: Group;
   private readonly faces = new Map<Chart, Face>();
@@ -148,7 +155,11 @@ export class Table {
       return g;
     });
     [this.tokenSpot, this.ghostSpot, this.landing] = spots;
-    this.token = new Thing(bench, 'crew', 0.07, toyGrip, this.tokenSpot, { moved: (at) => this.hover(at), dropped: (at) => this.shift(at, this.token) });
+    this.token = new Thing(bench, 'crew', 0.07, toyGrip, this.tokenSpot, {
+      moved: (at) => this.hover(at),
+      dropped: (at) => this.shift(at, this.token),
+      lost: () => this.point(undefined),
+    });
     this.ghost = new Thing(bench, 'suggestion', 0.07, toyGrip, this.ghostSpot, {
       moved: (at) => this.hover(at),
       dropped: (at) => {
@@ -158,6 +169,7 @@ export class Table {
         rules.withdraw();
         act();
       },
+      lost: () => this.point(undefined),
     });
     this.pilot = new Thing(bench, 'pilot', 0.032, pegGrip, this.tokenSpot, {
       dropped: (at) => {
@@ -253,6 +265,8 @@ export class Table {
   show({ map }: DeskState) {
     const { place, chart, sites } = map,
       face = this.face(chart);
+    this.remember(this.before[0], this.token, this.mine?.plane);
+    this.remember(this.before[1], this.ghost, this.suggested);
     if (this.chart && chart !== this.chart) {
       // One that is still coming down is there at once.
       this.old = this.face(this.chart);
@@ -280,6 +294,7 @@ export class Table {
       this.stood = stood;
       const landed = this.expected?.thing;
       this.settled();
+      this.suggested = ghost?.ghost!.by === 'me' ? ghost.ghost!.toys[0].plane : undefined;
       if (solid) {
         this.build(solid.solid!);
         standing(solid.id, place, this.tokenSpot.position).y += 0.062;
@@ -290,7 +305,7 @@ export class Table {
       }
       // Whatever a hand has just put down becomes the toy that stands there.
       const next = ghost?.ghost!.by === 'me' ? this.ghost : solid ? this.token : undefined;
-      if (landed && landed !== next && landed !== this.pilot) next?.follow(landed);
+      if (landed && landed !== next && landed !== this.pilot) next?.follow(landed, this.landing);
     }
     this.token.node.visible = Boolean(solid);
     this.token.carry.on = Boolean(solid && this.mine);
@@ -305,15 +320,59 @@ export class Table {
     this.read(this.reading);
   }
 
+  private nowhere(): { plane?: Archetype } & Pose {
+    return { at: new Vector3(), turn: new Quaternion() };
+  }
+  private remember(was: { plane?: Archetype } & Pose, thing: Thing, plane?: Archetype) {
+    was.plane = thing.node.visible ? plane : undefined;
+    if (was.plane) thing.pose(was);
+  }
+
+  /** Whether the player's own `plane` stands on the map that is on the table, and so not on the shelf. */
+  has(plane: Archetype) {
+    return (this.planned !== undefined && this.mine?.plane === plane) || this.suggested === plane;
+  }
+  /** Where `plane` stood on the map until just now. */
+  left(plane: Archetype): Pose | undefined {
+    return this.before.find((was) => was.plane === plane);
+  }
+  /** `plane` has left the shelf, where `thing` was, for the map. */
+  receive(plane: Archetype, thing: Thing) {
+    const crews = this.planned !== undefined && this.mine?.plane === plane;
+    (crews ? this.token : this.ghost).follow(thing, this.landing);
+    if (!crews || !this.wing) return;
+    this.tokenSpot.add(this.wing);
+    this.apart = true;
+  }
+  /** Keeps the crew's toy out of sight, because it is still on the shelf until this map has unrolled. */
+  wait() {
+    this.token.node.visible = this.token.carry.on = this.pilot.carry.on = false;
+  }
+  /** Sends `thing`, a toy that has been touched on the shelf, to the planned mission, if that is on this map. */
+  call(plane: Archetype, thing: Thing, done: () => void) {
+    if (this.planned === undefined || this.rolling || this.mine?.plane === plane) return;
+    this.land(this.planned, thing, done);
+    thing.rest(this.landing);
+  }
+
   /** Makes the crew's toy. This player's pilot is a thing of its own in a shared aircraft, and can change seats. */
   private build(toys: readonly Toy[]) {
+    const last = this.mine?.plane;
     this.mine = toys.find(({ crew }) => crew.includes('me')) ?? toys[0];
+    // A hand that holds the crew's toy lets go of it when it becomes another aircraft.
+    if (last !== this.mine.plane) this.bench.hands.free(this.token.carry);
     const { plane, crew } = this.mine,
       shared = crew.length > 1 && crew.includes('me');
     this.seat = shared ? crew.indexOf('me') : 0;
-    const model = crewed(shared ? [{ plane, crew: crew.map((who) => (who === 'me' ? undefined : who)) }] : toys, toys.length > 1 ? pair : span);
+    const i = toys.indexOf(this.mine),
+      two = toys.length > 1;
+    const model = two ? crewed(toys, pair, undefined, i) : crewed(shared ? [{ plane, crew: crew.map((who) => (who === 'me' ? undefined : who)) }] : toys, span);
+    this.wing?.removeFromParent();
+    this.wing = two ? crewed(toys, pair, undefined, 1 - i) : undefined;
+    this.apart = false;
     this.body = moving(new Group());
     this.body.add(model);
+    if (this.wing) this.body.add(this.wing);
     this.chairs = shared ? seats[plane].map(([x, y, z]) => moving(group(this.body, x * span, (y - 0.05) * span, z * span))) : [];
     this.token.fill(this.body);
     if (shared) this.pilot.rest(this.chairs[this.seat], true);
@@ -437,6 +496,8 @@ export class Table {
     this.stretch(face.root, this.rolling ? seam : -half.x, half.x);
     roller.position.set(seam, 0.03, 0);
     roller.rotation.z = -seam / roll.r;
+    // The player's aircraft may have been waiting on the shelf for it.
+    if (!this.rolling) this.bench.act();
     roller.scale.z = 2 * half.z * Math.sqrt(Math.max(0.02, 1 - (seam / half.x) ** 2));
   }
 
@@ -455,6 +516,10 @@ export class Table {
     this.swell += ((this.pilot.carry.carried ? 1 : 0) - this.swell) * (1 - Math.exp(-12 * dt));
     this.body.scale.setScalar(1 + 1.3 * this.swell);
     this.token.update(dt);
+    if (this.apart && (this.token.resting || this.token.carry.carried)) {
+      this.apart = false;
+      this.body.add(this.wing!);
+    }
     this.ghost.update(dt);
     this.pilot.update(dt);
     this.halo.scale.setScalar(flat);

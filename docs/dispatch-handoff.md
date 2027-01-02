@@ -1,6 +1,6 @@
 # Dispatch desk
 
-The hangar desk is the VR lobby. Entering VR opens it, for Arcade and with `?practice`. Browser players keep their menu, and a browser without VR never downloads the desk. In VR the menu is behind B or Y, and is there from the start with tracked hands or with `?desk=off`, which lasts one visit. [ADR 98](adr/98-two-desks.md) and [ADR 99](adr/99-back-to-the-desk.md) have the decisions and the [plan](dispatch-plan.md) has the protocol. [ADR 89](adr/89-dispatch-lobby.md) describes the desk it replaced.
+The hangar desk is the VR lobby. Entering VR opens it, for Arcade and with `?practice`. Browser players keep their menu, and a browser without VR never downloads the desk. In VR the menu is behind B or Y, and is there from the start with tracked hands or with `?desk=off`, which lasts one visit. [ADR 98](adr/98-two-desks.md), [ADR 99](adr/99-back-to-the-desk.md) and [ADR 102](adr/102-touch-to-swap.md) have the decisions and the [plan](dispatch-plan.md) has the protocol. [ADR 89](adr/89-dispatch-lobby.md) describes the desk it replaced.
 
 ## What is on it
 
@@ -8,7 +8,7 @@ Everything is taken with the grip or the trigger. A key can also be pushed with 
 
 | Part | What it does |
 | --- | --- |
-| Toy aircraft | All six stand in one row with their names. Picking up one that the player can fly selects it, and its stand lights up green. Put it on a place on the map to plan that flight. Let go anywhere else, it goes back to its stand. An orange ring is the friend's aircraft, and a price tag means that it is for sale. |
+| Toy aircraft | All six stand in one row with their names. Close a hand on one and let go, and it swaps with the one on the map, which flies back to its stand. Pull it 5 cm and it comes off in the hand: put it on a place on the map to plan that flight, or let go anywhere else and nothing changes. The stand of the one on the map is empty and lit green. An orange ring is the friend's aircraft, and a price tag means that it is for sale. |
 | Pilot | In a two-seater, pinch the yellow pilot out of the toy and put them in the other seat. |
 | Rolled charts | The maps that are not on the table stand in a bin beside it: ISLANDS, HOLLOW COAST and, once there is something to fly on it, VETERAN. Lay one over the map and it unrolls. One glows when the next mission is on it. |
 | Throttle | All the way forward is ready. Two seconds after everyone is ready the flight starts, and pulling back stops it. While the crew's aircraft is flying without this player its plate says BOARD, and pushing it takes an open seat. |
