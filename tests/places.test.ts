@@ -8,7 +8,7 @@ import { RoomServer } from '../src/server/room-server.ts';
 import type { FlightPlan } from '../src/shared/missions/plan.ts';
 import { PROTOCOL_VERSION as v, type ServerMessage } from '../src/shared/protocol.ts';
 
-// A player's place belongs to their flight profile and not to a window (ADR 103). These are real sessions against the real
+// A player's place belongs to their flight profile and not to a window (ADR 104). These are real sessions against the real
 // server. Like the Worker, nothing waits for one message before it hands over the next.
 
 const idle = () => {};

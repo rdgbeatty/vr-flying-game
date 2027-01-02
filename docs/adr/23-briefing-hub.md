@@ -1,6 +1,6 @@
 # ADR 23 — One briefing hub of tiles for both lobbies
 
-**Replaced in part.** A player alone is in no room, and plans before there is one ([ADR 103](103-rooms-are-for-two.md)).
+**Replaced in part.** A player alone is in no room, and plans before there is one ([ADR 104](104-rooms-are-for-two.md)).
 
 **Owner decision.** A crew of two flies either one shared two-seater (pilot and gunner) or two single-seaters, one per player. The host's aircraft decides which. The host may choose a two-seater the guest owns. With a single-seater, each player brings their own. The host picks the mission and a guest can suggest one ([ADR 21](21-crew-shared-unlocks.md)). A mission suggests and preselects an aircraft, but any compatible aircraft can fly it. Locked missions and aircraft stay visible, greyed, with their price. An empty pilot seat always gets the autopilot; the Assisted Crew checkbox is gone. The guest selects Ready and the host's Launch counts as the host's ready. Home shows large **Start game** and **Join game** tiles and small **Hangar** and **Settings** tiles. Starting or joining creates a flight profile when needed. Sandbox is no longer offered to players, which reverses Phase 7 owner decision 5. The briefing is a hub of **Mission**, **Aircraft** and **Seat** tiles, each opening a page of tiles; difficulty sits on the mission page; aircraft tiles show pictures. In VR, players touch tiles; with the thumbstick, **A** selects, not the trigger.
 

@@ -97,7 +97,7 @@ export interface HeadsetReport extends HeadsetFrameReport {
 export type ClientMessage = { v: typeof PROTOCOL_VERSION } & (
   /**
    * Opens a flight profile, which takes over its flight or room from the window that had it
-   * ([ADR 103](../../docs/adr/103-rooms-are-for-two.md)). `create` starts a new one when no profile has this code.
+   * ([ADR 104](../../docs/adr/104-rooms-are-for-two.md)). `create` starts a new one when no profile has this code.
    */
   { type: 'profile-open'; code: string; create?: true } |
   /** One player flies alone, without a room. `seat` is their place in a two-seater. */

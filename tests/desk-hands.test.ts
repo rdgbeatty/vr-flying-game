@@ -425,6 +425,26 @@ test('something on a stand is touched by a hand that lets go there, and carried 
   assert.equal(play(() => { p.move('right', home.clone().add(v(0, .2, 0)), 5); p.hands.free(toy); }), 'taken,lost', 'it can be taken out of the hand');
 });
 
+test('a hand that slows as it opens still throws, and one that has stopped does not', () => {
+  const p = player();
+  const toy = p.hands.add(new Carry('swift', .2, { at: v(0, 0, -.085), turn: new Quaternion() }, (body) => { body.at.set(0, 1, -.3); body.turn.identity(); },
+    { taken() {}, moved() {}, dropped() {} }));
+  toy.at.set(0, 1, -.3);
+  p.move('right', v(0, 1, -.15));
+  p.close('right');
+  p.rest(.1);
+  assert.ok(toy.flung.length() < .01, 'coming to the hand is not being thrown');
+  const { at } = p.input.right;
+  for (let i = 0; i < 20; i++) { at.z -= 3 * dt; p.frame(); }
+  for (const speed of [2, 1, .5]) { at.z -= speed * dt; p.frame(); }
+  assert.ok(Math.abs(toy.flung.z + 3) < .1 && Math.abs(toy.flung.x) < .01, `${toy.flung.toArray()}`);
+  assert.ok(toy.speed.length() < 2.5);
+  p.rest(.3);
+  assert.ok(toy.flung.length() < .05);
+  for (let i = 1; i <= 20; i++) { p.input.right.turn.setFromAxisAngle(v(0, 0, -1), 8 * i * dt); p.frame(); }
+  assert.ok(Math.abs(toy.spin - 8) < .2, `a turn to the right, ${toy.spin}`);
+});
+
 test('the nearer thing wins, glows alone, and a held one is out of the other hand', () => {
   const p = player(), seen: Record<string, string> = {};
   const make = (name: string, x: number) => {

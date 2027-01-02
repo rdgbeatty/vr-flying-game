@@ -116,6 +116,8 @@ export class Desk {
         }
       },
       warn: (refused) => this.say(refused, 0.2),
+      sound,
+      crash: (at) => this.arms.boom(at, 0.12, 0.34),
     };
     const { bench } = this;
     ring(this.ring);

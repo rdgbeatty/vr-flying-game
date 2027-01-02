@@ -211,7 +211,7 @@ export class Room {
   private readonly earnings = new Map<string, { earnings: RunEarnings; challenges: string[] }>();
   tick = 0;
   emptySince: number | null = null;
-  /** One player's own flight, with no code to join it by ([ADR 103](../../docs/adr/103-rooms-are-for-two.md)). */
+  /** One player's own flight, with no code to join it by ([ADR 104](../../docs/adr/104-rooms-are-for-two.md)). */
   solo = false;
 
   constructor(code: string, options: RoomOptions = {}) {

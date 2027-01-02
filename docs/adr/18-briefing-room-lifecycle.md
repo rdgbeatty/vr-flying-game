@@ -1,6 +1,6 @@
 # ADR 18 — Keep the crew together between missions
 
-**Replaced in part.** A player alone is in no room, and plans before there is one ([ADR 103](103-rooms-are-for-two.md)).
+**Replaced in part.** A player alone is in no room, and plans before there is one ([ADR 104](104-rooms-are-for-two.md)).
 
 **Owner decision.** Start a game in Arcade or Sandbox, with Arcade as the main progression path. The host chooses the mission and aircraft. Players select seats and ready up individually, and the crew can return to the briefing and launch again on the same invite. [Phase 7 plan](../archive/phase-7-plan.md)
 

@@ -1,9 +1,11 @@
 import type { Archetype } from '../../../shared/aircraft.ts';
 import { BufferAttribute, BufferGeometry, Matrix4, Quaternion, Vector3, type Group, type Object3D, type Texture } from '@iwsdk/core';
+import type { Shot } from '../../audio/mixer.ts';
 import { group, moving } from '../dispatch/parts.ts';
 import type { Print } from '../dispatch/print.ts';
 import { Carry, type Hands, type Hold } from './hands.ts';
 import type { DeskRules, Refusal } from './state.ts';
+import { Flight, hurl, hurlOver } from './throw.ts';
 
 // What every object on the dispatch desk is given, and the things that can be picked up and carried (ADR 98).
 
@@ -20,6 +22,9 @@ export interface Bench {
   readonly unseen: Texture[];
   /** A hand has used one of the rules' verbs. Shows why it was refused, if it was. */
   act(refused?: Refusal): void;
+  sound(name: Shot, volume: number, rate?: number): void;
+  /** Something thrown has hit something, here in the room. */
+  crash(at: Vector3): void;
   /** Shows a refusal for as long as a thing is held where it cannot go. */
   warn(refused: Refusal): void;
 }
@@ -32,6 +37,10 @@ export interface Uses {
   dropped(at: Vector3): Object3D | null | undefined;
   /** The controller went out of sight, or the thing was taken out of the hand. It flies back where it came from. */
   lost?(): void;
+  /** It can be thrown, and it has been. It flies, and comes back where it came from. */
+  thrown?(): void;
+  /** Whether it is over a place where it can be put down. */
+  over?(at: Vector3): boolean;
 }
 
 /** A place in the room. */
@@ -63,6 +72,11 @@ export class Thing<C extends Carry = Carry> {
   /** What it looks like. It perks up a little under a hand, and keeps its own paint, so a card can still be read. */
   private readonly model: Group;
   private perk = 0;
+  private readonly flight = new Flight();
+  private aloft = false;
+  /** Below 1 while it comes back on its stand after a crash. */
+  private whole = 1;
+  private readonly reach: number;
   private near = false;
 
   /** `held` makes the part that a hand takes. It is a `Carry` unless the thing is held in a way of its own. */
@@ -77,16 +91,23 @@ export class Thing<C extends Carry = Carry> {
   ) {
     this.bench = bench;
     this.home = home;
+    this.reach = reach;
     this.node = moving(group(home));
     this.model = moving(group(this.node));
     this.carry = bench.hands.add(
       held(name, reach, grip, (body) => this.pose(body), {
         taken: () => {
           this.lift(this.carry.body);
+          this.whole = 1;
           uses.taken?.();
         },
         moved: (at) => uses.moved?.(at),
         dropped: (at, lost) => {
+          if (!lost && uses.thrown && this.carry.flung.length() > (uses.over?.(at) ? hurlOver : hurl)) {
+            uses.thrown();
+            this.toss();
+            return;
+          }
           if (lost) uses.lost?.();
           const next = lost ? undefined : uses.dropped(at);
           this.home = next ?? this.home;
@@ -122,9 +143,26 @@ export class Thing<C extends Carry = Carry> {
   private lift({ at, turn }: Pose) {
     this.flown = this.lasts = 0;
     this.high = low;
+    this.down();
     this.bench.room.add(this.node);
     this.node.position.copy(at);
     this.node.quaternion.copy(turn);
+  }
+
+  private down() {
+    this.aloft = false;
+    this.carry.reach = this.reach;
+  }
+
+  private toss() {
+    const { carry, from } = this;
+    this.pose(from);
+    this.lift(from);
+    this.flight.launch(from, carry.flung, carry.spin);
+    this.aloft = true;
+    // Easier to catch than it is to pick up.
+    carry.reach = 2 * this.reach;
+    this.bench.sound('launch', 0.14, 1.8);
   }
 
   private fly() {
@@ -138,11 +176,13 @@ export class Thing<C extends Carry = Carry> {
     this.home = home;
     if (this.carry.carried) return;
     if (at) this.arrive();
-    else this.fly();
+    // One that has been thrown finds its own way.
+    else if (!this.aloft) this.fly();
   }
 
   private arrive() {
     this.flown = 1;
+    this.down();
     this.home.add(this.node);
     this.node.position.set(0, 0, 0);
     this.node.quaternion.identity();
@@ -181,10 +221,29 @@ export class Thing<C extends Carry = Carry> {
     this.lift(this.from);
   }
 
+  /** The next moment of a throw. */
+  private soar(dt: number) {
+    const { flight, node, bench } = this, now = flight.step(dt, goalAt, bench.hands.eye, bench.hands.turn);
+    node.position.copy(flight.at);
+    node.quaternion.copy(flight.turn);
+    if (now === 'home') {
+      this.fly();
+      this.high = 0;
+      bench.sound('tap', 0.2, 0.9);
+    } else if (now === 'crashed') {
+      bench.crash(flight.at);
+      this.arrive();
+      this.whole = -1.2;
+    }
+  }
+
   update(dt: number) {
     const { node, carry, bench } = this;
     this.perk += ((this.near ? 1 : 0) - this.perk) * (1 - Math.exp(-18 * dt));
-    this.model.scale.setScalar(1 + 0.12 * this.perk);
+    this.whole = Math.min(1, this.whole + dt / 0.35);
+    // It swells a little past its size and back.
+    const short = Math.min(1, 1 - this.whole), full = 1 - 2.7 * short ** 3 + 1.7 * short ** 2;
+    this.model.scale.setScalar((1 + 0.12 * this.perk) * Math.max(0.001, full));
     if (carry.carried) {
       node.position.copy(carry.body.at);
       node.quaternion.copy(carry.body.turn);
@@ -194,6 +253,9 @@ export class Thing<C extends Carry = Carry> {
     if (this.flown < 1) {
       this.home.updateWorldMatrix(true, false);
       local.copy(inverse.copy(bench.room.matrixWorld).invert()).multiply(this.home.matrixWorld).decompose(goalAt, goalTurn, size);
+    }
+    if (this.aloft) this.soar(dt);
+    else if (this.flown < 1) {
       this.lasts ||= Math.max(0.28, 0.6 * this.from.at.distanceTo(goalAt));
       this.flown = Math.min(1, this.flown + dt / this.lasts);
       const t = this.flown * this.flown * (3 - 2 * this.flown);

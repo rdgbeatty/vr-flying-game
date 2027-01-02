@@ -25,7 +25,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Finding them.** Does the waypoint take you to the trucks? Does the alarm come in time to act on?
   - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
-- **Alone, and in two windows ([ADR 103](docs/adr/103-rooms-are-for-two.md)).**
+- **Alone, and in two windows ([ADR 104](docs/adr/104-rooms-are-for-two.md)).**
   - **Alone.** Plan, fly and come back a few times. Does anything about starting feel different? The plan should still be on the map each time.
   - **A second window.** Open the game again in the headset without closing the first tab. The flight or game should be there, and the throttle takes the seat. Go back to the first tab: it says "Playing in another window", and pushing the throttle brings the game back.
   - **With a friend.** One of you reloads in the briefing and once in the air. Do you find each other again without a new code?
@@ -34,7 +34,8 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **After a win.** Fly on, and let your friend go back to the desk, then the other way round. Is the choice easy to reach and to understand? Does the glowing toy make you want one more mission?
   - **The flight card.** Do you notice it? Can you read its front where it stands, and its back in the hand?
   - **Picking an aircraft ([ADR 102](docs/adr/102-touch-to-swap.md)).** Touch one to swap it, and grab one to carry it. Do you always get the one you meant? The toy leaves its stand after a 5 cm pull: is that too soon or too late? Is the swap easy to follow, and is the empty green stand plain?
-  - **Toy guns and bombs.** Hold a toy by the grip, pull the trigger, and press A. Can you see the rounds and hit what you aim at? Can you put a bomb on a mission?
+  - **Toy guns and bombs.** Hold a toy by the grip, pull the trigger, and press A. Can you see the rounds and hit what you aim at? Can you put a bomb on a mission? Try the Kestrel's rockets and the Portside's cannon too.
+  - **Throwing a toy ([ADR 103](docs/adr/103-toy-throw.md)).** Throw one out of the doors, twist your wrist as you let go, and catch one as it comes back. Does it go where you threw it, and far enough? Is it ever a throw when you meant to put it down, or the other way round?
   - **The charts.** Is it plain that they are maps, and that they go on the table? Would a new player try it?
   - **BOARD.** Return to the hangar while your friend flies. Is it clear how to get back in?
   - **Size.** Move your chair back: is anything in the way? Can you reach all six aircraft and the crank without leaning?

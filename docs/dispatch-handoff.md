@@ -8,12 +8,12 @@ Everything is taken with the grip or the trigger. A key can also be pushed with 
 
 | Part | What it does |
 | --- | --- |
-| Toy aircraft | All six stand in one row with their names. Close a hand on one and let go, and it swaps with the one on the map, which flies back to its stand. Pull it 5 cm and it comes off in the hand: put it on a place on the map to plan that flight, or let go anywhere else and nothing changes. The stand of the one on the map is empty and lit green. In the hand, held with the grip, the trigger fires its guns and A or X drops a bomb. That is play, and the friend does not see it. An orange ring is the friend's aircraft, and a price tag means that it is for sale. |
+| Toy aircraft | All six stand in one row with their names. Close a hand on one and let go, and it swaps with the one on the map, which flies back to its stand. Pull it 5 cm and it comes off in the hand: put it on a place on the map to plan that flight, or let go anywhere else and nothing changes. The stand of the one on the map is empty and lit green. In the hand, held with the grip, the trigger fires its guns and A or X drops a bomb, or fires the Kestrel's rockets or the Portside's cannon. Thrown, it flies, comes back to its stand and can be caught on the way, or it crashes and pops back there ([ADR 103](adr/103-toy-throw.md)). That is play, and the friend does not see it. An orange ring is the friend's aircraft, and a price tag means that it is for sale. |
 | Pilot | In a two-seater, pinch the yellow pilot out of the toy and put them in the other seat. |
 | Rolled charts | The maps that are not on the table stand in a bin beside it: ISLANDS, HOLLOW COAST and, once there is something to fly on it, VETERAN. Lay one over the map and it unrolls. One glows when the next mission is on it. |
 | Throttle | All the way forward is ready. Two seconds after everyone is ready the flight starts, and pulling back stops it. While the crew's aircraft is flying without this player its plate says BOARD, and pushing it takes an open seat. In a window that another one took the game from, pushing it brings the game back. |
 | Flight card | Stands in a clip by the map after a flight: how it went, the credits and the challenges, with the numbers on the back. It goes when the next flight starts. |
-| Radio | HOST opens the game and CLOSE closes it. The dial or the five wheels find a game, whose aircraft then stands on top, and JOIN joins it. LEAVE leaves. Until then the player is in no room, and the plan on the map is theirs alone ([ADR 103](adr/103-rooms-are-for-two.md)). |
+| Radio | HOST opens the game and CLOSE closes it. The dial or the five wheels find a game, whose aircraft then stands on top, and JOIN joins it. LEAVE leaves. Until then the player is in no room, and the plan on the map is theirs alone ([ADR 104](adr/104-rooms-are-for-two.md)). |
 | Drawers | Two chests of four: one drawer for each aircraft the player owns, WEAPONS and UPGRADES. A card has the item fixed to it while it is for sale. In the hand it faces the player, and a turn of the wrist shows the description on its back. |
 | Till | Under the BUY sign. Lay an aircraft or a card on the tray and turn the crank. |
 | Second desk | Dark until a game opens. The friend sits there, and the sign over it says who they are. |
@@ -34,7 +34,8 @@ A guest's toy on the map is a suggestion and shows as a ghost. The host accepts 
 | `dispatch.ts` | The controllers, gloves, sounds and the friend's pose, ten times a second. |
 | `bench.ts` | The woodwork of both desks, with the size of the desk and where everything stands. |
 | `desk.ts` | One desk: the rail, throttle, refusals and slip. It owns `table.ts` (map), `charts.ts` (the bin and its rolls), `report.ts` (flight card), `goods.ts` (aircraft, drawers and till) and `radio.ts`. |
-| `arms.ts` | The rounds and bombs of a toy in the hand, and what on the desk stops them. |
+| `arms.ts` | The rounds, bombs, rockets and shells of a toy in the hand. What stops them is `solid()` in `bench.ts`. |
+| `throw.ts` | How a thrown toy flies and comes home. |
 | `debrief.ts` | What the flight card says. No drawing. |
 | `second.ts` | The friend's desk, lamp, sign and cable. |
 

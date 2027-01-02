@@ -18,7 +18,7 @@ Parts 1 and 3 run at the same time in separate worktrees. Codex runs one task at
 
 ## Protocol 46
 
-`open-game` and the unlisted room are gone since protocol 47 ([ADR 103](adr/103-rooms-are-for-two.md)).
+`open-game` and the unlisted room are gone since protocol 47 ([ADR 104](adr/104-rooms-are-for-two.md)).
 
 Client messages:
 

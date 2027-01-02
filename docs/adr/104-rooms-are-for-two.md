@@ -1,4 +1,4 @@
-# ADR 103 — Rooms are for two
+# ADR 104 — Rooms are for two
 
 **What went wrong.** On 1 January 2027 **Start** was refused with "Open a flight profile first". The server sleeps when nothing is happening, with the browser still connected, and it woke without knowing whose connection it was. That was fixed the same day. Looking into it showed a wider problem: who a player is and where they are belonged to one browser window. A second window on the same game was refused, was a stranger in its own room, or lost the host's role. The game counted a player alone as a room as well, so this could happen to someone who was not playing with anyone.
 

@@ -1,6 +1,6 @@
 # Architecture
 
-The server owns the game. A player alone plans in the browser and asks the server for a flight, which ends when they land. A room is for two, and holds their briefing as well ([ADR 103](adr/103-rooms-are-for-two.md)). Both are a `Room` that steps a deterministic simulation at 30 Hz and sends a snapshot to its players about 20 times a second. Clients send flight or aim commands at 30 Hz and render the snapshots they receive. The same room code runs under Node for local and LAN play and in a Cloudflare Durable Object for the public game ([ADR 10](adr/10-cloudflare-room-server.md)).
+The server owns the game. A player alone plans in the browser and asks the server for a flight, which ends when they land. A room is for two, and holds their briefing as well ([ADR 104](adr/104-rooms-are-for-two.md)). Both are a `Room` that steps a deterministic simulation at 30 Hz and sends a snapshot to its players about 20 times a second. Clients send flight or aim commands at 30 Hz and render the snapshots they receive. The same room code runs under Node for local and LAN play and in a Cloudflare Durable Object for the public game ([ADR 10](adr/10-cloudflare-room-server.md)).
 
 ## Modules
 

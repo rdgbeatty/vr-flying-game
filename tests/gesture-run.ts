@@ -1,5 +1,6 @@
 // Runs one gesture suite: the development build, a local room and a headless browser, with nothing saved or shared.
 import assert from 'node:assert/strict';
+import type { ListTargetsResult, XRDevice } from 'iwer';
 import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
 import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
@@ -63,6 +64,26 @@ function listen(page: Page) {
 
 export const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+};
+
+/** A picture `after` seconds after the target `of` is there, with the game held still while it is taken. For something too quick for `shot`. */
+export const snap = async (page: Page, name: string, of: string, after: number) => {
+  if (!process.env.SHOTS) return;
+  await page.evaluate(async ({ of, after }) => {
+    const device = Reflect.get(window, 'IWER_DEVICE') as XRDevice, session = device.activeSession as unknown as XRSession;
+    const frame = () => new Promise(resolve => session.requestAnimationFrame(resolve));
+    for (let i = 0; i < 60; i++) {
+      await frame();
+      const { targets } = await device.remote.dispatch('list_targets', {}) as ListTargetsResult;
+      if (targets.some(({ name }) => name === of)) break;
+    }
+    // The engine's clock. It goes on drawing, and nothing moves.
+    const now = performance.now() + 1000 * after;
+    performance.now = () => now;
+    for (let i = 0; i < 3; i++) await frame();
+  }, { of, after });
+  await shot(page, name);
+  await page.evaluate(() => { Reflect.deleteProperty(performance, 'now'); });
 };
 
 /** Compares target centres to a seated reach of `REACH_CM` centimetres from the shoulder on `side`. */

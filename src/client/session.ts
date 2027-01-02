@@ -67,7 +67,7 @@ export interface SessionEvents {
 export class ClientSession {
   /** The server's name for the room or the flight alone that the player is in. At the desk alone there is none. */
   code: string | undefined;
-  /** In a flight of their own, which has no room ([ADR 103](../../docs/adr/103-rooms-are-for-two.md)). */
+  /** In a flight of their own, which has no room ([ADR 104](../../docs/adr/104-rooms-are-for-two.md)). */
   solo = false;
   playerId: string | undefined;
   readonly mode: RoomMode;
