@@ -249,6 +249,8 @@ async function aloneScenario() {
   await button(a, 'Back to briefing').click();
   await button(a, 'Launch').and(a.locator(':enabled')).waitFor();
   assert.equal(roomIn(a), null);
+  await delay(300);
+  assert.equal(await a.getByText('Join a room first', { exact: false }).count(), 0, 'nothing is sent from a flight that is over');
   console.log('Alone: no room, one flight across two windows, a friend asked along in the air, and back to the same plan');
 }
 

@@ -25,6 +25,10 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Finding them.** Does the waypoint take you to the trucks? Does the alarm come in time to act on?
   - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
+- **Alone, and in two windows ([ADR 103](docs/adr/103-rooms-are-for-two.md)).**
+  - **Alone.** Plan, fly and come back a few times. Does anything about starting feel different? The plan should still be on the map each time.
+  - **A second window.** Open the game again in the headset without closing the first tab. The flight or game should be there, and the throttle takes the seat. Go back to the first tab: it says "Playing in another window", and pushing the throttle brings the game back.
+  - **With a friend.** One of you reloads in the briefing and once in the air. Do you find each other again without a new code?
 - **Two dispatch desks ([guide](docs/dispatch-handoff.md), [ADR 98](docs/adr/98-two-desks.md)).** Open `https://flight.ryanbeatty.net/` in the headset and enter VR. Add `?practice` for every aircraft and mission, without the drawers and the till.
   - **Passed:** turning by the rail, the radio and the frame rate on 31 December, and a whole game on 1 January. What follows changed after that game ([ADR 99](docs/adr/99-back-to-the-desk.md)).
   - **After a win.** Fly on, and let your friend go back to the desk, then the other way round. Is the choice easy to reach and to understand? Does the glowing toy make you want one more mission?

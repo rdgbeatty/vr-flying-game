@@ -422,7 +422,7 @@ class FlightGame {
 
   /** Releases held controls and tells the server this player stopped sending input. */
   private suspend() {
-    if (this.inputActive) this.session.send({ type: 'idle', seq: this.session.nextSequence() });
+    if (this.inputActive && this.session.code) this.session.send({ type: 'idle', seq: this.session.nextSequence() });
     this.inputActive = false;
     this.input.resetTransient();
     this.burstPressed = this.sentGun = false;
