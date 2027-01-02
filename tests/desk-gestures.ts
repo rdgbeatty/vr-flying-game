@@ -179,6 +179,58 @@ const toy: Exercise = async (page, url) => {
   console.log('Toy passed. 9 cm miss, 5.5 cm catch, home again, a drop on the map after turning the desk under it, a swap by a touch and one by hand, and a look that changed nothing.');
 };
 
+/** A toy in the hand fires its guns with the trigger and drops a bomb with A, and neither changes anything on the desk. */
+const guns: Exercise = async (page, url) => {
+  const { game, xr, at, has, take, release, turn } = await sit(page, url);
+  const seen = async (name: string) => {
+    for (let i = 0; !(await has(name)); i++) {
+      assert.ok(i < 40, `no ${name} was seen`);
+      await xr.frames(1);
+    }
+  };
+  await turn(60);
+  const swift = await at('swift');
+  await take('right', swift);
+  await xr.button('right', 'trigger', true);
+  assert.ok(!(await has('round')), 'it does not fire from its stand');
+  await xr.button('right', 'trigger', false);
+  await xr.grip('right', offset(swift, -.1, .15, .1));
+  await turn(-60);
+  const map = await at('on map');
+  await xr.grip('right', offset(map, .06, .2, .16));
+  await xr.rest(0.5);
+  assert.ok(!(await has('round')), 'nothing is fired before the trigger');
+  await xr.button('right', 'trigger', true);
+  await seen('round');
+  await xr.rest(0.6);
+  await shot(page, 'desk-guns');
+  if (process.env.SHOTS) {
+    // Seen from the side too.
+    const device = 'controller-right', { orientation } = await xr.command<{ orientation: unknown }>('get_transform', { device });
+    await xr.command('set_transform', { device, orientation: { x: 0, y: .5, z: 0, w: .866 } });
+    await xr.rest(0.6);
+    await shot(page, 'desk-guns-aside');
+    await xr.command('set_transform', { device, orientation });
+  }
+  await xr.button('right', 'trigger', false);
+  await xr.rest(2);
+  assert.ok(!(await has('round')), 'it stops with the trigger');
+  assert.ok(distance(await at('swift'), swift) > .1, 'the grip still holds the toy');
+  await xr.command('set_gamepad_state', { device: 'controller-right', buttons: [{ index: 3, value: 1 }] });
+  await seen('bomb');
+  await seen('burst');
+  await shot(page, 'desk-burst');
+  await xr.command('set_gamepad_state', { device: 'controller-right', buttons: [{ index: 3, value: 0 }] });
+  await xr.grip('right', offset(map, .35, .3, .2));
+  await release('right');
+  await xr.rest(1);
+  await turn(60);
+  assert.ok(distance(await at('swift'), swift) < .003, 'let go, it goes back to its stand');
+  assert.ok(!(await has('round')) && !(await has('bomb')) && !(await has('burst')));
+  assert.deepEqual(game.errors, []);
+  console.log('Guns passed. Nothing from the stand, a burst of fire that stops with the trigger, one bomb on the map, and the toy back on its stand.');
+};
+
 /** The pilot is pinched out of a shared aircraft and put in its other seat, and the throttle starts the flight. */
 const seat: Exercise = async (page, url) => {
   const player = await sit(page, url), { game, xr, at, take, release, pull, reach } = player;
@@ -520,7 +572,7 @@ const home: Exercise = async (page, url, room) => {
 };
 
 // In rounds, because a computer without a graphics card draws every headset on its processor.
-const rounds = [{ crew, menu, radio }, { toy, seat, region }, { till, home }];
+const rounds = [{ crew, menu, radio }, { toy, seat, region }, { till, home, guns }];
 const only = process.env.CASES?.split(',');
 for (const round of rounds) {
   const cases = Object.entries(round).filter(([name]) => !only || only.includes(name)).map(([, play]) => play);

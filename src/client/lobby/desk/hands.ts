@@ -17,6 +17,10 @@ export interface HandInput {
   readonly turn: Quaternion;
   /** The grip or the trigger is closed. */
   closed: boolean;
+  /** Each of the two, and A or X, for a toy aircraft that is already in the hand. */
+  grip: boolean;
+  trigger: boolean;
+  release: boolean;
   pulse(strength: number, ms: number): void;
 }
 

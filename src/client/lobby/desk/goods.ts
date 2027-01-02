@@ -351,6 +351,7 @@ class Model {
     }
     this.thing.fill(plane(kind, 0.15), this.tag);
     this.thing.node.name = kind;
+    this.thing.plane = kind;
   }
 
   /** Returns whether it waits here for its map to unroll. */
@@ -399,6 +400,8 @@ export class Goods {
   private readonly faces = new Map<Drawer['holds'], Group>();
   /** Plain wood, where the player has no drawer yet. */
   private readonly blanks = new Map<Drawer['holds'], Object3D>();
+  /** Every toy aircraft on the shelf. */
+  readonly toys: readonly Thing[];
   private drawers: Box[] = [];
   private kept = '';
   private readonly credits: Figures;
@@ -476,6 +479,7 @@ export class Goods {
     this.lamp = moving(ball(body, 0.009, 0.009, 0.009, new MeshBasicMaterial(), 0.09, 0.088, 0.03)) as Mesh<BufferGeometry, MeshBasicMaterial>;
 
     this.models = planes.map((kind, i) => new Model(bench, this, kind, i));
+    this.toys = this.models.map(({ thing }) => thing);
   }
 
   /** Where the till's tray is, for the emulated hands of the tests. */
