@@ -61,8 +61,9 @@ export class RoomServer {
     this.carry = 0;
   }
 
-  connect(send: Connection['send'], watchingGames = false, canSendSnapshot?: Connection['canSendSnapshot']) {
-    const connection: Connection = { send, watchingGames, canSendSnapshot };
+  /** `watchingGames` and `profile` restore a connection that outlived the server instance it opened on. */
+  connect(send: Connection['send'], watchingGames = false, canSendSnapshot?: Connection['canSendSnapshot'], profile?: string) {
+    const connection: Connection = { send, watchingGames, canSendSnapshot, profile };
     this.connections.add(connection);
     return {
       receive: (text: string | null) => this.receive(connection, text),
@@ -72,6 +73,7 @@ export class RoomServer {
       },
       get joined() { return Boolean(connection.membership); },
       get watchingGames() { return connection.watchingGames; },
+      get profile() { return connection.profile; },
     };
   }
 

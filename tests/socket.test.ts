@@ -646,6 +646,28 @@ function peer(server: RoomServer) {
   };
 }
 
+test('a connection restored to a new server instance still has its flight profile', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'flight-restored-'));
+  const store = openLocalProfiles(join(dir, 'save.sqlite'));
+  try {
+    const first = peer(new RoomServer(undefined, 8, store.profiles));
+    await first.send('profile-open');
+    const { profile } = first.connection;
+    assert.equal(profile, await profileId(first.last('profile').code!));
+
+    const server = new RoomServer(undefined, 8, store.profiles);
+    const messages: ServerMessage[] = [];
+    const restored = server.connect((text) => messages.push(JSON.parse(text)), false, undefined, profile);
+    restored.receive(JSON.stringify({ v, type: 'create', mode: 'arcade' }));
+    assert.ok(restored.joined, JSON.stringify(messages));
+    restored.receive(JSON.stringify({ v, type: 'aircraft', archetype: 'trainer' }));
+    assert.deepEqual(messages.filter(({ type }) => type === 'error'), []);
+  } finally {
+    store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('hosts reuse one room across radio cycles, eject guests and can only open in briefing', () => {
   const server = new RoomServer(undefined, 8);
   const host = peer(server), guest = peer(server), watcher = peer(server);

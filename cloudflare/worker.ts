@@ -15,6 +15,19 @@ const MAX_ROOMS = 8;
 const MAX_CONNECTIONS = 32;
 type Connection = ReturnType<RoomServer['connect']>;
 
+/**
+ * What a socket keeps when the runtime hibernates this object, which it does after about ten seconds without a message
+ * while no room is open. The client sees no disconnect, so it does not open its profile again.
+ */
+interface SavedConnection {
+  joined: boolean;
+  watchingGames: boolean;
+  /** The profile's id, which is a hash of the recovery code. */
+  profile?: string;
+}
+
+const saved = (socket: WebSocket) => socket.deserializeAttachment() as SavedConnection | null;
+
 export default {
   fetch(request, env) {
     const path = new URL(request.url).pathname;
@@ -56,7 +69,7 @@ export class FlightRooms extends DurableObject<Env> {
     let closed = 0, kept = 0;
     for (const socket of ctx.getWebSockets()) {
       // A room lives in memory. Ask clients to reconnect if the runtime replaced this instance.
-      if (socket.deserializeAttachment() === true) {
+      if (saved(socket)?.joined) {
         socket.close(1012, 'Room server restarted');
         closed++;
       } else {
@@ -85,12 +98,13 @@ export class FlightRooms extends DurableObject<Env> {
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
     const connection = this.connections.get(socket);
     if (!connection) return;
-    const wasJoined = connection.joined;
-    const wasWatching = connection.watchingGames;
+    const { joined, watchingGames, profile } = connection;
     const pending = connection.receive(typeof message === 'string' && message.length <= MAX_MESSAGE_BYTES ? message : null);
     if (pending) await pending;
-    if (connection.joined !== wasJoined || connection.watchingGames !== wasWatching) {
-      socket.serializeAttachment(connection.joined || (connection.watchingGames ? 'games' : false));
+    if (connection.joined !== joined || connection.watchingGames !== watchingGames || connection.profile !== profile) {
+      socket.serializeAttachment({
+        joined: connection.joined, watchingGames: connection.watchingGames, profile: connection.profile,
+      } satisfies SavedConnection);
     }
     if (this.rooms.hasRooms && this.timer === null) {
       this.rooms.resetClock();
@@ -122,9 +136,10 @@ export class FlightRooms extends DurableObject<Env> {
   }
 
   private attachSocket(socket: WebSocket) {
+    const before = saved(socket);
     this.connections.set(socket, this.rooms.connect((message) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(message);
-    }, socket.deserializeAttachment() === 'games'));
+    }, before?.watchingGames, undefined, before?.profile));
   }
 
   private detachSocket(socket: WebSocket) {
