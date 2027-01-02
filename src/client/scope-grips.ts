@@ -6,6 +6,9 @@ import { barSlide, bowHalf, fullBend, fullTilt } from '../scene-assets/scope-han
 /** How quickly the handles follow a push and spring back from it, per second. */
 const follow = 28;
 
+/** How far a trigger leans with a full bend of the rubber under it, in radians. */
+const fullLean = 0.20;
+
 /** Rubber clamped at both ends, whose middle moves to a side. The mesh's origin goes with its middle, for the hand that holds it. */
 class Bow {
   private readonly mesh: Mesh;
@@ -48,11 +51,14 @@ export class ScopeGrips {
   /** How far the handles show the beam steered, -1 to 1: positive is right and up in the picture. */
   readonly lean = { x: 0, y: 0 };
   private readonly sides;
+  private readonly crossbar?: Object3D;
 
   constructor(model: Object3D) {
     const named = (name: string) => model.getObjectByName(name)!;
+    this.crossbar = model.getObjectByName('Scope crossbar');
     this.sides = (['left', 'right'] as const).map((side) => ({
       way: side === 'left' ? -1 : 1, arm: named(`Scope ${side} arm`), tilt: named(`Scope ${side} bow`), bar: named(`Scope ${side} bar`),
+      lean: named(`Scope ${side} lean`),
       bow: new Bow(named(`Scope ${side} grip`) as Mesh),
     }));
   }
@@ -64,14 +70,16 @@ export class ScopeGrips {
     lean.y += (steer.pitch - lean.y) * share;
     if (!steer.yaw && Math.abs(lean.x) < 1e-3) lean.x = 0;
     if (!steer.pitch && Math.abs(lean.y) < 1e-3) lean.y = 0;
-    for (const { way, tilt, bow } of sides) {
+    for (const { way, tilt, lean: trigger, bow } of sides) {
       tilt.rotation.z = way * lean.y * fullTilt;
       bow.bend(lean.x * fullBend);
+      trigger.rotation.z = lean.x * fullLean;
     }
   }
 
   /** Swings the left arm by `angle` and the right one the other way, and slides the crossbar in, `share` of the way put away. */
   stow(share: number, angle: number) {
+    if (this.crossbar) this.crossbar.position.z = share * this.crossbar.userData.slides;
     for (const { way, arm, bar } of this.sides) {
       arm.rotation.y = -way * share * angle;
       bar.position.x = -way * share * barSlide;

@@ -74,7 +74,7 @@ export class Dispatch {
     setTimeout(ahead, 30);
     const leather = new PaintMaterial({ vertexColors: true, gloss: 0.15 });
     const glove = (side: 1 | -1) => {
-      const fist = gloveGeometry(side, false), point = gloveGeometry(side, false, true), mesh = new Mesh(point, leather);
+      const fist = gloveGeometry(side, 'fist'), point = gloveGeometry(side, 'point'), mesh = new Mesh(point, leather);
       mesh.visible = false;
       this.root.add(mesh);
       return { mesh, fist, point };

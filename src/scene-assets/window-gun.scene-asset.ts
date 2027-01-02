@@ -6,10 +6,10 @@ import { plate } from './control-panel.scene-asset.ts';
 import { add, box, handle, lampRow, part, rod, role } from './fittings.ts';
 import { shellLamp } from './missile-lamp.ts';
 import { placard } from './placards.ts';
-import { trigger, triggerBlock } from './trigger.ts';
+import { trigger } from './trigger.ts';
 
 // What the Portside gunner's hands and eyes use on the window gun ([ADR 85](../../docs/adr/85-gunner-stations.md)): the grips
-// with a red trigger each, the yellow handle that loads the cannon, and the plate that says what the triggers fire. The
+// with a red trigger on each, the yellow handle that loads the cannon, and the plate that says what the triggers fire. The
 // origin is the gun's pivot, with the barrels along -Z. The gun and the cannon themselves are the `portGun` model, which both
 // crew see. `client/window-gun.ts` moves these with it.
 
@@ -33,11 +33,7 @@ for (const side of [-1, 1] as const) {
   grip.userData.lamp = true;
   add(hold, rod(0.0215, 0.012), role.dark, [0, -0.054, 0]);
   add(hold, rod(0.0230, 0.012), role.metal, [0, 0.054, 0]);
-  add(windowGun, triggerBlock, role.metal, [side * 0.108, -0.004, 0.268]);
-  const pull = trigger(`Gun ${name} trigger`, side);
-  pull.position.set(side * 0.108, -0.010, 0.274);
-  pull.scale.setScalar(1.15);
-  windowGun.add(pull);
+  hold.add(trigger(`Gun ${name} trigger`, ['guns', 'cannon'], { top: 0.062, front: 0.023 }));
 }
 
 // A slot along the top of the cannon, and the handle that runs in it.

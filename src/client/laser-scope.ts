@@ -9,7 +9,7 @@ import type { Terrain } from '../shared/terrain/index.ts';
 import { trims, type Trim } from '../look/trims.ts';
 import { scopeCentre, scopeGlass, zoomScale } from '../scene-assets/laser-scope.scene-asset.ts';
 import type { ScopePlacement } from './cockpit-layout.ts';
-import { showTrigger } from './fire-trigger.ts';
+import { FireTrigger } from './fire-trigger.ts';
 import { fit } from './fit.ts';
 import { lampOff, lampReady, lampWaiting, seatPoint } from './fitting-parts.ts';
 import type { GunTarget } from './gun-aim.ts';
@@ -77,7 +77,7 @@ export abstract class LaserScope implements ScopeControls {
   protected readonly handles: ScopeGrips;
   private readonly handleMesh: Mesh;
   private readonly gripMeshes: { readonly left: Mesh; readonly right: Mesh };
-  private readonly triggers: { readonly left: Mesh; readonly right: Mesh };
+  private readonly triggers: { readonly left: FireTrigger; readonly right: FireTrigger };
   /** The zoom keys' caps, how long each still stays in, and the pointer on the rim's scale. */
   private readonly keys: { readonly 'zoom-in': ZoomKey; readonly 'zoom-out': ZoomKey };
   private readonly keyMaterial;
@@ -120,7 +120,7 @@ export abstract class LaserScope implements ScopeControls {
     this.handleMesh = named('Scope handle bar') as Mesh;
     this.handles = new ScopeGrips(model);
     this.gripMeshes = { left: named('Scope left grip') as Mesh, right: named('Scope right grip') as Mesh };
-    this.triggers = { left: named('Scope left trigger') as Mesh, right: named('Scope right trigger') as Mesh };
+    this.triggers = { left: new FireTrigger(model, 'Scope left trigger'), right: new FireTrigger(model, 'Scope right trigger') };
     const key = (name: string): ZoomKey => {
       const cap = named(name);
       return { cap, face: named(`${name} key`) as Mesh, rest: cap.position.z, pressed: 0 };
@@ -303,9 +303,9 @@ export abstract class LaserScope implements ScopeControls {
   }
 
   /** Moves the triggers with the fingers on them, and lights the zoom key a hand is at. */
-  showFingers(left: boolean, right: boolean, zoomIn: boolean, zoomOut: boolean) {
-    showTrigger(this.triggers.left, -1, left, this.ready);
-    showTrigger(this.triggers.right, 1, right, this.ready);
+  showFingers(dt: number, left: boolean, right: boolean, zoomIn: boolean, zoomOut: boolean) {
+    this.triggers.left.show(dt, left, this.ready, 'fire');
+    this.triggers.right.show(dt, right, this.ready, 'fire');
     this.keys['zoom-in'].face.material = handMaterial(zoomIn ? 'near' : 'idle', this.keyMaterial);
     this.keys['zoom-out'].face.material = handMaterial(zoomOut ? 'near' : 'idle', this.keyMaterial);
   }

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Group, type Mesh, type Object3D, Vector3, type World } from '@iwsdk/core';
 import { laserScopePlace } from '../src/client/cockpit-layout.ts';
 import { noseBall } from '../src/scene-assets/bulwark-shape.ts';
+import { gloveGeometry } from '../src/scene-assets/gloves.ts';
 import { bowHalf, fullBend, fullTilt } from '../src/scene-assets/scope-handles.ts';
 import { aircraftDefinitions } from '../src/shared/aircraft.ts';
 
@@ -19,7 +20,7 @@ const { RoofScope } = await import('../src/client/laser-scope.ts');
 const { DashScope } = await import('../src/client/dash-scope.ts');
 const { GunshipEye } = await import('../src/client/gunship-eye.ts');
 const { laserScope } = await import('../src/scene-assets/laser-scope.scene-asset.ts');
-const { dashScope } = await import('../src/scene-assets/dash-scope.scene-asset.ts');
+const { dashScope, wellFloor } = await import('../src/scene-assets/dash-scope.scene-asset.ts');
 const { gunshipEye } = await import('../src/scene-assets/gunship-eye.scene-asset.ts');
 
 const world = undefined as unknown as World, kinds = ['bulwark', 'helicopter', 'fortress'] as const;
@@ -106,15 +107,37 @@ test('the handles follow a push at once and spring back when it ends', () => {
   assert.deepEqual(scope['handles'].lean, { x: 0, y: 0 });
 });
 
-test('a bent handle stays clear of the trigger and inside the end of the crossbar', () => {
-  const hinge = 0.126, inner = 0.084 - fullBend - 0.0165 * 1.15;
-  assert.ok(inner > 0.017 + 0.012 + 0.008, `${inner.toFixed(3)} m from the hinge`);
+test('a bent handle stays inside the end of the crossbar', () => {
+  const hinge = 0.126;
   const { push, face, named } = fitted('bulwark');
   push(1, 0);
   let furthest = 0;
   corners(named('Scope right grip'), (at) => { furthest = Math.max(furthest, face.worldToLocal(at).x); });
   assert.ok(furthest < hinge + 0.158 - 0.012, `the bar's end shows past the handle, at ${furthest.toFixed(3)} m`);
   assert.ok(fullTilt * 0.084 > 0.04 && bowHalf > 0.07);
+});
+
+test('a finger on the trigger, and the trigger itself, clear the crossbar whichever way the handles are pushed', () => {
+  for (const kind of kinds) {
+    const { scope, push, named, face, on } = fitted(kind);
+    scope.ready = true;
+    for (const [yaw, pitch] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      push(yaw, pitch);
+      for (let i = 0; i < 60; i++) scope.showFingers(frame, false, false, false, false);
+      face.updateMatrixWorld(true);
+      for (const side of sides) {
+        let bar = -Infinity, lever = Infinity;
+        corners(named(`Scope ${side} bar`), (at) => { bar = Math.max(bar, face.worldToLocal(at).z); });
+        corners(named(`Scope ${side} trigger`), (at) => { lever = Math.min(lever, face.worldToLocal(at).z); });
+        assert.ok(lever > bar + 0.005, `${kind}: the standing lever is ${(lever - bar).toFixed(3)} m before the bar`);
+        // The glove stays level on the grip, with its finger this far ahead.
+        const finger = gloveGeometry(1, 'trigger').getAttribute('position');
+        let ahead = 0;
+        for (let i = 0; i < finger.count; i++) ahead = Math.min(ahead, finger.getZ(i));
+        assert.ok(on(`Scope ${side} grip`).z + ahead > bar, `${kind}: and the finger`);
+      }
+    }
+  }
 });
 
 test('put away, the crossbar and handles fit in the Kestrel\'s well, and behind the Portside\'s screen', () => {
@@ -127,7 +150,7 @@ test('put away, the crossbar and handles fit in the Kestrel\'s well, and behind 
       for (const part of ['bar', 'grip']) corners(named(`Scope ${side} ${part}`), (at) => { widest = Math.max(widest, Math.abs(face.worldToLocal(at).x)); });
     }
     assert.ok(widest < 0.142, `${widest.toFixed(3)} m from the middle of a well 0.142 m wide each way`);
-    assert.ok(lowest > -0.578, `${lowest.toFixed(3)} m, above the floor of the well`);
+    assert.ok(lowest > wellFloor + 0.004, `${lowest.toFixed(3)} m, above the floor of the well`);
   }
   const { step, named, face } = fitted('fortress');
   step(0);

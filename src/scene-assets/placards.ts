@@ -1,4 +1,4 @@
-import { Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, SRGBColorSpace, Texture } from '@iwsdk/core';
+import { type BufferGeometry, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, SRGBColorSpace, Texture } from '@iwsdk/core';
 import type { Vec3 } from '../shared/flight-math.ts';
 import { PaintMaterial } from '../look/paint-material.ts';
 
@@ -10,6 +10,7 @@ const sizes = {
   hazard: [380, 300], fire: [320, 200], away: [320, 200], 'drop-lock': [440, 84], seeker: [208, 72], 'seeker-cap': [264, 264],
   'bombs-eye': [480, 108], 'glide-bomb': [420, 90], 'glide-bomb-name': [480, 90], badge: [360, 360], seat: [480, 90], maker: [424, 216],
   height: [280, 280], heading: [280, 280], 'heading-mark': [280, 280], horizon: [280, 280], bombs: [318, 404], fuses: [318, 404],
+  'trigger-guns': [192, 240], 'trigger-cannon': [192, 240], 'trigger-bomb': [192, 240], 'trigger-fire': [192, 240], blank: [24, 24],
   laser: [276, 90], guns: [294, 75], 'guns-off': [294, 75], cannon: [336, 75], 'cannon-off': [336, 75],
 } as const;
 export type Placard = keyof typeof sizes;
@@ -46,12 +47,19 @@ placardSheet.anisotropy = 4;
 const painted = new PaintMaterial({ map: placardSheet, transparent: true, depthWrite: false, gloss: 0.25, shadowed: true });
 const placardLit = new MeshBasicMaterial({ map: placardSheet, toneMapped: false, transparent: true, depthWrite: false, fog: false });
 
+/** Lays a sign over the whole of a shape's own picture. */
+export function onSign<T extends BufferGeometry>(geometry: T, sign: Placard) {
+  const { x, y, width: w, height: h } = places[sign], uv = geometry.getAttribute('uv');
+  // The blank one is for plain parts beside a sign, and any point of it will do.
+  const at = (value: number) => sign === 'blank' ? 0.5 : value;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + at(uv.getX(i)) * w) / wide, 1 - (y + (1 - at(uv.getY(i))) * h) / height);
+  return geometry;
+}
+
 /** A sign that looks along +Z. `name` gives one that glows a material of its own, which the client recolours. */
 export function placard(parent: Object3D, sign: Placard, width: number, at: Vec3, { high, lit = false, name = '' }:
   { high?: number; lit?: boolean; name?: string } = {}) {
-  const { x, y, width: w, height: h } = places[sign];
-  const geometry = new PlaneGeometry(width, high ?? width * h / w), uv = geometry.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / wide, 1 - (y + (1 - uv.getY(i)) * h) / height);
+  const { width: w, height: h } = places[sign], geometry = onSign(new PlaneGeometry(width, high ?? width * h / w), sign);
   const mesh = new Mesh(geometry, name ? placardLit.clone() : lit ? placardLit : painted);
   mesh.name = name;
   mesh.userData.lamp = Boolean(name);

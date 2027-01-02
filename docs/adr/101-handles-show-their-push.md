@@ -5,7 +5,7 @@
 **AI decision.** All three scopes get the same handles, from [`scope-handles.ts`](../../src/scene-assets/scope-handles.ts), moved by [`scope-grips.ts`](../../src/client/scope-grips.ts). [Neutral](../phase-10-evidence/scope-handles-neutral.jpg) · [Down](../phase-10-evidence/scope-handles-down.jpg) · [Left](../phase-10-evidence/scope-handles-left.jpg) · [Down and left](../phase-10-evidence/scope-handles-down-left.jpg)
 - **They show the steering, not the hand.** At neutral the beam is still. The first centimetre of a push, which steers nothing, moves nothing.
 - **Both move together,** because a fist hides most of the handle it holds.
-- **A full push** of 7.5 cm tilts the arms 29° and bends the rubber 2.4 cm, which is as far as the trigger leaves room for. The drawn glove stays on the handle, as before.
+- **A full push** of 7.5 cm tilts the arms 29° and bends the rubber 2.4 cm, which was as far as the trigger beside it left room for. The trigger is on top since [ADR 106](106-triggers-stand-up.md). The drawn glove stays on the handle, as before.
 - **The grips stand 1.4 cm farther out** on the round scopes, and 2.8 cm on the Portside's screen, to clear the triggers.
 - **The crossbar** has a cream stripe along it for neutral. Its ends slide in behind the scope while it is put away, or they would not fit the Kestrel's well. On the Portside it runs along the screen's back, so the LASER plate there moved up.
 

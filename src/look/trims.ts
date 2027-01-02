@@ -12,7 +12,7 @@ export type Role = 'wall' | 'lining' | 'frame' | 'floor' | 'seat' | 'stitch' | '
 
 export interface Trim {
   readonly parts: Readonly<Record<Role, readonly [color: number, Stuff]>>;
-  /** The stick's grip and the throttle's, and the boots and shafts under them. */
+  /** The stick's grip, which is never red, so that only its trigger is (ADR 106), and the throttle's. */
   readonly grip: number;
   readonly lever: number;
   /** From 0, new, to 1, years of work. */
@@ -42,7 +42,7 @@ export const trims: Readonly<Record<Archetype, Trim>> = {
       seat: [0xb4683c, 'leather'], stitch: [0xf2dcb0, 'leather'], metal: [0xc2b490, 'metal'], pad: [0x262a2c, 'leather'],
       dash: [0x7a4f34, 'walnut'], plate: [0x7a4f34, 'walnut'], bezel: [0xc9a264, 'metal'], brass: [0xc9a264, 'metal'],
     },
-    grip: 0xd4472a, lever: 0xd4472a, wear: 0.32, dials: 'black', plate: 'brass',
+    grip: 0x2a2f2e, lever: 0xd4472a, wear: 0.32, dials: 'black', plate: 'brass',
   },
   // Pale green-grey paint and black crackle panels, nearly new.
   swift: {
@@ -51,7 +51,7 @@ export const trims: Readonly<Record<Archetype, Trim>> = {
       seat: [0xb0693c, 'leather'], stitch: [0xe9dcc0, 'leather'], metal: [0xb4b9b6, 'metal'], pad: [0x23292c, 'leather'],
       dash: [0x2a3235, 'crackle'], plate: [0x39454a, 'crackle'], bezel: [0x77908a, 'paint'], brass: [0x25292a, 'plastic'],
     },
-    grip: 0xd4472a, lever: 0xd4472a, wear: 0.06, dials: 'black', plate: 'enamel',
+    grip: 0x2a2f2e, lever: 0xd4472a, wear: 0.06, dials: 'black', plate: 'enamel',
   },
   // A working cargo hold: sage paint, canvas and black panels.
   fortress: {
@@ -78,6 +78,6 @@ export const trims: Readonly<Record<Archetype, Trim>> = {
       seat: [0xb4602f, 'leather'], stitch: [0xf2dcb0, 'leather'], metal: [0xb4b9b6, 'metal'], pad: [0x24292b, 'leather'],
       dash: [0x2a3235, 'crackle'], plate: [0x39454a, 'crackle'], bezel: [0xb4b9b6, 'metal'], brass: [0x25292a, 'plastic'],
     },
-    grip: 0xcf5a2c, lever: 0xcf5a2c, wear: 0.4, dials: 'black', plate: 'enamel',
+    grip: 0x2a2f2e, lever: 0xcf5a2c, wear: 0.4, dials: 'black', plate: 'enamel',
   },
 };

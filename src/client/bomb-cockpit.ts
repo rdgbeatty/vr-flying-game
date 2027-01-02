@@ -145,7 +145,7 @@ export class BombCockpit {
     const { rounds, guiding, cooling } = facts;
     this.stand.position.x = bombStand[0] * side;
     this.stick.steer(steering, this.foot);
-    this.stick.show(side, hands.stick, hands.finger, fire === 'ready');
+    this.stick.show(dt, hands.stick, hands.finger, fire === 'ready');
     this.button.show(dt, fire, hands.fire);
     this.lamps.show(rounds, guiding ? rounds : cooling ? rounds - 1 : -1);
     this.bar.material = handMaterial(hands.seat, this.resting);

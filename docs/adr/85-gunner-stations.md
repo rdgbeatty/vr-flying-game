@@ -39,7 +39,7 @@ An emulated Quest flew the whole sequence. The scope kept its dot within 3 m of 
 **Owner decision.** The first answer said PULL TRIGGER on the glass and zoomed with the thumbstick. The owner replaced both the same day: "keep the work for the items to a diegetic interface. The zoom buttons should be on the scope, not the controller stick." PULL TRIGGER is "more intrusive than something like a visible trigger on the side". Warnings are fine.
 
 **AI decision.**
-- **The trigger you can see.** A red trigger stands on the inner side of each grip. It moves with the finger and glows only when a launch would go.
+- **The trigger you can see.** A red trigger stands on the inner side of each grip. It moves with the finger and glows only when a launch would go. Since 1 January it is on top of every grip instead ([ADR 106](106-triggers-stand-up.md)).
 - **The glass says what stops a launch:** TOO FAR, AIM AT GROUND, WAIT, NO MISSILES or NO PILOT, and GUIDING while a missile flies. The room refuses those launches silently, so a pull used to do nothing without a word. A refused pull enlarges the reason for a moment with a dry click, and a launch kicks the controller harder than a refusal. A test compares the scope's answer with the room's in each case.
 - **Missiles.** A lit missile, seen from the side, stands on the plate for each one left, and goes dark when fired. The Seeker uses the same shape ([`missile-lamp.ts`](../../src/scene-assets/missile-lamp.ts)).
 - **Zoom.** Two keys stand on the scope's shoulders, − on the left and + on the right. A free hand at a key presses it with the trigger, as every cockpit switch works, and the beam holds its spot meanwhile. A yellow pointer between them moves along four marks on the rim: ½×, 1×, 2× and 4×. The 1× mark is pale, because that is the framing the owner likes, and each haul starts there. A full push sweeps more slowly when zoomed in. On desktop, Z steps through the stops.
@@ -116,7 +116,7 @@ The Seeker began on 27 December as a lid with a lock bar, launched with A or X. 
 **AI decision.** Protocol 45.
 - **One hand or two.** Either grip swings the gun. It turns exactly as far as the hand does, whatever **Control sensitivity** says, so the grip stays in it. A hand that joins or lets go moves nothing.
 - **With the cannon loaded the guns are quiet,** which is what hauling the handle chooses. This is the one exception to "the guns always work".
-- **The triggers glow** only while the loaded cannon would fire. The guns need no such sign.
+- **The triggers glow** only while the loaded cannon would fire. The guns need no such sign. They have one since [ADR 106](106-triggers-stand-up.md).
 - **A and X do nothing here** any more, and neither does pointing a controller. The lever is gone. G still switches on desktop.
 - **The room is told `cannon` or `guns`** rather than "the next one", so a message that comes twice does no harm.
 - **The plate sits low and faces the eye,** so it hides nothing that the guns themselves do not.

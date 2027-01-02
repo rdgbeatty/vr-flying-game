@@ -4,7 +4,7 @@ import { cockingHandle, gunGrip } from '../scene-assets/window-gun.scene-asset.t
 import { aircraftDefinitions } from '../shared/aircraft.ts';
 import { clamp } from '../shared/flight-math.ts';
 import type { AimCommand, AircraftSnapshot } from '../shared/protocol.ts';
-import { showTrigger } from './fire-trigger.ts';
+import { FireTrigger } from './fire-trigger.ts';
 import { fit } from './fit.ts';
 import { RoundLamps, seatPoint } from './fitting-parts.ts';
 import { gestureTargets } from './gesture-targets.ts';
@@ -39,7 +39,7 @@ export class WindowGun implements GunControls {
   private readonly barMaterial;
   private readonly gripMeshes: { readonly left: Mesh; readonly right: Mesh };
   private readonly gripMaterial;
-  private readonly triggers: { readonly left: Mesh; readonly right: Mesh };
+  private readonly triggers: { readonly left: FireTrigger; readonly right: FireTrigger };
   private readonly signs: { readonly guns: readonly [Object3D, Object3D]; readonly cannon: readonly [Object3D, Object3D] };
   private readonly rounds = new Lettering(size, 0.094, 8);
   private readonly shells: RoundLamps;
@@ -57,7 +57,7 @@ export class WindowGun implements GunControls {
     this.barMaterial = this.bar.material;
     this.gripMeshes = { left: named('Gun left grip') as Mesh, right: named('Gun right grip') as Mesh };
     this.gripMaterial = this.gripMeshes.left.material;
-    this.triggers = { left: named('Gun left trigger') as Mesh, right: named('Gun right trigger') as Mesh };
+    this.triggers = { left: new FireTrigger(model, 'Gun left trigger'), right: new FireTrigger(model, 'Gun right trigger') };
     this.signs = { guns: [named('guns on'), named('guns off')], cannon: [named('cannon on'), named('cannon off')] };
     this.shells = new RoundLamps(named('Cannon lamps') as InstancedMesh);
     this.rounds.mesh.name = 'Gun rounds left';
@@ -97,18 +97,19 @@ export class WindowGun implements GunControls {
   }
 
   /** Lights the grips and the handle for the hands near them, and moves the triggers with the fingers on them. */
-  showHands(handle: HandState, left: HandState, right: HandState, leftFinger: boolean, rightFinger: boolean) {
+  showHands(dt: number, handle: HandState, left: HandState, right: HandState, leftFinger: boolean, rightFinger: boolean) {
     this.bar.material = handMaterial(handle, this.barMaterial);
     this.gripMeshes.left.material = handMaterial(left, this.gripMaterial);
     this.gripMeshes.right.material = handMaterial(right, this.gripMaterial);
-    showTrigger(this.triggers.left, -1, leftFinger, this.ready);
-    showTrigger(this.triggers.right, 1, rightFinger, this.ready);
+    const { left: leftTrigger, right: rightTrigger } = this.triggers, guns = !this.haul.open, word = guns ? 'guns' : 'cannon';
+    leftTrigger.show(dt, leftFinger, this.ready, word, guns);
+    rightTrigger.show(dt, rightFinger, this.ready, word, guns);
   }
 
-  /** Shows what the triggers fire, and what is left of both. A loaded cannon that would fire now lights them. */
-  show({ ammo, readyAt }: NonNullable<AircraftSnapshot['crew']>, tick: number, pilot: boolean) {
+  /** Shows what the triggers fire, and what is left of both. They stand up while that would go. `blocked` is the airframe in the way. */
+  show({ ammo, readyAt }: NonNullable<AircraftSnapshot['crew']>, tick: number, pilot: boolean, blocked = false) {
     const cannon = this.haul.open, cooling = readyAt.burst > tick;
-    this.ready = cannon && pilot && ammo.burst > 0 && !cooling;
+    this.ready = pilot && !blocked && (cannon ? ammo.burst !== 0 && !cooling : ammo.turret !== 0);
     const { guns, cannon: loaded } = this.signs;
     guns[0].visible = loaded[1].visible = !cannon;
     guns[1].visible = loaded[0].visible = cannon;

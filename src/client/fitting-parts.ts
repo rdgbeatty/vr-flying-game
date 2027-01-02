@@ -2,7 +2,7 @@ import { Color, type InstancedMesh, type Mesh, type MeshBasicMaterial, type Obje
 import { PaintMaterial } from '../look/paint-material.ts';
 import { fireRise } from '../scene-assets/fittings.ts';
 import type { AimCommand } from '../shared/protocol.ts';
-import { showTrigger } from './fire-trigger.ts';
+import { FireTrigger } from './fire-trigger.ts';
 import { handMaterial, type HandState } from './hand-state.ts';
 
 // The working parts that the gunner's fittings and the bomb's own cockpit share
@@ -87,7 +87,7 @@ export class BombStick {
   private readonly stick: Object3D;
   private readonly skin: Mesh;
   private readonly resting;
-  private readonly triggers: Record<1 | -1, { readonly finger: Object3D; readonly pull: Mesh }>;
+  private readonly trigger: FireTrigger;
   private readonly turn = new Quaternion();
   private readonly lean = new Quaternion();
   private readonly axis = new Vector3();
@@ -98,12 +98,7 @@ export class BombStick {
     this.hold = named('Glide hold');
     this.skin = named('Glide grip') as Mesh;
     this.resting = this.skin.material;
-    const finger = (name: string) => {
-      const holder = named(name);
-      holder.visible = false;
-      return { finger: holder, pull: holder.getObjectByName('Glide trigger') as Mesh };
-    };
-    this.triggers = { 1: finger('Glide trigger right'), [-1]: finger('Glide trigger left') };
+    this.trigger = new FireTrigger(root, 'Glide trigger');
   }
 
   /**
@@ -121,10 +116,8 @@ export class BombStick {
     this.stick.quaternion.copy(this.turn.copy(base).invert()).multiply(this.lean).multiply(base);
   }
 
-  /** `side` is 1 for a stick in the right hand. */
-  show(side: 1 | -1, hand: HandState, pulled: boolean, ready: boolean) {
+  show(dt: number, hand: HandState, pulled: boolean, ready: boolean) {
     this.skin.material = handMaterial(hand, this.resting);
-    for (const each of [1, -1] as const) this.triggers[each].finger.visible = each === side;
-    showTrigger(this.triggers[side].pull, side, pulled, ready);
+    this.trigger.show(dt, pulled, ready, 'bomb');
   }
 }

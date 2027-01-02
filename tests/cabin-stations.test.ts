@@ -308,16 +308,28 @@ test('hauling the cocking handle back loads the cannon, and pushing it forward u
   }
 });
 
-test('the plate and triggers say what fires: the triggers light only for a cannon that will go', () => {
+test('the plate and triggers say what fires, and the triggers are ready only while it will go', () => {
   const { gun, move, cockpit } = gunIn(), named = (name: string) => cockpit.getObjectByName(name)!.visible;
   const crew = { weapon: 'turret', ammo: { turret: 90, glide: 0, burst: 7, laser: 2, seeker: 0 }, readyAt: { turret: 0, glide: 0, burst: 0, laser: 0, seeker: 0 } } as
     unknown as Parameters<typeof gun.show>[0];
+  const word = () => {
+    gun.showHands(frame, 'idle', 'idle', 'idle', false, false);
+    return [named('Trigger word guns'), named('Trigger word cannon')];
+  };
   gun.show(crew, 100, true);
-  assert.deepEqual([named('guns on'), named('cannon on'), gun.ready], [true, false, false]);
+  assert.deepEqual([named('guns on'), named('cannon on'), gun.ready], [true, false, true]);
+  assert.deepEqual(word(), [true, false]);
+  gun.show({ ...crew, readyAt: { ...crew.readyAt, burst: 130 } }, 100, true);
+  assert.equal(gun.ready, true, 'the guns do not wait for the cannon');
+  gun.show({ ...crew, ammo: { ...crew.ammo, turret: 0 } }, 100, true);
+  assert.equal(gun.ready, false, 'the guns are empty');
+  gun.show(crew, 100, true, true);
+  assert.equal(gun.ready, false, 'the airframe is in the way');
   gun.haul.send(true);
   move(0, 0, 60);
   gun.show(crew, 100, true);
   assert.deepEqual([named('guns on'), named('cannon on'), named('guns off'), gun.ready], [false, true, true, true]);
+  assert.deepEqual(word(), [false, true]);
   gun.show({ ...crew, readyAt: { ...crew.readyAt, burst: 130 } }, 100, true);
   assert.equal(gun.ready, false, 'not while it cools');
   gun.show({ ...crew, ammo: { ...crew.ammo, burst: 0 } }, 100, true);

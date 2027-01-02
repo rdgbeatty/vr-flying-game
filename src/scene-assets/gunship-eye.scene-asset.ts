@@ -60,7 +60,7 @@ part(lid, 'Scope glass', true, [0, middle, 0.0022]);
 const grab = part(lid, 'Scope handle', true, [0, eyeHandle, -0.004]);
 handle(grab, 'Scope handle bar', [[-0.075, 0, 0], [-0.025, 0, 0], [0.025, 0, 0], [0.075, 0, 0]], 0.0130);
 for (const side of [-1, 1]) add(grab, box(0.014, 0.040, 0.016), role.metal, [side * 0.058, -0.022, -0.004]);
-scopeHandles(lid, { hinge: [width / 2 + 0.020, middle - 0.010, -0.022], behind: 0.037, bar: role.metal, collar: role.brass, tone: 0xb7b09c });
+scopeHandles(lid, { hinge: [width / 2 + 0.020, middle - 0.010, -0.022], behind: 0.080, slides: 0.043, bar: role.metal, collar: role.brass, tone: 0xb7b09c });
 for (const side of [-1, 1] as const) {
   // The zoom keys are on the top corners, out on the left and in on the right.
   const x = side * (width / 2 - 0.016), y = middle + height / 2 + 0.040;

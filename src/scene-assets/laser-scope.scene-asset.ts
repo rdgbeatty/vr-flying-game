@@ -83,7 +83,7 @@ export function scopeHead() {
     folded.userData.lamp = true;
   }
 
-  scopeHandles(face, { hinge: [0.126, -0.018, -0.012], behind: 0.060, bar: housing, collar: brass, tone: 0x4a5040, hanger: 0.132 });
+  scopeHandles(face, { hinge: [0.126, -0.018, -0.012], behind: 0.080, bar: housing, collar: brass, tone: 0x4a5040, hanger: 0.132 });
 
   // The zoom keys, out on the left and in on the right, far enough from the grips and each other to press without looking.
   for (const side of [-1, 1]) {

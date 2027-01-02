@@ -48,6 +48,17 @@ const face = (word: string): Draw => (pen, w, h) => {
   pen.fillRect(0, 0, w, h);
   write(pen, word, w / 2, h * 0.53, h * 0.56, cream, 800, w * 0.88);
 };
+/** Letters as tall as the top of a trigger, which look right from a low angle, as the words on a road do. White, for the trigger to colour. */
+const tall = (word: string): Draw => (pen, w, h) => {
+  pen.font = `800 ${h * 0.4}px ${font}`;
+  pen.textAlign = 'center';
+  pen.textBaseline = 'alphabetic';
+  pen.fillStyle = '#ffffff';
+  const { width, actualBoundingBoxAscent: rise } = pen.measureText(word), high = h * (word.length > 5 ? 0.42 : 0.49);
+  pen.translate(w / 2, (h + high) / 2);
+  pen.scale(w * 0.93 / width, high / rise);
+  pen.fillText(word, 0, 0);
+};
 /** Marks round a dial. Every `every`th is longer, with a label from `name`. */
 function marks(pen: Ink, w: number, count: number, from: number, sweep: number, every: number, name: (index: number) => string) {
   const c = w / 2;
@@ -102,6 +113,14 @@ const drawings: Record<Placard, Draw> = {
     pen.arc(w / 2, w / 2, w * 0.45, 0, Math.PI * 2);
     pen.stroke();
     write(pen, 'SEEKER', w / 2, w * 0.51, w * 0.215, dark, 800);
+  },
+  'trigger-guns': tall('GUNS'),
+  'trigger-cannon': tall('CANNON'),
+  'trigger-bomb': tall('BOMB'),
+  'trigger-fire': tall('FIRE'),
+  blank(pen, w, h) {
+    pen.fillStyle = '#ffffff';
+    pen.fillRect(0, 0, w, h);
   },
   laser: engraved('LASER', '#d9694d', '#24100c'),
   guns: state('GUNS', true),

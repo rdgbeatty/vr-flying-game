@@ -256,7 +256,7 @@ export class BombStation implements GlideControls {
     if (live) this.glass.show(range, guiding);
     this.draw(state, this.refused > 0);
     const fire = guiding ? 'away' : this.ready ? 'ready' : 'resting';
-    parts.stick.show(side, hands.stick, hands.finger, this.ready);
+    parts.stick.show(dt, hands.stick, hands.finger, this.ready);
     parts.button.show(dt, fire, hands.fire);
     // Its cockpit is in view while the gunner is in it, for a moment after, and on desktop while a bomb flies.
     if (visor.on || bomb.root.visible) {

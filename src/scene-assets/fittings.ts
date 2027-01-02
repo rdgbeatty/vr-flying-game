@@ -8,7 +8,7 @@ import type { Role } from '../look/trims.ts';
 import { tube } from './cabin.ts';
 import { plate } from './control-panel.scene-asset.ts';
 import { placard } from './placards.ts';
-import { trigger, triggerBlock } from './trigger.ts';
+import { trigger } from './trigger.ts';
 
 // What the gunner's Seeker, the glide bomb's station and the bomb's own cockpit are made of
 // ([ADR 85](../../docs/adr/85-gunner-stations.md)), so a yellow handle, a FIRE button and the bomb's stick are the same
@@ -23,7 +23,8 @@ export const inside = paints(BackSide);
 /** What a hand takes hold of to move something. */
 export const yellow = new PaintMaterial({ color: 0xffc02e, gloss: 0.6, shadowed: true });
 export const red = new PaintMaterial({ color: 0xc23a26, gloss: 0.55, shadowed: true });
-const gripRed = new PaintMaterial({ color: 0xd4472a, gloss: 0.35, shadowed: true });
+/** Black, so that only its trigger is red. */
+const gripBlack = new PaintMaterial({ color: 0x242725, shadowed: true });
 
 export function part(parent: Object3D, name: string, moving = false, at: Vec3 = [0, 0, 0], turn: Vec3 = [0, 0, 0]) {
   const group = new Group();
@@ -145,30 +146,16 @@ export function fireButton(parent: Object3D, width: number, height: number, at: 
 
 /** Where a hand holds the stick above its pivot. */
 const stickHeight = 0.114;
-/** The bomb's stick on its rubber boot, with its pivot at the origin and a trigger for each hand. The client shows one. */
+/** The bomb's stick on its rubber boot, with its pivot at the origin. One trigger on top serves either hand. */
 export function bombStick(parent: Object3D) {
   add(parent, turned([[0.046, 0], [0.044, 0.008], [0.037, 0.012], [0.038, 0.018], [0.030, 0.022], [0.031, 0.028], [0.020, 0.033]], 28), role.pad);
   const stick = part(parent, 'Glide stick', true);
   add(stick, rod(0.011, 0.050), role.metal, [0, 0.036, 0]);
-  const grip = part(stick, 'Glide grip parts', false, [0, 0.048, 0]);
-  const oval = (width: number, depth: number, y: number, shift: number) =>
-    loop(width, depth, () => 0, 2.7, 24).map(([a, b]): Vec3 => [a, y, b + shift]);
-  const skin = add(grip, loft(([[0, 0.030, 0.036, 0], [0.004, 0.038, 0.046, 0], [0.014, 0.037, 0.045, 0], [0.032, 0.034, 0.043, 0],
-    [0.058, 0.032, 0.040, -0.001], [0.084, 0.033, 0.040, -0.003], [0.104, 0.037, 0.045, -0.005], [0.122, 0.043, 0.054, -0.007],
-    [0.140, 0.045, 0.058, -0.008], [0.152, 0.041, 0.053, -0.007], [0.159, 0.030, 0.040, -0.006], [0.161, 0.004, 0.006, -0.006]] as const)
-    .map(([y, width, depth, shift]) => oval(width, depth, y, shift))), gripRed);
+  const hold = part(stick, 'Glide hold', true, [0, stickHeight, 0.002]);
+  const skin = add(hold, new CapsuleGeometry(0.026, 0.084, 4, 14), gripBlack);
   skin.name = 'Glide grip';
   skin.userData.lamp = true;
-  add(grip, loft([0.018, 0.022, 0.050, 0.078, 0.092, 0.096].map((y, i) =>
-    oval(i % 5 ? 0.0355 : 0.030, i % 5 ? 0.0440 : 0.038, y, -y * 0.03))), role.pad);
-  part(stick, 'Glide hold', true, [0, stickHeight, 0.002]);
-  for (const side of [1, -1] as const) {
-    const finger = part(grip, side > 0 ? 'Glide trigger right' : 'Glide trigger left', true);
-    add(finger, triggerBlock, role.metal, [-0.036 * side, 0.128, 0.002]);
-    const pull = trigger('Glide trigger', side);
-    pull.position.set(-0.038 * side, 0.121, 0.008);
-    finger.add(pull);
-  }
+  hold.add(trigger('Glide trigger', ['bomb'], { top: 0.066, front: 0.026 }));
   return stick;
 }
 

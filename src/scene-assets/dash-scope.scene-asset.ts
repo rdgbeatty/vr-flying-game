@@ -18,6 +18,8 @@ const top = -0.470, thick = 0.050;
 export const dashSeeker: Vec3 = [-0.034, -0.688, -0.560];
 /** The yellow handle on the head's near edge, and the bracket under it that the posts hold, in the head's frame. */
 export const dashHandle: Vec3 = [0, -0.320, 0.080];
+/** The bottom of the well the scope lies in. */
+export const wellFloor = top - 0.120;
 /** Where the posts come out of the dash, on the wing. */
 export const dashPost = { x: 0.056, y: top - 0.050, z: -0.436 } as const;
 
@@ -55,10 +57,10 @@ export function gunnerDash(parent: Group) {
   add(parent, tube([edge([0.380, 0.470], 0.004), edge([0.355, 0.436]), edge([0.10, 0.434]), edge([-0.045, 0.434]), edge(wing(0, 0.428)), edge(wing(-0.140, 0.430)),
     edge(wing(-0.157, 0.470), 0.004)], 0.0165, 60, 10), role.pad);
   // The well the scope lies in.
-  const hole = rounded(new Shape(), well, 0.016).getPoints(4), floor = top - 0.108;
+  const hole = rounded(new Shape(), well, 0.016).getPoints(4);
   const ring = (y: number) => hole.slice(0, -1).map(({ x, y: away }): Vec3 => [x, y, -away]);
-  add(parent, loft([ring(top - 0.002), ring(floor)]), inside.dark);
-  add(parent, new ShapeGeometry(rounded(new Shape(), well, 0.016)).rotateX(-Math.PI / 2).translate(0, floor, 0), role.dark);
+  add(parent, loft([ring(top - 0.002), ring(wellFloor)]), inside.dark);
+  add(parent, new ShapeGeometry(rounded(new Shape(), well, 0.016)).rotateX(-Math.PI / 2).translate(0, wellFloor, 0), role.dark);
   // What carries it: a panel down to the nose, the stick's shelf, and the wedge behind the Seeker.
   add(parent, box(0.78, 0.30, 0.030), role.wall, [0, top - 0.190, -0.700]);
   for (const x of [-0.30, 0.34]) add(parent, box(0.024, 0.20, 0.24), role.wall, [x, top - 0.135, -0.590]);

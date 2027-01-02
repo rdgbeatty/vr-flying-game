@@ -1065,6 +1065,7 @@ class FlightGame {
     this.cockpit.strike.setGunOnTarget(pilot && this.sight.onTarget);
     const lineUp = active ? this.session.seat.lineUp : undefined;
     this.cockpit.offerLineUp(Boolean(lineUp));
+    this.armTriggers(flight, mount, capabilities, yaw, pitch);
     this.cockpit.render(this.input, this.controls, this.settings.value, flight, craft.root.quaternion, craft.root.position.y,
       immersive, now, airfieldWarning ?? '');
     this.light.update(seated ? craft : undefined, this.cockpit, station.eye);
@@ -1154,6 +1155,21 @@ class FlightGame {
     return Math.round(this.views.get(viewKey(flight))!.playback.view * 100) / 100;
   }
 
+  /** Whether the guns fire for a crew that is flying: someone flies the aircraft, and the mission goes on. */
+  private gunsLive(flight: AircraftSnapshot) {
+    const { snapshot } = this.session;
+    return snapshot?.phase === 'flying' && !snapshot.strike?.complete && this.pilotAboard && flight.health !== 0 && !flight.liningUp;
+  }
+
+  /** Says what the triggers on the stick, the yoke and the aiming grip fire, and whether a pull would ([ADR 106](../../docs/adr/106-triggers-stand-up.md)). */
+  private armTriggers(flight: AircraftSnapshot, mount: AimMount | undefined, seat: SeatCapabilities, yaw: number, pitch: number) {
+    const { guns } = this.cockpit, { crew, weapons } = flight, cannon = !seat.flies && crew?.weapon === 'burst';
+    guns.fires = cannon ? 'cannon' : 'guns';
+    guns.ready = this.gunsLive(flight) && (seat.flies ? seat.armedAircraft && weapons !== undefined && weapons.gun !== 0 :
+      seat.gunner && crew !== undefined && mount !== undefined && flownForGunner(this.pilotAboard, flight) && !fireBlocked(mount, yaw, pitch) &&
+      (cannon ? crew.ammo.burst !== 0 && crew.readyAt.burst <= this.session.snapshot!.tick : crew.weapon === 'turret' && crew.ammo.turret !== 0));
+  }
+
   /** Sends the pilot's flight command or the gunner's aim at the input rate. */
   private sendInput(now: number, pilot: boolean, generation: number, armed: boolean, gunner: boolean, view: number,
     pose?: CrewPose) {
@@ -1213,7 +1229,7 @@ class FlightGame {
     }
     this.cockpit.strike.besideScope = !mirror && scope.haul.travel > 0.5;
     if (!snapshot || !strike || !crew || !(bombSide || scopePlace || hasEye || hasGun)) return;
-    if (hasGun) this.updateGun(dt, flight, crew, snapshot.tick, yaw, pitch, now, immersive);
+    if (hasGun) this.updateGun(dt, flight, crew, snapshot.tick, yaw, pitch, now, immersive, fireBlocked(definition.aimMount!, yaw, pitch));
     // Along the guns, in the world: where the Seeker points, and where the scope's beam starts.
     if (definition.aimMount) this.pointAlong(aircraft, definition.aimMount, yaw, pitch);
     const terrain = maps[mission(strike.activity).map].terrain;
@@ -1235,7 +1251,7 @@ class FlightGame {
    * yellow handle loads the cannon. On desktop G loads it, and the handle follows.
    */
   private updateGun(dt: number, flight: AircraftSnapshot, crew: NonNullable<AircraftSnapshot['crew']>, tick: number, yaw: number,
-    pitch: number, now: number, immersive: boolean) {
+    pitch: number, now: number, immersive: boolean, blocked: boolean) {
     const { gun, input } = this, loaded = crew.weapon === 'burst';
     if (!this.gunKnown) {
       gun.haul.reset(loaded);
@@ -1249,9 +1265,9 @@ class FlightGame {
       this.askLoadAt = now + loadRetry;
       this.session.send({ type: 'crew', seq: this.session.nextSequence(), generation: flight.generation, action: gun.haul.open ? 'cannon' : 'guns' });
     }
-    gun.show(crew, tick, flownForGunner(this.pilotAboard, flight));
+    gun.show(crew, tick, this.gunsLive(flight) && flownForGunner(this.pilotAboard, flight), blocked);
     const { left, right } = input.hands;
-    gun.showHands(this.handAt('Cocking Handle'), this.handAt('Aim Grip', 'left'), this.handAt('Aim Grip', 'right'),
+    gun.showHands(dt, this.handAt('Cocking Handle'), this.handAt('Aim Grip', 'left'), this.handAt('Aim Grip', 'right'),
       this.fingerOn('Aim Grip', left, 'left') || this.fingerOn('Aim Grip', right, 'left'),
       this.fingerOn('Aim Grip', left, 'right') || this.fingerOn('Aim Grip', right, 'right'));
   }
@@ -1275,7 +1291,7 @@ class FlightGame {
       scope.shine(dt, this.laser, aircraft, station, terrain, targets, this.world.camera, reach, immersive ? undefined : this.pointing);
     } else this.laser.hideOwn();
     const { left, right } = input.hands;
-    scope.showFingers(this.fingerOn('Scope Grip', left, 'left') || this.fingerOn('Scope Grip', right, 'left'),
+    scope.showFingers(dt, this.fingerOn('Scope Grip', left, 'left') || this.fingerOn('Scope Grip', right, 'left'),
       this.fingerOn('Scope Grip', left, 'right') || this.fingerOn('Scope Grip', right, 'right'),
       left.hover === 'zoom-in' || right.hover === 'zoom-in', left.hover === 'zoom-out' || right.hover === 'zoom-out');
   }

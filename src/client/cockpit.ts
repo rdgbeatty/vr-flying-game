@@ -7,8 +7,9 @@ import { liveries, type LiveryId } from '../look/liveries.ts';
 import { dialPaper, printMaterial } from '../look/print-material.ts';
 import { trims } from '../look/trims.ts';
 import { closedPanel, openPanel, switchPanel } from '../scene-assets/cockpit.scene-asset.ts';
-import { gloveGeometry, pointGlove } from '../scene-assets/gloves.ts';
-import { showTrigger } from './fire-trigger.ts';
+import { gloveGeometry, type GlovePose, pointGlove } from '../scene-assets/gloves.ts';
+import { trigger, type TriggerWord } from '../scene-assets/trigger.ts';
+import { FireTrigger } from './fire-trigger.ts';
 import { dress } from './dress.ts';
 import type { AircraftSnapshot } from '../shared/protocol.ts';
 import { aircraftDefinitions, archetypes, type AimMount, type Archetype, type GunnerStation } from '../shared/aircraft.ts';
@@ -33,6 +34,8 @@ import { PaintMaterial } from '../look/paint-material.ts';
 const paint = (color: number) => new PaintMaterial({ color, shadowed: true });
 const knob = paint(0x4eaaa9);
 const lever = paint(0xd29355);
+/** The gunner's grip is amber in every aircraft, as the help calls it, and never red like its trigger. */
+const amber = paint(0xe0a52e);
 const highlight = new PaintMaterial({ color: 0xffd186, emissive: 0xaa6519, emissiveIntensity: 0.4 });
 const active = new PaintMaterial({ color: 0xeefaf8, emissive: 0x94b1ac, emissiveIntensity: 0.45 });
 const rubber = paint(0x283235);
@@ -140,11 +143,18 @@ function makersPlate(archetype: Archetype, open: boolean) {
 }
 
 /** A hand on a level bar closes over it; any other grip is upright, as the visor's handles are. */
-const overBar = ({ held, part }: CockpitInput['hands']['left']) => Number(held === 'Throttle' || held === 'Scope Handle' ||
+const overBar = ({ held, part }: CockpitInput['hands']['left']) => (held === 'Throttle' || held === 'Scope Handle' ||
   held === 'Seeker Handle' || held === 'Cocking Handle' || held === 'Seat Handle' || held === 'Station Handle' && part === 2);
+
+const gloveShapes = (side: 1 | -1) => {
+  const shape = (pose: GlovePose) => gloveGeometry(side, pose);
+  return { fist: shape('fist'), bar: shape('bar'), trigger: shape('trigger'), pull: shape('pull') };
+};
+type GloveShapes = ReturnType<typeof gloveShapes>;
 
 const leverHeight = 0.16;
 
+/** A stick with a trigger on top, or with a `crossbar`, a throttle. */
 function leverControl(parent: Group, name: string, location: Vector3, color: PaintMaterial, crossbar = false) {
   const assembly = new Group();
   assembly.name = name;
@@ -162,14 +172,17 @@ function leverControl(parent: Group, name: string, location: Vector3, color: Pai
 
   const pivot = new Group();
   pivot.name = 'Control pivot';
-  const handle = new Mesh(new CapsuleGeometry(crossbar ? 0.020 : 0.026, crossbar ? 0.078 : 0.050, 4, 12), color);
+  const handle = new Mesh(new CapsuleGeometry(crossbar ? 0.020 : 0.026, 0.078, 4, 12), color);
   handle.name = 'Grip';
   handle.position.y = leverHeight;
-  handle.rotation.z = crossbar ? Math.PI / 2 : -0.13;
+  const pull = trigger(`${name} trigger`, ['guns'], { top: 0.065, front: 0.026 });
+  pull.position.y = leverHeight;
   pivot.add(stem, handle);
+  if (crossbar) handle.rotation.z = Math.PI / 2;
+  else pivot.add(pull);
   assembly.add(socket, collar, pivot);
   parent.add(assembly);
-  return { assembly, pivot, handle };
+  return { assembly, pivot, handle, pull };
 }
 
 export class CockpitView {
@@ -177,10 +190,15 @@ export class CockpitView {
   private readonly seatInverse = new Quaternion();
   private readonly stick = leverControl(this.root, 'Flight stick / cyclic', controlLocations.stick, knob);
   private readonly throttle = leverControl(this.root, 'Throttle / collective', controlLocations.throttle, lever, true);
-  private readonly aiming = leverControl(this.root, 'Observer aiming grip', controlLocations.aim, lever);
-  private readonly gloveShapes = { left: [gloveGeometry(-1, false), gloveGeometry(-1, true)], right: [gloveGeometry(1, false), gloveGeometry(1, true)] };
-  private readonly left = new Mesh(this.gloveShapes.left[0], gloves);
-  private readonly right = new Mesh(this.gloveShapes.right[0], gloves);
+  private readonly aiming = leverControl(this.root, 'Observer aiming grip', controlLocations.aim, amber);
+  private readonly stickTrigger = new FireTrigger(this.stick.pivot, 'Flight stick / cyclic trigger');
+  private readonly aimingTrigger = new FireTrigger(this.aiming.pivot, 'Observer aiming grip trigger');
+  private readonly gloveShapes = { left: gloveShapes(-1), right: gloveShapes(1) };
+  private readonly left = new Mesh(this.gloveShapes.left.fist, gloves);
+  private readonly right = new Mesh(this.gloveShapes.right.fist, gloves);
+  /** What the guns' trigger on the stick, the yoke or the aiming grip fires, and whether a pull would fire it now. */
+  readonly guns: { ready: boolean; fires: TriggerWord } = { ready: false, fires: 'guns' };
+  private renderedAt = 0;
   private readonly instruments: InstrumentPanel;
   readonly strike: StrikePanel;
   private readonly alert = new HudAlert(this.root);
@@ -205,8 +223,8 @@ export class CockpitView {
   private turret?: TurretInterior;
   private readonly leftGrip;
   private readonly rightGrip;
-  private readonly leftTrigger;
-  private readonly rightTrigger;
+  private readonly leftTrigger: FireTrigger;
+  private readonly rightTrigger: FireTrigger;
   /** Where the Kestrel's Seeker stands on the dash, and the cover over the well of a scope the gunner does not have. */
   private readonly dashFoot = new Object3D();
   private readonly wellCover: Object3D;
@@ -243,8 +261,8 @@ export class CockpitView {
       });
     }
     this.leftGrip.material = this.rightGrip.material = rubber;
-    this.leftTrigger = yoke.getObjectByName('Nose left trigger') as Mesh;
-    this.rightTrigger = yoke.getObjectByName('Nose right trigger') as Mesh;
+    this.leftTrigger = new FireTrigger(yoke, 'Nose left trigger');
+    this.rightTrigger = new FireTrigger(yoke, 'Nose right trigger');
     const head = yoke.getObjectByName('Control head')!;
     this.controlHead = new Group();
     head.removeFromParent();
@@ -308,6 +326,8 @@ export class CockpitView {
 
   render(input: CockpitInput, controls: SeatControls, settings: Readonly<CockpitSettings>, flight: AircraftSnapshot,
     attitude: Quaternion, altitude: number, immersive: boolean, now: number, field: AirfieldWarning) {
+    const dt = Math.min(0.1, (now - this.renderedAt) / 1000);
+    this.renderedAt = now;
     if (!this.root.visible) return;
     const { capabilities: seat } = controls;
     const pilot = seat.flies;
@@ -334,6 +354,9 @@ export class CockpitView {
     this.renderPanel(controls, settings.mirror, flight, input, now);
     this.stick.assembly.visible = this.throttle.assembly.visible = pilot;
     this.aiming.assembly.visible = !pilot && !seat.poweredTurret && !seat.windowGun;
+    // No guns, no trigger: the Portside's pilot has none.
+    this.stick.pull.visible = Boolean(definition.weaponMounts);
+    this.aiming.pull.visible = seat.gunner;
     this.stick.assembly.position.x = controlLocations.stick.x * side;
     this.throttle.assembly.position.x = controlLocations.throttle.x * side;
     this.aiming.assembly.position.x = controlLocations.aim.x * side;
@@ -345,7 +368,10 @@ export class CockpitView {
     this.throttle.handle.material = left.held === 'Throttle' || right.held === 'Throttle' ? lever :
       left.hover === 'Throttle' || right.hover === 'Throttle' ? highlight : lever;
     this.aiming.handle.material = left.held === 'Aim Grip' || right.held === 'Aim Grip' ? active :
-      left.hover === 'Aim Grip' || right.hover === 'Aim Grip' ? highlight : lever;
+      left.hover === 'Aim Grip' || right.hover === 'Aim Grip' ? highlight : amber;
+    const { ready } = this.guns;
+    if (pilot) this.stickTrigger.show(dt, left.held === 'Stick' && left.trigger || right.held === 'Stick' && right.trigger, ready, 'guns', true);
+    else if (!turret) this.aimingTrigger.show(dt, left.held === 'Aim Grip' && left.trigger || right.held === 'Aim Grip' && right.trigger, ready, 'guns', true);
     this.placeGloves(input, immersive);
     if (this.yoke.visible) {
       // The column bends toward the push and lifts for elevation, so each grip follows its hand.
@@ -354,8 +380,9 @@ export class CockpitView {
       this.yoke.rotation.set(pitch * 0.15, 0, -yaw * 0.32);
       this.leftGrip.material = left.held === 'Aim Grip' ? active : left.hover === 'Aim Grip' ? highlight : rubber;
       this.rightGrip.material = right.held === 'Aim Grip' ? active : right.hover === 'Aim Grip' ? highlight : rubber;
-      showTrigger(this.leftTrigger, -1, left.held === 'Aim Grip' && left.trigger, false);
-      showTrigger(this.rightTrigger, 1, right.held === 'Aim Grip' && right.trigger, false);
+      const { ready, fires } = this.guns, guns = fires === 'guns';
+      this.leftTrigger.show(dt, left.held === 'Aim Grip' && left.trigger, ready, fires, guns);
+      this.rightTrigger.show(dt, right.held === 'Aim Grip' && right.trigger, ready, fires, guns);
       this.controlHead.visible = !input.seeker;
       this.yoke.updateMatrix();
       if (left.held === 'Aim Grip') this.left.position.copy(this.leftGrip.position).applyMatrix4(this.yoke.matrix);
@@ -397,11 +424,21 @@ export class CockpitView {
     }
   }
 
-  private turnGloves({ hands }: CockpitInput) {
-    this.left.geometry = this.gloveShapes.left[overBar(hands.left)];
-    this.right.geometry = this.gloveShapes.right[overBar(hands.right)];
-    pointGlove(this.left, -1);
-    pointGlove(this.right, 1);
+  private turnGloves(input: CockpitInput) {
+    const left = this.glovePose(input, input.hands.left), right = this.glovePose(input, input.hands.right);
+    this.left.geometry = this.gloveShapes.left[left];
+    this.right.geometry = this.gloveShapes.right[right];
+    pointGlove(this.left, -1, left === 'trigger' || left === 'pull');
+    pointGlove(this.right, 1, right === 'trigger' || right === 'pull');
+  }
+
+  /** The finger on a trigger goes out as far as the lever stands up. */
+  private glovePose({ scope, windowGun, bomb }: CockpitInput, hand: CockpitInput['hands']['left']): keyof GloveShapes {
+    if (overBar(hand)) return 'bar';
+    const { held } = hand;
+    const ready = held === 'Scope Grip' ? scope?.ready : held === 'Glide Stick' ? bomb?.ready :
+      held === 'Aim Grip' && windowGun ? windowGun.ready : held === 'Aim Grip' || held === 'Stick' ? this.guns.ready : undefined;
+    return ready === undefined ? 'fist' : ready && !hand.trigger ? 'trigger' : 'pull';
   }
 
   /** Shows the gloves in the bomb's cockpit, `place`, instead of the seat. */

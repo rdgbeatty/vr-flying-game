@@ -25,6 +25,11 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
   - **Finding them.** Does the waypoint take you to the trucks? Does the alarm come in time to act on?
   - **The pace.** The first trucks set out after 24 seconds, and there are quiet minutes between ambushes. Is that a good time to rearm, or dull?
 
+- **Triggers that stand up ([ADR 106](docs/adr/106-triggers-stand-up.md)).** Try the pilot's stick, the Bulwark's yoke, scope and glide bomb, the Portside's gun and cannon, and the Kestrel.
+  - **Reading them.** Do the words read at a glance, above all FIRE on the laser scope? Do you notice a trigger stand up when it becomes ready, and lie flat after a missile?
+  - **The pull.** Can you see it over your hand, and does the glove's finger look right on the lever? Is the chatter under the guns too much?
+  - **Distraction.** With the guns swinging past the airframe, the yoke's triggers drop and rise. Does that help or annoy?
+  - **Frame rate** with a scope down.
 - **Alone, and in two windows ([ADR 104](docs/adr/104-rooms-are-for-two.md)).**
   - **Alone.** Plan, fly and come back a few times. Does anything about starting feel different? The plan should still be on the map each time.
   - **A second window.** Open the game again in the headset without closing the first tab. The flight or game should be there, and the throttle takes the seat. Go back to the first tab: it says "Playing in another window", and pushing the throttle brings the game back.
@@ -69,7 +74,7 @@ Run these on Quest 2 and Quest 3 at `https://flight.ryanbeatty.net`. See the [he
 - **Cockpit audio ([ADR 86](docs/adr/86-cockpit-audio.md)).** Cruise and change throttle in a Trainer, then hover and fire rockets in a Kestrel. Can the crew talk over the default engine level and distinguish the stall horn, critical damage and Seeker lock during gunfire? Check **Engine & wind** at **Quiet** and **Off**, then open and close the headset system menu.
 
 - **Laser scope in the Bulwark nose ([ADR 85](docs/adr/85-gunner-stations.md)).** Take the Bulwark gunner seat in Time on target. Reach, haul, picture and steering passed on 27 December.
-  - **Launching.** Do the red triggers beside the grips make it obvious how to launch? Is it clear why a pull does nothing?
+  - **Launching.** Is it clear why a pull does nothing?
   - **Missiles left.** Can you tell at a glance, with the scope down and folded?
   - **Zoom keys.** The keys are 48 and 54 cm from the free hand's shoulder, but 65 and 70 cm from the other. Is that stretch a nuisance? Can you find 1× again from the pale mark? Can you still aim at 4×?
   - **Push ([ADR 101](docs/adr/101-handles-show-their-push.md)).** With your eyes on the glass, can you tell which way the beam is moving from the handles, and when it is at neutral? Does your hand feel like it is on the handle at full push? Check the Kestrel's and the Portside's too, and the frame rate with the scope down.
